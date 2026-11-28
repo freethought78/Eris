@@ -6,6 +6,7 @@
   import { stream } from './stream.svelte.js'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
+  import { memberActions } from './memberMenu.js'
 
   let { conn } = $props()
 
@@ -24,34 +25,7 @@
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
   const statusText = (m) => (!m.online ? 'Offline' : m.status === 'away' ? 'Away' : m.status === 'busy' ? 'Busy' : 'Online')
 
-  // What you may do to someone: the owner makes admins and removes anyone
-  // but themself; admins remove members.
-  const canRole = (m) => you?.role === 'owner' && m.id !== you.id && m.role !== 'owner'
-  const canRemove = (m) => m.id !== you?.id && m.role !== 'owner' && (you?.role === 'owner' || (you?.role === 'admin' && m.role === 'member'))
-
-  function remove(m, ban) {
-    const what = ban
-      ? `Ban ${m.name}?\n\nThey're removed now, and can't join again from their internet address until you lift the ban.`
-      : `Remove ${m.name} from this server?\n\nThey're disconnected now. They can join again with the join link, as a new member.`
-    if (confirm(what)) {
-      conn.removeMember(m.id, ban)
-      card = null
-    }
-  }
-
-  function actions(m) {
-    const me = m.id === you?.id
-    return [
-      me ? null : { label: 'Message', onclick: () => conn.openDM(m.id) },
-      me ? null : { label: 'Mention', onclick: () => window.dispatchEvent(new CustomEvent('eris-mention', { detail: m.name })) },
-      { label: 'Copy name', onclick: () => navigator.clipboard.writeText(m.name) },
-      canRole(m) || canRemove(m) ? 'sep' : null,
-      canRole(m) && m.role !== 'admin' ? { label: 'Make admin', onclick: () => conn.setRole(m.id, 'admin') } : null,
-      canRole(m) && m.role === 'admin' ? { label: 'Make member (not admin)', onclick: () => conn.setRole(m.id, 'member') } : null,
-      canRemove(m) ? { label: 'Remove from server...', danger: true, onclick: () => remove(m, false) } : null,
-      canRemove(m) ? { label: 'Ban...', danger: true, onclick: () => remove(m, true) } : null,
-    ]
-  }
+  const actions = (m) => memberActions(conn, m, { onclose: () => (card = null) })
 
   function open(e, m) {
     const r = e.currentTarget.getBoundingClientRect()

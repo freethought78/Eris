@@ -13,6 +13,7 @@
   import { onMount } from 'svelte'
   import { cardCanvas, cardImage } from './cardart.js'
   import { menu } from './menu.svelte.js'
+  import { ask } from './ask.svelte.js'
 
   let { conn, room } = $props()
 
@@ -166,6 +167,7 @@
       for (const v of m.objs) apply(v)
       hands = m.hands || {}
       players = m.players || []
+      fit()
     } else if (m.type === 'table-update') {
       for (const id of m.removed || []) remove(id)
       for (const v of m.objs || []) apply(v)
@@ -337,6 +339,30 @@
 
   const center = () => world.toLocal({ x: app.screen.width / 2, y: app.screen.height / 2 })
 
+  // fit shows everything on the table (Centre, C, and when the table opens).
+  function fit() {
+    if (!world) return
+    const all = [...nodes.values()]
+    const W = app.screen.width
+    const H = app.screen.height
+    if (!all.length) {
+      world.scale.set(1)
+      world.position.set(W / 2, H / 2)
+      return
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const n of all) {
+      const b = n.getLocalBounds()
+      x0 = Math.min(x0, n.x + b.x)
+      y0 = Math.min(y0, n.y + b.y)
+      x1 = Math.max(x1, n.x + b.x + b.width)
+      y1 = Math.max(y1, n.y + b.y + b.height)
+    }
+    const s = Math.min(1.5, Math.max(0.25, Math.min(W / (x1 - x0 + 160), H / (y1 - y0 + 160))))
+    world.scale.set(s)
+    world.position.set(W / 2 - ((x0 + x1) / 2) * s, H / 2 - ((y0 + y1) / 2) * s)
+  }
+
   function tableMenu(e, at) {
     const c = at || center()
     menu.open(e, [
@@ -346,7 +372,7 @@
       'sep',
       ...[6, 20, 4, 8, 10, 12].map((s) => ({ label: `Add a d${s}`, onclick: () => op({ op: 'add', kind: 'die', sides: s, x: c.x, y: c.y, color: '#f5f5f5' }) })),
       { label: 'Add a token', onclick: () => op({ op: 'add', kind: 'token', x: c.x, y: c.y, color: `hsl(${Math.floor(Math.random() * 360)} 70% 50%)` }) },
-      { label: 'Add a note...', onclick: () => { const t = prompt('The note says:'); if (t) op({ op: 'add', kind: 'note', text: t, x: c.x, y: c.y }) } },
+      { label: 'Add a note...', onclick: async () => { const t = await ask('The note says:'); if (t) op({ op: 'add', kind: 'note', text: t, x: c.x, y: c.y }) } },
       'sep',
       { label: 'Clear the table...', danger: true, onclick: () => confirm('Clear the whole table for everyone? Cards in hands go too.') && op({ op: 'clear' }) },
     ])
@@ -370,16 +396,16 @@
     if (v.kind === 'deck') {
       items.push({ label: 'Draw a card into my hand', onclick: () => op({ op: 'draw', id, n: 1 }) })
       items.push({ label: 'Draw a card onto the table', onclick: () => op({ op: 'draw', id, n: 1, on: true, x: v.x + CW + 20, y: v.y }) })
-      items.push({ label: 'Deal to everyone at the table...', onclick: () => { const n = Number(prompt('How many cards each?', '5')); if (n > 0) op({ op: 'deal', id, n }) } })
+      items.push({ label: 'Deal to everyone at the table...', onclick: async () => { const n = Number(await ask('How many cards each?', '5')); if (n > 0) op({ op: 'deal', id, n }) } })
       items.push({ label: 'Shuffle', onclick: () => op({ op: 'shuffle', id }) })
       items.push({ label: 'Gather every card back in and shuffle', onclick: () => confirm('Bring every card (the table and everyone\'s hands) back into this deck and shuffle it?') && op({ op: 'gather', id }) })
-      items.push({ label: 'Name it...', onclick: () => { const t = prompt('Name this deck:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
+      items.push({ label: 'Name it...', onclick: async () => { const t = await ask('Name this deck:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
     }
     if (v.kind === 'die') {
       items.push({ label: 'Roll (R)', onclick: () => op({ op: 'roll', ids: ids.filter((i) => objs.get(i)?.kind === 'die') }) })
-      items.push({ label: 'Set it to...', onclick: () => { const n = Number(prompt(`1 to ${v.sides}:`, String(v.value))); if (n) op({ op: 'set', id, n }) } })
+      items.push({ label: 'Set it to...', onclick: async () => { const n = Number(await ask(`A number from 1 to ${v.sides}:`, String(v.value))); if (n) op({ op: 'set', id, n }) } })
     }
-    if (v.kind === 'note' || v.kind === 'token') items.push({ label: v.kind === 'note' ? 'Edit...' : 'Label...', onclick: () => { const t = prompt('Text:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
+    if (v.kind === 'note' || v.kind === 'token') items.push({ label: v.kind === 'note' ? 'Edit...' : 'Label...', onclick: async () => { const t = await ask(v.kind === 'note' ? 'The note says:' : 'Label:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
     items.push('sep')
     items.push({ label: 'Turn left (Q)', onclick: () => op({ op: 'rotate', ids, by: -90 }) })
     items.push({ label: 'Turn right (E)', onclick: () => op({ op: 'rotate', ids, by: 90 }) })
@@ -403,6 +429,7 @@
     const k = e.key.toLowerCase()
     const pan = { w: [0, 40], s: [0, -40], a: [40, 0], d: [-40, 0] }[k]
     if (pan) world.position.set(world.x + pan[0], world.y + pan[1])
+    else if (k === 'c' || e.key === 'Home') fit()
     else if (k === '+' || k === '=') zoomAt(app.screen.width / 2, app.screen.height / 2, 1.15)
     else if (k === '-') zoomAt(app.screen.width / 2, app.screen.height / 2, 1 / 1.15)
     else if (!ids.length) return
@@ -467,6 +494,12 @@
         world.addChild(marks, pointerLayer)
         app.stage.addChild(world)
         world.position.set(app.screen.width / 2, app.screen.height / 2)
+        // The window or panel changing size keeps the middle where it was.
+        let size = { w: app.screen.width, h: app.screen.height }
+        app.renderer.on('resize', (w, h) => {
+          world.position.set(world.x + (w - size.w) / 2, world.y + (h - size.h) / 2)
+          size = { w, h }
+        })
         app.stage.eventMode = 'static'
         app.stage.hitArea = app.screen
         app.stage.on('pointerdown', downOnTable)
@@ -500,7 +533,8 @@
   <div class="top">
     <span class="who">At the table: {#each players as p, i (p)}{i ? ', ' : ''}<b>{name(p)}</b>{#if hands[p]} <span class="muted">({hands[p]} in hand)</span>{/if}{/each}</span>
     <button onclick={(e) => tableMenu(e)} title="Set out cards or dice, add pieces (or right-click the table)">+ Add</button>
-    <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down).">?</span>
+    <button onclick={fit} title="Show everything on the table (C)">Centre</button>
+    <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom, C centre. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down).">?</span>
   </div>
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if failed}<div class="toast bad">{failed}</div>{/if}

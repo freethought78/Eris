@@ -90,6 +90,7 @@ class Voice {
   }
 
   async join(conn, roomId) {
+    await this.stopMicTest() // the call has the microphone now
     if (this.isIn(conn, roomId)) return
     if (this.state) await this.leave()
     this.error = ''
@@ -511,6 +512,41 @@ class Voice {
       this.micLevel = Math.round(p.level)
       this.sending = p.open && !this.muted && !this.deafened
     }, 100)
+  }
+
+  // Test my microphone (Settings, outside a call): the same processing as
+  // in a call, shown on the level bar; nothing is sent anywhere.
+  testing = $state(false)
+  #test = null // {stream, proc, timer}
+
+  async startMicTest() {
+    if (this.#test || this.state) return
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...this.#capture(), deviceId: this.devices.audioinput ? { exact: this.devices.audioinput } : undefined } })
+      const proc = new MicProcessor({ rnnoise: this.noise === 'strong', gate: this.#gate() })
+      await proc.init({ track: stream.getAudioTracks()[0] })
+      const timer = setInterval(() => {
+        proc.setGate(this.#gate())
+        this.micLevel = Math.round(proc.level)
+        this.sending = proc.open
+      }, 100)
+      this.#test = { stream, proc, timer }
+      this.testing = true
+    } catch (err) {
+      this.error = `Your microphone couldn't be tested (${err.message || err}).`
+    }
+  }
+
+  async stopMicTest() {
+    const t = this.#test
+    if (!t) return
+    this.#test = null
+    clearInterval(t.timer)
+    await t.proc.destroy()
+    for (const tr of t.stream.getTracks()) tr.stop()
+    this.testing = false
+    this.sending = false
+    this.micLevel = -100
   }
 
   setInputMode(mode) {

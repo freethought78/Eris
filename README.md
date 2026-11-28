@@ -22,9 +22,9 @@
 
 *Not affiliated with Discord, TeamSpeak or Parsec.*
 
-> **Early days.** Eris is at version 0.3. Text chat with replies, reactions, mentions and
+> **Early days.** Eris is at version 0.4. Text chat with replies, reactions, mentions and
 > direct messages, files, private rooms, voice, cameras, screen sharing, hosting and Play
-> Together work, with push-to-talk. Hosting and going live on Windows are new and still
+> Together work, with push-to-talk, and every room has a table for card and board games. Hosting and going live on Windows are new and still
 > being tried out.
 
 ---
@@ -70,18 +70,18 @@ link, and you join as a new member.
 - **Right-click** in a text box for cut, copy, paste and spelling suggestions (or to add a
   word to the dictionary); elsewhere to copy text, links and pictures.
 - What you've typed but not sent stays with its room while you look at another.
-- **Replies and reactions:** point at a message for ↩ (reply) and ☺ (react), or right-click
-  it for those, copying, editing and deleting. A reply shows what it answers; click that to
+- **Replies and reactions:** point at a message for ↩ (reply) and ☺ (react; *More
+  reactions* for the rest), or right-click it for those, copying, editing and deleting. A reply shows what it answers; click that to
   jump to it. Click a reaction to add yours, or take it back.
 - **@mentions:** type **@** and the start of a name, then Enter or Tab to pick it.
-  `@everyone` reaches the whole room. Messages for you are highlighted, the room shows a
+  `@everyone` reaches the whole room. Names with spaces work too. Messages for you are highlighted, the room shows a
   red count, and you get a desktop notification unless you're looking at that room.
 - **You:** click your name at the bottom left for your status (**Online**, **Away**, **Busy**,
   or **Invisible**, which shows you offline to others) and your picture (up to 1 MB). After
   10 minutes away from the keyboard and mouse you show as Away, and Online again when you
   come back.
 - **Others:** click someone in the members list for their card (message, mention); right-click
-  for the same as a menu.
+  them (there, under a room's voice, or a direct message) for the same as a menu.
 - **Direct messages:** from someone's card or menu, **Message**.
   Only the two of you can see it, not even the server's owner. It's listed under *Direct
   messages*, and its voice works like a room's, so double-click it to call.
@@ -108,7 +108,9 @@ link, and you join as a new member.
   they aren't watching. Watching opens it big above the chat.
 - **Send my voice** (Settings, Voice & video): **When I speak** sends it only while you're
   louder than the line you set; speak and watch the bar, and put the line just below your
-  voice. **Push to talk** sends it only while you hold the key you pick, even in a game
+  voice (outside a call, **Test my microphone** shows the bar). **Push to talk** sends it
+  only while you hold the key you pick (the mic button shows PTT, lit while you talk), even
+  in a game
   (Linux needs an X11 desktop for that; Windows works anywhere).
 - **Noise reduction** (Settings, Voice & video) cleans up your microphone before others
   hear it. **Strong** (the default) removes keyboards, fans, traffic and room noise and
@@ -194,7 +196,8 @@ game's rules: you play by the rules you agree on, as at a real table.
   to anyone else, and shuffles and dice are rolled by the server, so they're fair). Drag a
   card from your hand onto the table to play it (hold Shift to play it face down).
 - **Dice:** double-click (or R) to roll; everyone sees who rolled what.
-- **Keys:** F turn over, R roll, Q and E turn, Delete, WASD look around, + and - zoom.
+- **Keys:** F turn over, R roll, Q and E turn, Delete, WASD look around, + and - zoom,
+  C (or **Centre**) to see everything on the table.
 - You see everyone's pointer moving on the table.
 
 ## Playing together

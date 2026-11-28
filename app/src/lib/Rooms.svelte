@@ -7,6 +7,8 @@
   // and admins add and change rooms. The voice bar sits at the bottom.
   import { voice } from './voice.svelte.js'
   import VoiceBar from './VoiceBar.svelte'
+  import { menu } from './menu.svelte.js'
+  import { memberActions } from './memberMenu.js'
   import Volume from '@lucide/svelte/icons/volume-2'
   import Settings from '@lucide/svelte/icons/settings'
   import MicOff from '@lucide/svelte/icons/mic-off'
@@ -46,7 +48,8 @@
     {#if r.private === 'dm' && i === conn.roomList.length}
       <div class="head"><span>Direct messages</span></div>
     {/if}
-    <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected}>
+    <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} role="listitem"
+      oncontextmenu={(e) => r.private === 'dm' && conn.member(r.with) && menu.open(e, memberActions(conn, conn.member(r.with)))}>
       <button
         class="name"
         onclick={() => onselect(r.id)}
@@ -65,7 +68,7 @@
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}
-      <div class="talker" class:speaking={l?.speaking}>
+      <div class="talker" class:speaking={l?.speaking} role="listitem" oncontextmenu={(e) => conn.member(m.id) && menu.open(e, memberActions(conn, conn.member(m.id)))}>
         <span class="light"></span>
         {#if l && !l.local}
           <button class="who" title="Their volume" onclick={() => (volumeFor = volumeFor === m.id ? null : m.id)}>{m.name}</button>

@@ -32,9 +32,13 @@ if [ "${2:-}" = watching ]; then HOSTX=',"testDelay":10'; PLAYERX=',"watch":"Hos
 # here: Chromium's fake devices hide the device it comes from).
 SHARE=true; [ "${2:-}" = game ] && SHARE=false
 pids=()
-cleanup() { for p in "${pids[@]}"; do kill $p 2>/dev/null; done; sleep 1; for p in "${pids[@]}"; do kill -9 $p 2>/dev/null; done; for n in ptsend ptrecv ptclock; do for p in $(pgrep -x $n); do kill $p 2>/dev/null; done; done; }
+# The test server's port, free again: the server runs under a keeper
+# (server/keeper.go) and takes a few seconds to close after it's stopped.
+portfree() { for i in $(seq 1 40); do ss -ltn 2>/dev/null | grep -q ":7399 " || return 0; sleep 0.5; done; }
+cleanup() { for p in "${pids[@]}"; do kill $p 2>/dev/null; done; sleep 1; for p in "${pids[@]}"; do kill -9 $p 2>/dev/null; done; for n in ptsend ptrecv ptclock; do for p in $(pgrep -x $n); do kill $p 2>/dev/null; done; done; portfree; }
 trap cleanup EXIT
 # Its own ports (7399, and UDP 7321 for voice), so a real or dev server can run meanwhile.
+portfree # (a run just before may still be closing its server)
 LK=$($R/tools/livekit.sh linux) && cp -f "$LK" $R/server/bin/livekit-server.new && mv -f $R/server/bin/livekit-server.new $R/server/bin/livekit-server
 $R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data > $T/server.log 2>&1 & pids+=($!)
 sleep 1

@@ -33,10 +33,27 @@
       { label: 'Change picture...', onclick: () => picker.click() },
       conn.you.avatar ? { label: 'Remove picture', onclick: () => conn.setAvatar(null).catch((err) => (voice.error = err.message)) } : null])
   }
+  // A picture is shown small: anything bigger is cut square and made 256
+  // pixels across before it's sent (moving GIFs go as they are).
+  async function shrink(f) {
+    if (f.type === 'image/gif') return f
+    try {
+      const img = await createImageBitmap(f)
+      const side = Math.min(img.width, img.height)
+      if (side <= 256 && f.size < 300_000) return f
+      const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 })
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256)
+      const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.9))
+      return new File([blob], 'picture.webp', { type: 'image/webp' })
+    } catch {
+      return f
+    }
+  }
+
   async function picked(e) {
     const f = e.target.files[0]
     e.target.value = ''
-    if (f) conn.setAvatar(f).catch((err) => (voice.error = err.message))
+    if (f) conn.setAvatar(await shrink(f)).catch((err) => (voice.error = err.message))
   }
 </script>
 
@@ -51,8 +68,9 @@
         <span class="room">#{roomName} · {voice.conn?.serverName || ''}</span>
       </div>
       <div class="buttons">
-        <button class:on={voice.muted} title={voice.muted ? 'Unmute' : 'Mute'} onclick={() => voice.toggleMute()}>
+        <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push-to-talk: hold your key to talk)' : 'Mute'} onclick={() => voice.toggleMute()}>
           {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
+          {#if voice.inputMode === 'ptt' && !voice.muted}<span class="ptt" class:down={voice.pttDown}>PTT</span>{/if}
         </button>
         <button class:on={voice.deafened} title={voice.deafened ? 'Undeafen' : 'Deafen (hear nobody, and mute)'} onclick={() => voice.toggleDeafen()}>
           {#if voice.deafened}<HeadphoneOff size={I} />{:else}<Headphones size={I} />{/if}
@@ -105,4 +123,9 @@
   .me button { width: 34px; }
   .err { margin: 0; font-size: 12px; color: var(--highlight); display: flex; gap: 4px; align-items: flex-start; }
   .err button { background: none; padding: 0 4px; width: auto; }
+  /* The mic button lights while your voice goes out; push-to-talk shows PTT. */
+  .buttons button.talk { box-shadow: inset 0 -3px 0 var(--good); }
+  .buttons button { position: relative; }
+  .ptt { position: absolute; top: -6px; right: -6px; font-size: 8px; font-weight: 800; padding: 1px 3px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+  .ptt.down { background: var(--good); color: #102; }
 </style>

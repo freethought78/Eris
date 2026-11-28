@@ -14,6 +14,7 @@
   import { voice } from './lib/voice.svelte.js'
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
+  import AskBox from './lib/AskBox.svelte'
   import { diag } from './lib/diag.svelte.js'
   import { httpBase } from './lib/conn.svelte.js'
   import logo from '../build/icon.svg'
@@ -437,6 +438,7 @@
 {/if}
 
 <ContextMenu />
+<AskBox />
 
 <div class="layout">
   <nav class="servers">
@@ -506,7 +508,9 @@
           <button class="primary" disabled={startingLocal} onclick={startLocal}>{startingLocal ? 'Starting...' : 'Start server'}</button>
         </div>
       {:else if conn.error}
-        <div class="banner bad">{conn.error} <button class="x" onclick={() => (conn.error = '')}>×</button></div>
+        <div class="banner bad">{conn.error}
+          {#if conn.status === 'rejected'}<button class="danger" onclick={() => remove(conn.entry.address)}>Remove this server</button>{/if}
+          <button class="x" onclick={() => (conn.error = '')}>×</button></div>
       {/if}
       {#if stream.notice}
         <div class="banner">{stream.notice} <button class="x" onclick={() => (stream.notice = '')}>×</button></div>

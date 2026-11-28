@@ -7,8 +7,9 @@
 
   let devices = $state(null)
 
-  onMount(async () => {
-    devices = await voice.listDevices()
+  onMount(() => {
+    voice.listDevices().then((d) => (devices = d))
+    return () => voice.stopMicTest() // leaving Settings ends a test
   })
 
   // The device in use: the one picked here, else the system's default (or,
@@ -89,7 +90,10 @@
             <div class="mark" style="left: {pct(voice.sensitivity)}%"></div>
           </div>
           <input type="range" min="-80" max="-10" step="1" value={voice.sensitivity} oninput={(e) => voice.setSensitivity(Number(e.target.value))} aria-label="Sensitivity" />
-          <span class="muted small hint">Your voice goes out when it's louder than the line ({voice.sensitivity} dB). Speak and watch the bar: set the line just below it, above the quiet between your words. {voice.state ? '' : 'The bar moves while you are in a room\'s voice.'}</span>
+          <span class="muted small hint">Your voice goes out when it's louder than the line ({voice.sensitivity} dB). Speak and watch the bar: set the line just below it, above the quiet between your words. </span>
+          {#if !voice.state}
+            <button class="test" onclick={() => (voice.testing ? voice.stopMicTest() : voice.startMicTest())}>{voice.testing ? 'Stop the test' : 'Test my microphone'}</button>
+          {/if}
         {:else}
           <div class="ptt">
             <button onclick={catchKey}>{catching ? 'Press a key...' : keyName(voice.pttKey)}</button>
@@ -120,6 +124,7 @@
   .meter .bar { height: 100%; background: var(--muted); transition: width 0.08s; }
   .meter .bar.on { background: var(--good); }
   .meter .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
+  .test { justify-self: start; padding: 4px 12px; font-size: 13px; }
   .ptt { display: flex; align-items: center; gap: 10px; }
   .ptt button { min-width: 140px; }
 </style>

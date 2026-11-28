@@ -20,3 +20,10 @@ export const menu = new Menu()
 
 // The reactions offered first (any emoji can be typed as a reaction too).
 export const QUICK_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🎉', '🔥', '👀']
+
+// ...and the rest on offer (More reactions).
+export const MORE_EMOJI = [
+  '😀', '😁', '😅', '🤣', '😊', '😍', '😘', '😎', '🤔', '🙄', '😏', '😴', '😬', '😭', '😡', '🤯',
+  '🥳', '🤩', '😱', '🥺', '🙏', '👏', '🙌', '💪', '👎', '👌', '✌️', '🤝', '👋', '💯', '✅', '❌',
+  '⭐', '💀', '👻', '🤖', '🐐', '🍕', '🍺', '☕', '🎮', '🏆', '🎲', '🃏', '♟️', '🎯', '💔', '🫡',
+]

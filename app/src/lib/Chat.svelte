@@ -12,7 +12,7 @@
   import { onDestroy, tick } from 'svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
-  import { menu, QUICK_EMOJI } from './menu.svelte.js'
+  import { menu, QUICK_EMOJI, MORE_EMOJI } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
   import Table from './Table.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
@@ -268,8 +268,9 @@
   // Enter, Tab or a click puts the name in.
   function typed() {
     const caret = input?.selectionStart ?? text.length
-    const m = /(^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(text.slice(0, caret))
-    if (!m) {
+    // After @: the start of a name, spaces included (names can have them).
+    const m = /(^|\s)@([^@\n]{0,32})$/u.exec(text.slice(0, caret))
+    if (!m || (m[2].includes(' ') && !conn.members.some((x) => x.name.toLowerCase().startsWith(m[2].toLowerCase())))) {
       suggest = { list: [], at: -1, i: 0 }
       return
     }
@@ -321,6 +322,7 @@
     const sel = window.getSelection()?.toString()
     menu.open(e, [
       { emojis: QUICK_EMOJI, onpick: (em) => react(m, em) },
+      { label: 'More reactions...', onclick: () => moreReactions(e, m) },
       { label: 'Reply', onclick: () => reply(m) },
       sel ? { label: 'Copy selection', onclick: () => navigator.clipboard.writeText(sel) } : null,
       m.text ? { label: 'Copy text', onclick: () => navigator.clipboard.writeText(m.text) } : null,
@@ -328,6 +330,10 @@
       mine || staff ? 'sep' : null,
       mine || staff ? { label: 'Delete message...', danger: true, onclick: () => remove(m) } : null,
     ])
+  }
+
+  function moreReactions(e, m) {
+    menu.open(e, [{ emojis: MORE_EMOJI, onpick: (em) => react(m, em) }])
   }
 
   const who = (ids) => ids.map((id) => conn.member(id)?.name || '?').join(', ')
@@ -357,14 +363,18 @@
   function parts(t) {
     const out = []
     let last = 0
-    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@[\p{L}\p{N}_.-]+/gu)) {
-      if (m[0][0] === '@') {
-        const name = m[0].slice(1).replace(/[.-]+$/, '')
-        const me = conn.you && name.toLowerCase() === conn.you.name.toLowerCase()
-        if (!me && name.toLowerCase() !== 'everyone' && !conn.members.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue
+    // Names after @ are matched whole, longest first (they can have spaces).
+    const names = [...conn.members.map((x) => x.name), 'everyone'].sort((a, b) => b.length - a.length)
+    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@/gu)) {
+      if (m[0] === '@') {
+        if (m.index < last) continue
+        const rest = t.slice(m.index + 1).toLowerCase()
+        const name = names.find((n) => rest.startsWith(n.toLowerCase()) && !/[\p{L}\p{N}_]/u.test(rest[n.length] || ''))
+        if (!name) continue
+        const me = (conn.you && name.toLowerCase() === conn.you.name.toLowerCase()) || name === 'everyone'
         if (m.index > last) out.push({ text: t.slice(last, m.index) })
-        out.push({ mention: '@' + name, me: me || name.toLowerCase() === 'everyone' })
-        last = m.index + name.length + 1
+        out.push({ mention: '@' + t.slice(m.index + 1, m.index + 1 + name.length), me })
+        last = m.index + 1 + name.length
         continue
       }
       if (m.index > last) out.push({ text: t.slice(last, m.index) })
@@ -572,7 +582,7 @@
           {/if}
           {#if m.id && editing !== m.id}
             <div class="tools">
-              <button onclick={(e) => menu.open(e, [{ emojis: QUICK_EMOJI, onpick: (em) => react(m, em) }])} title="React">☺</button>
+              <button onclick={(e) => menu.open(e, [{ emojis: QUICK_EMOJI, onpick: (em) => react(m, em) }, { label: 'More reactions...', onclick: () => moreReactions(e, m) }])} title="React">☺</button>
               <button onclick={() => reply(m)} title="Reply">↩</button>
               {#if m.member_id === conn.you?.id}<button onclick={() => startEdit(m)} title="Edit">✎</button>{/if}
               {#if m.member_id === conn.you?.id || staff}<button onclick={() => remove(m)} title="Delete">🗑</button>{/if}
@@ -711,9 +721,9 @@
   .pic img { max-width: min(420px, 100%); max-height: 320px; border-radius: var(--radius); display: block; }
   .file { display: inline-flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin: 4px 0; max-width: 420px; }
   .file .icon { font-size: 22px; }
-  .file.media { display: grid; gap: 6px; max-width: 440px; }
-  .file.media .row2 { display: flex; align-items: center; gap: 8px; }
-  .file.media audio { width: 320px; height: 36px; }
+  .file.media { display: grid; gap: 6px; max-width: min(440px, 100%); min-width: 0; }
+  .file.media .row2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .file.media audio { width: 320px; max-width: 100%; min-width: 0; flex: 1 1 auto; height: 36px; }
   .file.media video { width: 100%; max-height: 320px; border-radius: 4px; background: #000; }
   .fname { font-weight: 600; word-break: break-all; }
   .compose { padding: 0 18px 16px; }
