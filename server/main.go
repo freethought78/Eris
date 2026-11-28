@@ -81,6 +81,7 @@ func main() {
 	logFileWriter = logFile
 	program, _ = thisProgram()
 	hub := newHub(store)
+	go hub.sweepRooms(2 * time.Minute)
 	ctl := &control{started: time.Now(), dataDir: dir, stop: make(chan string, 1), restart: make(chan string, 1),
 		ask: make(chan struct{}, 1), checking: !*noCheck}
 	mux := routes(store, hub)
@@ -253,6 +254,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 	mux := http.NewServeMux()
 	chatRoutes(mux, store, hub)
 	memberRoutes(mux, store, hub)
+	emojiRoutes(mux, store, hub)
 	mux.HandleFunc("GET /api/info", infoHandler(store))
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

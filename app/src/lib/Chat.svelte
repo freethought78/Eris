@@ -12,9 +12,10 @@
   import { onDestroy, tick } from 'svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
-  import { menu, QUICK_EMOJI, MORE_EMOJI } from './menu.svelte.js'
+  import { menu, QUICK_EMOJI } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
   import Table from './Table.svelte'
+  import EmojiPicker from './EmojiPicker.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
 
@@ -35,6 +36,7 @@
   let editText = $state('')
   let replying = $state(null) // the message being answered
   let suggest = $state({ list: [], at: -1, i: 0 }) // @name suggestions while typing
+  let emojiAt = $state(null) // {at: {x, y}, onpick}: the emoji picker open
   let password = $state('')
   let dragging = $state(false)
   let list = $state(null)
@@ -97,6 +99,40 @@
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+
+  // Popping a video out: its own window, to move and size apart from Eris
+  // (double-click: fullscreen); it closes when that video ends.
+  const popped = new Map() // key -> window
+  function popOut(v) {
+    const old = popped.get(v.key)
+    if (old && !old.closed) return old.focus()
+    const w = window.open('', 'eris-pop-' + v.key.replace(/[^a-z0-9]/gi, '-'))
+    if (!w) return
+    const d = w.document
+    d.title = v.label + ' - Eris'
+    d.body.style.cssText = 'margin:0;background:#000;height:100vh;overflow:hidden'
+    const video = d.createElement('video')
+    video.autoplay = true
+    video.muted = true // the sound keeps playing in Eris
+    video.playsInline = true
+    video.style.cssText = `width:100%;height:100%;object-fit:contain;display:block${v.mirror ? ';transform:scaleX(-1)' : ''}`
+    video.srcObject = new MediaStream([v.track.mediaStreamTrack])
+    video.ondblclick = () => (d.fullscreenElement ? d.exitFullscreen() : video.requestFullscreen())
+    d.body.appendChild(video)
+    popped.set(v.key, w)
+  }
+  $effect(() => {
+    const keys = new Set(videos.map((v) => v.key))
+    for (const [k, w] of popped) {
+      if (!keys.has(k) || w.closed) {
+        if (!w.closed) w.close()
+        popped.delete(k)
+      }
+    }
+  })
+  $effect(() => () => {
+    for (const w of popped.values()) if (!w.closed) w.close() // leaving the room
+  })
 
   function full(el) {
     if (document.fullscreenElement) document.exitFullscreen()
@@ -333,7 +369,21 @@
   }
 
   function moreReactions(e, m) {
-    menu.open(e, [{ emojis: MORE_EMOJI, onpick: (em) => react(m, em) }])
+    emojiAt = { at: { x: e.clientX + 176, y: e.clientY }, onpick: (em) => react(m, em) }
+  }
+
+  // The emoji button beside Send: the picker, putting the emoji where you type.
+  function emojiButton(e) {
+    const r = e.currentTarget.getBoundingClientRect()
+    const caret = input?.selectionStart ?? text.length
+    emojiAt = {
+      at: { x: r.right, y: r.top },
+      onpick: (em) => {
+        text = text.slice(0, caret) + em + text.slice(caret)
+        const pos = caret + em.length
+        requestAnimationFrame(() => (input?.focus(), input?.setSelectionRange(pos, pos)))
+      },
+    }
   }
 
   const who = (ids) => ids.map((id) => conn.member(id)?.name || '?').join(', ')
@@ -365,7 +415,16 @@
     let last = 0
     // Names after @ are matched whole, longest first (they can have spaces).
     const names = [...conn.members.map((x) => x.name), 'everyone'].sort((a, b) => b.length - a.length)
-    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@/gu)) {
+    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@|:[a-z0-9_]{2,32}:/gu)) {
+      if (m[0][0] === ':' && m[0].length > 1) {
+        // The server's own emoji, :name:
+        const name = m[0].slice(1, -1)
+        if (m.index < last || !conn.emoji.some((x) => x.name === name)) continue
+        if (m.index > last) out.push({ text: t.slice(last, m.index) })
+        out.push({ emoji: name })
+        last = m.index + m[0].length
+        continue
+      }
       if (m[0] === '@') {
         if (m.index < last) continue
         const rest = t.slice(m.index + 1).toLowerCase()
@@ -384,6 +443,18 @@
     if (last < t.length) out.push({ text: t.slice(last) })
     return out
   }
+
+  // YouTube links: a preview (its picture and ▶) that plays in the chat
+  // when clicked (YouTube's privacy-enhanced player).
+  function youtube(t) {
+    const out = []
+    for (const m of (t || '').matchAll(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})([^\s]*)/g)) {
+      const start = /[?&#]t=(\d+)/.exec(m[2])?.[1]
+      if (!out.some((x) => x.id === m[1])) out.push({ id: m[1], start: start ? Number(start) : 0 })
+    }
+    return out.slice(0, 3)
+  }
+  let playing = $state({}) // message id + video id -> playing
 
   const isImage = (f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type)
   const isAudio = (f) => /^audio\/(mpeg|mp3|ogg|wav|x-wav|wave|mp4|x-m4a|aac|flac|x-flac|webm|opus)$/.test(f.type)
@@ -411,6 +482,7 @@
             <span>{big.label}</span>
             <span class="grow"></span>
             <button title="Fullscreen (or double-click)" onclick={() => full(stageEl)}><Maximize size={15} /></button>
+            <button title="Pop out into its own window" onclick={() => popOut(big)}>⧉</button>
             {#if big.kind === 'share' && !big.local}<button onclick={() => voice.unwatch()}>Stop watching</button>{/if}
             <button title="Back to small" onclick={() => (focus = 'none')}><Minimize size={15} /></button>
           </div>
@@ -425,6 +497,7 @@
             </button>
             <span class="tname">{v.label}</span>
             <button class="tfull" title="Fullscreen" onclick={(e) => full(e.currentTarget.parentElement)}><Maximize size={13} /></button>
+            <button class="tfull tpop" title="Pop out into its own window" onclick={() => popOut(v)}>⧉</button>
           </div>
         {/each}
       </div>
@@ -543,9 +616,19 @@
             <div class="muted small">Enter to save, Escape to cancel</div>
           {:else if m.text}
             <div class="text">
-              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
+              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
             </div>
           {/if}
+          {#each youtube(m.text) as y (y.id)}
+            {#if playing[m.id + y.id]}
+              <iframe class="yt" src={`https://www.youtube-nocookie.com/embed/${y.id}?autoplay=1${y.start ? '&start=' + y.start : ''}`} title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+            {:else}
+              <button class="ytcard" title="Play it here" onclick={() => (playing[m.id + y.id] = true)}>
+                <img src={`https://i.ytimg.com/vi/${y.id}/hqdefault.jpg`} alt="" loading="lazy" onload={() => atBottom && toBottom()} />
+                <span class="ytplay">▶</span>
+              </button>
+            {/if}
+          {/each}
           {#each m.files as f (f.id)}
             {#if isImage(f)}
               <button class="pic" onclick={() => (preview = conn.fileUrl(f.id))} title={f.name}>
@@ -576,7 +659,7 @@
           {#if m.reactions?.length}
             <div class="reacts">
               {#each m.reactions as r (r.emoji)}
-                <button class:mine={r.members.includes(conn.you?.id)} title={who(r.members)} onclick={() => react(m, r.emoji)}>{r.emoji} {r.members.length}</button>
+                <button class:mine={r.members.includes(conn.you?.id)} title={who(r.members)} onclick={() => react(m, r.emoji)}>{#if /^:[a-z0-9_]+:$/.test(r.emoji) && conn.emojiUrl(r.emoji.slice(1, -1))}<img class="remoji" src={conn.emojiUrl(r.emoji.slice(1, -1))} alt={r.emoji} />{:else}{r.emoji}{/if} {r.members.length}</button>
               {/each}
             </div>
           {/if}
@@ -619,6 +702,7 @@
         <button class="attach" title={`Attach files (up to ${conn.maxFileMB} MB each)`} onclick={() => picker.click()}>+</button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} placeholder={`Message ${title}`}></textarea>
+        <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
@@ -630,6 +714,7 @@
     <aside class="sidepane" style="width: {sideW}px">{@render media()}</aside>
   {/if}
   </div>
+  {#if emojiAt}<EmojiPicker {conn} at={emojiAt.at} onpick={emojiAt.onpick} onclose={() => (emojiAt = null)} />{/if}
   {#if dragging}<div class="dropzone">Drop files to send them to {title}</div>{/if}
   {#if preview}
     <button class="lightbox" onclick={() => (preview = null)}><img src={preview} alt="" /></button>
@@ -685,6 +770,7 @@
   .tname { position: absolute; left: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.6); padding: 1px 6px; border-radius: 4px; font-size: 12px; pointer-events: none; }
   .tfull { position: absolute; right: 4px; top: 4px; padding: 3px; display: none; place-items: center; background: rgba(0, 0, 0, 0.6); border: none; }
   .tile:hover .tfull { display: grid; }
+  .tpop { right: 32px !important; font-size: 13px; line-height: 1; }
   header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
@@ -706,6 +792,15 @@
   .quote b { color: var(--text); }
   .mention { background: rgba(91, 127, 224, 0.25); border-radius: 3px; padding: 0 2px; }
   .mention.me { background: rgba(240, 165, 0, 0.3); }
+  .ytcard { position: relative; display: block; padding: 0; border: none; background: #000; border-radius: 8px; overflow: hidden; width: min(400px, 100%); aspect-ratio: 16 / 9; margin-top: 4px; }
+  .ytcard img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ytplay { position: absolute; inset: 0; margin: auto; width: 64px; height: 44px; border-radius: 12px; background: rgba(230, 30, 30, 0.9); color: #fff; font-size: 22px; display: grid; place-items: center; }
+  .ytcard:hover .ytplay { background: #f00; }
+  .yt { display: block; width: min(560px, 100%); aspect-ratio: 16 / 9; border: none; border-radius: 8px; margin-top: 4px; background: #000; }
+  .cemoji { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; }
+  .remoji { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; }
+  .emojibtn { padding: 4px 6px; font-size: 18px; line-height: 1; background: none; border: none; filter: grayscale(0.4); }
+  .emojibtn:hover { filter: none; background: var(--surface-2); }
   .reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
   .reacts button { padding: 1px 7px; font-size: 13px; border-radius: 10px; background: var(--surface-2); border: 1px solid transparent; }
   .reacts button.mine { border-color: var(--focus); background: rgba(91, 127, 224, 0.2); }

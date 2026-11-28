@@ -77,14 +77,27 @@ link, and you join as a new member.
   `@everyone` reaches the whole room. Names with spaces work too. Messages for you are highlighted, the room shows a
   red count, and you get a desktop notification unless you're looking at that room.
 - **You:** click your name at the bottom left for your status (**Online**, **Away**, **Busy**,
-  or **Invisible**, which shows you offline to others) and your picture (up to 1 MB). After
-  10 minutes away from the keyboard and mouse you show as Away, and Online again when you
-  come back.
+  or **Invisible**, which shows you offline to others) and your picture: any picture, any
+  size, moving GIFs too; drag and zoom it to choose what shows in the circle. After 10
+  minutes away from the keyboard, mouse and game controllers you show as Away (never while
+  playing Play Together), and Online again when you come back.
 - **Others:** click someone in the members list for their card (message, mention); right-click
   them (there, under a room's voice, or a direct message) for the same as a menu.
 - **Direct messages:** from someone's card or menu, **Message**.
   Only the two of you can see it, not even the server's owner. It's listed under *Direct
   messages*, and its voice works like a room's, so double-click it to call.
+- **Whisper:** from someone's menu, **Whisper...**: a private message that makes a soft sound
+  for them. Private messages to you sound like that, and mentions chime (unless you're
+  looking at them; Settings, Voice & video turns sounds off).
+- **Calls:** from someone's menu or card, **Call**: a private room for the two of you opens
+  (it disappears when you've both left) and they hear their ringtone, with **Accept** or
+  **Decline**. Add more people from the room's ⚙. Your ringtone (what you hear when called)
+  is in Settings, Voice & video: try the built-in ones, or choose a sound file of your own.
+- **Emoji:** 😀 beside **Send** opens them all, with search. The ★ tab is the server's own
+  emoji: anyone can add a picture (any size, moving GIFs too) and use it as `:name:` in
+  messages and as a reaction. Right-click yours to remove it (the owner and admins can
+  remove any).
+- **YouTube links** show the video's picture; click ▶ to play it right in the chat.
 - Links open in your browser. A dot next to a room means there's something new in it.
 
 ## Talking, cameras and sharing your screen
@@ -123,7 +136,17 @@ link, and you join as a new member.
 
 ## Settings
 
-**⚙** (bottom left, or in the panel under the rooms) opens Settings:
+**⚙** (bottom left, or in the panel under the rooms) opens Settings. Also:
+
+- **Sizes:** Shift+wheel (or Ctrl with +, - or 0) makes everything bigger or smaller; over
+  the members list, Shift+wheel sizes just the list. The window opens again where and how
+  you left it (maximized too).
+- **Closing the window** keeps Eris running (a call goes on): open it again from its tray
+  icon, or by starting Eris; quit from the tray icon's menu (Settings, About Eris turns
+  this off). The tray icon, and the taskbar button on Windows, show a green dot while your
+  voice is going out, dim green in a call, red when muted.
+- **Videos in their own window:** ⧉ on a camera or a shared screen pops it out, to move and
+  size apart from Eris.
 
 - **Voice & video:** your microphone, speakers and camera. Echo cancellation and noise
   suppression are always on.
@@ -158,12 +181,19 @@ The server comes with the app, on Linux and Windows.
 **Members:** as owner, click someone in the members list to **Make admin** (or back to
 member). The owner and admins can **Remove** someone (they can join again with the link, as
 a new member) or **Ban** them (they can't join again from their internet address); admins
-can remove members but not other admins. **Bans...** under the members list shows who's
+can remove members but not other admins. The same people can **change someone's
+picture** from their card. **Bans...** under the members list shows who's
 banned, to lift a ban.
 
 As owner, **Settings, Server: (name)** also sets the server's **icon**, which everyone sees in
 their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
 it or makes it private.
+
+**Rooms (everyone):** anyone can add a room with **+**; it's theirs (its ⚙ changes it and
+who's allowed in), and rooms members make disappear once everyone has left (the owner and
+admins choose that per room, for a game night or a call). Private rooms are listed under
+*Private*, and a members-list room is only shown to the people on its list, with who's
+allowed in listed under it (grey while they're not in the call).
 
 **Updates:** the server checks for a new version every hour and installs it as soon as
 nobody is streaming; members' apps reconnect by themselves. *Check for updates* does it
@@ -196,8 +226,10 @@ game's rules: you play by the rules you agree on, as at a real table.
   to anyone else, and shuffles and dice are rolled by the server, so they're fair). Drag a
   card from your hand onto the table to play it (hold Shift to play it face down).
 - **Dice:** double-click (or R) to roll; everyone sees who rolled what.
-- **Keys:** F turn over, R roll, Q and E turn, Delete, WASD look around, + and - zoom,
-  C (or **Centre**) to see everything on the table.
+- **Keys:** F turn over, R roll, Q and E turn (by the **Turn by** steps at the top: 90° down
+  to 5°), Delete, WASD look around, + and - zoom, C (or **Centre**) to see everything.
+- **Resetting the table** (right-click it) clears everything for everyone: the room's
+  owner, the server's owner and admins can.
 - You see everyone's pointer moving on the table.
 
 ## Playing together
@@ -241,4 +273,5 @@ your main screen, and its sound, for playing together.
   dev app with its own dev server (a copy of your real server's data), without touching
   your installed Eris. A dev server never installs a release over itself.
 - **Tests:** `go test ./...` in `server/` and `helper/`; `app/test-e2e.sh` runs a server
-  and two apps end to end on one PC (chat, files and a stream test).
+  and two apps end to end on one PC (chat, files and a stream test); `app/test-calls.sh`
+  tests calling, ringing and the call's room vanishing.

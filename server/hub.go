@@ -174,7 +174,8 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	if h.lk != nil {
 		voiceOn, _ = h.lk.enabled()
 	}
-	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "rooms": rooms, "voice": voice,
+	emoji, _ := h.store.Emojis()
+	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash}}), nil
 }
 
@@ -398,14 +399,21 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		h.sendRoomsTo(c.who().ID)
 	case "room-create", "room-update", "room-delete":
-		if c.who().Role != "owner" && c.who().Role != "admin" {
-			fail(errors.New("only the owner and admins change rooms"))
+		if in.Type != "room-create" && !h.store.canChangeRoom(c.who(), in.ID) {
+			fail(errors.New("only the room's owner, the server's owner and admins change a room"))
 			return
+		}
+		if !staff(c.who()) {
+			in.Room.Temporary = true // members' rooms vanish when empty
 		}
 		var err error
 		switch in.Type {
 		case "room-create":
-			_, err = h.store.CreateRoom(in.Room)
+			var id int64
+			id, err = h.store.CreateRoom(c.who(), in.Room)
+			if err == nil {
+				c.send <- encode(map[string]any{"type": "room-created", "id": id})
+			}
 		case "room-update":
 			err = h.store.UpdateRoom(in.ID, in.Room)
 		default:
@@ -449,6 +457,14 @@ func (h *Hub) handle(c *client, in inMsg) {
 			return
 		}
 		h.memberChanged(c.who().ID)
+	case "call", "call-decline", "whisper":
+		h.calls(c, in)
+	case "emoji-delete":
+		if err := h.store.RemoveEmoji(c.who(), in.Text); err != nil {
+			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
+			return
+		}
+		h.sendEmoji()
 	case "member-role", "member-remove", "bans", "unban":
 		h.moderate(c, in)
 	case "table-open", "table-close", "table-op", "table-pointer":

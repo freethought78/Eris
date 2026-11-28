@@ -36,6 +36,12 @@ func (s *Store) initSocial() error {
 		!strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
+	// Rooms' owners (who made them) and rooms that vanish when empty.
+	for _, col := range []string{`ALTER TABLE rooms ADD COLUMN owner_id INTEGER NOT NULL DEFAULT 0`, `ALTER TABLE rooms ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0`} {
+		if _, err := s.db.Exec(col); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return err
+		}
+	}
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS reactions (
 		message_id INTEGER NOT NULL, member_id INTEGER NOT NULL, emoji TEXT NOT NULL, at INTEGER NOT NULL,
 		PRIMARY KEY (message_id, member_id, emoji));
@@ -109,7 +115,8 @@ func (s *Store) reactions(messageID int64) ([]Reaction, error) {
 // message's room and reactions after.
 func (s *Store) React(m Member, id int64, emoji string, on bool) (int64, []Reaction, error) {
 	emoji = strings.TrimSpace(emoji)
-	if emoji == "" || len(emoji) > 32 || utf8.RuneCountInString(emoji) > 8 {
+	custom := strings.HasPrefix(emoji, ":") && strings.HasSuffix(emoji, ":") && emojiName.MatchString(strings.Trim(emoji, ":"))
+	if emoji == "" || (!custom && (len(emoji) > 32 || utf8.RuneCountInString(emoji) > 8)) {
 		return 0, nil, errors.New("a reaction is one emoji")
 	}
 	var room int64
@@ -162,4 +169,53 @@ func (s *Store) OpenDM(m Member, otherID int64) (int64, error) {
 		return 0, err
 	}
 	return id, nil
+}
+
+// calls handles calling someone (a private room for the two, that vanishes
+// when empty; they're rung), declining, and whispers (a private message
+// that sounds for them).
+func (h *Hub) calls(c *client, in inMsg) {
+	me := c.who()
+	fail := func(err error) { c.send <- encode(map[string]any{"type": "error", "error": err.Error()}) }
+	other, ok := h.store.ByID(in.To)
+	if !ok || other.ID == me.ID {
+		fail(errors.New("no such member"))
+		return
+	}
+	switch in.Type {
+	case "call":
+		h.mu.Lock()
+		online := len(h.clients[other.ID]) > 0
+		h.mu.Unlock()
+		if !online {
+			fail(errors.New(other.Name + " isn't online"))
+			return
+		}
+		name := trimRunes("Call: "+me.Name+" & "+other.Name, 32)
+		id, err := h.store.CreateRoom(me, RoomSettings{Name: name, Private: "list", Allowed: []int64{other.ID}, Temporary: true})
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.sendRoomsTo(me.ID)
+		h.sendRoomsTo(other.ID)
+		c.send <- encode(map[string]any{"type": "call-started", "room_id": id, "to": other.ID})
+		h.toMember(other.ID, encode(map[string]any{"type": "call-incoming", "room_id": id, "from": me.ID}))
+	case "call-decline":
+		h.toMember(other.ID, encode(map[string]any{"type": "call-declined", "room_id": in.RoomID, "from": me.ID}))
+	case "whisper":
+		id, err := h.store.OpenDM(me, other.ID)
+		if err != nil {
+			fail(err)
+			return
+		}
+		m, err := h.store.AddMessage(me, id, in.Text, nil, 0)
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.sendRoomsTo(me.ID)
+		h.sendRoomsTo(other.ID)
+		h.toRoom(id, encode(map[string]any{"type": "message", "message": m}))
+	}
 }

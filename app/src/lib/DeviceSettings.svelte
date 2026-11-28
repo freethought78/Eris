@@ -4,6 +4,7 @@
   // microphone (kept on this PC). Echo cancellation is on.
   import { onMount } from 'svelte'
   import { voice } from './voice.svelte.js'
+  import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn } from './sounds.js'
 
   let devices = $state(null)
 
@@ -53,6 +54,28 @@
     ['audiooutput', 'Speakers or headphones'],
     ['videoinput', 'Camera'],
   ]
+
+  // Ringtone (yours: what you hear when called) and message sounds.
+  let tone = $state(ringtoneChoice())
+  let sounds = $state(soundsOn())
+  let toneNote = $state('')
+  function tryTone() {
+    const stop = ring(tone)
+    setTimeout(stop, 3000)
+  }
+  async function ownTone() {
+    const f = await new Promise((resolve) => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/*' })
+      input.onchange = () => resolve(input.files[0] || null)
+      input.oncancel = () => resolve(null)
+      input.click()
+    })
+    if (!f) return
+    await saveOwnRingtone(f)
+    tone = 'own'
+    setRingtoneChoice('own')
+    toneNote = `Your ringtone: ${f.name}`
+  }
 </script>
 
 <div class="devices">
@@ -101,6 +124,19 @@
           </div>
         {/if}
       </div>
+      <label>
+        Ringtone (what you hear when someone calls you)
+        <span class="tone">
+          <select value={tone} onchange={(e) => ((tone = e.target.value), setRingtoneChoice(tone))}>
+            {#each Object.entries(RINGTONES) as [k, r] (k)}<option value={k}>{r.name}</option>{/each}
+            <option value="own">My own sound</option>
+          </select>
+          <button type="button" onclick={tryTone}>▶ Try</button>
+          <button type="button" onclick={ownTone}>Choose a sound file...</button>
+        </span>
+        {#if toneNote}<span class="muted small hint">{toneNote}</span>{/if}
+      </label>
+      <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Messages to me make a sound (a whisper for private messages, a chime for mentions)</label>
       <p class="muted small">Echo cancellation is on. Changes apply straight away, also in a call.</p>
     {/if}
 </div>
@@ -125,6 +161,9 @@
   .meter .bar.on { background: var(--good); }
   .meter .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
   .test { justify-self: start; padding: 4px 12px; font-size: 13px; }
+  .tone { display: flex; gap: 6px; align-items: center; font-weight: 400; }
+  .tone select { flex: 1; }
+  .tone button { padding: 5px 10px; font-size: 13px; }
   .ptt { display: flex; align-items: center; gap: 10px; }
   .ptt button { min-width: 140px; }
 </style>

@@ -23,8 +23,6 @@ import (
 
 var statuses = map[string]bool{"online": true, "away": true, "busy": true, "invisible": true}
 
-const maxAvatar = 1 << 20
-
 func (s *Store) initMembers() error {
 	for _, col := range []string{
 		`ALTER TABLE members ADD COLUMN status TEXT NOT NULL DEFAULT 'online'`,
@@ -37,6 +35,9 @@ func (s *Store) initMembers() error {
 		}
 	}
 	if err := s.initTables(); err != nil {
+		return err
+	}
+	if err := s.initEmoji(); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS bans (
@@ -56,16 +57,18 @@ func (s *Store) SetStatus(id int64, status string) error {
 	return err
 }
 
-// SetAvatar stores a member's picture (nil removes it); it returns its new
-// name (a hash, so apps fetch it again when it changes).
-func (s *Store) SetAvatar(id int64, typ string, body []byte) (string, error) {
+// SetAvatar stores a member's picture, cut to the chosen square and made
+// small (avatarimg.go); nil removes it. It returns the picture's new name (a
+// hash, so apps fetch it again when it changes).
+func (s *Store) SetAvatar(id int64, body []byte, crop Crop) (string, error) {
 	var old string
 	_ = s.db.QueryRow(`SELECT avatar FROM members WHERE id = ?`, id).Scan(&old)
 	name := ""
 	if body != nil {
-		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}[typ]
-		if ext == "" {
-			return "", errors.New("a picture is PNG, JPEG, WebP or GIF")
+		var ext string
+		var err error
+		if body, ext, err = makeAvatar(body, crop); err != nil {
+			return "", err
 		}
 		sum := sha256.Sum256(body)
 		name = hex.EncodeToString(sum[:8]) + "." + ext
@@ -102,6 +105,11 @@ func (s *Store) SetRole(by Member, id int64, role string) (Member, error) {
 	}
 	m.Role = role
 	return m, nil
+}
+
+// canManage: the owner manages anyone but themself; admins manage members.
+func canManage(by, m Member) bool {
+	return m.ID != by.ID && m.Role != "owner" && (by.Role == "owner" || (by.Role == "admin" && m.Role == "member"))
 }
 
 // Remove takes a member off the server (their token stops working); with
@@ -188,28 +196,46 @@ var errBanned = errors.New("you're banned from this server")
 
 // memberRoutes adds the avatar endpoints.
 func memberRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
+	// POST /api/avatar?x=&y=&side= (the square to keep), and &member= for
+	// the owner or an admin changing someone else's picture.
 	mux.HandleFunc("POST /api/avatar", func(w http.ResponseWriter, r *http.Request) {
 		m, ok := authed(store, r)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAvatar))
+		q := r.URL.Query()
+		target := m.ID
+		if v := q.Get("member"); v != "" {
+			id, _ := strconv.ParseInt(v, 10, 64)
+			t, ok := store.ByID(id)
+			if !ok {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such member"})
+				return
+			}
+			if id != m.ID && !canManage(m, t) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the owner and admins change others' pictures (admins: members only)"})
+				return
+			}
+			target = id
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAvatarIn))
 		if err != nil {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "a picture is up to 1 MB"})
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "that picture is over 100 MB"})
 			return
 		}
+		num := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
 		var name string
 		if len(body) == 0 {
-			name, err = store.SetAvatar(m.ID, "", nil)
+			name, err = store.SetAvatar(target, nil, Crop{})
 		} else {
-			name, err = store.SetAvatar(m.ID, r.Header.Get("Content-Type"), body)
+			name, err = store.SetAvatar(target, body, Crop{X: num("x"), Y: num("y"), Side: num("side")})
 		}
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
-		hub.memberChanged(m.ID)
+		hub.memberChanged(target)
 		writeJSON(w, http.StatusOK, map[string]any{"avatar": name})
 	})
 	mux.HandleFunc("GET /api/avatar/{id}", func(w http.ResponseWriter, r *http.Request) {

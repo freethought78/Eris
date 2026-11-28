@@ -35,6 +35,15 @@
 
   let hand = $derived((version, [...objs.values()].filter((v) => v.hand).sort((a, b) => a.z - b.z)))
   const op = (o) => conn.tableOp(room.id, o)
+  // Turning: by this many degrees (kept on this PC).
+  let step = $state(Number(localStorage.getItem('eris-table-step')) || 90)
+  $effect(() => {
+    try {
+      localStorage.setItem('eris-table-step', String(step))
+    } catch {}
+  })
+  // Resetting the table: the room's owner, the server's owner and admins.
+  let canReset = $derived(conn.you?.role === 'owner' || conn.you?.role === 'admin' || room.owner === conn.you?.id)
   const name = (id) => conn.member(id)?.name || '?'
   const hue = (id) => (id * 137) % 360
 
@@ -373,8 +382,8 @@
       ...[6, 20, 4, 8, 10, 12].map((s) => ({ label: `Add a d${s}`, onclick: () => op({ op: 'add', kind: 'die', sides: s, x: c.x, y: c.y, color: '#f5f5f5' }) })),
       { label: 'Add a token', onclick: () => op({ op: 'add', kind: 'token', x: c.x, y: c.y, color: `hsl(${Math.floor(Math.random() * 360)} 70% 50%)` }) },
       { label: 'Add a note...', onclick: async () => { const t = await ask('The note says:'); if (t) op({ op: 'add', kind: 'note', text: t, x: c.x, y: c.y }) } },
-      'sep',
-      { label: 'Clear the table...', danger: true, onclick: () => confirm('Clear the whole table for everyone? Cards in hands go too.') && op({ op: 'clear' }) },
+      canReset ? 'sep' : null,
+      canReset ? { label: 'Reset the table...', danger: true, onclick: () => confirm('Reset the table for everyone? Everything on it goes, cards in hands too.') && op({ op: 'clear' }) } : null,
     ])
   }
 
@@ -407,8 +416,8 @@
     }
     if (v.kind === 'note' || v.kind === 'token') items.push({ label: v.kind === 'note' ? 'Edit...' : 'Label...', onclick: async () => { const t = await ask(v.kind === 'note' ? 'The note says:' : 'Label:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
     items.push('sep')
-    items.push({ label: 'Turn left (Q)', onclick: () => op({ op: 'rotate', ids, by: -90 }) })
-    items.push({ label: 'Turn right (E)', onclick: () => op({ op: 'rotate', ids, by: 90 }) })
+    items.push({ label: `Turn left ${step}° (Q)`, onclick: () => op({ op: 'rotate', ids, by: -step }) })
+    items.push({ label: `Turn right ${step}° (E)`, onclick: () => op({ op: 'rotate', ids, by: step }) })
     items.push({ label: v.locked ? 'Unlock' : 'Lock in place', onclick: () => op({ op: 'lock', ids, on: !v.locked }) })
     items.push({ label: 'Delete', danger: true, onclick: () => op({ op: 'delete', ids }) })
     menu.open(e, items)
@@ -435,8 +444,8 @@
     else if (!ids.length) return
     else if (k === 'f') op({ op: 'flip', ids: ids.filter((i) => objs.get(i).kind === 'card') })
     else if (k === 'r') op({ op: 'roll', ids: ids.filter((i) => objs.get(i).kind === 'die') })
-    else if (k === 'q') op({ op: 'rotate', ids, by: -90 })
-    else if (k === 'e') op({ op: 'rotate', ids, by: 90 })
+    else if (k === 'q') op({ op: 'rotate', ids, by: -step })
+    else if (k === 'e') op({ op: 'rotate', ids, by: step })
     else if (e.key === 'Delete') op({ op: 'delete', ids })
     else return
     e.preventDefault()
@@ -534,6 +543,8 @@
     <span class="who">At the table: {#each players as p, i (p)}{i ? ', ' : ''}<b>{name(p)}</b>{#if hands[p]} <span class="muted">({hands[p]} in hand)</span>{/if}{/each}</span>
     <button onclick={(e) => tableMenu(e)} title="Set out cards or dice, add pieces (or right-click the table)">+ Add</button>
     <button onclick={fit} title="Show everything on the table (C)">Centre</button>
+    <label class="step" title="How far Q and E (and the menu) turn things">Turn by
+      <select bind:value={step}>{#each [90, 45, 30, 15, 5] as d (d)}<option value={d}>{d}°</option>{/each}</select></label>
     <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom, C centre. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down).">?</span>
   </div>
   {#if toast}<div class="toast">{toast}</div>{/if}
@@ -555,6 +566,8 @@
   .top > * { pointer-events: auto; }
   .who { background: rgba(0, 0, 0, 0.45); padding: 4px 10px; border-radius: 12px; }
   .top button { padding: 3px 10px; font-size: 13px; }
+  .step { background: rgba(0, 0, 0, 0.45); padding: 2px 4px 2px 10px; border-radius: 12px; display: flex; align-items: center; gap: 6px; }
+  .step select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 1px 4px; }
   .help { cursor: help; background: rgba(0, 0, 0, 0.45); border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; }
   .toast { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.7); padding: 6px 14px; border-radius: 14px; font-size: 13px; pointer-events: none; }
   .toast.bad { background: var(--highlight); }

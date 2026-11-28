@@ -16,6 +16,7 @@
   import Settings from '@lucide/svelte/icons/settings'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
+  import { setPicture } from './picture.svelte.js'
 
   const I = 18 // icon size
 
@@ -25,35 +26,12 @@
   let roomName = $derived(voice.conn?.room(voice.roomId)?.name || '')
 
   // Your status and picture (on this server), from your name.
-  let picker = $state(null)
   function meMenu(e) {
     if (!conn?.you) return
     const pick = (s) => ({ label: (conn.you.status === s ? '● ' : '') + s[0].toUpperCase() + s.slice(1) + (s === 'invisible' ? ' (look offline)' : ''), onclick: () => conn.setStatus(s) })
     menu.open(e, [pick('online'), pick('away'), pick('busy'), pick('invisible'), 'sep',
-      { label: 'Change picture...', onclick: () => picker.click() },
+      { label: 'Change picture...', onclick: async () => (voice.error = await setPicture(conn)) },
       conn.you.avatar ? { label: 'Remove picture', onclick: () => conn.setAvatar(null).catch((err) => (voice.error = err.message)) } : null])
-  }
-  // A picture is shown small: anything bigger is cut square and made 256
-  // pixels across before it's sent (moving GIFs go as they are).
-  async function shrink(f) {
-    if (f.type === 'image/gif') return f
-    try {
-      const img = await createImageBitmap(f)
-      const side = Math.min(img.width, img.height)
-      if (side <= 256 && f.size < 300_000) return f
-      const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 })
-      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256)
-      const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.9))
-      return new File([blob], 'picture.webp', { type: 'image/webp' })
-    } catch {
-      return f
-    }
-  }
-
-  async function picked(e) {
-    const f = e.target.files[0]
-    e.target.value = ''
-    if (f) conn.setAvatar(await shrink(f)).catch((err) => (voice.error = err.message))
   }
 </script>
 
@@ -91,7 +69,6 @@
         <Avatar {conn} member={{ ...conn.you, online: conn.status === 'online' && conn.you.status !== 'invisible' }} size={26} />
         <span class="name">{conn.you.name}</span>
       </button>
-      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden bind:this={picker} onchange={picked} />
     {/if}
     {#if canHost && conn}
       {#if stream.hosting}

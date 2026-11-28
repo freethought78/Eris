@@ -18,7 +18,7 @@ func TestVoiceAccess(t *testing.T) {
 	_, memberTok, _ := s.Join("Member2", "", "") // a plain member
 	rooms, _ := s.Rooms(owner)
 	lobby := rooms[0].ID
-	secret, _ := s.CreateRoom(RoomSettings{Name: "secret", Private: "list"})
+	secret, _ := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "secret", Private: "list"})
 	_ = other
 
 	lk := &liveKit{key: "k", secret: strings.Repeat("s", 32)}

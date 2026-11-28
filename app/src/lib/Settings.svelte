@@ -26,6 +26,11 @@
     ...(owner ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ['about', 'About Eris'],
   ])
+
+  // The app's own settings (main/main.js app.json).
+  let appSet = $state({ closeToTray: true })
+  window.eris.appSettings?.().then((s) => (appSet = s))
+  const setApp = async (change) => (appSet = await window.eris.appSettings(change))
 </script>
 
 <div class="settings">
@@ -59,6 +64,8 @@
           {:else}<button onclick={() => update.check()}>Check for updates</button>{/if}
         </p>
         <p class="muted small">Eris also checks when a server you connect to is newer than it.</p>
+        <label class="check"><input type="checkbox" checked={appSet.closeToTray} onchange={(e) => setApp({ closeToTray: e.target.checked })} />
+          Closing the window keeps Eris running (a call goes on). Open it again from its tray icon, or by starting Eris; quit from the tray icon's menu.</label>
         <h2>Diagnostics</h2>
         <label class="opt">
           <input type="checkbox" checked={diag.enabled} onchange={(e) => diag.setEnabled(e.target.checked)} />
@@ -83,6 +90,8 @@
   .pane { display: grid; gap: 12px; align-content: start; flex: 1; }
   .pane h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .pane p { margin: 0; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); max-width: 520px; }
+  .check input { width: auto; margin-top: 2px; }
   .small { font-size: 12px; }
   .opt { display: flex; gap: 8px; align-items: center; }
   .opt input { width: auto; }

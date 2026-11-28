@@ -15,6 +15,8 @@
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
   import AskBox from './lib/AskBox.svelte'
+  import PictureCrop from './lib/PictureCrop.svelte'
+  import { ring, whisper, chime, soundsOn } from './lib/sounds.js'
   import { diag } from './lib/diag.svelte.js'
   import { httpBase } from './lib/conn.svelte.js'
   import logo from '../build/icon.svg'
@@ -26,6 +28,37 @@
   let addInitial = $state({})
   let info = $state({ canHost: false, version: '' })
   let testNotes = $state(0) // notifications logged instead of shown (automated tests)
+  let incoming = $state(null) // {c, address, room, from, at}: a call ringing for us
+  let autoAnswer = false // automated tests: accept calls
+  let stopRing = null
+  let callNote = $state('')
+  function answer(accept) {
+    const i = incoming
+    stopRing?.()
+    stopRing = null
+    incoming = null
+    if (!i) return
+    if (accept) {
+      selected = i.address
+      roomSel[i.address] = i.room
+      voice.join(i.c, i.room)
+    } else i.c.declineCall(i.room, i.from)
+  }
+  // A call stops ringing when the caller hangs up, or after 30 seconds.
+  $effect(() => {
+    const t = setInterval(() => {
+      if (!incoming) return
+      const age = Date.now() - incoming.at
+      const gone = age > 5000 && incoming.c.voice[incoming.from] !== incoming.room
+      if (age > 30000 || gone) {
+        callNote = `Missed call from ${incoming.c.member(incoming.from)?.name || 'someone'}.`
+        stopRing?.()
+        stopRing = null
+        incoming = null
+      }
+    }, 1000)
+    return () => clearInterval(t)
+  })
 
   let conn = $derived(selected ? conns[selected] : null)
   let roomSel = $state({}) // server address -> the room shown
@@ -70,6 +103,21 @@
     const c = new Conn(entry)
     stream.attach(c)
     c.on('hello', () => voice.rejoined(c))
+    // Calls: ours starts (we join its voice), someone's rings, a decline.
+    c.on('call', (m) => {
+      if (m.type === 'call-started') {
+        selected = entry.address
+        roomSel[entry.address] = m.room_id
+        voice.join(c, m.room_id)
+        callNote = `Calling ${c.member(m.to)?.name || '?'}...`
+      } else if (m.type === 'call-incoming') {
+        stopRing?.()
+        stopRing = info?.test ? null : ring()
+        incoming = { c, address: entry.address, room: m.room_id, from: m.from, at: Date.now() }
+        if (info?.test) console.info(`auto test: call from ${c.member(m.from)?.name} ringing`)
+        if (autoAnswer) setTimeout(() => answer(true), 1000)
+      } else if (m.type === 'call-declined') callNote = `${c.member(m.from)?.name || 'They'} declined the call.`
+    })
     // A direct message opened (from a member's menu): show it.
     c.on('dm', (roomId) => ((selected = entry.address), (roomSel[entry.address] = roomId)))
     // A message for you (@mention, direct message): a desktop notification,
@@ -80,6 +128,7 @@
       const r = c.room(m.room_id)
       const where = r?.private === 'dm' ? '' : ` in #${r?.name || '?'}`
       const body = m.text || (m.files?.length ? '(a file)' : '')
+      if (soundsOn() && !info?.test) (r?.private === 'dm' ? whisper : chime)()
       if (info?.test) {
         testNotes++
         console.info(`auto test: notification: ${m.member}${where}: ${body}`)
@@ -99,14 +148,52 @@
     return c
   }
 
-  // Away by itself after 10 minutes without keyboard or mouse on this PC,
+  // Shift+wheel (and Ctrl with +, - or 0) makes everything bigger or
+  // smaller; kept on this PC. Over the members list, Shift+wheel sizes just
+  // that list (Members.svelte), and the table has its own zoom.
+  let zoom = Number(localStorage.getItem('eris-zoom')) || 1
+  window.eris.zoom?.(zoom)
+  function setZoom(z) {
+    zoom = Math.round(Math.min(2, Math.max(0.6, z)) * 100) / 100
+    window.eris.zoom?.(zoom)
+    try {
+      localStorage.setItem('eris-zoom', String(zoom))
+    } catch {}
+  }
+  $effect(() => {
+    const wheel = (e) => {
+      if (!e.shiftKey || e.ctrlKey || e.defaultPrevented) return
+      e.preventDefault()
+      setZoom(zoom + ((e.deltaY || e.deltaX) < 0 ? 0.1 : -0.1))
+    }
+    const key = (e) => {
+      if (!e.ctrlKey || e.altKey) return
+      if (e.key === '=' || e.key === '+') setZoom(zoom + 0.1)
+      else if (e.key === '-') setZoom(zoom - 0.1)
+      else if (e.key === '0') setZoom(1)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('wheel', wheel, { passive: false })
+    window.addEventListener('keydown', key)
+    return () => (window.removeEventListener('wheel', wheel), window.removeEventListener('keydown', key))
+  })
+
+  // The tray icon (and Windows' taskbar button) shows your voice.
+  $effect(() => {
+    window.eris.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
+  })
+
+  // Away by itself after 10 minutes without keyboard, mouse or controller
+  // on this PC (never while live or playing Play Together),
   // and back when you return (only if you were Online: Busy and Invisible
   // stay as you set them).
   let autoAway = false
   $effect(() => {
     const t = setInterval(async () => {
-      const idle = await window.eris.idleSeconds?.()
+      let idle = await window.eris.idleSeconds?.()
       if (idle == null) return
+      if (stream.hosting || stream.playing) idle = 0 // playing together: not away
       for (const c of Object.values(conns)) {
         if (c.status !== 'online' || !c.you) continue
         if (idle > 600 && c.you.status === 'online') {
@@ -276,6 +363,28 @@
       console.info(`auto test: profile seen (busy, picture ${pic})`)
       c.setRole(p.id, 'admin')
     }
+    // For screenshots: a message to post, a private room to make.
+    if (a.post) {
+      await until(() => c.roomList.length > 0)
+      c.sendMessage(c.roomList[0].id, a.post)
+    }
+    if (a.privateRoom) c.createRoom({ name: a.privateRoom, private: 'list', allowed: [], temporary: false })
+    if (a.answerCalls || a.call) {
+      // Calls (app/test-calls.sh): one copy calls the other, which accepts;
+      // both end up in the call's own room, in its voice.
+      autoAnswer = !!a.answerCalls
+      if (a.call) {
+        await until(() => c.members.some((m) => m.name === a.call && m.online))
+        c.call(c.members.find((m) => m.name === a.call).id)
+      }
+      const other = () => c.members.find((m) => m.id !== c.you.id)?.id
+      await until(() => {
+        const r = c.rooms.find((r) => r.name.startsWith('Call:'))
+        return r && voice.isIn(c, r.id) && c.voice[other()] === r.id
+      })
+      const r = c.rooms.find((r) => r.name.startsWith('Call:'))
+      console.info(`auto test: in the call "${r.name}" (private: ${r.private}, vanishes: ${!!r.temporary})`)
+    }
     if (a.table) {
       // The room's table, two players: the host sets out cards, deals 5 each
       // and rolls a die; the other checks its hand, the host's count and the
@@ -439,6 +548,7 @@
 
 <ContextMenu />
 <AskBox />
+<PictureCrop />
 
 <div class="layout">
   <nav class="servers">
@@ -514,6 +624,16 @@
       {/if}
       {#if stream.notice}
         <div class="banner">{stream.notice} <button class="x" onclick={() => (stream.notice = '')}>×</button></div>
+      {/if}
+      {#if incoming}
+        <div class="banner ask call">
+          <span>📞 <b>{incoming.c.member(incoming.from)?.name || 'Someone'}</b> is calling you</span>
+          <button class="primary" onclick={() => answer(true)}>Accept</button>
+          <button class="danger" onclick={() => answer(false)}>Decline</button>
+        </div>
+      {/if}
+      {#if callNote}
+        <div class="banner">{callNote} <button class="x" onclick={() => (callNote = '')}>×</button></div>
       {/if}
       {#each stream.requests as r (r.id)}
         <div class="banner ask">

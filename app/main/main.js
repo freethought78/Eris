@@ -1,7 +1,7 @@
 // Eris app, main process: the window, the saved server list, HTTP calls to
 // servers, and the streaming helper (DESIGN.md section 4; the helper is
 // helper/, started here and talked to with JSON lines on stdin and stdout).
-const { app, BrowserWindow, ipcMain, screen, session, net, shell, dialog, desktopCapturer, powerMonitor } = require('electron')
+const { app, BrowserWindow, ipcMain, screen, session, net, shell, dialog, desktopCapturer, powerMonitor, Notification } = require('electron')
 const crypto = require('node:crypto')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -11,6 +11,8 @@ const updater = require('./updater')
 const host = require('./host')
 const linuxInstall = require('./linux-install')
 const contextMenu = require('./contextmenu')
+const windowState = require('./windowstate')
+const trayIcon = require('./tray')
 
 // `Eris --server` only starts this PC's server in its own window (host.js)
 // and exits: for a desktop shortcut that starts the server without the app.
@@ -39,6 +41,27 @@ const helpers = {} // role ("host" or "player") -> child process
 
 function userFile(name) {
   return path.join(app.getPath('userData'), name)
+}
+
+// The app's own settings (app.json): closeToTray.
+function appSettings() {
+  try {
+    return { closeToTray: true, ...JSON.parse(fs.readFileSync(userFile('app.json'), 'utf8')) }
+  } catch {
+    return { closeToTray: true }
+  }
+}
+function saveAppSettings(s) {
+  try {
+    fs.writeFileSync(userFile('app.json'), JSON.stringify(s))
+  } catch {}
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return createWindow()
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
 }
 
 function helperExe(name) {
@@ -180,9 +203,12 @@ function openAppLog() {
 }
 
 function createWindow() {
+  const state = windowState.load(userFile('window.json'))
   win = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    width: state.width || 1100,
+    height: state.height || 720,
+    ...(state.x != null ? { x: state.x, y: state.y } : {}),
+    show: false,
     backgroundColor: '#1a1a2e',
     title: app.isPackaged ? 'Eris' : 'Eris (dev)',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
@@ -194,11 +220,34 @@ function createWindow() {
     },
   })
   win.setMenuBarVisibility(false)
+  if (state.maximized) win.maximize()
+  if (state.fullscreen) win.setFullScreen(true)
+  win.once('ready-to-show', () => win.show())
+  // Closing the window keeps Eris running in the tray (a call goes on);
+  // Quit in the tray's menu ends it.
+  win.on('close', (e) => {
+    if (app.isQuitting || !appSettings().closeToTray || !tray) return
+    e.preventDefault()
+    win.hide()
+    if (!toldTray) {
+      toldTray = true
+      new Notification({ title: 'Eris is still running', body: 'Open it again from its tray icon (or by starting Eris). Quit from the tray icon\'s menu.', silent: true }).show()
+    }
+  })
+  windowState.track(win, userFile('window.json'))
   contextMenu.setup(win, send)
   // The window keeps its own title (the page's would hide "(dev)").
   win.on('page-title-updated', (e) => e.preventDefault())
-  // Links in messages open in the browser; the window never goes anywhere else.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  // Links in messages open in the browser; the window never goes anywhere
+  // else. The one window it opens itself: a video popped out (a blank page
+  // the window fills with the video, Chat.svelte).
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (url === 'about:blank' && frameName.startsWith('eris-pop-')) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: { width: 960, height: 560, backgroundColor: '#000000', autoHideMenuBar: true, icon: path.join(__dirname, '..', 'build', 'icon.png') },
+      }
+    }
     if (/^https?:\/\//.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
@@ -448,8 +497,27 @@ ipcMain.handle('info', () => ({
   test: !!process.env.ERIS_FAKE_MEDIA, // automated tests: no desktop notifications
 }))
 
-// How long the PC has had no keyboard or mouse input (for "away").
-ipcMain.handle('idle-seconds', () => powerMonitor.getSystemIdleTime())
+let tray = null
+let toldTray = false
+ipcMain.handle('voice-state', (_e, s) => trayIcon.voice(win, s || {}))
+ipcMain.handle('app-settings', (_e, change) => {
+  const s = { ...appSettings(), ...(change || {}) }
+  if (change) saveAppSettings(s)
+  return s
+})
+
+// How long the PC has had no keyboard, mouse or game controller input (for
+// "away"): controllers are watched by the key reader (eris-keys -pads).
+let lastPad = 0
+function watchPads() {
+  const exe = helperExe('eris-keys')
+  if (!fs.existsSync(exe)) return
+  const child = spawn(exe, ['-pads'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  readline.createInterface({ input: child.stdout }).on('line', () => (lastPad = Date.now()))
+  child.on('error', () => {})
+  app.on('will-quit', () => child.kill())
+}
+ipcMain.handle('idle-seconds', () => Math.min(powerMonitor.getSystemIdleTime(), lastPad ? Math.floor((Date.now() - lastPad) / 1000) : Infinity))
 
 // A notification was clicked: bring the window forward.
 ipcMain.handle('focus-window', () => {
@@ -478,9 +546,25 @@ if (serverMode) {
     app.quit()
   })
 } else {
+  // One Eris at a time (per data folder): starting it again shows the window.
+  if (!app.requestSingleInstanceLock()) {
+    app.quit()
+  } else {
+    app.on('second-instance', () => showWindow())
+  }
+  app.on('before-quit', () => (app.isQuitting = true))
   app.whenReady().then(() => {
+    if (!process.env.ERIS_FAKE_MEDIA) tray = trayIcon.setup(showWindow) // (no tray icons from tests)
     loadPins()
+    watchPads()
     session.defaultSession.setCertificateVerifyProc(verifyCertificate)
+    // YouTube's player (videos played in the chat) won't play without
+    // knowing which app embeds it: the app says, by its id, as YouTube
+    // asks apps to.
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/*'] }, (d, cb) => {
+      if (!d.requestHeaders.Referer) d.requestHeaders.Referer = 'https://net.eris.app/'
+      cb({ requestHeaders: d.requestHeaders })
+    })
     session.defaultSession.setDisplayMediaRequestHandler(shareHandler)
     linuxInstall.integrate() // app menu and desktop icon, like an installer (AppImage only)
     createWindow()

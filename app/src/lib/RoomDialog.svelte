@@ -1,6 +1,8 @@
 <script>
-  // Adding or changing a room (owner and admins): its name, and whether it's
-  // open, private with a password, or private for picked members.
+  // Adding or changing a room (its owner, the server's owner and admins):
+  // its name, whether it's open, private with a password, or private for
+  // picked members, and whether it disappears when everyone has left
+  // (always, for rooms members make).
   let { conn, room = null, onclose } = $props()
 
   let name = $state(room?.name || '')
@@ -9,14 +11,17 @@
   let allowed = $state(new Set(room?.allowed || []))
   let error = $state('')
 
-  let others = $derived(conn.members.filter((m) => m.role === 'member'))
+  // Anyone besides yourself can be picked (staff can always go in anyway).
+  let others = $derived(conn.members.filter((m) => m.id !== conn.you?.id))
+  let staff = $derived(conn.you?.role === 'owner' || conn.you?.role === 'admin')
+  let temporary = $state(room ? !!room.temporary : false)
 
   function save(e) {
     e.preventDefault()
     error = ''
     if (!name.trim()) return (error = 'Give the room a name.')
     if (privacy === 'password' && !password && room?.private !== 'password') return (error = 'Set a password for the room.')
-    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed] }
+    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true }
     if (room) conn.updateRoom(room.id, settings)
     else conn.createRoom(settings)
     onclose()
@@ -59,6 +64,11 @@
           <p class="muted small">No members yet besides the owner and admins (who can always go in).</p>
         {/each}
       </div>
+    {/if}
+    {#if staff}
+      <label class="opt"><input type="checkbox" bind:checked={temporary} /> It disappears when everyone has left (for a game night or a call)</label>
+    {:else}
+      <p class="muted small">Rooms you make disappear when everyone has left. You can change who's allowed in, from its ⚙.</p>
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="row">

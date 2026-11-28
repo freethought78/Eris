@@ -40,10 +40,12 @@ type Room struct {
 	// Private is "" (everyone), "password" (anyone who gives the password;
 	// the server remembers who did) or "list" (only the members the owner
 	// picked). The owner and admins can always go in.
-	Private string  `json:"private"`
-	Access  bool    `json:"access"`            // whether the member this view is for can go in
-	Allowed []int64 `json:"allowed,omitempty"` // a list room's members, for the owner and admins
-	With    int64   `json:"with,omitempty"`    // a direct message room: the other member
+	Private   string  `json:"private"`
+	Access    bool    `json:"access"`              // whether the member this view is for can go in
+	Allowed   []int64 `json:"allowed,omitempty"`   // a list room's members, for the owner and admins
+	With      int64   `json:"with,omitempty"`      // a direct message room: the other member
+	Owner     int64   `json:"owner,omitempty"`     // who made it (they can change it)
+	Temporary bool    `json:"temporary,omitempty"` // it vanishes when everyone has left
 }
 
 // FileInfo is an uploaded file.

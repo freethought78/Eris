@@ -19,7 +19,12 @@ import (
 
 func main() {
 	code := flag.String("key", "", "the key, as a browser KeyboardEvent.code (e.g. Backquote, KeyV, F13, CapsLock)")
+	pads := flag.Bool("pads", false, `instead: print "active" (at most once a second) while a game controller is used, so a player isn't shown as away`)
 	flag.Parse()
+	if *pads {
+		watchPads()
+		return
+	}
 	k, ok := keys[*code]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown key %q\n", *code)

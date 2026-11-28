@@ -1,8 +1,9 @@
 // The window's only way to the main process: a few named calls.
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webFrame } = require('electron')
 
 contextBridge.exposeInMainWorld('eris', {
   info: () => ipcRenderer.invoke('info'),
+  zoom: (f) => webFrame.setZoomFactor(f), // the whole window's size (Shift+wheel)
   loadServers: () => ipcRenderer.invoke('servers-load'),
   saveServers: (list) => ipcRenderer.invoke('servers-save', list),
   api: (req) => ipcRenderer.invoke('api', req),
@@ -24,6 +25,8 @@ contextBridge.exposeInMainWorld('eris', {
   clipboardFiles: () => ipcRenderer.invoke('clipboard-files'),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
   idleSeconds: () => ipcRenderer.invoke('idle-seconds'),
+  voiceState: (s) => ipcRenderer.invoke('voice-state', s),
+  appSettings: (change) => ipcRenderer.invoke('app-settings', change),
   pushToTalk: (code) => ipcRenderer.invoke('push-to-talk', code),
   onPtt: (fn) => {
     const h = (_e, data) => fn(data.down)

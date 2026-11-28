@@ -12,7 +12,7 @@ func TestTablePrivacyAndMoves(t *testing.T) {
 	players := []int64{owner.ID, other.ID}
 	do := func(by Member, op Op) ([]int64, []int64) {
 		t.Helper()
-		ch, rm, _, err := tb.apply(by, op, players)
+		ch, rm, _, err := tb.apply(by, op, players, true)
 		if err != nil {
 			t.Fatalf("%s: %v", op.Op, err)
 		}
@@ -61,7 +61,7 @@ func TestTablePrivacyAndMoves(t *testing.T) {
 			handCard = o.ID
 		}
 	}
-	if ch, _, _, _ := tb.apply(other, Op{Op: "play", ID: handCard, X: 0, Y: 0, On: true}, players); len(ch) != 0 {
+	if ch, _, _, _ := tb.apply(other, Op{Op: "play", ID: handCard, X: 0, Y: 0, On: true}, players, true); len(ch) != 0 {
 		t.Fatal("someone played a card from another's hand")
 	}
 	// Played face down: others still don't see its face; flipped: they do.
@@ -115,7 +115,7 @@ func TestTablePrivacyAndMoves(t *testing.T) {
 
 func do2(t *testing.T, tb *Table, by Member, op Op, players []int64) int64 {
 	t.Helper()
-	ch, _, _, err := tb.apply(by, op, players)
+	ch, _, _, err := tb.apply(by, op, players, true)
 	if err != nil {
 		t.Fatal(err)
 	}

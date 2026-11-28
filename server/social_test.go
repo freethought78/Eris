@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestRepliesAndReactions(t *testing.T) {
 	s, owner, other := chatStore(t)
@@ -17,7 +20,7 @@ func TestRepliesAndReactions(t *testing.T) {
 	if reply.Reply == nil || reply.Reply.Member != "Owner" || reply.Reply.Text != "what time tonight?" {
 		t.Fatalf("the reply's quote: %+v", reply.Reply)
 	}
-	games, _ := s.CreateRoom(RoomSettings{Name: "games"})
+	games, _ := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "games"})
 	if _, err := s.AddMessage(other, games, "elsewhere", nil, first.ID); err == nil {
 		t.Fatal("a reply to another room's message was accepted")
 	}
@@ -91,5 +94,63 @@ func TestDirectMessages(t *testing.T) {
 	}
 	if err := s.UpdateRoom(dm, RoomSettings{Name: "mine now"}); err == nil {
 		t.Fatal("a direct message was changed like a room")
+	}
+}
+
+func TestRoomOwnersAndVanishing(t *testing.T) {
+	s, owner, other := chatStore(t)
+	third, _, _ := s.Join("Third", "", "")
+	// A member makes a members-list room: they own it, it vanishes when empty, they're on its list.
+	id, err := s.CreateRoom(other, RoomSettings{Name: "game night", Private: "list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	see := func(m Member) *Room {
+		rooms, _ := s.Rooms(m)
+		for i := range rooms {
+			if rooms[i].ID == id {
+				return &rooms[i]
+			}
+		}
+		return nil
+	}
+	r := see(other)
+	if r == nil || r.Owner != other.ID || !r.Temporary || len(r.Allowed) != 1 {
+		t.Fatalf("the maker's view: %+v", r)
+	}
+	if see(third) != nil {
+		t.Fatal("a members-list room is shown to someone not on it")
+	}
+	if see(owner) == nil {
+		t.Fatal("the server's owner can't see it")
+	}
+	if !s.canChangeRoom(other, id) || s.canChangeRoom(third, id) || !s.canChangeRoom(owner, id) {
+		t.Fatal("who may change the room")
+	}
+	// The owner's rooms don't vanish unless asked.
+	keep, _ := s.CreateRoom(owner, RoomSettings{Name: "keeps"})
+	if r := func() *Room {
+		rooms, _ := s.Rooms(owner)
+		for i := range rooms {
+			if rooms[i].ID == keep {
+				return &rooms[i]
+			}
+		}
+		return nil
+	}(); r == nil || r.Temporary {
+		t.Fatal("an owner's room vanishes by default")
+	}
+	// Empty for the grace time: gone. In use: kept.
+	h := newHub(s)
+	busy, _ := s.CreateRoom(other, RoomSettings{Name: "busy"})
+	h.voice[third.ID] = busy
+	go h.sweepRooms(120 * time.Millisecond)
+	time.Sleep(600 * time.Millisecond)
+	close(h.done)
+	if s.roomExists(id) {
+		t.Fatal("an empty vanishing room stayed")
+	}
+	if !s.roomExists(busy) || !s.roomExists(keep) {
+		t.Fatal("a room in use (or not vanishing) went")
 	}
 }

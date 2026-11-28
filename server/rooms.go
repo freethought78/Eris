@@ -10,15 +10,17 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"log"
 	"time"
 )
 
 // RoomSettings is what the owner sets for a room.
 type RoomSettings struct {
-	Name     string  `json:"name"`
-	Private  string  `json:"private"`  // "", "password" or "list"
-	Password string  `json:"password"` // a new password; empty keeps the old one
-	Allowed  []int64 `json:"allowed"`  // for "list"
+	Name      string  `json:"name"`
+	Private   string  `json:"private"`   // "", "password" or "list"
+	Password  string  `json:"password"`  // a new password; empty keeps the old one
+	Allowed   []int64 `json:"allowed"`   // for "list"
+	Temporary bool    `json:"temporary"` // the room vanishes when everyone has left
 }
 
 var errPrivate = errors.New(`a room is open to everyone (""), by "password" or by "list"`)
@@ -66,7 +68,7 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 
 // Rooms lists the rooms in order, as member m sees them.
 func (s *Store) Rooms(m Member) ([]Room, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0)
+	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary
 		FROM rooms r LEFT JOIN messages x ON x.room_id = r.id
 		GROUP BY r.id ORDER BY r.position, r.id`)
 	if err != nil {
@@ -75,7 +77,7 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	all := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -84,6 +86,9 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	rows.Close()
 	out := all[:0]
 	for _, r := range all {
+		if r.Private == "list" && !s.CanAccess(m, r.ID) {
+			continue // a members-list room isn't shown to those not on it
+		}
 		if r.Private != "dm" {
 			out = append(out, r)
 			continue
@@ -108,8 +113,8 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 		if !r.Access {
 			r.LastID = 0
 		}
-		if r.Private == "list" && staff(m) {
-			r.Allowed, _ = s.allowed(r.ID)
+		if r.Private == "list" && r.Access {
+			r.Allowed, _ = s.allowed(r.ID) // who may come in, for everyone who may
 		}
 	}
 	return out, nil
@@ -131,14 +136,21 @@ func (s *Store) allowed(roomID int64) ([]int64, error) {
 	return ids, rows.Err()
 }
 
-// CreateRoom adds a room at the end of the list.
-func (s *Store) CreateRoom(rs RoomSettings) (int64, error) {
+// CreateRoom adds a room at the end of the list, owned by whoever made it.
+// Rooms members make vanish when everyone has left (the owner and admins
+// choose); a members-list room includes its maker.
+func (s *Store) CreateRoom(by Member, rs RoomSettings) (int64, error) {
 	name, err := roomName(rs.Name)
 	if err != nil {
 		return 0, err
 	}
-	r, err := s.db.Exec(`INSERT INTO rooms (name, position, created)
-		VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rooms), ?)`, name, time.Now().Unix())
+	temp := rs.Temporary || !staff(by)
+	rs.Temporary = temp
+	if rs.Private == "list" && by.ID != 0 {
+		rs.Allowed = append(rs.Allowed, by.ID)
+	}
+	r, err := s.db.Exec(`INSERT INTO rooms (name, position, created, owner_id, temporary)
+		VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rooms), ?, ?, ?)`, name, time.Now().Unix(), by.ID, temp)
 	if err != nil {
 		return 0, err
 	}
@@ -183,7 +195,7 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 		return errPrivate
 	}
 	reset := rs.Private != oldPrivate || hash != oldHash || rs.Private == "list"
-	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ? WHERE id = ?`, name, rs.Private, hash, id); err != nil {
+	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, id); err != nil {
 		return err
 	}
 	if reset {
@@ -216,4 +228,88 @@ func (s *Store) Unlock(m Member, id int64, password string) error {
 	}
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO room_access (room_id, member_id) VALUES (?, ?)`, id, m.ID)
 	return err
+}
+
+// RoomOwner is who made a room (0: nobody, e.g. the first Lobby).
+func (s *Store) RoomOwner(id int64) int64 {
+	var o int64
+	_ = s.db.QueryRow(`SELECT owner_id FROM rooms WHERE id = ?`, id).Scan(&o)
+	return o
+}
+
+// canChangeRoom: the owner and admins change any room; members, their own.
+func (s *Store) canChangeRoom(m Member, id int64) bool {
+	return staff(m) || (m.ID != 0 && s.RoomOwner(id) == m.ID)
+}
+
+// temporaryRooms lists the rooms that vanish when empty.
+func (s *Store) temporaryRooms() []int64 {
+	rows, err := s.db.Query(`SELECT id FROM rooms WHERE temporary = 1`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// sweepRooms removes rooms that vanish when empty, once nobody has been in
+// their voice or at their table for a while (a new room gets the same time
+// before it goes, to be joined).
+func (h *Hub) sweepRooms(grace time.Duration) {
+	empty := map[int64]time.Time{}
+	t := time.NewTicker(grace / 6)
+	defer t.Stop()
+	for {
+		select {
+		case <-h.done:
+			return
+		case <-t.C:
+		}
+		now := time.Now()
+		gone := false
+		for _, id := range h.store.temporaryRooms() {
+			if h.roomInUse(id) {
+				delete(empty, id)
+				continue
+			}
+			since, ok := empty[id]
+			if !ok {
+				empty[id] = now
+				continue
+			}
+			if now.Sub(since) >= grace {
+				delete(empty, id)
+				if err := h.store.DeleteRoom(id); err == nil {
+					h.dropTable(id)
+					log.Printf("room %d: everyone had left, so it went (it vanishes when empty)", id)
+					gone = true
+				}
+			}
+		}
+		if gone {
+			h.sendRooms()
+		}
+	}
+}
+
+// roomInUse: someone is in its voice or at its table.
+func (h *Hub) roomInUse(id int64) bool {
+	h.mu.Lock()
+	for _, rid := range h.voice {
+		if rid == id {
+			h.mu.Unlock()
+			return true
+		}
+	}
+	h.mu.Unlock()
+	h.tb.mu.Lock()
+	defer h.tb.mu.Unlock()
+	return len(h.tb.at[id]) > 0
 }

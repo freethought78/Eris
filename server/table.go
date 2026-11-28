@@ -136,7 +136,7 @@ type Op struct {
 
 // apply makes a player's move. players are those at the table (for
 // dealing). It says what changed, and something to tell everyone.
-func (t *Table) apply(by Member, op Op, players []int64) (changed []int64, removed []int64, say string, err error) {
+func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed []int64, removed []int64, say string, err error) {
 	mine := func(o *Obj) bool { return o.Owner == 0 || o.Owner == by.ID }
 	get := func(id int64) (*Obj, error) {
 		o := t.Objs[id]
@@ -362,6 +362,9 @@ func (t *Table) apply(by Member, op Op, players []int64) (changed []int64, remov
 		changed = added
 		say = by.Name + " set out " + packNames[op.Pack]
 	case "clear":
+		if !canClear {
+			return nil, nil, "", errors.New("only the room's owner, the server's owner and admins clear the table")
+		}
 		for id := range t.Objs {
 			removed = append(removed, id)
 		}
@@ -583,7 +586,7 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 			return
 		}
 		t := h.tableAt(room)
-		changed, removed, say, err := t.apply(m, op, h.players(room))
+		changed, removed, say, err := t.apply(m, op, h.players(room), h.store.canChangeRoom(m, room))
 		if err != nil {
 			fail(err)
 			return

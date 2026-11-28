@@ -36,10 +36,10 @@ func TestRoomsAndMessages(t *testing.T) {
 		t.Fatalf("a new server should have a Lobby: %+v", rooms)
 	}
 	gen := rooms[0].ID
-	if _, err := s.CreateRoom(RoomSettings{Name: "#games"}); err != nil {
+	if _, err := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "#games"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateRoom(RoomSettings{Name: "   "}); err == nil {
+	if _, err := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "   "}); err == nil {
 		t.Fatal("an empty room name was accepted")
 	}
 
@@ -164,14 +164,14 @@ func TestFilesAndCleanup(t *testing.T) {
 func TestPrivateRooms(t *testing.T) {
 	s, owner, other := chatStore(t)
 	third, _, _ := s.Join("Third", "", "")
-	pw, err := s.CreateRoom(RoomSettings{Name: "secret", Private: "password", Password: "hunter2"})
+	pw, err := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "secret", Private: "password", Password: "hunter2"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateRoom(RoomSettings{Name: "nopass", Private: "password"}); err == nil {
+	if _, err := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "nopass", Private: "password"}); err == nil {
 		t.Fatal("a password room without a password was made")
 	}
-	list, err := s.CreateRoom(RoomSettings{Name: "inner", Private: "list", Allowed: []int64{other.ID}})
+	list, err := s.CreateRoom(Member{Role: "owner"}, RoomSettings{Name: "inner", Private: "list", Allowed: []int64{other.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -53,9 +53,10 @@ export class Conn {
   #ws = null
   #retry = null
   #closed = false
-  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [] }
+  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], call: [] }
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
+  emoji = $state([]) // the server's own emoji: [{name, file, by}]
 
   constructor(entry) {
     this.entry = entry // {address, token, name, pin}
@@ -285,11 +286,16 @@ export class Conn {
     return m?.avatar ? `${httpBase(this.entry.address)}/api/avatar/${m.id}?v=${m.avatar}` : ''
   }
 
-  // setAvatar sends your picture (a File), or removes it (null).
-  async setAvatar(file) {
-    if (file && file.size > 1024 * 1024) throw new Error('A picture is up to 1 MB.')
+  // setAvatar sends a picture (a File) with the square to keep ({x, y, side}
+  // in its pixels), or removes it (null); memberId for the owner or an admin
+  // changing someone else's. The server cuts and shrinks it.
+  async setAvatar(file, crop = null, memberId = 0) {
+    if (file && file.size > 100 * 1024 * 1024) throw new Error('That picture is over 100 MB.')
+    const q = new URLSearchParams()
+    if (crop) for (const k of ['x', 'y', 'side']) q.set(k, String(Math.max(0, Math.round(crop[k] || 0))))
+    if (memberId) q.set('member', String(memberId))
     const r = await window.eris.upload({
-      url: `${httpBase(this.entry.address)}/api/avatar`,
+      url: `${httpBase(this.entry.address)}/api/avatar?${q}`,
       token: this.entry.token,
       type: file?.type || '',
       data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
@@ -314,6 +320,40 @@ export class Conn {
 
   tablePointer(roomId, x, y) {
     this.send({ type: 'table-pointer', room_id: roomId, data: { x, y } })
+  }
+
+  // Calls and whispers (the 'call' handlers hear call-started, call-incoming
+  // and call-declined).
+  call(memberId) {
+    this.send({ type: 'call', to: memberId })
+  }
+
+  declineCall(roomId, from) {
+    this.send({ type: 'call-decline', to: from, room_id: roomId })
+  }
+
+  whisper(memberId, text) {
+    this.send({ type: 'whisper', to: memberId, text })
+  }
+
+  // Custom emoji (:name:): their pictures, adding and removing.
+  emojiUrl(name) {
+    const e = this.emoji.find((x) => x.name === name)
+    return e ? `${httpBase(this.entry.address)}/api/emoji/${name}?v=${e.file}` : ''
+  }
+
+  async addEmoji(name, file) {
+    const r = await window.eris.upload({
+      url: `${httpBase(this.entry.address)}/api/emoji?name=${encodeURIComponent(name)}`,
+      token: this.entry.token,
+      type: file.type,
+      data: await file.arrayBuffer(),
+    })
+    if (r.status !== 200) throw new Error(r.json?.error || `Couldn't add the emoji (${r.status}).`)
+  }
+
+  removeEmoji(name) {
+    this.send({ type: 'emoji-delete', text: name })
   }
 
   setStatus(status) {
@@ -367,6 +407,7 @@ export class Conn {
         this.you = m.you
         this.serverName = m.server?.name || ''
         this.members = m.members
+        this.emoji = m.emoji || []
         this.live = Object.fromEntries((m.live || []).map((l) => [l.member_id, l]))
         this.maxFileMB = m.server?.max_file_mb || 100
         this.rooms = m.rooms || []
@@ -412,6 +453,14 @@ export class Conn {
       case 'table-pointer':
         for (const fn of this.#handlers.table) fn(m)
         break
+      case 'call-started':
+      case 'call-incoming':
+      case 'call-declined':
+        for (const fn of this.#handlers.call) fn(m)
+        break
+      case 'room-created': // ours: show it
+        for (const fn of this.#handlers.dm) fn(m.id)
+        break
       case 'dm-opened':
         for (const fn of this.#handlers.dm) fn(m.room_id)
         break
@@ -441,6 +490,9 @@ export class Conn {
         break
       case 'bans':
         this.bans = m.bans
+        break
+      case 'emoji':
+        this.emoji = m.emoji || []
         break
       case 'live':
         if (m.on) this.live[m.member_id] = { member_id: m.member_id, title: m.title }

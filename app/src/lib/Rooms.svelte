@@ -33,6 +33,9 @@
     return voice.people.find((p) => p.id === String(memberId)) || null
   }
 
+  // Open rooms, then private ones (under their own heading), then direct messages.
+  let ordered = $derived([...conn.roomList.filter((r) => !r.private), ...conn.roomList.filter((r) => r.private), ...conn.dms])
+
   function join(r) {
     onselect(r.id)
     if (r.access && conn.voiceOn) voice.join(conn, r.id)
@@ -42,11 +45,13 @@
 <div class="rooms">
   <div class="head">
     <span>Rooms</span>
-    {#if staff}<button class="add" title="Add a room" onclick={oncreate}>+</button>{/if}
+    <button class="add" title={staff ? 'Add a room' : 'Add a room of your own (it goes when everyone has left)'} onclick={oncreate}>+</button>
   </div>
-  {#each [...conn.roomList, ...conn.dms] as r, i (r.id)}
-    {#if r.private === 'dm' && i === conn.roomList.length}
+  {#each ordered as r, i (r.id)}
+    {#if r.private === 'dm' && ordered[i - 1]?.private !== 'dm'}
       <div class="head"><span>Direct messages</span></div>
+    {:else if r.private && r.private !== 'dm' && (i === 0 || !ordered[i - 1]?.private)}
+      <div class="head sep"><span>Private</span></div>
     {/if}
     <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} role="listitem"
       oncontextmenu={(e) => r.private === 'dm' && conn.member(r.with) && menu.open(e, memberActions(conn, conn.member(r.with)))}>
@@ -64,7 +69,7 @@
       {#if conn.voiceOn && r.access && !voice.isIn(conn, r.id)}
         <button class="hover" title="Join the voice" onclick={() => join(r)}><Volume size={15} /></button>
       {/if}
-      {#if staff && r.private !== 'dm'}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
+      {#if r.private !== 'dm' && (staff || r.owner === conn.you?.id)}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}
@@ -86,6 +91,13 @@
         </label>
       {/if}
     {/each}
+    {#if r.private === 'list' && r.allowed?.length}
+      {#each r.allowed.filter((id) => conn.voice[id] !== r.id).map((id) => conn.member(id)).filter(Boolean) as m (m.id)}
+        <div class="talker away" role="listitem" title="Allowed in; not in the call now" oncontextmenu={(e) => menu.open(e, memberActions(conn, m))}>
+          <span class="light"></span><span class="who">{m.name}{m.id === conn.you?.id ? ' (You)' : ''}</span>
+        </div>
+      {/each}
+    {/if}
   {/each}
   <div class="spacer"></div>
   <VoiceBar {onsettings} {conn} {canHost} />
@@ -109,6 +121,8 @@
   .room:hover .hover, .room.sel .gear { visibility: visible; }
   .talker { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 30px; font-size: 13px; color: var(--muted); }
   .light { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
+  .talker.away { opacity: 0.45; }
+  .head.sep { margin-top: 8px; }
   .talker.speaking .light { background: var(--good); box-shadow: 0 0 6px var(--good); }
   .talker.speaking .who { color: var(--text); }
   .who { background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
