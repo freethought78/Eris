@@ -14,6 +14,8 @@
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
   import Settings from '@lucide/svelte/icons/settings'
+  import { menu } from './menu.svelte.js'
+  import Avatar from './Avatar.svelte'
 
   const I = 18 // icon size
 
@@ -21,6 +23,21 @@
   let { onsettings, conn, canHost = false } = $props()
 
   let roomName = $derived(voice.conn?.room(voice.roomId)?.name || '')
+
+  // Your status and picture (on this server), from your name.
+  let picker = $state(null)
+  function meMenu(e) {
+    if (!conn?.you) return
+    const pick = (s) => ({ label: (conn.you.status === s ? '● ' : '') + s[0].toUpperCase() + s.slice(1) + (s === 'invisible' ? ' (look offline)' : ''), onclick: () => conn.setStatus(s) })
+    menu.open(e, [pick('online'), pick('away'), pick('busy'), pick('invisible'), 'sep',
+      { label: 'Change picture...', onclick: () => picker.click() },
+      conn.you.avatar ? { label: 'Remove picture', onclick: () => conn.setAvatar(null).catch((err) => (voice.error = err.message)) } : null])
+  }
+  async function picked(e) {
+    const f = e.target.files[0]
+    e.target.value = ''
+    if (f) conn.setAvatar(f).catch((err) => (voice.error = err.message))
+  }
 </script>
 
 <div class="bar">
@@ -51,7 +68,13 @@
     </div>
   {/if}
   <div class="me">
-    <span class="name">{conn?.you?.name || ''}</span>
+    {#if conn?.you}
+      <button class="mebtn" title="Your status and picture" onclick={meMenu} oncontextmenu={meMenu}>
+        <Avatar {conn} member={{ ...conn.you, online: conn.status === 'online' && conn.you.status !== 'invisible' }} size={26} />
+        <span class="name">{conn.you.name}</span>
+      </button>
+      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden bind:this={picker} onchange={picked} />
+    {/if}
     {#if canHost && conn}
       {#if stream.hosting}
         <button class="lit" title="Stop Play Together" onclick={() => stream.stopLive()}><Gamepad size={I} /></button>
@@ -76,6 +99,8 @@
   button.lit { background: var(--good); }
   .leave { background: var(--highlight); }
   .me { display: flex; align-items: center; gap: 4px; }
+  .mebtn { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 2px 4px; min-width: 0; width: auto !important; text-align: left; }
+  .mebtn:hover { background: var(--surface-2); }
   .me .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .me button { width: 34px; }
   .err { margin: 0; font-size: 12px; color: var(--highlight); display: flex; gap: 4px; align-items: flex-start; }

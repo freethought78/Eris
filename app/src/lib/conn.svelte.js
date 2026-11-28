@@ -55,6 +55,7 @@ export class Conn {
   #closed = false
   #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [] }
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
+  bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
 
   constructor(entry) {
     this.entry = entry // {address, token, name, pin}
@@ -111,6 +112,11 @@ export class Conn {
       if (ev.code === 4001) {
         this.status = 'rejected'
         this.error = 'This server no longer knows us (the member token was refused). Remove it and join again.'
+        return
+      }
+      if (ev.code === 4003) {
+        this.status = 'rejected'
+        this.error = `You were ${ev.reason || 'removed from this server'}.`
         return
       }
       this.status = 'offline'
@@ -272,6 +278,44 @@ export class Conn {
     return `${httpBase(this.entry.address)}/api/files/${id}`
   }
 
+  // --- Profiles and moderation ---
+
+  avatarUrl(m) {
+    return m?.avatar ? `${httpBase(this.entry.address)}/api/avatar/${m.id}?v=${m.avatar}` : ''
+  }
+
+  // setAvatar sends your picture (a File), or removes it (null).
+  async setAvatar(file) {
+    if (file && file.size > 1024 * 1024) throw new Error('A picture is up to 1 MB.')
+    const r = await window.eris.upload({
+      url: `${httpBase(this.entry.address)}/api/avatar`,
+      token: this.entry.token,
+      type: file?.type || '',
+      data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
+    })
+    if (r.status !== 200) throw new Error(r.json?.error || `Couldn't change your picture (${r.status}).`)
+  }
+
+  setStatus(status) {
+    this.send({ type: 'status', text: status })
+  }
+
+  setRole(id, role) {
+    this.send({ type: 'member-role', id, text: role })
+  }
+
+  removeMember(id, ban = false) {
+    this.send({ type: 'member-remove', id, on: ban })
+  }
+
+  loadBans() {
+    this.send({ type: 'bans' })
+  }
+
+  unban(ip) {
+    this.send({ type: 'unban', text: ip })
+  }
+
   // upload sends a file to the server, for a message; it gives back its info.
   async upload(file) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
@@ -361,8 +405,17 @@ export class Conn {
         const entry = { ...m.member, online: m.online }
         if (i >= 0) this.members[i] = entry
         else this.members.push(entry)
+        if (this.you && m.member.id === this.you.id) this.you = { ...this.you, ...m.member } // our role, status, picture
         break
       }
+      case 'member-removed':
+        this.members = this.members.filter((x) => x.id !== m.id)
+        delete this.live[m.id]
+        delete this.voice[m.id]
+        break
+      case 'bans':
+        this.bans = m.bans
+        break
       case 'live':
         if (m.on) this.live[m.member_id] = { member_id: m.member_id, title: m.title }
         else delete this.live[m.member_id]

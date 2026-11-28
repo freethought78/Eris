@@ -98,6 +98,26 @@
     return c
   }
 
+  // Away by itself after 10 minutes without keyboard or mouse on this PC,
+  // and back when you return (only if you were Online: Busy and Invisible
+  // stay as you set them).
+  let autoAway = false
+  $effect(() => {
+    const t = setInterval(async () => {
+      const idle = await window.eris.idleSeconds?.()
+      if (idle == null) return
+      for (const c of Object.values(conns)) {
+        if (c.status !== 'online' || !c.you) continue
+        if (idle > 600 && c.you.status === 'online') {
+          c.setStatus('away')
+          autoAway = true
+        } else if (idle < 30 && autoAway && c.you.status === 'away') c.setStatus('online')
+      }
+      if (idle < 30) autoAway = false
+    }, 20000)
+    return () => clearInterval(t)
+  })
+
   onMount(async () => {
     info = await window.eris.info()
     diag.setInfo(info)
@@ -223,6 +243,16 @@
       await until(() => c.dms.length > 0)
       c.sendMessage(c.dms[0].id, 'just between us', [])
       console.info('auto test: social sent')
+      // Profiles: a status and a picture; then wait to be made an admin.
+      c.setStatus('busy')
+      const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
+      const g = cv.getContext('2d')
+      g.fillStyle = '#4ecca3'
+      g.fillRect(0, 0, 64, 64)
+      const png = await new Promise((r) => cv.toBlob(r, 'image/png'))
+      await c.setAvatar(new File([png], 'me.png', { type: 'image/png' }))
+      await until(() => c.you?.role === 'admin')
+      console.info('auto test: made admin')
     }
     if (a.expectSocial) {
       // ...and the receiving side.
@@ -237,6 +267,13 @@
       // the direct message, in another, notifies.
       await until(() => testNotes >= 1)
       console.info(`auto test: notifications: ${testNotes}`)
+      // Profiles: the other copy's status and picture come through; make it an admin.
+      await until(() => c.members.some((m) => m.name === 'Player' && m.status === 'busy' && m.avatar))
+      const p = c.members.find((m) => m.name === 'Player')
+      // As the app shows it: an image (fetching is for the server's own API).
+      const pic = await new Promise((r) => Object.assign(new Image(), { onload: () => r(200), onerror: () => r(0), src: c.avatarUrl(p) }))
+      console.info(`auto test: profile seen (busy, picture ${pic})`)
+      c.setRole(p.id, 'admin')
     }
     if (a.voice) {
       // Voice and cameras: join the first room's voice, and wait to hear

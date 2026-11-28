@@ -46,8 +46,24 @@ import (
 // The hello also carries "rooms" (see chat.go).
 
 type client struct {
-	m    Member
+	mu   sync.Mutex
+	mem  Member // who this is, as of their last change (see who)
 	send chan []byte
+	kick chan string // closes the connection with a reason (removed, banned)
+}
+
+// who is the connection's member now (their role and status can change
+// while they're connected).
+func (c *client) who() Member {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mem
+}
+
+func (c *client) set(m Member) {
+	c.mu.Lock()
+	c.mem = m
+	c.mu.Unlock()
 }
 
 type liveInfo struct {
@@ -136,7 +152,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	defer h.mu.Unlock()
 	view := make([]memberView, 0, len(all))
 	for _, m := range all {
-		view = append(view, memberView{m, len(h.clients[m.ID]) > 0})
+		view = append(view, memberView{m, len(h.clients[m.ID]) > 0 && (m.Status != "invisible" || m.ID == you.ID)})
 	}
 	live := make([]liveInfo, 0, len(h.live))
 	for _, l := range h.live {
@@ -163,38 +179,86 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 
 func (h *Hub) add(c *client) {
 	h.mu.Lock()
-	first := len(h.clients[c.m.ID]) == 0
-	if h.clients[c.m.ID] == nil {
-		h.clients[c.m.ID] = map[*client]bool{}
+	first := len(h.clients[c.who().ID]) == 0
+	if h.clients[c.who().ID] == nil {
+		h.clients[c.who().ID] = map[*client]bool{}
 	}
-	h.clients[c.m.ID][c] = true
+	h.clients[c.who().ID][c] = true
 	h.mu.Unlock()
 	if first {
-		h.broadcast(encode(map[string]any{"type": "presence", "member": c.m, "online": true}))
+		h.memberChanged(c.who().ID)
+	}
+}
+
+// memberChanged tells everyone about a member as they are now: online (not
+// to others while invisible), status, role, picture. Their own connections
+// get their current role and status too.
+func (h *Hub) memberChanged(id int64) {
+	m, ok := h.store.ByID(id)
+	if !ok {
+		return
+	}
+	h.mu.Lock()
+	connected := len(h.clients[id]) > 0
+	for c := range h.clients[id] {
+		c.set(m)
+	}
+	all := make([]*client, 0, len(h.clients))
+	for _, cs := range h.clients {
+		for c := range cs {
+			all = append(all, c)
+		}
+	}
+	h.mu.Unlock()
+	shown := encode(map[string]any{"type": "presence", "member": m, "online": connected && m.Status != "invisible"})
+	mine := encode(map[string]any{"type": "presence", "member": m, "online": connected})
+	for _, c := range all {
+		msg := shown
+		if c.who().ID == id {
+			msg = mine
+		}
+		select {
+		case c.send <- msg:
+		default:
+		}
+	}
+}
+
+// kick closes a member's connections, saying why.
+func (h *Hub) kick(id int64, why string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients[id] {
+		select {
+		case c.kick <- why:
+		default:
+		}
 	}
 }
 
 func (h *Hub) remove(c *client) {
 	h.mu.Lock()
-	delete(h.clients[c.m.ID], c)
-	last := len(h.clients[c.m.ID]) == 0
-	_, wasLive := h.live[c.m.ID]
+	delete(h.clients[c.who().ID], c)
+	last := len(h.clients[c.who().ID]) == 0
+	_, wasLive := h.live[c.who().ID]
 	voiceRoom := int64(0)
 	if last {
-		delete(h.clients, c.m.ID)
-		delete(h.live, c.m.ID)
-		voiceRoom = h.voice[c.m.ID]
-		delete(h.voice, c.m.ID)
+		delete(h.clients, c.who().ID)
+		delete(h.live, c.who().ID)
+		voiceRoom = h.voice[c.who().ID]
+		delete(h.voice, c.who().ID)
 	}
 	h.mu.Unlock()
 	if voiceRoom != 0 {
-		h.toRoom(voiceRoom, encode(map[string]any{"type": "voice", "member_id": c.m.ID, "room_id": 0}))
+		h.toRoom(voiceRoom, encode(map[string]any{"type": "voice", "member_id": c.who().ID, "room_id": 0}))
 	}
 	if last {
 		if wasLive {
-			h.broadcast(encode(map[string]any{"type": "live", "member_id": c.m.ID, "on": false}))
+			h.broadcast(encode(map[string]any{"type": "live", "member_id": c.who().ID, "on": false}))
 		}
-		h.broadcast(encode(map[string]any{"type": "presence", "member": c.m, "online": false}))
+		if m, ok := h.store.ByID(c.who().ID); ok {
+			h.broadcast(encode(map[string]any{"type": "presence", "member": m, "online": false}))
+		}
 	}
 }
 
@@ -288,51 +352,51 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(errors.New("up to 10 files per message"))
 			return
 		}
-		m, err := h.store.AddMessage(c.m, in.RoomID, in.Text, in.Files, in.ReplyTo)
+		m, err := h.store.AddMessage(c.who(), in.RoomID, in.Text, in.Files, in.ReplyTo)
 		if err != nil {
 			fail(err)
 			return
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message", "message": m}))
 	case "edit":
-		m, err := h.store.EditMessage(c.m, in.ID, in.Text)
+		m, err := h.store.EditMessage(c.who(), in.ID, in.Text)
 		if err != nil {
 			fail(err)
 			return
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-edit", "message": m}))
 	case "delete":
-		m, err := h.store.DeleteMessage(c.m, in.ID)
+		m, err := h.store.DeleteMessage(c.who(), in.ID)
 		if err != nil {
 			fail(err)
 			return
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-delete", "id": m.ID, "room_id": m.RoomID}))
 	case "react":
-		room, rs, err := h.store.React(c.m, in.ID, in.Emoji, in.On)
+		room, rs, err := h.store.React(c.who(), in.ID, in.Emoji, in.On)
 		if err != nil {
 			fail(err)
 			return
 		}
 		h.toRoom(room, encode(map[string]any{"type": "reactions", "id": in.ID, "room_id": room, "reactions": rs}))
 	case "dm-open":
-		id, err := h.store.OpenDM(c.m, in.To)
+		id, err := h.store.OpenDM(c.who(), in.To)
 		if err != nil {
 			fail(err)
 			return
 		}
-		h.sendRoomsTo(c.m.ID)
+		h.sendRoomsTo(c.who().ID)
 		h.sendRoomsTo(in.To)
 		c.send <- encode(map[string]any{"type": "dm-opened", "room_id": id, "with": in.To})
 	case "room-unlock":
-		if err := h.store.Unlock(c.m, in.ID, in.Password); err != nil {
+		if err := h.store.Unlock(c.who(), in.ID, in.Password); err != nil {
 			time.Sleep(time.Second) // slows down guessing
 			fail(err)
 			return
 		}
-		h.sendRoomsTo(c.m.ID)
+		h.sendRoomsTo(c.who().ID)
 	case "room-create", "room-update", "room-delete":
-		if c.m.Role != "owner" && c.m.Role != "admin" {
+		if c.who().Role != "owner" && c.who().Role != "admin" {
 			fail(errors.New("only the owner and admins change rooms"))
 			return
 		}
@@ -358,24 +422,83 @@ func (h *Hub) handle(c *client, in inMsg) {
 	case "live":
 		h.mu.Lock()
 		if in.On {
-			h.live[c.m.ID] = liveInfo{MemberID: c.m.ID, Title: in.Title, Since: time.Now().Unix()}
+			h.live[c.who().ID] = liveInfo{MemberID: c.who().ID, Title: in.Title, Since: time.Now().Unix()}
 		} else {
-			delete(h.live, c.m.ID)
+			delete(h.live, c.who().ID)
 		}
 		h.mu.Unlock()
-		h.broadcast(encode(map[string]any{"type": "live", "member_id": c.m.ID, "on": in.On, "title": in.Title}))
+		h.broadcast(encode(map[string]any{"type": "live", "member_id": c.who().ID, "on": in.On, "title": in.Title}))
 	case "signal":
-		if !h.toMember(in.To, encode(map[string]any{"type": "signal", "from": c.m.ID, "data": in.Data})) {
+		if !h.toMember(in.To, encode(map[string]any{"type": "signal", "from": c.who().ID, "data": in.Data})) {
 			c.send <- encode(map[string]any{"type": "error", "error": "that member isn't connected"})
 		}
 	case "test-invite":
-		h.toMember(in.To, encode(map[string]any{"type": "test-invite", "from": c.m.ID, "test_id": in.TestID, "seconds": in.Seconds}))
+		h.toMember(in.To, encode(map[string]any{"type": "test-invite", "from": c.who().ID, "test_id": in.TestID, "seconds": in.Seconds}))
 	case "ping":
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
-		h.setVoice(c.m, in.RoomID)
+		h.setVoice(c.who(), in.RoomID)
+	case "status":
+		if err := h.store.SetStatus(c.who().ID, in.Text); err != nil {
+			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
+			return
+		}
+		h.memberChanged(c.who().ID)
+	case "member-role", "member-remove", "bans", "unban":
+		h.moderate(c, in)
 	case "message", "edit", "delete", "react", "dm-open", "room-unlock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
+	}
+}
+
+// moderate handles the owner's and admins' tools.
+func (h *Hub) moderate(c *client, in inMsg) {
+	fail := func(err error) { c.send <- encode(map[string]any{"type": "error", "error": err.Error()}) }
+	switch in.Type {
+	case "member-role":
+		m, err := h.store.SetRole(c.who(), in.ID, in.Text)
+		if err != nil {
+			fail(err)
+			return
+		}
+		log.Printf("%s made %s %s", c.who().Name, m.Name, in.Text)
+		h.memberChanged(m.ID)
+		h.sendRoomsTo(m.ID) // admins see every room
+	case "member-remove":
+		m, err := h.store.Remove(c.who(), in.ID, in.On)
+		if err != nil {
+			fail(err)
+			return
+		}
+		why := "removed from this server by " + c.who().Name
+		if in.On {
+			why = "banned from this server by " + c.who().Name
+		}
+		log.Printf("%s %s", m.Name, why)
+		h.kick(m.ID, why)
+		h.broadcast(encode(map[string]any{"type": "member-removed", "id": m.ID}))
+	case "bans":
+		if c.who().Role != "owner" && c.who().Role != "admin" {
+			fail(errors.New("only the owner and admins see bans"))
+			return
+		}
+		bans, err := h.store.Bans()
+		if err != nil {
+			fail(err)
+			return
+		}
+		c.send <- encode(map[string]any{"type": "bans", "bans": bans})
+	case "unban":
+		if c.who().Role != "owner" && c.who().Role != "admin" {
+			fail(errors.New("only the owner and admins lift bans"))
+			return
+		}
+		if err := h.store.Unban(in.Text); err != nil {
+			fail(err)
+			return
+		}
+		bans, _ := h.store.Bans()
+		c.send <- encode(map[string]any{"type": "bans", "bans": bans})
 	}
 }
 
@@ -401,7 +524,13 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		conn.Close(4001, "unknown member token")
 		return
 	}
-	c := &client{m: m, send: make(chan []byte, 256)}
+	ip := hostOf(r.RemoteAddr)
+	if h.store.banned(ip) {
+		conn.Close(4003, errBanned.Error())
+		return
+	}
+	h.store.seen(m.ID, ip)
+	c := &client{mem: m, send: make(chan []byte, 256), kick: make(chan string, 1)}
 	hello, err := h.hello(m)
 	if err != nil {
 		conn.Close(websocket.StatusInternalError, "")
@@ -418,6 +547,9 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-h.done:
 			conn.Close(websocket.StatusGoingAway, "the server is stopping")
+			stop()
+		case why := <-c.kick:
+			conn.Close(4003, why)
 			stop()
 		case <-ctx.Done():
 		}

@@ -12,6 +12,7 @@
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
+  import Avatar from './Avatar.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
 
@@ -502,7 +503,7 @@
       {#each messages as m, i (m.id || i)}
         <div class="msg" class:first={starts(i)} class:forme={conn.forYou(m)} id={m.id ? 'msg-' + m.id : undefined} oncontextmenu={(e) => msgMenu(e, m)} role="article">
           {#if starts(i)}
-            <div class="who"><b>{m.member}</b> <span class="muted">{when(m.at)}</span></div>
+            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b>{m.member}</b> <span class="muted">{when(m.at)}</span></div>
           {/if}
           {#if m.reply}
             <button class="quote" onclick={() => jump(m.reply.id)} title="Go to the message">↪ <b>{m.reply.member}</b> {m.reply.text || (m.reply.files ? '(a file)' : '')}</button>
@@ -665,7 +666,7 @@
   .msg { position: relative; padding: 2px 60px 2px 0; border-radius: var(--radius); }
   .msg.first { margin-top: 12px; }
   .msg:hover { background: rgba(255, 255, 255, 0.03); }
-  .who { margin-bottom: 2px; }
+  .who { margin-bottom: 2px; display: flex; align-items: center; gap: 7px; }
   .who .muted { font-size: 12px; margin-left: 6px; }
   .text { white-space: pre-wrap; word-wrap: break-word; line-height: 1.4; user-select: text; }
   .text a { color: #6cb4ff; }

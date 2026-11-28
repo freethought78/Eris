@@ -70,6 +70,8 @@ draft=$(cat $T/logs-host/app.log 2>/dev/null | grep -c "auto test: draft kept: t
 echo "== unsent text kept with its room: $draft of 1"
 social=$(cat $T/logs-host/app.log 2>/dev/null | grep -c "auto test: reply with mention seen\|auto test: reaction seen\|auto test: direct message from Player seen\|auto test: notifications: [1-9]")
 echo "== everyday chat (reply with @mention, reaction, direct message, notifications): $social of 4"
+prof=$( (grep -c "auto test: profile seen (busy, picture 200)" $T/logs-host/app.log; grep -c "auto test: made admin" $T/logs-player/app.log) 2>/dev/null | awk '{s+=$1} END {print s+0}')
+echo "== profiles (status and picture seen, made admin): $prof of 2"
 heard=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: hearing")
 seen=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: seeing")
 lit=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: speaking light on")
@@ -95,7 +97,7 @@ sleep 12 # the apps send diagnostics every 10 s
 diagfiles=$(ls $T/data/logs/diag-*.jsonl 2>/dev/null | wc -l)
 voicediag=$(cat $T/data/logs/diag-*.jsonl 2>/dev/null | grep -c '"kind":"voice"')
 echo "== diagnostics: files for $diagfiles of 2 members; voice stats entries: $voicediag"
-if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ]; then
+if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ]; then
   echo "PASS"
   rm -rf "$T" # the logs are only kept when it fails
 else

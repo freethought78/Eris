@@ -252,6 +252,7 @@ func infoHandler(store *Store) http.HandlerFunc {
 func routes(store *Store, hub *Hub) *http.ServeMux {
 	mux := http.NewServeMux()
 	chatRoutes(mux, store, hub)
+	memberRoutes(mux, store, hub)
 	mux.HandleFunc("GET /api/info", infoHandler(store))
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -261,6 +262,10 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
+			return
+		}
+		if store.banned(hostOf(r.RemoteAddr)) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": errBanned.Error()})
 			return
 		}
 		m, token, err := store.Join(strings.TrimSpace(in.Name), in.Password, strings.TrimSpace(in.OwnerCode))

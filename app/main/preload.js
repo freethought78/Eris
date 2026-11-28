@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('eris', {
   shareMainScreenNext: () => ipcRenderer.invoke('share-main-screen-next'),
   clipboardFiles: () => ipcRenderer.invoke('clipboard-files'),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
+  idleSeconds: () => ipcRenderer.invoke('idle-seconds'),
   pushToTalk: (code) => ipcRenderer.invoke('push-to-talk', code),
   onPtt: (fn) => {
     const h = (_e, data) => fn(data.down)

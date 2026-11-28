@@ -1,7 +1,7 @@
 // Eris app, main process: the window, the saved server list, HTTP calls to
 // servers, and the streaming helper (DESIGN.md section 4; the helper is
 // helper/, started here and talked to with JSON lines on stdin and stdout).
-const { app, BrowserWindow, ipcMain, screen, session, net, shell, dialog, desktopCapturer } = require('electron')
+const { app, BrowserWindow, ipcMain, screen, session, net, shell, dialog, desktopCapturer, powerMonitor } = require('electron')
 const crypto = require('node:crypto')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -447,6 +447,9 @@ ipcMain.handle('info', () => ({
   auto: autoConfig(),
   test: !!process.env.ERIS_FAKE_MEDIA, // automated tests: no desktop notifications
 }))
+
+// How long the PC has had no keyboard or mouse input (for "away").
+ipcMain.handle('idle-seconds', () => powerMonitor.getSystemIdleTime())
 
 // A notification was clicked: bring the window forward.
 ipcMain.handle('focus-window', () => {

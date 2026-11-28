@@ -76,7 +76,13 @@ link, and you join as a new member.
 - **@mentions:** type **@** and the start of a name, then Enter or Tab to pick it.
   `@everyone` reaches the whole room. Messages for you are highlighted, the room shows a
   red count, and you get a desktop notification unless you're looking at that room.
-- **Direct messages:** click someone in the members list (or right-click them, **Message**).
+- **You:** click your name at the bottom left for your status (**Online**, **Away**, **Busy**,
+  or **Invisible**, which shows you offline to others) and your picture (up to 1 MB). After
+  10 minutes away from the keyboard and mouse you show as Away, and Online again when you
+  come back.
+- **Others:** click someone in the members list for their card (message, mention); right-click
+  for the same as a menu.
+- **Direct messages:** from someone's card or menu, **Message**.
   Only the two of you can see it, not even the server's owner. It's listed under *Direct
   messages*, and its voice works like a room's, so double-click it to call.
 - Links open in your browser. A dot next to a room means there's something new in it.
@@ -146,6 +152,12 @@ The server comes with the app, on Linux and Windows.
 4. **Turn your VPN off while you host.** A VPN blocks the connections your friends make to
    your PC, so with it on nobody can join your server or your Play Together stream.
    (Joining other people's servers, talking and watching work with a VPN on.)
+
+**Members:** as owner, click someone in the members list to **Make admin** (or back to
+member). The owner and admins can **Remove** someone (they can join again with the link, as
+a new member) or **Ban** them (they can't join again from their internet address); admins
+can remove members but not other admins. **Bans...** under the members list shows who's
+banned, to lift a ban.
 
 As owner, **Settings, Server: (name)** also sets the server's **icon**, which everyone sees in
 their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes

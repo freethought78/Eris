@@ -80,6 +80,8 @@ type Member struct {
 	Name   string `json:"name"`
 	Role   string `json:"role"` // owner, admin, member
 	Joined int64  `json:"joined"`
+	Status string `json:"status"`           // online, away, busy, invisible (as they set it)
+	Avatar string `json:"avatar,omitempty"` // their picture's name, if any (GET /api/avatar/ID)
 }
 
 // TestResult is one side's report from a stream test.
@@ -165,6 +167,9 @@ func Open(dir string) (*Store, bool, error) {
 	if err := s.initChat(); err != nil {
 		return nil, false, err
 	}
+	if err := s.initMembers(); err != nil {
+		return nil, false, err
+	}
 	return s, first, nil
 }
 
@@ -201,7 +206,7 @@ func (s *Store) Join(name, password, ownerCode string) (Member, string, error) {
 		role = "owner"
 	}
 	token := randomToken(24)
-	m := Member{Name: name, Role: role, Joined: time.Now().Unix()}
+	m := Member{Name: name, Role: role, Joined: time.Now().Unix(), Status: "online"}
 	res, err := s.db.Exec(`INSERT INTO members (name, token_hash, role, joined) VALUES (?, ?, ?, ?)`,
 		m.Name, hashToken(token), m.Role, m.Joined)
 	if err != nil {
@@ -220,22 +225,22 @@ func (s *Store) Join(name, password, ownerCode string) (Member, string, error) {
 // ByToken finds the member a token belongs to.
 func (s *Store) ByToken(token string) (Member, bool) {
 	var m Member
-	err := s.db.QueryRow(`SELECT id, name, role, joined FROM members WHERE token_hash = ?`, hashToken(token)).
-		Scan(&m.ID, &m.Name, &m.Role, &m.Joined)
+	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar FROM members WHERE token_hash = ? AND removed = 0`, hashToken(token)).
+		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar)
 	return m, err == nil
 }
 
 // ByID finds a member.
 func (s *Store) ByID(id int64) (Member, bool) {
 	var m Member
-	err := s.db.QueryRow(`SELECT id, name, role, joined FROM members WHERE id = ?`, id).
-		Scan(&m.ID, &m.Name, &m.Role, &m.Joined)
+	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar FROM members WHERE id = ? AND removed = 0`, id).
+		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar)
 	return m, err == nil
 }
 
 // Members lists everyone who has joined.
 func (s *Store) Members() ([]Member, error) {
-	rows, err := s.db.Query(`SELECT id, name, role, joined FROM members ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, role, joined, status, avatar FROM members WHERE removed = 0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +248,7 @@ func (s *Store) Members() ([]Member, error) {
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.Name, &m.Role, &m.Joined); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
