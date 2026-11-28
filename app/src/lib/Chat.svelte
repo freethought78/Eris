@@ -1,5 +1,6 @@
 <script module>
   const drafts = new Map() // server#room -> unsent text
+  const tableOpen = new Map() // server#room -> the table is shown (while the app runs)
 </script>
 
 <script>
@@ -13,11 +14,19 @@
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
+  import Table from './Table.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
 
   let { conn, room } = $props()
   let dm = $derived(room.private === 'dm')
+  // The room's table (DESIGN.md 12), shown instead of the messages; the
+  // message box stays, to talk while playing.
+  let showTable = $state(tableOpen.get(conn.entry.address + '#' + room.id) || false)
+  function toggleTable() {
+    showTable = !showTable
+    tableOpen.set(conn.entry.address + '#' + room.id, showTable)
+  }
   let title = $derived(dm ? '@' + conn.roomName(room) : '#' + room.name)
 
   let text = $state('')
@@ -424,6 +433,7 @@
     <h2>{dm ? conn.roomName(room) : room.name}</h2>
     {#if dm}<span class="muted">direct messages: only the two of you</span>{:else if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
     <span class="grow"></span>
+    {#if room.access}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>{/if}
     {#if conn.voiceOn && room.access}
       {#if voice.isIn(conn, room.id)}
         <span class="invoice">In this room's voice</span>
@@ -494,6 +504,9 @@
       {/if}
     </div>
   {:else}
+    {#if showTable}
+      <Table {conn} {room} />
+    {:else}
     <div class="messages" bind:this={list} onscroll={scrolled}>
       {#if chat?.done}
         <p class="start muted">This is the start of {title}.</p>
@@ -568,6 +581,7 @@
         </div>
       {/each}
     </div>
+    {/if}
 
     <div class="compose">
       {#if suggest.list.length}
@@ -618,6 +632,8 @@
   .grow { flex: 1; }
   .invoice { color: var(--good); font-size: 12px; font-weight: 600; }
   .joinvoice { padding: 4px 12px; font-size: 13px; }
+  .tablebtn { padding: 4px 12px; font-size: 13px; }
+  .tablebtn.on { border-color: var(--focus); }
   .cards { display: grid; gap: 6px; padding: 10px 18px 0; }
   .card { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
   .card button { padding: 4px 12px; font-size: 13px; }

@@ -1,0 +1,533 @@
+<script>
+  // A room's table (DESIGN.md 12): drawn with PixiJS, run by the server.
+  // Everything shown is what the server says this player may see; moves go
+  // to the server, which tells everyone. Your hand is along the bottom.
+  //
+  // Mouse: drag things (and the table itself to look around), wheel to
+  // zoom, double-click a card to flip it, a deck to draw a card into your
+  // hand, a die to roll it; right-click for everything else. Keys: F flip,
+  // R roll, Q/E turn, Delete, WASD look around, + and - zoom. Drag a card
+  // onto a deck to put it on top, onto your hand to take it.
+  import 'pixi.js/unsafe-eval' // the window's security rules don't allow code made at runtime
+  import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
+  import { onMount } from 'svelte'
+  import { cardCanvas, cardImage } from './cardart.js'
+  import { menu } from './menu.svelte.js'
+
+  let { conn, room } = $props()
+
+  const CW = 100 // a card's size on the table
+  const CH = 140
+  let host = $state(null)
+  let handEl = $state(null)
+  let objs = new Map() // id -> what the server showed us
+  let version = $state(0) // bumped when objs change (for the hand and counts)
+  let players = $state([])
+  let hands = $state({})
+  let toast = $state('')
+  let failed = $state('')
+  let selected = new Set()
+
+  let app, world, marks, pointerLayer
+  const nodes = new Map() // id -> Container
+  const pointers = new Map() // member id -> {node, at}
+
+  let hand = $derived((version, [...objs.values()].filter((v) => v.hand).sort((a, b) => a.z - b.z)))
+  const op = (o) => conn.tableOp(room.id, o)
+  const name = (id) => conn.member(id)?.name || '?'
+  const hue = (id) => (id * 137) % 360
+
+  // --- Drawing ---
+
+  const tex = new Map()
+  function texture(key) {
+    if (!tex.has(key)) tex.set(key, Texture.from(cardCanvas(key)))
+    return tex.get(key)
+  }
+
+  function label(text, size, color = 0x111111, bold = true) {
+    const t = new Text({ text, style: { fontFamily: 'sans-serif', fontSize: size, fill: color, fontWeight: bold ? '700' : '400', wordWrap: true, wordWrapWidth: 150, align: 'center' } })
+    t.anchor.set(0.5)
+    return t
+  }
+
+  function cardSprite(key) {
+    const s = new Sprite(texture(key))
+    s.anchor.set(0.5)
+    s.width = CW
+    s.height = CH
+    return s
+  }
+
+  function draw(v) {
+    let n = nodes.get(v.id)
+    if (v.hand) {
+      if (n) {
+        n.destroy({ children: true })
+        nodes.delete(v.id)
+      }
+      return
+    }
+    if (!n) {
+      n = new Container()
+      n.eventMode = 'static'
+      n.cursor = 'pointer'
+      n.on('pointerdown', (e) => down(e, v.id))
+      world.addChild(n)
+      nodes.set(v.id, n)
+    }
+    n.removeChildren().forEach((c) => c.destroy())
+    if (v.kind === 'card') n.addChild(cardSprite(v.up && v.face ? v.face : v.back || 'std:back:1'))
+    else if (v.kind === 'deck') {
+      const layers = Math.min(4, Math.ceil((v.count || 0) / 13))
+      for (let i = layers; i > 0; i--) {
+        const s = cardSprite(v.back || 'std:back:1')
+        s.position.set(i * 2, i * 2)
+        n.addChild(s)
+      }
+      if (!v.count) n.addChild(new Graphics().roundRect(-CW / 2, -CH / 2, CW, CH, 8).stroke({ width: 2, color: 0xffffff, alpha: 0.4 }))
+      const badge = new Graphics().roundRect(-22, -12, 44, 24, 12).fill({ color: 0x000000, alpha: 0.65 })
+      badge.position.set(0, CH / 2 + 8)
+      const t = label(String(v.count || 0), 14, 0xffffff)
+      t.position.set(0, CH / 2 + 8)
+      n.addChild(badge, t)
+    } else if (v.kind === 'die') {
+      const g = new Graphics().roundRect(-28, -28, 56, 56, 10).fill(v.color || '#f5f5f5').stroke({ width: 2, color: 0x333333 })
+      const t = label(String(v.value || '?'), 26)
+      const d = label('d' + v.sides, 10, 0x555555, false)
+      d.position.set(0, 18)
+      n.addChild(g, t, d)
+    } else if (v.kind === 'token') {
+      n.addChild(new Graphics().circle(0, 0, 20).fill(v.color || '#e94560').stroke({ width: 2, color: 0x000000, alpha: 0.4 }))
+      if (v.text) n.addChild(label(v.text, 12, 0xffffff))
+    } else if (v.kind === 'note') {
+      n.addChild(new Graphics().rect(-80, -50, 160, 100).fill('#f7e98e').stroke({ width: 1, color: 0xb8a53a }))
+      n.addChild(label(v.text || '(empty note)', 14, 0x333333, false))
+    }
+    if (v.locked) {
+      const l = label('🔒', 14)
+      l.position.set(n.width / 2 - 10, -n.height / 2 + 10)
+      n.addChild(l)
+    }
+    n.position.set(v.x, v.y)
+    n.angle = v.r || 0
+    n.zIndex = v.z
+    mark()
+  }
+
+  // The selection's outlines.
+  function mark() {
+    marks.clear()
+    for (const id of selected) {
+      const n = nodes.get(id)
+      if (!n) continue
+      const b = n.getLocalBounds()
+      marks.rect(n.x + b.x - 4, n.y + b.y - 4, b.width + 8, b.height + 8).stroke({ width: 3, color: 0x5b7fe0 })
+    }
+  }
+
+  function apply(v) {
+    const was = objs.get(v.id)
+    objs.set(v.id, v)
+    if (dragging?.ids.includes(v.id)) return // ours: keep where the mouse is
+    draw(v)
+    if (v.kind === 'die' && was && was.value !== v.value) spin(v.id)
+  }
+
+  function spin(id) {
+    const n = nodes.get(id)
+    if (!n) return
+    let t = 0
+    const end = objs.get(id)?.r || 0
+    const tick = (tk) => {
+      t += tk.deltaMS
+      n.angle = end + (1 - Math.min(1, t / 450)) * 540
+      n.scale.set(1 + 0.25 * Math.sin(Math.min(1, t / 450) * Math.PI))
+      if (t >= 450) app.ticker.remove(tick)
+    }
+    app.ticker.add(tick)
+  }
+
+  function remove(id) {
+    objs.delete(id)
+    selected.delete(id)
+    nodes.get(id)?.destroy({ children: true })
+    nodes.delete(id)
+    mark()
+  }
+
+  // --- Messages from the server ---
+
+  function message(m) {
+    if (m.room_id !== room.id || !world) return
+    if (m.type === 'table') {
+      for (const id of [...nodes.keys()]) remove(id)
+      objs = new Map()
+      for (const v of m.objs) apply(v)
+      hands = m.hands || {}
+      players = m.players || []
+    } else if (m.type === 'table-update') {
+      for (const id of m.removed || []) remove(id)
+      for (const v of m.objs || []) apply(v)
+      hands = m.hands || {}
+      if (m.say) {
+        toast = m.say
+        clearTimeout(toastT)
+        toastT = setTimeout(() => (toast = ''), 4000)
+      }
+    } else if (m.type === 'table-players') players = m.players || []
+    else if (m.type === 'table-pointer') pointerAt(m.member, m.x, m.y)
+    version++
+  }
+  let toastT = 0
+
+  function pointerAt(member, x, y) {
+    let p = pointers.get(member)
+    if (!p) {
+      const node = new Container()
+      const color = `hsl(${hue(member)} 80% 60%)`
+      node.addChild(new Graphics().poly([0, 0, 0, 18, 5, 13, 13, 13]).fill(color).stroke({ width: 1, color: 0x000000 }))
+      const t = new Text({ text: name(member), style: { fontFamily: 'sans-serif', fontSize: 12, fill: color, fontWeight: '700' } })
+      t.position.set(12, 14)
+      node.addChild(t)
+      pointerLayer.addChild(node)
+      p = { node, at: 0 }
+      pointers.set(member, p)
+    }
+    p.node.position.set(x, y)
+    p.node.alpha = 1
+    p.at = performance.now()
+  }
+
+  // --- Mouse ---
+
+  let dragging = null // {ids, from: {x,y}, orig: Map, moved, sent}
+  let panning = null
+  let lastClick = { id: 0, at: 0 }
+  let lastSend = 0
+
+  function worldAt(e) {
+    return world.toLocal(e.global)
+  }
+
+  function down(e, id) {
+    if (e.button === 2) return
+    e.stopPropagation()
+    host?.focus()
+    const now = performance.now()
+    if (lastClick.id === id && now - lastClick.at < 320) {
+      lastClick = { id: 0, at: 0 }
+      return activate(id)
+    }
+    lastClick = { id, at: now }
+    if (e.shiftKey || e.ctrlKey) selected.has(id) ? selected.delete(id) : selected.add(id)
+    else if (!selected.has(id)) selected = new Set([id])
+    mark()
+    const ids = [...selected].filter((i) => objs.get(i) && !objs.get(i).locked && nodes.get(i))
+    if (!ids.length) return
+    const p = worldAt(e)
+    dragging = { ids, from: { x: p.x, y: p.y }, orig: new Map(ids.map((i) => [i, { x: nodes.get(i).x, y: nodes.get(i).y }])), moved: false, sent: false }
+    for (const i of ids) nodes.get(i).zIndex = 1e9 // on top while carried
+  }
+
+  function activate(id) {
+    const v = objs.get(id)
+    if (!v) return
+    if (v.kind === 'card') op({ op: 'flip', ids: [id] })
+    else if (v.kind === 'deck') op({ op: 'draw', id, n: 1 })
+    else if (v.kind === 'die') op({ op: 'roll', ids: [id] })
+  }
+
+  function move(e) {
+    const p = worldAt(e)
+    const now = performance.now()
+    if (now - lastPointer > 100) {
+      lastPointer = now
+      conn.tablePointer(room.id, Math.round(p.x), Math.round(p.y))
+    }
+    if (panning) {
+      world.position.set(panning.wx + e.global.x - panning.x, panning.wy + e.global.y - panning.y)
+      return
+    }
+    if (!dragging) return
+    const dx = p.x - dragging.from.x
+    const dy = p.y - dragging.from.y
+    if (Math.abs(dx) + Math.abs(dy) > 2) dragging.moved = true
+    for (const id of dragging.ids) {
+      const o = dragging.orig.get(id)
+      nodes.get(id)?.position.set(o.x + dx, o.y + dy)
+    }
+    mark()
+    if (dragging.moved && now - lastSend > 60) {
+      lastSend = now
+      sendMove(!dragging.sent)
+      dragging.sent = true
+    }
+  }
+  let lastPointer = 0
+
+  function sendMove(raise) {
+    const pos = dragging.ids.flatMap((id) => [Math.round(nodes.get(id).x), Math.round(nodes.get(id).y)])
+    op({ op: 'move', ids: dragging.ids, pos, on: raise })
+  }
+
+  function up(e) {
+    panning = null
+    if (!dragging) return
+    const d = dragging
+    if (d.moved) {
+      sendMove(!d.sent)
+      const r = handEl?.getBoundingClientRect()
+      const cards = d.ids.filter((id) => objs.get(id)?.kind === 'card')
+      if (r && e.client && e.client.y >= r.top && cards.length) op({ op: 'hand', ids: cards })
+      else if (d.ids.length === 1 && cards.length === 1) {
+        // Dropped on a deck: onto it.
+        const c = nodes.get(cards[0])
+        for (const [id, v] of objs) {
+          if (v.kind !== 'deck' || v.hand) continue
+          const n = nodes.get(id)
+          if (n && Math.abs(n.x - c.x) < CW * 0.4 && Math.abs(n.y - c.y) < CH * 0.4) {
+            op({ op: 'todeck', ids: cards, to: id })
+            break
+          }
+        }
+      }
+    }
+    dragging = null
+    for (const id of d.ids) {
+      const v = objs.get(id)
+      if (v) draw(v)
+    }
+  }
+
+  function downOnTable(e) {
+    if (e.button === 2) return
+    host?.focus()
+    selected = new Set()
+    mark()
+    panning = { x: e.global.x, y: e.global.y, wx: world.x, wy: world.y }
+  }
+
+  function wheel(e) {
+    e.preventDefault()
+    const r = host.getBoundingClientRect()
+    zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.1 : 1 / 1.1)
+  }
+
+  function zoomAt(sx, sy, f) {
+    const before = world.toLocal({ x: sx, y: sy })
+    const s = Math.min(3, Math.max(0.25, world.scale.x * f))
+    world.scale.set(s)
+    const after = world.toGlobal(before)
+    world.position.set(world.x + sx - after.x, world.y + sy - after.y)
+  }
+
+  // What's under a point on the screen (the top one).
+  function under(sx, sy) {
+    const p = world.toLocal({ x: sx, y: sy })
+    let best = null
+    for (const [id, n] of nodes) {
+      const b = n.getLocalBounds()
+      if (p.x >= n.x + b.x && p.x <= n.x + b.x + b.width && p.y >= n.y + b.y && p.y <= n.y + b.y + b.height && (!best || n.zIndex > best.z)) best = { id, z: n.zIndex }
+    }
+    return best?.id || 0
+  }
+
+  // --- Menus and keys ---
+
+  const center = () => world.toLocal({ x: app.screen.width / 2, y: app.screen.height / 2 })
+
+  function tableMenu(e, at) {
+    const c = at || center()
+    menu.open(e, [
+      { label: 'Set out a deck of cards', onclick: () => op({ op: 'setup', pack: 'cards', x: c.x, y: c.y }) },
+      { label: 'Set out a deck of cards with jokers', onclick: () => op({ op: 'setup', pack: 'cards-jokers', x: c.x, y: c.y }) },
+      { label: 'Set out dice and tokens', onclick: () => op({ op: 'setup', pack: 'dice', x: c.x, y: c.y }) },
+      'sep',
+      ...[6, 20, 4, 8, 10, 12].map((s) => ({ label: `Add a d${s}`, onclick: () => op({ op: 'add', kind: 'die', sides: s, x: c.x, y: c.y, color: '#f5f5f5' }) })),
+      { label: 'Add a token', onclick: () => op({ op: 'add', kind: 'token', x: c.x, y: c.y, color: `hsl(${Math.floor(Math.random() * 360)} 70% 50%)` }) },
+      { label: 'Add a note...', onclick: () => { const t = prompt('The note says:'); if (t) op({ op: 'add', kind: 'note', text: t, x: c.x, y: c.y }) } },
+      'sep',
+      { label: 'Clear the table...', danger: true, onclick: () => confirm('Clear the whole table for everyone? Cards in hands go too.') && op({ op: 'clear' }) },
+    ])
+  }
+
+  function objMenu(e, id) {
+    const v = objs.get(id)
+    if (!v) return
+    if (!selected.has(id)) {
+      selected = new Set([id])
+      mark()
+    }
+    const ids = [...selected]
+    const cards = ids.filter((i) => objs.get(i)?.kind === 'card')
+    const items = []
+    if (v.kind === 'card') {
+      items.push({ label: v.up ? 'Turn face down (F)' : 'Turn face up (F)', onclick: () => op({ op: 'flip', ids: cards }) })
+      items.push({ label: 'Take into my hand', onclick: () => op({ op: 'hand', ids: cards }) })
+      if (cards.length > 1) items.push({ label: `Stack ${cards.length} cards into a deck`, onclick: () => op({ op: 'stack', ids: cards }) })
+    }
+    if (v.kind === 'deck') {
+      items.push({ label: 'Draw a card into my hand', onclick: () => op({ op: 'draw', id, n: 1 }) })
+      items.push({ label: 'Draw a card onto the table', onclick: () => op({ op: 'draw', id, n: 1, on: true, x: v.x + CW + 20, y: v.y }) })
+      items.push({ label: 'Deal to everyone at the table...', onclick: () => { const n = Number(prompt('How many cards each?', '5')); if (n > 0) op({ op: 'deal', id, n }) } })
+      items.push({ label: 'Shuffle', onclick: () => op({ op: 'shuffle', id }) })
+      items.push({ label: 'Gather every card back in and shuffle', onclick: () => confirm('Bring every card (the table and everyone\'s hands) back into this deck and shuffle it?') && op({ op: 'gather', id }) })
+      items.push({ label: 'Name it...', onclick: () => { const t = prompt('Name this deck:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
+    }
+    if (v.kind === 'die') {
+      items.push({ label: 'Roll (R)', onclick: () => op({ op: 'roll', ids: ids.filter((i) => objs.get(i)?.kind === 'die') }) })
+      items.push({ label: 'Set it to...', onclick: () => { const n = Number(prompt(`1 to ${v.sides}:`, String(v.value))); if (n) op({ op: 'set', id, n }) } })
+    }
+    if (v.kind === 'note' || v.kind === 'token') items.push({ label: v.kind === 'note' ? 'Edit...' : 'Label...', onclick: () => { const t = prompt('Text:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
+    items.push('sep')
+    items.push({ label: 'Turn left (Q)', onclick: () => op({ op: 'rotate', ids, by: -90 }) })
+    items.push({ label: 'Turn right (E)', onclick: () => op({ op: 'rotate', ids, by: 90 }) })
+    items.push({ label: v.locked ? 'Unlock' : 'Lock in place', onclick: () => op({ op: 'lock', ids, on: !v.locked }) })
+    items.push({ label: 'Delete', danger: true, onclick: () => op({ op: 'delete', ids }) })
+    menu.open(e, items)
+  }
+
+  function contextmenu(e) {
+    const r = host.getBoundingClientRect()
+    const sx = e.clientX - r.left
+    const sy = e.clientY - r.top
+    const id = under(sx, sy)
+    if (id) objMenu(e, id)
+    else tableMenu(e, world.toLocal({ x: sx, y: sy }))
+  }
+
+  function key(e) {
+    if (e.target.closest?.('input, textarea')) return
+    const ids = [...selected].filter((i) => objs.has(i))
+    const k = e.key.toLowerCase()
+    const pan = { w: [0, 40], s: [0, -40], a: [40, 0], d: [-40, 0] }[k]
+    if (pan) world.position.set(world.x + pan[0], world.y + pan[1])
+    else if (k === '+' || k === '=') zoomAt(app.screen.width / 2, app.screen.height / 2, 1.15)
+    else if (k === '-') zoomAt(app.screen.width / 2, app.screen.height / 2, 1 / 1.15)
+    else if (!ids.length) return
+    else if (k === 'f') op({ op: 'flip', ids: ids.filter((i) => objs.get(i).kind === 'card') })
+    else if (k === 'r') op({ op: 'roll', ids: ids.filter((i) => objs.get(i).kind === 'die') })
+    else if (k === 'q') op({ op: 'rotate', ids, by: -90 })
+    else if (k === 'e') op({ op: 'rotate', ids, by: 90 })
+    else if (e.key === 'Delete') op({ op: 'delete', ids })
+    else return
+    e.preventDefault()
+  }
+
+  // --- Your hand (plain HTML) ---
+
+  let carrying = $state(null) // {id, x, y}: a card from the hand, following the mouse
+
+  function handDown(e, v) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    carrying = { id: v.id, x: e.clientX, y: e.clientY, img: cardImage(v.face || v.back) }
+    const mv = (ev) => (carrying = { ...carrying, x: ev.clientX, y: ev.clientY })
+    const end = (ev) => {
+      window.removeEventListener('pointermove', mv)
+      window.removeEventListener('pointerup', end)
+      const r = host.getBoundingClientRect()
+      const hr = handEl.getBoundingClientRect()
+      if (ev.clientY < hr.top && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top) {
+        const p = world.toLocal({ x: ev.clientX - r.left, y: ev.clientY - r.top })
+        op({ op: 'play', id: v.id, x: Math.round(p.x), y: Math.round(p.y), on: !ev.shiftKey }) // Shift: face down
+      }
+      carrying = null
+    }
+    window.addEventListener('pointermove', mv)
+    window.addEventListener('pointerup', end)
+  }
+
+  function handMenu(e, v) {
+    const c = center()
+    menu.open(e, [
+      { label: 'Play face up', onclick: () => op({ op: 'play', id: v.id, x: c.x, y: c.y, on: true }) },
+      { label: 'Play face down', onclick: () => op({ op: 'play', id: v.id, x: c.x, y: c.y, on: false }) },
+    ])
+  }
+
+  // --- Start and stop ---
+
+  onMount(() => {
+    let gone = false
+    const off = conn.on('table', message)
+    const a = new Application()
+    a.init({ resizeTo: host, background: '#1e5a3c', antialias: true, resolution: window.devicePixelRatio || 1, autoDensity: true })
+      .then(() => {
+        if (gone) return a.destroy(true)
+        app = a
+        host.appendChild(app.canvas)
+        world = new Container()
+        world.sortableChildren = true
+        marks = new Graphics()
+        marks.zIndex = 2e9
+        pointerLayer = new Container()
+        pointerLayer.zIndex = 3e9
+        world.addChild(marks, pointerLayer)
+        app.stage.addChild(world)
+        world.position.set(app.screen.width / 2, app.screen.height / 2)
+        app.stage.eventMode = 'static'
+        app.stage.hitArea = app.screen
+        app.stage.on('pointerdown', downOnTable)
+        app.stage.on('globalpointermove', move)
+        app.stage.on('pointerup', up)
+        app.stage.on('pointerupoutside', up)
+        app.ticker.add(() => {
+          const now = performance.now()
+          for (const p of pointers.values()) if (now - p.at > 4000) p.node.alpha = Math.max(0, p.node.alpha - 0.05)
+        })
+        conn.openTable(room.id)
+      })
+      .catch((err) => {
+        failed = `The table couldn't start: ${err.message || err}`
+        console.error(failed)
+      })
+    return () => {
+      gone = true
+      off()
+      conn.closeTable(room.id)
+      if (app) app.destroy(true, { children: true })
+      app = null
+      world = null
+    }
+  })
+</script>
+
+<div class="table">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="pixi" bind:this={host} tabindex="0" role="application" aria-label="The table" onwheel={wheel} oncontextmenu={(e) => (e.preventDefault(), contextmenu(e))} onkeydown={key}></div>
+  <div class="top">
+    <span class="who">At the table: {#each players as p, i (p)}{i ? ', ' : ''}<b>{name(p)}</b>{#if hands[p]} <span class="muted">({hands[p]} in hand)</span>{/if}{/each}</span>
+    <button onclick={(e) => tableMenu(e)} title="Set out cards or dice, add pieces (or right-click the table)">+ Add</button>
+    <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down).">?</span>
+  </div>
+  {#if toast}<div class="toast">{toast}</div>{/if}
+  {#if failed}<div class="toast bad">{failed}</div>{/if}
+  <div class="hand" bind:this={handEl} title="Your hand: only you see these. Drag one onto the table to play it (Shift: face down); right-click for more.">
+    {#if !hand.length}<span class="muted small">Your hand is empty. Double-click a deck to draw, or drag cards here.</span>{/if}
+    {#each hand as v (v.id)}
+      <img src={cardImage(v.face || v.back)} alt="" class:carried={carrying?.id === v.id} onpointerdown={(e) => handDown(e, v)} oncontextmenu={(e) => handMenu(e, v)} draggable="false" />
+    {/each}
+  </div>
+  {#if carrying}<img class="ghost" src={carrying.img} alt="" style="left: {carrying.x - 35}px; top: {carrying.y - 49}px" />{/if}
+</div>
+
+<style>
+  .table { flex: 1; position: relative; display: flex; flex-direction: column; min-height: 0; background: #1e5a3c; }
+  .pixi { flex: 1; min-height: 0; outline: none; overflow: hidden; }
+  .pixi :global(canvas) { display: block; }
+  .top { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; align-items: center; gap: 10px; pointer-events: none; font-size: 13px; }
+  .top > * { pointer-events: auto; }
+  .who { background: rgba(0, 0, 0, 0.45); padding: 4px 10px; border-radius: 12px; }
+  .top button { padding: 3px 10px; font-size: 13px; }
+  .help { cursor: help; background: rgba(0, 0, 0, 0.45); border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; }
+  .toast { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.7); padding: 6px 14px; border-radius: 14px; font-size: 13px; pointer-events: none; }
+  .toast.bad { background: var(--highlight); }
+  .hand { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px; min-height: 118px; background: rgba(0, 0, 0, 0.35); border-top: 1px solid rgba(255, 255, 255, 0.12); overflow-x: auto; }
+  .hand img { width: 70px; height: 98px; border-radius: 5px; cursor: grab; transition: transform 0.1s; user-select: none; flex: none; }
+  .hand img:hover { transform: translateY(-8px); }
+  .hand img.carried { opacity: 0.3; }
+  .ghost { position: fixed; width: 70px; height: 98px; pointer-events: none; z-index: 30; opacity: 0.9; border-radius: 5px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+  .small { font-size: 12px; }
+</style>

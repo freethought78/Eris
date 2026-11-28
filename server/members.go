@@ -36,6 +36,9 @@ func (s *Store) initMembers() error {
 			return err
 		}
 	}
+	if err := s.initTables(); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS bans (
 		ip TEXT PRIMARY KEY, member_id INTEGER NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL)`)
 	if err != nil {

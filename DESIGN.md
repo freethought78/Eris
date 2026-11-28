@@ -474,9 +474,10 @@ zip, SDP encryption, the Node server.
 
 ## 9. Left out of v1
 
-Threads, reactions, embeds and link previews, direct messages, friends, search, custom
-emoji, detailed per-channel permissions, encrypted server connections, automatic port
-forwarding, code signing, macOS. None of these need a redesign to add.
+Threads, embeds and link previews, friends, search, custom emoji, detailed per-channel
+permissions, automatic port forwarding, code signing, macOS. None of these need a redesign
+to add. (Reactions, direct messages and encrypted server connections, once listed here, are
+built.)
 
 ---
 
@@ -504,3 +505,89 @@ forwarding, code signing, macOS. None of these need a redesign to add.
   restyled into a new layout anyway.
 - **Player game window:** mpv or WebCodecs, decided by Phase 0 measurements.
 - **Default ports and limits** in 3.1 and 3.3 are starting points; adjust after real use.
+
+---
+
+## 12. Tables and games (decided 2026-11-28)
+
+Playing board and card games together, the way you would around a real table: Eris's own
+take on Discord's games, but a free-form shared table rather than a shelf of fixed games.
+It re-implements loosely the idea behind three earlier prototypes (PaPS, a free-form
+print-and-play table; Virtual-Cardboard, a physics table with game packs; CBGS, games with
+rules checked by a server). None of their code is carried over and nothing is imported from
+them; what's built is what makes sense for Eris.
+
+### 12.1 What it is
+
+- **One table per room.** The room owns it: anyone who can be in the room can open it, play
+  on it and set a game up on it. It shows above or beside the chat (like a shared screen) or
+  fullscreen. Another table means another room. A table is kept between sessions, so a game
+  can carry on another night.
+- **Free-form first.** The table doesn't know any rules: the players are the rules, on the
+  honour system, as at a real table. That's enough for almost any game.
+- **2D.** Everything is drawn flat (cards, boards and pieces are flat anyway), with
+  physical touches: shadows, flip and slide animations, dice that tumble. A **3D table with
+  physics** is wanted later, as another way to show the same table; not now.
+
+### 12.2 On the table
+
+Cards (a face and a back), decks and stacks (draw, deal, shuffle, search, take from the top
+or bottom), a private **hand** for each player along the bottom of their screen, dice (d4 to
+d20, and custom), tokens and counters, boards, bags (draw at random), and notes. Moving,
+multi-select, flip, rotate, lock and glue to the table, zoom and pan (mouse and keyboard),
+right-click menus, undo. Everyone sees everyone's pointer moving, which is most of what
+makes it feel like sitting together.
+
+### 12.3 The server runs the table
+
+The app sends moves (move, flip, draw, deal, shuffle, roll, pass to hand...); the Eris
+server applies them to the room's table, keeps a log of them (for undo), and sends each
+person only what they may see. So:
+
+- **Hands and the order of decks are really secret:** others receive only card backs, and
+  nobody's app ever holds what it shouldn't show.
+- **Shuffles and dice are fair:** rolled by the server, not by a player's app.
+- Moves go over the server's live connection, like chat; a whole table is sent only when
+  someone opens it.
+
+### 12.4 Game packs
+
+A **game pack** is one file (a zip: a description of the game's pieces and starting layout,
+plus its pictures). Packs come from three places:
+
+- **Built in:** Eris ships with a few, made from scratch or from public-domain material, and
+  carried inside the app (no links to pictures elsewhere that can break): a standard deck of
+  cards, checkers, chess, and a box of dice and tokens to start. More later.
+- **The server's library:** anyone can add a pack to the server they're on, for everyone
+  there.
+- **Your own library:** kept in your app on your PC. Packs you make, or take from a server,
+  go with you to other servers, so games spread from server to server.
+
+Making a pack is done on the table itself: set the pieces out, then save the table as a
+pack (with its name, author and licence). A pack has an id and a version, so the same game
+on two servers is known to be the same.
+
+### 12.5 Rules modules (later, optional)
+
+A pack can bring a **rules script** that the server runs, sealed off from everything else:
+it checks moves, keeps turns and declares a winner (CBGS's model). Useful, not essential: any
+game can be played without one.
+
+### 12.6 Choices
+
+- **Drawing: PixiJS** (WebGL 2D): fast with hundreds of cards, maintained, MIT. Svelte for
+  the controls around it.
+- **Dice:** a maintained 3D dice library, for show only; the numbers come from the server.
+- **Server:** Go, in eris-server: table state and its move log in the database, pictures
+  with the server's files.
+- **Rules scripts (later):** JavaScript, run in the server by a pure-Go interpreter (goja),
+  with limits on time and memory.
+
+### 12.7 Order
+
+1. **The table:** cards, decks, hands, dice, tokens, boards, run by the server; the
+   built-in deck of cards and dice.
+2. **Packs:** the server's library and your own, saving a table as a pack, checkers and
+   chess built in, undo, 3D dice.
+3. **Rules modules.**
+4. **The 3D table.**

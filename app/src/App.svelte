@@ -275,6 +275,40 @@
       console.info(`auto test: profile seen (busy, picture ${pic})`)
       c.setRole(p.id, 'admin')
     }
+    if (a.table) {
+      // The room's table, two players: the host sets out cards, deals 5 each
+      // and rolls a die; the other checks its hand, the host's count and the
+      // roll, and that no face it shouldn't see ever reached it.
+      const r = c.roomList[0]
+      roomSel[c.entry.address] = r.id
+      let say = '', hands = {}, players = [], deck = 0, die = 0, leaks = 0
+      c.on('table', (m) => {
+        if (m.say) say = m.say
+        if (m.hands) hands = m.hands
+        if (m.players) players = m.players
+        for (const v of m.objs || []) {
+          if (v.kind === 'deck') deck = v.id
+          if (v.kind === 'die') die = v.id
+          if (v.face && !v.up && !v.hand) leaks++
+        }
+      })
+      await until(() => document.querySelector('.tablebtn'))
+      if (!document.querySelector('.tablebtn.on')) document.querySelector('.tablebtn').click()
+      if (a.table === 'host') {
+        await until(() => players.length >= 2)
+        c.tableOp(r.id, { op: 'setup', pack: 'cards', x: 0, y: 0 })
+        await until(() => deck)
+        c.tableOp(r.id, { op: 'deal', id: deck, n: 5 })
+        c.tableOp(r.id, { op: 'add', kind: 'die', sides: 6, x: 180, y: 0 })
+        await until(() => die)
+        c.tableOp(r.id, { op: 'roll', ids: [die] })
+        console.info('auto test: table set out, dealt and rolled')
+      } else {
+        const host = () => c.members.find((m) => m.name !== c.you.name)?.id
+        await until(() => document.querySelectorAll('.hand img').length === 5 && hands[host()] === 5 && say.includes('rolled'))
+        console.info(`auto test: table: 5 cards in my hand, the other holds ${hands[host()]}; "${say}"; faces seen that shouldn't be: ${leaks}`)
+      }
+    }
     if (a.voice) {
       // Voice and cameras: join the first room's voice, and wait to hear
       // (and, with camera, see) the other copy.

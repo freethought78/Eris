@@ -20,6 +20,7 @@
     "electron": "44.11.1",
     "electron-builder": "26.18.1",
     "livekit-client": "2.24.0",
+    "pixi.js": "8.22.0",
     "svelte": "5.57.3",
     "vite": "8.3.8"
   },

@@ -53,7 +53,7 @@ export class Conn {
   #ws = null
   #retry = null
   #closed = false
-  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [] }
+  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [] }
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
 
@@ -67,6 +67,7 @@ export class Conn {
 
   on(kind, fn) {
     this.#handlers[kind].push(fn)
+    return () => (this.#handlers[kind] = this.#handlers[kind].filter((f) => f !== fn)) // to stop listening
   }
 
   async connect() {
@@ -296,6 +297,25 @@ export class Conn {
     if (r.status !== 200) throw new Error(r.json?.error || `Couldn't change your picture (${r.status}).`)
   }
 
+  // --- Tables (DESIGN.md 12): the room's table; 'table' handlers get the
+  // server's table messages (table, table-update, table-players, table-pointer).
+
+  openTable(roomId) {
+    this.send({ type: 'table-open', room_id: roomId })
+  }
+
+  closeTable(roomId) {
+    this.send({ type: 'table-close', room_id: roomId })
+  }
+
+  tableOp(roomId, op) {
+    this.send({ type: 'table-op', room_id: roomId, data: op })
+  }
+
+  tablePointer(roomId, x, y) {
+    this.send({ type: 'table-pointer', room_id: roomId, data: { x, y } })
+  }
+
   setStatus(status) {
     this.send({ type: 'status', text: status })
   }
@@ -386,6 +406,12 @@ export class Conn {
         if (msg) msg.reactions = m.reactions
         break
       }
+      case 'table':
+      case 'table-update':
+      case 'table-players':
+      case 'table-pointer':
+        for (const fn of this.#handlers.table) fn(m)
+        break
       case 'dm-opened':
         for (const fn of this.#handlers.dm) fn(m.room_id)
         break

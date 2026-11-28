@@ -175,6 +175,28 @@ default), the largest file allowed (100 MB) and the total space for files (10 GB
 logs (its own, LiveKit's and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 
+## The table: cards and dice
+
+Every room has a table for board and card games: press **🎲 Table** at the top of the
+room (the message box stays below it, to talk while playing). Everyone in the room can play
+on it, and it's kept, so a game can carry on another night. The table doesn't know any
+game's rules: you play by the rules you agree on, as at a real table.
+
+- **Setting out:** **+ Add** (or right-click the table) sets out a deck of cards (with or
+  without jokers), dice and tokens, or adds a single die, a token or a note.
+- **Moving things:** drag them; drag the table itself to look around, and use the wheel to
+  zoom. Shift-click to pick several.
+- **Cards:** double-click to turn one over. Double-click a deck to draw a card into your
+  hand; right-click it to draw onto the table, deal to everyone at the table, shuffle, or
+  gather every card back in. Drag a card onto a deck to put it on top, or onto your hand to
+  take it.
+- **Your hand** is along the bottom: only you see those cards (the server never sends them
+  to anyone else, and shuffles and dice are rolled by the server, so they're fair). Drag a
+  card from your hand onto the table to play it (hold Shift to play it face down).
+- **Dice:** double-click (or R) to roll; everyone sees who rolled what.
+- **Keys:** F turn over, R roll, Q and E turn, Delete, WASD look around, + and - zoom.
+- You see everyone's pointer moving on the table.
+
 ## Playing together
 
 Press **🎮** in the panel under the rooms to go live: low-latency streaming of

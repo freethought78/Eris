@@ -85,6 +85,7 @@ type Hub struct {
 
 	voice map[int64]int64 // member id -> the room whose voice they're in
 	lk    *liveKit
+	tb    tables // the rooms' tables (table.go)
 }
 
 func newHub(s *Store) *Hub {
@@ -237,6 +238,7 @@ func (h *Hub) kick(id int64, why string) {
 }
 
 func (h *Hub) remove(c *client) {
+	h.leaveTables(c)
 	h.mu.Lock()
 	delete(h.clients[c.who().ID], c)
 	last := len(h.clients[c.who().ID]) == 0
@@ -408,6 +410,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 			err = h.store.UpdateRoom(in.ID, in.Room)
 		default:
 			err = h.store.DeleteRoom(in.ID)
+			if err == nil {
+				h.dropTable(in.ID)
+			}
 		}
 		if err != nil {
 			fail(err)
@@ -446,6 +451,8 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.memberChanged(c.who().ID)
 	case "member-role", "member-remove", "bans", "unban":
 		h.moderate(c, in)
+	case "table-open", "table-close", "table-op", "table-pointer":
+		h.tableMsg(c, in)
 	case "message", "edit", "delete", "react", "dm-open", "room-unlock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
 	}
