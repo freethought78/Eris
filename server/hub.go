@@ -215,6 +215,8 @@ type inMsg struct {
 	Files    []string     `json:"files"`
 	Password string       `json:"password"`
 	Room     RoomSettings `json:"room"`
+	ReplyTo  int64        `json:"reply_to"`
+	Emoji    string       `json:"emoji"`
 }
 
 // setVoice notes that m is in a room's voice (roomID 0: in none), and tells
@@ -286,7 +288,7 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(errors.New("up to 10 files per message"))
 			return
 		}
-		m, err := h.store.AddMessage(c.m, in.RoomID, in.Text, in.Files)
+		m, err := h.store.AddMessage(c.m, in.RoomID, in.Text, in.Files, in.ReplyTo)
 		if err != nil {
 			fail(err)
 			return
@@ -306,6 +308,22 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-delete", "id": m.ID, "room_id": m.RoomID}))
+	case "react":
+		room, rs, err := h.store.React(c.m, in.ID, in.Emoji, in.On)
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.toRoom(room, encode(map[string]any{"type": "reactions", "id": in.ID, "room_id": room, "reactions": rs}))
+	case "dm-open":
+		id, err := h.store.OpenDM(c.m, in.To)
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.sendRoomsTo(c.m.ID)
+		h.sendRoomsTo(in.To)
+		c.send <- encode(map[string]any{"type": "dm-opened", "room_id": id, "with": in.To})
 	case "room-unlock":
 		if err := h.store.Unlock(c.m, in.ID, in.Password); err != nil {
 			time.Sleep(time.Second) // slows down guessing
@@ -356,7 +374,7 @@ func (h *Hub) handle(c *client, in inMsg) {
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
 		h.setVoice(c.m, in.RoomID)
-	case "message", "edit", "delete", "room-unlock", "room-create", "room-update", "room-delete":
+	case "message", "edit", "delete", "react", "dm-open", "room-unlock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
 	}
 }

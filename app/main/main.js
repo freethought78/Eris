@@ -19,6 +19,9 @@ const serverMode = process.argv.includes('--server')
 // Automated tests: Chromium's fake microphone (a tone) and camera (a test
 // picture), with no permission prompts, and no sound played on this PC.
 // Silent: the tests check that sound arrives, and play nothing out loud.
+// Windows shows notifications under the app's id (as installed).
+if (process.platform === 'win32') app.setAppUserModelId('net.eris.app')
+
 if (process.env.ERIS_FAKE_MEDIA) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream')
   if (!process.env.ERIS_SHOW_PICKER) app.commandLine.appendSwitch('use-fake-ui-for-media-stream') // (it skips the share picker too)
@@ -419,7 +422,16 @@ ipcMain.handle('info', () => ({
   canHost: process.platform === 'linux', // the Windows host (ddagrab, ViGEm) isn't built yet
   dev: !app.isPackaged,
   auto: autoConfig(),
+  test: !!process.env.ERIS_FAKE_MEDIA, // automated tests: no desktop notifications
 }))
+
+// A notification was clicked: bring the window forward.
+ipcMain.handle('focus-window', () => {
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+})
 
 // Hosting a server on this PC.
 ipcMain.handle('host-status', async () => ({

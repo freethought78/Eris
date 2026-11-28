@@ -49,12 +49,12 @@ func staff(m Member) bool { return m.Role == "owner" || m.Role == "admin" }
 
 // CanAccess says whether m can read and talk in a room.
 func (s *Store) CanAccess(m Member, roomID int64) bool {
-	if staff(m) {
-		return true
-	}
 	var private string
 	if err := s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, roomID).Scan(&private); err != nil {
 		return false
+	}
+	if staff(m) && private != "dm" { // direct messages are only their two members'
+		return true
 	}
 	if private == "" {
 		return true
@@ -72,16 +72,36 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []Room{}
+	all := []Room{}
 	for rows.Next() {
 		var r Room
 		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		out = append(out, r)
+		all = append(all, r)
 	}
 	rows.Close()
+	out := all[:0]
+	for _, r := range all {
+		if r.Private != "dm" {
+			out = append(out, r)
+			continue
+		}
+		// Only the two members' direct messages, named for the other one.
+		ids, _ := s.allowed(r.ID)
+		for _, id := range ids {
+			if id == m.ID {
+				for _, o := range ids {
+					if o != m.ID {
+						r.With = o
+					}
+				}
+				out = append(out, r)
+				break
+			}
+		}
+	}
 	for i := range out {
 		r := &out[i]
 		r.Access = s.CanAccess(m, r.ID)
@@ -143,6 +163,9 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 	var oldPrivate, oldHash string
 	if err := s.db.QueryRow(`SELECT private, pass_hash FROM rooms WHERE id = ?`, id).Scan(&oldPrivate, &oldHash); err != nil {
 		return errNotFound
+	}
+	if oldPrivate == "dm" {
+		return errors.New("a direct message isn't a room to change")
 	}
 	hash := ""
 	switch rs.Private {

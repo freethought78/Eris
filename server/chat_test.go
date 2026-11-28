@@ -45,16 +45,16 @@ func TestRoomsAndMessages(t *testing.T) {
 
 	var ids []int64
 	for i := 0; i < 5; i++ {
-		m, err := s.AddMessage(owner, gen, "hello "+string(rune('a'+i)), nil)
+		m, err := s.AddMessage(owner, gen, "hello "+string(rune('a'+i)), nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, m.ID)
 	}
-	if _, err := s.AddMessage(owner, gen, "  ", nil); err == nil {
+	if _, err := s.AddMessage(owner, gen, "  ", nil, 0); err == nil {
 		t.Fatal("an empty message was accepted")
 	}
-	if _, err := s.AddMessage(owner, 999, "nowhere", nil); err == nil {
+	if _, err := s.AddMessage(owner, 999, "nowhere", nil, 0); err == nil {
 		t.Fatal("a message to a missing room was accepted")
 	}
 
@@ -77,7 +77,7 @@ func TestRoomsAndMessages(t *testing.T) {
 	if m, err := s.EditMessage(owner, ids[0], "changed"); err != nil || m.Text != "changed" || m.Edited == 0 {
 		t.Fatalf("edit: %+v %v", m, err)
 	}
-	mine, _ := s.AddMessage(other, gen, "from other", nil)
+	mine, _ := s.AddMessage(other, gen, "from other", nil, 0)
 	if _, err := s.DeleteMessage(other, ids[1]); err != errNotYours {
 		t.Fatalf("a member deleted someone else's message: %v", err)
 	}
@@ -118,10 +118,10 @@ func TestFilesAndCleanup(t *testing.T) {
 	if _, _, err := s.File(f.ID); err == nil {
 		t.Fatal("a file not yet sent can be downloaded")
 	}
-	if _, err := s.AddMessage(other, gen, "stealing", []string{f.ID}); err == nil {
+	if _, err := s.AddMessage(other, gen, "stealing", []string{f.ID}, 0); err == nil {
 		t.Fatal("someone else's upload was attached")
 	}
-	m, err := s.AddMessage(owner, gen, "", []string{f.ID})
+	m, err := s.AddMessage(owner, gen, "", []string{f.ID}, 0)
 	if err != nil || len(m.Files) != 1 {
 		t.Fatalf("message with a file: %+v %v", m, err)
 	}
@@ -181,7 +181,7 @@ func TestPrivateRooms(t *testing.T) {
 	if s.CanAccess(other, pw) || !s.CanAccess(other, list) || s.CanAccess(third, list) {
 		t.Fatal("private room access is wrong")
 	}
-	if _, err := s.AddMessage(third, list, "let me in", nil); err != errLocked {
+	if _, err := s.AddMessage(third, list, "let me in", nil, 0); err != errLocked {
 		t.Fatalf("a message into a room not allowed: %v", err)
 	}
 	if err := s.Unlock(other, pw, "wrong"); err == nil || s.CanAccess(other, pw) {

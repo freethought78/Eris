@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('eris', {
   },
   shareMainScreenNext: () => ipcRenderer.invoke('share-main-screen-next'),
   clipboardFiles: () => ipcRenderer.invoke('clipboard-files'),
+  focusWindow: () => ipcRenderer.invoke('focus-window'),
   onPasteFiles: (fn) => {
     const h = (_e, data) => fn(data)
     ipcRenderer.on('paste-files', h)

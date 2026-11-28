@@ -11,15 +11,20 @@
   import { onDestroy, tick } from 'svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
+  import { menu, QUICK_EMOJI } from './menu.svelte.js'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
 
   let { conn, room } = $props()
+  let dm = $derived(room.private === 'dm')
+  let title = $derived(dm ? '@' + conn.roomName(room) : '#' + room.name)
 
   let text = $state('')
   let pending = $state([]) // files uploading or ready: {key, name, info, error}
   let editing = $state(null) // message id
   let editText = $state('')
+  let replying = $state(null) // the message being answered
+  let suggest = $state({ list: [], at: -1, i: 0 }) // @name suggestions while typing
   let password = $state('')
   let dragging = $state(false)
   let list = $state(null)
@@ -113,13 +118,35 @@
     if (uploading) return
     const files = pending.filter((p) => p.info).map((p) => p.info.id)
     if (!text.trim() && files.length === 0) return
-    conn.sendMessage(room.id, text, files)
+    conn.sendMessage(room.id, text, files, replying?.id)
     text = ''
+    replying = null
     pending = []
     atBottom = true
   }
 
   function keydown(e) {
+    if (suggest.list.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const n = suggest.list.length
+        suggest.i = (suggest.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        mention(suggest.list[suggest.i])
+        return
+      }
+      if (e.key === 'Escape') {
+        suggest = { list: [], at: -1, i: 0 }
+        return
+      }
+    }
+    if (e.key === 'Escape' && replying) {
+      replying = null
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       send()
@@ -148,8 +175,9 @@
     )
     const ids = batch.filter((b) => b.info).map((b) => b.info.id)
     if (ids.length) {
-      conn.sendMessage(room.id, text, ids)
+      conn.sendMessage(room.id, text, ids, replying?.id)
       text = ''
+      replying = null
       atBottom = true
     }
     const sent = new Set(batch.filter((b) => b.info).map((b) => b.key))
@@ -202,6 +230,74 @@
   })
   onDestroy(keepDraft) // and as the chat closes, however soon after typing
 
+  // @mentions: typing @ and the start of a name offers the members it fits;
+  // Enter, Tab or a click puts the name in.
+  function typed() {
+    const caret = input?.selectionStart ?? text.length
+    const m = /(^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(text.slice(0, caret))
+    if (!m) {
+      suggest = { list: [], at: -1, i: 0 }
+      return
+    }
+    const q = m[2].toLowerCase()
+    const list = [...conn.members.filter((x) => x.id !== conn.you?.id && x.name.toLowerCase().startsWith(q)).map((x) => x.name), ...('everyone'.startsWith(q) && !dm ? ['everyone'] : [])].slice(0, 6)
+    suggest = { list, at: caret - m[2].length - 1, i: 0 }
+  }
+
+  function mention(name) {
+    const caret = input?.selectionStart ?? text.length
+    const at = suggest.at >= 0 ? suggest.at : caret
+    text = text.slice(0, at) + '@' + name + ' ' + text.slice(caret)
+    suggest = { list: [], at: -1, i: 0 }
+    const pos = at + name.length + 2
+    requestAnimationFrame(() => (input?.focus(), input?.setSelectionRange(pos, pos)))
+  }
+
+  // Mention from elsewhere (a member's right-click menu).
+  $effect(() => {
+    const h = (e) => {
+      text = (text && !text.endsWith(' ') ? text + ' ' : text) + '@' + e.detail + ' '
+      requestAnimationFrame(() => input?.focus())
+    }
+    window.addEventListener('eris-mention', h)
+    return () => window.removeEventListener('eris-mention', h)
+  })
+
+  function reply(m) {
+    replying = m
+    requestAnimationFrame(() => input?.focus())
+  }
+
+  function react(m, emoji) {
+    const mine = m.reactions?.find((r) => r.emoji === emoji)?.members.includes(conn.you?.id)
+    conn.react(m.id, emoji, !mine)
+  }
+
+  function jump(id) {
+    const el = document.getElementById('msg-' + id)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.add('flash')
+    setTimeout(() => el.classList.remove('flash'), 1200)
+  }
+
+  function msgMenu(e, m) {
+    if (!m.id) return
+    const mine = m.member_id === conn.you?.id
+    const sel = window.getSelection()?.toString()
+    menu.open(e, [
+      { emojis: QUICK_EMOJI, onpick: (em) => react(m, em) },
+      { label: 'Reply', onclick: () => reply(m) },
+      sel ? { label: 'Copy selection', onclick: () => navigator.clipboard.writeText(sel) } : null,
+      m.text ? { label: 'Copy text', onclick: () => navigator.clipboard.writeText(m.text) } : null,
+      mine ? { label: 'Edit', onclick: () => startEdit(m) } : null,
+      mine || staff ? 'sep' : null,
+      mine || staff ? { label: 'Delete message...', danger: true, onclick: () => remove(m) } : null,
+    ])
+  }
+
+  const who = (ids) => ids.map((id) => conn.member(id)?.name || '?').join(', ')
+
   function startEdit(m) {
     editing = m.id
     editText = m.text
@@ -227,7 +323,16 @@
   function parts(t) {
     const out = []
     let last = 0
-    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g)) {
+    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@[\p{L}\p{N}_.-]+/gu)) {
+      if (m[0][0] === '@') {
+        const name = m[0].slice(1).replace(/[.-]+$/, '')
+        const me = conn.you && name.toLowerCase() === conn.you.name.toLowerCase()
+        if (!me && name.toLowerCase() !== 'everyone' && !conn.members.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue
+        if (m.index > last) out.push({ text: t.slice(last, m.index) })
+        out.push({ mention: '@' + name, me: me || name.toLowerCase() === 'everyone' })
+        last = m.index + name.length + 1
+        continue
+      }
       if (m.index > last) out.push({ text: t.slice(last, m.index) })
       out.push({ link: m[0] })
       last = m.index + m[0].length
@@ -254,15 +359,15 @@
 
 <section
   class="chat"
-  aria-label={`#${room.name}`}
+  aria-label={title}
   ondragover={(e) => (e.preventDefault(), room.access && (dragging = true))}
   ondragleave={(e) => e.currentTarget === e.target && (dragging = false)}
   ondrop={drop}
 >
   <header>
-    <span class="mark">{room.private ? (room.access ? '🔓' : '🔒') : '#'}</span>
-    <h2>{room.name}</h2>
-    {#if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
+    <span class="mark">{dm ? '@' : room.private ? (room.access ? '🔓' : '🔒') : '#'}</span>
+    <h2>{dm ? conn.roomName(room) : room.name}</h2>
+    {#if dm}<span class="muted">direct messages: only the two of you</span>{:else if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
     <span class="grow"></span>
     {#if conn.voiceOn && room.access}
       {#if voice.isIn(conn, room.id)}
@@ -361,14 +466,19 @@
   {:else}
     <div class="messages" bind:this={list} onscroll={scrolled}>
       {#if chat?.done}
-        <p class="start muted">This is the start of #{room.name}.</p>
+        <p class="start muted">This is the start of {title}.</p>
       {:else if chat?.loading}
         <p class="start muted">Loading...</p>
       {/if}
       {#each messages as m, i (m.id || i)}
-        <div class="msg" class:first={starts(i)}>
+        <div class="msg" class:first={starts(i)} class:forme={conn.forYou(m)} id={m.id ? 'msg-' + m.id : undefined} oncontextmenu={(e) => msgMenu(e, m)} role="article">
           {#if starts(i)}
             <div class="who"><b>{m.member}</b> <span class="muted">{when(m.at)}</span></div>
+          {/if}
+          {#if m.reply}
+            <button class="quote" onclick={() => jump(m.reply.id)} title="Go to the message">↪ <b>{m.reply.member}</b> {m.reply.text || (m.reply.files ? '(a file)' : '')}</button>
+          {:else if m.reply_to}
+            <div class="quote muted">↪ a message that's gone</div>
           {/if}
           {#if editing === m.id}
             <textarea
@@ -380,7 +490,7 @@
             <div class="muted small">Enter to save, Escape to cancel</div>
           {:else if m.text}
             <div class="text">
-              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
+              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
             </div>
           {/if}
           {#each m.files as f (f.id)}
@@ -410,10 +520,19 @@
               </div>
             {/if}
           {/each}
-          {#if m.id && editing !== m.id && (m.member_id === conn.you?.id || staff)}
+          {#if m.reactions?.length}
+            <div class="reacts">
+              {#each m.reactions as r (r.emoji)}
+                <button class:mine={r.members.includes(conn.you?.id)} title={who(r.members)} onclick={() => react(m, r.emoji)}>{r.emoji} {r.members.length}</button>
+              {/each}
+            </div>
+          {/if}
+          {#if m.id && editing !== m.id}
             <div class="tools">
+              <button onclick={(e) => menu.open(e, [{ emojis: QUICK_EMOJI, onpick: (em) => react(m, em) }])} title="React">☺</button>
+              <button onclick={() => reply(m)} title="Reply">↩</button>
               {#if m.member_id === conn.you?.id}<button onclick={() => startEdit(m)} title="Edit">✎</button>{/if}
-              <button onclick={() => remove(m)} title="Delete">🗑</button>
+              {#if m.member_id === conn.you?.id || staff}<button onclick={() => remove(m)} title="Delete">🗑</button>{/if}
             </div>
           {/if}
         </div>
@@ -421,6 +540,17 @@
     </div>
 
     <div class="compose">
+      {#if suggest.list.length}
+        <div class="suggest" role="listbox">
+          {#each suggest.list as name, i (name)}
+            <button role="option" aria-selected={i === suggest.i} class:sel={i === suggest.i} onmousedown={(e) => (e.preventDefault(), mention(name))}>@{name}</button>
+          {/each}
+        </div>
+      {/if}
+      {#if replying}
+        <div class="replying">↪ Replying to <b>{replying.member}</b> <span class="muted">{(replying.text || '(a file)').slice(0, 80)}</span>
+          <button title="Cancel (Escape)" onclick={() => (replying = null)}>×</button></div>
+      {/if}
       {#if pending.length}
         <div class="pending">
           {#each pending as p (p.key)}
@@ -434,13 +564,13 @@
       <div class="row">
         <button class="attach" title={`Attach files (up to ${conn.maxFileMB} MB each)`} onclick={() => picker.click()}>+</button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
-        <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" placeholder={`Message #${room.name}`}></textarea>
+        <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} placeholder={`Message ${title}`}></textarea>
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
   {/if}
 
-  {#if dragging}<div class="dropzone">Drop files to send them to #{room.name}</div>{/if}
+  {#if dragging}<div class="dropzone">Drop files to send them to {title}</div>{/if}
   {#if preview}
     <button class="lightbox" onclick={() => (preview = null)}><img src={preview} alt="" /></button>
   {/if}
@@ -497,6 +627,21 @@
   .tools { position: absolute; right: 4px; top: 0; display: none; gap: 2px; }
   .msg:hover .tools { display: flex; }
   .tools button { padding: 2px 6px; font-size: 12px; background: var(--surface-2); }
+  .msg.forme { background: rgba(240, 165, 0, 0.08); box-shadow: inset 2px 0 var(--warn); }
+  :global(.msg.flash) { background: rgba(91, 127, 224, 0.25) !important; transition: background 0.3s; }
+  .quote { display: block; max-width: 100%; text-align: left; background: none; border: none; padding: 0 0 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .quote b { color: var(--text); }
+  .mention { background: rgba(91, 127, 224, 0.25); border-radius: 3px; padding: 0 2px; }
+  .mention.me { background: rgba(240, 165, 0, 0.3); }
+  .reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .reacts button { padding: 1px 7px; font-size: 13px; border-radius: 10px; background: var(--surface-2); border: 1px solid transparent; }
+  .reacts button.mine { border-color: var(--focus); background: rgba(91, 127, 224, 0.2); }
+  .suggest { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; margin-bottom: 6px; max-width: 260px; }
+  .suggest button { text-align: left; background: none; border: none; padding: 5px 8px; border-radius: 4px; }
+  .suggest button.sel { background: var(--surface-2); }
+  .replying { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 8px; margin-bottom: 6px; background: var(--surface); border-left: 3px solid var(--focus); border-radius: 4px; overflow: hidden; white-space: nowrap; }
+  .replying .muted { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .replying button { background: none; border: none; padding: 0 4px; }
   .edited { margin-left: 8px; }
   .edit { width: 100%; min-height: 60px; max-height: 60vh; field-sizing: content; resize: vertical; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
   .pic { display: block; padding: 0; margin: 4px 0; background: none; border: none; }

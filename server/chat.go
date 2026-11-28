@@ -43,6 +43,7 @@ type Room struct {
 	Private string  `json:"private"`
 	Access  bool    `json:"access"`            // whether the member this view is for can go in
 	Allowed []int64 `json:"allowed,omitempty"` // a list room's members, for the owner and admins
+	With    int64   `json:"with,omitempty"`    // a direct message room: the other member
 }
 
 // FileInfo is an uploaded file.
@@ -55,14 +56,17 @@ type FileInfo struct {
 
 // Message is one chat message.
 type Message struct {
-	ID       int64      `json:"id"`
-	RoomID   int64      `json:"room_id"`
-	MemberID int64      `json:"member_id"`
-	Member   string     `json:"member"`
-	Text     string     `json:"text"`
-	At       int64      `json:"at"`     // unix ms
-	Edited   int64      `json:"edited"` // unix ms, 0 if never
-	Files    []FileInfo `json:"files"`
+	ID        int64      `json:"id"`
+	RoomID    int64      `json:"room_id"`
+	MemberID  int64      `json:"member_id"`
+	Member    string     `json:"member"`
+	Text      string     `json:"text"`
+	At        int64      `json:"at"`     // unix ms
+	Edited    int64      `json:"edited"` // unix ms, 0 if never
+	Files     []FileInfo `json:"files"`
+	ReplyTo   int64      `json:"reply_to,omitempty"` // the message this answers
+	Reply     *Reply     `json:"reply,omitempty"`    // ...quoted
+	Reactions []Reaction `json:"reactions"`
 }
 
 var (
@@ -88,6 +92,9 @@ func (s *Store) initChat() error {
 			name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);
 		CREATE INDEX IF NOT EXISTS files_message ON files(message_id);
 	`); err != nil {
+		return err
+	}
+	if err := s.initSocial(); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Join(s.dir, "files"), 0o700); err != nil {
@@ -116,7 +123,7 @@ func roomName(name string) (string, error) {
 // room can't go.
 func (s *Store) DeleteRoom(id int64) error {
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM rooms`).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM rooms WHERE private != 'dm'`).Scan(&n); err != nil {
 		return err
 	}
 	if n <= 1 {
@@ -127,8 +134,9 @@ func (s *Store) DeleteRoom(id int64) error {
 		return err
 	}
 	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
+		DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
 		DELETE FROM messages WHERE room_id = ?; DELETE FROM room_access WHERE room_id = ?;
-		DELETE FROM rooms WHERE id = ?`, id, id, id, id); err != nil {
+		DELETE FROM rooms WHERE id = ?`, id, id, id, id, id); err != nil {
 		return err
 	}
 	s.removeFiles(files)
@@ -144,7 +152,7 @@ func (s *Store) roomExists(id int64) bool {
 // AddMessage stores a message (with files the member uploaded and hasn't
 // sent yet). With message retention 0 nothing is stored: the message only
 // goes to who's connected, with id 0.
-func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string) (Message, error) {
+func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string, replyTo int64) (Message, error) {
 	text = strings.TrimSpace(text)
 	if utf8.RuneCountInString(text) > maxMessage {
 		return Message{}, fmt.Errorf("messages are up to %d characters", maxMessage)
@@ -155,7 +163,11 @@ func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string
 	if !s.CanAccess(m, roomID) {
 		return Message{}, errLocked
 	}
-	msg := Message{RoomID: roomID, MemberID: m.ID, Member: m.Name, Text: text, At: time.Now().UnixMilli(), Files: []FileInfo{}}
+	reply, err := s.replyTo(roomID, replyTo)
+	if err != nil {
+		return Message{}, err
+	}
+	msg := Message{RoomID: roomID, MemberID: m.ID, Member: m.Name, Text: text, At: time.Now().UnixMilli(), Files: []FileInfo{}, ReplyTo: reply, Reactions: []Reaction{}}
 	for _, id := range fileIDs {
 		var f FileInfo
 		if err := s.db.QueryRow(`SELECT id, name, type, size FROM files WHERE id = ? AND member_id = ? AND message_id IS NULL`,
@@ -167,10 +179,17 @@ func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string
 	if text == "" && len(msg.Files) == 0 {
 		return Message{}, errors.New("an empty message")
 	}
+	if reply > 0 { // the quote goes out with the new message
+		one := []Message{msg}
+		if err := s.fill(one); err != nil {
+			return Message{}, err
+		}
+		msg = one[0]
+	}
 	if s.Settings().messageRetention() == 0 {
 		return msg, nil
 	}
-	r, err := s.db.Exec(`INSERT INTO messages (room_id, member_id, text, at) VALUES (?, ?, ?, ?)`, roomID, m.ID, text, msg.At)
+	r, err := s.db.Exec(`INSERT INTO messages (room_id, member_id, text, at, reply_to) VALUES (?, ?, ?, ?, ?)`, roomID, m.ID, text, msg.At, reply)
 	if err != nil {
 		return Message{}, err
 	}
@@ -218,7 +237,7 @@ func (s *Store) DeleteMessage(m Member, id int64) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, id, id); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM reactions WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, id, id, id); err != nil {
 		return Message{}, err
 	}
 	s.removeFiles(files)
@@ -250,7 +269,7 @@ func (s *Store) History(roomID, before int64, limit int) ([]Message, error) {
 }
 
 func (s *Store) messages(where string, args ...any) ([]Message, error) {
-	rows, err := s.db.Query(`SELECT m.id, m.room_id, m.member_id, COALESCE(p.name, '?'), m.text, m.at, m.edited
+	rows, err := s.db.Query(`SELECT m.id, m.room_id, m.member_id, COALESCE(p.name, '?'), m.text, m.at, m.edited, m.reply_to
 		FROM messages m LEFT JOIN members p ON p.id = m.member_id `+where, args...)
 	if err != nil {
 		return nil, err
@@ -258,7 +277,7 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 	out := []Message{}
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(&m.ID, &m.RoomID, &m.MemberID, &m.Member, &m.Text, &m.At, &m.Edited); err != nil {
+		if err := rows.Scan(&m.ID, &m.RoomID, &m.MemberID, &m.Member, &m.Text, &m.At, &m.Edited, &m.ReplyTo); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -282,7 +301,7 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 		}
 		fr.Close()
 	}
-	return out, nil
+	return out, s.fill(out)
 }
 
 // AddFile stores an upload (not yet sent with a message).
@@ -366,7 +385,7 @@ func (s *Store) Cleanup(now time.Time) ([]Message, error) {
 		}
 		for _, m := range old {
 			files, _ := s.fileIDs(`SELECT id FROM files WHERE message_id = ?`, m.ID)
-			if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, m.ID, m.ID); err != nil {
+			if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM reactions WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, m.ID, m.ID, m.ID); err != nil {
 				return gone, err
 			}
 			s.removeFiles(files)

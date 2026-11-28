@@ -53,7 +53,8 @@ export class Conn {
   #ws = null
   #retry = null
   #closed = false
-  #handlers = { signal: [], invite: [], hello: [] }
+  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [] }
+  mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
 
   constructor(entry) {
     this.entry = entry // {address, token, name, pin}
@@ -163,6 +164,7 @@ export class Conn {
   }
 
   markRead(id) {
+    if (this.mentions[id]) delete this.mentions[id]
     const r = this.room(id)
     if (!r || !r.access || (this.read[id] || 0) >= r.last_id) return
     this.read[id] = r.last_id
@@ -193,8 +195,45 @@ export class Conn {
     if (r.json.length < 50) c.done = true
   }
 
-  sendMessage(roomId, text, files = []) {
-    this.send({ type: 'message', room_id: roomId, text, files })
+  sendMessage(roomId, text, files = [], replyTo = 0) {
+    this.send({ type: 'message', room_id: roomId, text, files, reply_to: replyTo || 0 })
+  }
+
+  // react puts your emoji on a message, or takes it off.
+  react(id, emoji, on) {
+    this.send({ type: 'react', id, emoji, on })
+  }
+
+  // openDM opens (making it the first time) the direct messages with a member;
+  // the 'dm' handlers hear which room it is.
+  openDM(memberId) {
+    this.send({ type: 'dm-open', to: memberId })
+  }
+
+  // The rooms list, and direct messages apart.
+  get roomList() {
+    return this.rooms.filter((r) => r.private !== 'dm')
+  }
+  get dms() {
+    return this.rooms.filter((r) => r.private === 'dm')
+  }
+
+  // roomName: a direct message is named for the other member.
+  roomName(r) {
+    return r?.private === 'dm' ? this.member(r.with)?.name || 'Direct message' : r?.name || ''
+  }
+
+  // forYou: a message that mentions you (@name, or @everyone), or anything
+  // someone else writes in your direct messages.
+  forYou(msg) {
+    if (!this.you || msg.member_id === this.you.id) return false
+    if (this.room(msg.room_id)?.private === 'dm') return true
+    const t = (msg.text || '').toLowerCase()
+    const at = (name) => {
+      const i = t.indexOf('@' + name.toLowerCase())
+      return i >= 0 && !/[\p{L}\p{N}_]/u.test(t[i + 1 + name.length] || '')
+    }
+    return at(this.you.name) || at('everyone')
   }
 
   editMessage(id, text) {
@@ -291,8 +330,21 @@ export class Conn {
         if (r && m.message.id > r.last_id) r.last_id = m.message.id
         const c = this.chat[m.message.room_id]
         if (c) c.messages.push(m.message)
+        if (this.forYou(m.message)) {
+          this.mentions[m.message.room_id] = (this.mentions[m.message.room_id] || 0) + 1
+          for (const fn of this.#handlers.notify) fn(m.message)
+        }
         break
       }
+      case 'reactions': {
+        const c = this.chat[m.room_id]
+        const msg = c?.messages.find((x) => x.id === m.id)
+        if (msg) msg.reactions = m.reactions
+        break
+      }
+      case 'dm-opened':
+        for (const fn of this.#handlers.dm) fn(m.room_id)
+        break
       case 'message-edit': {
         const c = this.chat[m.message.room_id]
         const i = c ? c.messages.findIndex((x) => x.id === m.message.id) : -1

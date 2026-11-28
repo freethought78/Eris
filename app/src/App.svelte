@@ -12,6 +12,8 @@
   import SettingsIcon from '@lucide/svelte/icons/settings'
   import SharePicker from './lib/SharePicker.svelte'
   import { voice } from './lib/voice.svelte.js'
+  import { menu } from './lib/menu.svelte.js'
+  import ContextMenu from './lib/ContextMenu.svelte'
   import { diag } from './lib/diag.svelte.js'
   import { httpBase } from './lib/conn.svelte.js'
   import logo from '../build/icon.svg'
@@ -22,12 +24,12 @@
   let adding = $state(false)
   let addInitial = $state({})
   let info = $state({ canHost: false, version: '' })
+  let testNotes = $state(0) // notifications logged instead of shown (automated tests)
 
   let conn = $derived(selected ? conns[selected] : null)
   let roomSel = $state({}) // server address -> the room shown
   let roomDialog = $state(null) // {room} while adding or changing a room
   let settings = $state(null) // the section open in Settings, or null
-  let serverMenu = $state(null) // {address, x, y}: a server icon's right-click menu
   let hostInfo = $state(null) // this PC's server (main/host.js status)
 
   // This PC's server: is it running, and which saved server is it?
@@ -67,6 +69,30 @@
     const c = new Conn(entry)
     stream.attach(c)
     c.on('hello', () => voice.rejoined(c))
+    // A direct message opened (from a member's menu): show it.
+    c.on('dm', (roomId) => ((selected = entry.address), (roomSel[entry.address] = roomId)))
+    // A message for you (@mention, direct message): a desktop notification,
+    // unless it's in the room you're looking at now.
+    c.on('notify', (m) => {
+      const here = document.hasFocus() && selected === entry.address && room?.id === m.room_id
+      if (here) return
+      const r = c.room(m.room_id)
+      const where = r?.private === 'dm' ? '' : ` in #${r?.name || '?'}`
+      const body = m.text || (m.files?.length ? '(a file)' : '')
+      if (info?.test) {
+        testNotes++
+        console.info(`auto test: notification: ${m.member}${where}: ${body}`)
+        return
+      }
+      try {
+        const n = new Notification(`${m.member}${where}`, { body: body.slice(0, 200), silent: false })
+        n.onclick = () => {
+          window.eris.focusWindow()
+          selected = entry.address
+          roomSel[entry.address] = m.room_id
+        }
+      } catch {}
+    })
     diag.attach(c)
     conns[entry.address] = c
     return c
@@ -182,6 +208,34 @@
         await until(() => c.chat[r.id]?.messages.some((m) => m.text === a.expect && m.files.length === 3))
         console.info(`auto test: got "${a.expect}" with its file`)
       }
+    }
+    if (a.social) {
+      // Everyday chat, the sending side: answer the other copy's message
+      // with an @mention, react to it, and write in a direct message.
+      const r = c.roomList[0]
+      await until(() => c.chat[r.id]?.messages.some((m) => m.member === a.social))
+      const theirs = c.chat[r.id].messages.find((m) => m.member === a.social)
+      c.sendMessage(r.id, `@${a.social} a reply`, [], theirs.id)
+      c.react(theirs.id, '👍', true)
+      await until(() => c.members.some((m) => m.name === a.social))
+      c.openDM(c.members.find((m) => m.name === a.social).id)
+      await until(() => c.dms.length > 0)
+      c.sendMessage(c.dms[0].id, 'just between us', [])
+      console.info('auto test: social sent')
+    }
+    if (a.expectSocial) {
+      // ...and the receiving side.
+      const r = c.roomList[0]
+      await until(() => c.chat[r.id]?.messages.some((m) => m.reply?.member === c.you.name && c.forYou(m)))
+      console.info('auto test: reply with mention seen')
+      await until(() => c.chat[r.id]?.messages.some((m) => m.member_id === c.you.id && m.reactions?.some((x) => x.emoji === '👍')))
+      console.info('auto test: reaction seen')
+      await until(() => c.dms.length > 0 && c.dms[0].last_id > 0)
+      console.info(`auto test: direct message from ${c.roomName(c.dms[0])} seen`)
+      // The mention came in the room on screen (no notification for that);
+      // the direct message, in another, notifies.
+      await until(() => testNotes >= 1)
+      console.info(`auto test: notifications: ${testNotes}`)
     }
     if (a.voice) {
       // Voice and cameras: join the first room's voice, and wait to hear
@@ -310,20 +364,13 @@
   </div>
 {/if}
 
-{#if serverMenu}
-  <!-- A server icon's right-click menu. -->
-  <div class="menu-shade" role="presentation" onclick={() => (serverMenu = null)} oncontextmenu={(e) => (e.preventDefault(), (serverMenu = null))}></div>
-  <div class="menu" role="menu" style="left: {serverMenu.x}px; top: {serverMenu.y}px">
-    <button class="danger-item" role="menuitem" onclick={() => { const a = serverMenu.address; serverMenu = null; remove(a) }}>Remove server...</button>
-  </div>
-{/if}
-<svelte:window onkeydown={(e) => e.key === 'Escape' && serverMenu && (serverMenu = null)} />
+<ContextMenu />
 
 <div class="layout">
   <nav class="servers">
     {#each servers as s (s.address)}
       <button class="icon" class:sel={s.address === selected} class:pic={!!conns[s.address]?.icon} title={conns[s.address]?.serverName || s.address} onclick={() => (selected = s.address)}
-        oncontextmenu={(e) => (e.preventDefault(), (serverMenu = { address: s.address, x: e.clientX, y: e.clientY }))}>
+        oncontextmenu={(e) => menu.open(e, [{ label: 'Remove server...', danger: true, onclick: () => remove(s.address) }])}>
         {#if conns[s.address]?.icon}
           <img src={conns[s.address].iconUrl()} alt="" />
         {:else}
@@ -475,11 +522,6 @@
   .banner.ask { border-left-color: var(--good); }
   .banner.ask span { flex: 1; }
   .banner.ask button { padding: 4px 12px; font-size: 13px; }
-  .menu-shade { position: fixed; inset: 0; z-index: 20; }
-  .menu { position: fixed; z-index: 21; min-width: 180px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
-  .menu button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 7px 10px; border-radius: 4px; }
-  .menu button:hover { background: var(--surface-2); }
-  .menu .danger-item { color: var(--highlight); }
   .banner .x { margin-left: auto; background: none; border: none; padding: 0 6px; }
   .body { flex: 1; display: flex; min-height: 0; }
   .tests { flex: 1; overflow: auto; padding: 16px 24px; }

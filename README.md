@@ -69,6 +69,15 @@ link, and you join as a new member.
 - **Right-click** in a text box for cut, copy, paste and spelling suggestions (or to add a
   word to the dictionary); elsewhere to copy text, links and pictures.
 - What you've typed but not sent stays with its room while you look at another.
+- **Replies and reactions:** point at a message for ↩ (reply) and ☺ (react), or right-click
+  it for those, copying, editing and deleting. A reply shows what it answers; click that to
+  jump to it. Click a reaction to add yours, or take it back.
+- **@mentions:** type **@** and the start of a name, then Enter or Tab to pick it.
+  `@everyone` reaches the whole room. Messages for you are highlighted, the room shows a
+  red count, and you get a desktop notification unless you're looking at that room.
+- **Direct messages:** click someone in the members list (or right-click them, **Message**).
+  Only the two of you can see it, not even the server's owner. It's listed under *Direct
+  messages*, and its voice works like a room's, so double-click it to call.
 - Links open in your browser. A dot next to a room means there's something new in it.
 
 ## Talking, cameras and sharing your screen

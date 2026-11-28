@@ -1,6 +1,7 @@
 <script>
   // The rooms list: every room of the server, a lock on private ones, a dot
-  // on rooms with unread messages, and under each room who's in its voice
+  // on rooms with unread messages (a count for messages for you), your
+  // direct messages under them, and under each room who's in its voice
   // (with a light while they speak, when you're in that voice too).
   // Double-click a room (or its speaker button) to join its voice. The owner
   // and admins add and change rooms. The voice bar sits at the bottom.
@@ -41,22 +42,26 @@
     <span>Rooms</span>
     {#if staff}<button class="add" title="Add a room" onclick={oncreate}>+</button>{/if}
   </div>
-  {#each conn.rooms as r (r.id)}
+  {#each [...conn.roomList, ...conn.dms] as r, i (r.id)}
+    {#if r.private === 'dm' && i === conn.roomList.length}
+      <div class="head"><span>Direct messages</span></div>
+    {/if}
     <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected}>
       <button
         class="name"
         onclick={() => onselect(r.id)}
         ondblclick={() => join(r)}
-        title={(r.private === 'password' ? 'Private: password. ' : r.private === 'list' ? 'Private: members list. ' : '') + (conn.voiceOn ? 'Double-click to join its voice.' : '')}
+        title={(r.private === 'dm' ? 'Direct messages: only the two of you. ' : r.private === 'password' ? 'Private: password. ' : r.private === 'list' ? 'Private: members list. ' : '') + (conn.voiceOn ? (r.private === 'dm' ? 'Double-click to call.' : 'Double-click to join its voice.') : '')}
       >
-        <span class="mark">{r.private ? (r.access ? '🔓' : '🔒') : '#'}</span>
-        <span class="text">{r.name}</span>
-        {#if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
+        <span class="mark">{r.private === 'dm' ? '@' : r.private ? (r.access ? '🔓' : '🔒') : '#'}</span>
+        <span class="text">{conn.roomName(r)}</span>
+        {#if conn.mentions[r.id] && r.id !== selected}<span class="badge" title="Messages for you">{conn.mentions[r.id]}</span>
+        {:else if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
       </button>
       {#if conn.voiceOn && r.access && !voice.isIn(conn, r.id)}
         <button class="hover" title="Join the voice" onclick={() => join(r)}><Volume size={15} /></button>
       {/if}
-      {#if staff}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
+      {#if staff && r.private !== 'dm'}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}
@@ -95,6 +100,7 @@
   .room.unread .text { font-weight: 600; }
   .mark { width: 16px; text-align: center; font-size: 12px; opacity: 0.8; }
   .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { margin-left: auto; flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--highlight); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); margin-left: auto; flex: none; }
   .hover { background: none; border: none; padding: 4px 6px; color: var(--muted); visibility: hidden; display: grid; place-items: center; }
   .room:hover .hover, .room.sel .gear { visibility: visible; }
