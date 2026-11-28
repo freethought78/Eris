@@ -49,20 +49,6 @@ function send(channel, data) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 
-// mullvadExclude: with Mullvad installed, the host always runs outside the VPN
-// (connected now or later), so a remote player's packets come and go through
-// the router (DESIGN.md 5.4).
-function mullvadExclude() {
-  if (process.platform !== 'linux') return ''
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-    try {
-      fs.accessSync(path.join(dir, 'mullvad-exclude'), fs.constants.X_OK)
-      return path.join(dir, 'mullvad-exclude')
-    } catch {}
-  }
-  return ''
-}
-
 function startHelper(role, opts) {
   stopHelper(role)
   const name = role === 'host' ? 'ptsend' : 'ptrecv'
@@ -72,7 +58,7 @@ function startHelper(role, opts) {
     send('helper', { role, run, msg: { type: 'error', error: `The streaming helper is missing (${exe}).` } })
     return
   }
-  let args = ['-signal', 'stdio']
+  const args = ['-signal', 'stdio']
   if (role === 'host') {
     const d = screen.getPrimaryDisplay()
     const b = d.bounds
@@ -91,11 +77,7 @@ function startHelper(role, opts) {
     if (opts.fakeInput) args.push('-fake-input')
   }
   if (opts.extraArgs) args.push(...opts.extraArgs)
-  let cmd = exe
-  if (role === 'host' && mullvadExclude()) {
-    args = [exe, ...args]
-    cmd = mullvadExclude()
-  }
+  const cmd = exe
   fs.mkdirSync(userFile('logs'), { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const logPath = userFile(path.join('logs', `${role}-${stamp}.log`))

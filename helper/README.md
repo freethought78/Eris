@@ -80,9 +80,8 @@ PUBLIC=your-name.example.net ./run-host.sh
 
 `PUBLIC` is this PC's internet address or name (a dynamic DNS name works).
 It streams the main monitor, plugs in a virtual controller for the player,
-runs outside a Mullvad VPN if one is connected (otherwise the player's
-packets would come and go through the VPN and miss the router), offers that
-address, and prints the exact command for the player, with a one-off token.
+offers that address (turn any VPN off while hosting: it blocks the player's
+connection), and prints the exact command for the player, with a one-off token.
 Stop with Ctrl+C.
 
 On the player's PC, **Windows**: copy `dist/windows/` to it (build it with

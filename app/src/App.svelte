@@ -129,6 +129,28 @@
     const c = conns[address]
     const until = (f) => new Promise((res) => { const t = setInterval(() => { if (f()) { clearInterval(t); res() } }, 200) })
     await until(() => c.status === 'online')
+    if (a.draft) {
+      // Unsent text stays with its room: type in the first room, look at a
+      // second one (made here), come back, and check the text is still there.
+      await until(() => c.rooms.length > 0)
+      if (c.rooms.length < 2) c.createRoom({ name: 'Second' })
+      await until(() => c.rooms.length > 1)
+      const box = () => document.querySelector('textarea[placeholder^="Message #"]') // the room's message box
+      const [r1, r2] = c.rooms
+      roomSel[c.entry.address] = r1.id
+      await until(() => box())
+      const t = box()
+      t.value = 'half-written message'
+      t.dispatchEvent(new Event('input', { bubbles: true })) // as typing does
+      const typed = t.value
+      await new Promise((r) => setTimeout(r, 300)) // as a person would, before clicking another room
+      roomSel[c.entry.address] = r2.id
+      await new Promise((r) => setTimeout(r, 500))
+      const elsewhere = box()?.value || ''
+      roomSel[c.entry.address] = r1.id
+      await new Promise((r) => setTimeout(r, 500))
+      console.info(`auto test: draft kept: ${!!typed && box()?.value === typed}; other room empty: ${elsewhere === ''}`)
+    }
     if (a.say || a.expect) {
       // Chat: send a message (and a small file) to the first room, and wait
       // for the other copy's.

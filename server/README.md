@@ -46,8 +46,11 @@ What it does now:
 the server checks Eris's GitHub releases; when there's a newer one it
 downloads it, checks it against the release's SHA256SUMS, puts it in place of
 the program (keeping the old one as `eris-server.old`), and restarts into it
-as soon as nobody is streaming. On Linux the restart keeps the same process,
-window and flags; on Windows it starts the new program in the same console.
+as soon as nobody is streaming. Every restart (after an update, or Restart in
+the app) is a real one: the server's window runs a small keeper
+(`keeper.go`) that starts the server as a process of its own and, when it
+asks, starts a brand-new one from the program on disk, with the same window
+and flags. Stopping the server, or closing its window, ends both.
 Connected apps reconnect by themselves, and suggest updating the app if the
 server is now newer. If a restart ever comes back on a version that isn't
 newer, it stops installing by itself until the next start, so it can't loop.

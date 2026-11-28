@@ -7,9 +7,8 @@
 # corner, and plugs in a virtual controller for the player. Stop with Ctrl+C.
 #
 # Needs, once, on the router: TCP 7400 and UDP 7401 forwarded to this PC (or
-# the PC in the router's DMZ). If a Mullvad VPN is connected, it's left on for
-# everything else; the host runs outside it (mullvad-exclude) so the player's
-# packets come and go through the router.
+# the PC in the router's DMZ), and any VPN off while hosting: a VPN blocks
+# the player's connection to this PC.
 #
 # Settings: PUBLIC (required: this PC's internet address or name, e.g. a
 # dynamic DNS name), TOKEN (the player's secret; made up if not set),
@@ -28,12 +27,6 @@ mkdir -p "$LOG"
 
 go build -o bin/ ./cmd/...
 
-OUTSIDE=()
-if command -v mullvad >/dev/null 2>&1 && mullvad status 2>/dev/null | grep -q '^Connected'; then
-  OUTSIDE=(mullvad-exclude)
-  echo "Mullvad is connected: running the host outside it."
-fi
-
 pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; }
 trap cleanup EXIT
@@ -49,5 +42,5 @@ The player runs (from the prototype's folder on their PC):
 and sends back what it prints at the end. Logs here: $LOG
 
 MSG
-DISPLAY=$DPY "${OUTSIDE[@]}" bin/ptsend -listen 0.0.0.0:7400 -udp-port 7401 -public "$PUBLIC" \
+DISPLAY=$DPY bin/ptsend -listen 0.0.0.0:7400 -udp-port 7401 -public "$PUBLIC" \
   -token "$TOKEN" -region "$HOST_REGION" -pad "$@" 2>&1 | tee "$LOG/ptsend.log"

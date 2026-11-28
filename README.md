@@ -126,6 +126,9 @@ The server comes with the app (Linux for now).
 3. Your friends need to reach your PC: forward **TCP 7300** and, for voice, cameras and
    screen sharing, **UDP 7301** on your router to it (and, for Play Together, **UDP 7401**),
    or put it in your router's DMZ.
+4. **Turn your VPN off while you host.** A VPN blocks the connections your friends make to
+   your PC, so with it on nobody can join your server or your Play Together stream.
+   (Joining other people's servers, talking and watching work with a VPN on.)
 
 As owner, **Settings, Server: (name)** also sets the server's **icon**, which everyone sees in
 their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
@@ -133,7 +136,8 @@ it or makes it private.
 
 **Updates:** the server checks for a new version every hour and installs it as soon as
 nobody is streaming; members' apps reconnect by themselves. *Check for updates* does it
-straight away, and updates the app too.
+straight away, and updates the app too. After an update, and when you press *Restart*,
+the server really starts again, fresh, in the same window.
 
 **Its files** live in `~/.config/Eris-server` on Linux: `host.json` holds the data
 folder, the port and the address in the join link; `server-data/settings.json` holds the
@@ -160,9 +164,6 @@ your main screen, and its sound, for playing together.
   (Play Together goes on); sharing a screen or window by hand replaces it.
 - **Sound:** players and spectators hear your game and everything else your PC plays,
   except Eris itself: the call's voices are left out, so nobody hears themselves.
-- **Mullvad:** if it's installed, Eris always runs your server and Play Together outside
-  it, so friends can reach them even if you connect Mullvad later. With another VPN, add
-  Eris to its split tunnelling (or turn it off while hosting).
 
 ---
 

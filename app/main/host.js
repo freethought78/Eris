@@ -200,11 +200,7 @@ async function start() {
   if (!fs.existsSync(exe)) return { ok: false, error: `The server program is missing (${exe}).` }
   saveSettings(s)
   fs.mkdirSync(s.data, { recursive: true })
-  // With Mullvad installed, the server (and its LiveKit) always runs outside
-  // the VPN, whether it's connected now or later: otherwise its replies leave
-  // through the tunnel and nobody can reach it.
-  const outsideVPN = process.platform === 'linux' && which('mullvad-exclude') ? ['mullvad-exclude'] : []
-  const cmd = [...outsideVPN, exe, '-data', s.data, '-addr', s.addr, ...(s.public ? ['-public', s.public] : []), ...(s.media_port ? ['-media-port', String(s.media_port)] : [])]
+  const cmd = [exe, '-data', s.data, '-addr', s.addr, ...(s.public ? ['-public', s.public] : []), ...(s.media_port ? ['-media-port', String(s.media_port)] : [])]
   // Not ours to keep: the window's process lives on after the app closes.
   const env = { ...process.env }
   for (const k of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'CHROME_DESKTOP', 'ELECTRON_RUN_AS_NODE', 'GDK_BACKEND']) delete env[k]

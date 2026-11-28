@@ -58,6 +58,9 @@ func main() {
 		runUpdate()
 		return
 	}
+	if os.Getenv(childEnv) == "" {
+		runKeeper() // starts the server as its own process, again on each restart
+	}
 	log.SetOutput(io.MultiWriter(os.Stderr, recent))
 	dir := *data
 	if dir == "" {
@@ -130,8 +133,7 @@ func main() {
 	// Updates: a newer release is installed in place of this program, and
 	// the server restarts into it when nobody is streaming.
 	install := !*noAuto
-	if from := os.Getenv("ERIS_UPDATED_FROM"); from != "" {
-		os.Unsetenv("ERIS_UPDATED_FROM")
+	if from := updatedFrom(dir); from != "" {
 		if newer(version, from) {
 			log.Printf("update: now running eris-server %s (was %s)", version, from)
 		} else {
@@ -215,13 +217,13 @@ func main() {
 	case why := <-ctl.restart:
 		log.Print(why)
 		shutdown()
-		if err := restartSelf(false); err != nil {
+		if err := restartSelf(dir, false); err != nil {
 			fatal("couldn't restart: %v", err)
 		}
 	case v := <-quietRestart:
 		log.Printf("update: restarting into eris-server %s (members' apps reconnect by themselves)", v)
 		shutdown()
-		if err := restartSelf(true); err != nil {
+		if err := restartSelf(dir, true); err != nil {
 			fatal("update: couldn't start the new server: %v", err)
 		}
 	}

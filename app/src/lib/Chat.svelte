@@ -8,7 +8,7 @@
   // and drop or paste (pictures show in place, others as a download card),
   // and editing or deleting your own messages. A private room you can't go
   // in asks for its password, or says it's for listed members.
-  import { tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import Maximize from '@lucide/svelte/icons/maximize'
@@ -190,15 +190,17 @@
   )
 
   // What's typed but not sent stays with its room (on this PC, while the
-  // app runs) when you look at another room and come back.
-  let draftKey = ''
+  // app runs) when you look at another room and come back. This chat is
+  // made afresh for each room (App.svelte), so it's kept as it's typed and
+  // put back when the room's chat is made again.
+  const draftKey = conn.entry.address + '#' + room.id
+  text = drafts.get(draftKey) || ''
+  const keepDraft = () => (text ? drafts.set(draftKey, text) : drafts.delete(draftKey))
   $effect(() => {
-    const key = conn.entry.address + '#' + room.id
-    if (key === draftKey) return
-    if (draftKey) drafts.set(draftKey, text)
-    draftKey = key
-    text = drafts.get(key) || ''
+    text // (saved whenever it changes)
+    keepDraft()
   })
+  onDestroy(keepDraft) // and as the chat closes, however soon after typing
 
   function startEdit(m) {
     editing = m.id

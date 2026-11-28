@@ -397,13 +397,14 @@ class Voice {
     return this.volumes[id] ?? 1
   }
 
-  // listDevices: each device once, as people know it. The system lists
-  // some twice or more: Windows adds "Default - X" and "Communications - X"
-  // entries for devices also listed as X, and PipeWire can list one device
-  // under several profiles with the same name. The default entry is named
-  // for the device it uses, and that device isn't listed again under it
-  // (picking the default uses it anyway). USB codes like "(1852:5110)" that
-  // Chromium adds to names are left out.
+  // listDevices: the system's default first, then every device once. The
+  // default and a named device are different choices even when they're the
+  // same device now: the default follows whatever the system is set to,
+  // the named one stays put (Chunkatuff, Dev Notes). So the default says
+  // which device it uses now, and that device is listed too. What's left
+  // out: Windows' "Communications - X" entries, the same device listed under
+  // several profiles with one name (PipeWire), and the USB codes like
+  // "(1852:5110)" that Chromium adds to names.
   async listDevices() {
     const tidy = (l) => l.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim()
     const out = {}
@@ -412,14 +413,17 @@ class Voice {
       try {
         list = await Room.getLocalDevices(kind, true)
       } catch {}
+      out[kind] = []
       const def = list.find((d) => d.deviceId === 'default')
-      const defName = def ? tidy(def.label.replace(/^Default\s*-\s*/i, '')) : ''
-      const seen = new Set(def && defName && defName !== tidy(def.label) ? [defName] : [])
-      out[kind] = def ? [{ deviceId: 'default', label: defName && defName !== tidy(def.label) ? `System default: ${defName}` : 'System default' }] : []
+      if (def) {
+        const now = tidy(def.label.replace(/^Default\s*-\s*/i, ''))
+        out[kind].push({ deviceId: 'default', label: now && now !== tidy(def.label) ? `System default (now: ${now})` : 'System default' })
+      }
+      const seen = new Set()
       for (const d of list) {
         if (d.deviceId === 'default' || d.deviceId === 'communications') continue
         const name = tidy(d.label)
-        if (seen.has(name) && d.deviceId !== this.devices[kind]) continue // (kept if picked by name before)
+        if (seen.has(name)) continue
         seen.add(name)
         out[kind].push({ deviceId: d.deviceId, label: name })
       }
