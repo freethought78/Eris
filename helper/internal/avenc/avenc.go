@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package avenc captures the screen and hardware-encodes it inside the
 // program with FFmpeg's libraries: x11grab for capture, NVENC for encoding.
 // Unlike the ffmpeg program, it can change the bitrate between frames and

@@ -57,7 +57,13 @@ mkdir -p "$R/server/bin" && cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eri
 LK=$("$R/tools/livekit.sh" linux) && cp -f "$LK" "$R/server/bin/livekit-server.new" &&
   mv -f "$R/server/bin/livekit-server.new" "$R/server/bin/livekit-server"
 cp "$LK" "$OUT/livekit-server-linux-amd64"
-cp "$("$R/tools/livekit.sh" windows)" "$OUT/livekit-server-windows-amd64.exe"
+LKW=$("$R/tools/livekit.sh" windows)
+cp "$LKW" "$OUT/livekit-server-windows-amd64.exe"
+# The Windows installer carries the server and LiveKit too, for hosting from
+# the Windows app (server/bin-windows, beside the Linux ones).
+mkdir -p "$R/server/bin-windows"
+cp "$OUT/eris-server-windows-amd64.exe" "$R/server/bin-windows/eris-server.exe"
+cp "$LKW" "$R/server/bin-windows/livekit-server.exe"
 echo "== helper"
 (cd "$R/helper" && go build -o bin/ ./cmd/... && ./build-windows.sh >/dev/null)
 

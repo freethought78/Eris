@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the player (ptrecv) for Windows, from Linux, into dist/windows/
+# Builds the player (ptrecv) and the host (ptsend) for Windows, from Linux,
+# into dist/windows/
 # (dist/windows-wine/ with WINE=1, see below): ptrecv.exe with the SDL2 and
 # FFmpeg DLLs it needs, and run-player.bat. Copy the folder to the player's PC.
 #
@@ -48,9 +49,14 @@ CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
   PKG_CONFIG_LIBDIR="$FFMPEG_DIR/lib/pkgconfig" PKG_CONFIG_PATH= \
   CGO_CFLAGS="-I$SDL2_DIR/include -I$SDL2_DIR/include/SDL2" CGO_LDFLAGS="-L$SDL2_DIR/lib" \
   go build -trimpath "${OVERLAY[@]}" -ldflags "-s -w" -o "$OUT/ptrecv.exe" ./cmd/ptrecv
+# The host (Go Live on Windows: ddagrab capture, NVENC/AMF/QSV/Media
+# Foundation encoding, ViGEmBus controller).
+CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
+  PKG_CONFIG_LIBDIR="$FFMPEG_DIR/lib/pkgconfig" PKG_CONFIG_PATH= \
+  go build -trimpath "${OVERLAY[@]}" -ldflags "-s -w" -o "$OUT/ptsend.exe" ./cmd/ptsend
 
 cp "$SDL2_DIR/bin/SDL2.dll" "$OUT/"
-for d in avcodec avutil swresample; do cp "$FFMPEG_DIR"/bin/$d-*.dll "$OUT/"; done
+for d in avcodec avutil swresample avfilter avformat swscale avdevice; do cp "$FFMPEG_DIR"/bin/$d-*.dll "$OUT/"; done
 cp "$FFMPEG_DIR/LICENSE.txt" "$OUT/FFMPEG-LICENSE.txt"
 cat > "$OUT/run-player.bat" <<'BAT'
 @echo off

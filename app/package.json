@@ -60,8 +60,17 @@
           "to": "helper",
           "filter": [
             "ptrecv.exe",
+            "ptsend.exe",
             "*.dll",
             "FFMPEG-LICENSE.txt"
+          ]
+        },
+        {
+          "from": "../server/bin-windows",
+          "to": "server",
+          "filter": [
+            "eris-server.exe",
+            "livekit-server.exe"
           ]
         }
       ],

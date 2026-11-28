@@ -230,11 +230,15 @@ class Voice {
     this.game = true
     try {
       await window.eris.shareMainScreenNext()
-      const [video] = await createLocalScreenTracks({ audio: false, resolution: { width: 1280, height: 720, frameRate: 30 }, contentHint: 'motion' })
-      if (!this.game || this.#room !== room) return video.stop()
+      // Windows: the screen's capture brings the PC's sound, minus the call's
+      // voices. Linux: the host helper's "Eris-game-sound" device (below).
+      const win = navigator.userAgent.includes('Windows')
+      const audio = win ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
+      const [video, winSound] = await createLocalScreenTracks({ audio, resolution: { width: 1280, height: 720, frameRate: 30 }, contentHint: 'motion' })
+      if (!this.game || this.#room !== room) return (video.stop(), winSound?.stop())
       this.#gameTracks.push(video)
       await room.localParticipant.publishTrack(video, { source: Track.Source.ScreenShare, name: 'game', simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 } })
-      const sound = await this.#gameSound()
+      const sound = winSound ? winSound.mediaStreamTrack : await this.#gameSound()
       if (sound && this.game && this.#room === room) {
         this.#gameTracks.push(sound)
         await room.localParticipant.publishTrack(sound, {

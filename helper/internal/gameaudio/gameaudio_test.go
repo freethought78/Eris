@@ -95,7 +95,7 @@ func TestCapture(t *testing.T) {
 		}
 		defer c.Stop()
 		time.Sleep(1500 * time.Millisecond) // let it link
-		pcm := make([]byte, 48000*4/2)       // half a second
+		pcm := make([]byte, 48000*4/2)      // half a second
 		done := make(chan error, 1)
 		go func() { _, err := io.ReadFull(c, pcm); done <- err }()
 		select {

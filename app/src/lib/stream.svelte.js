@@ -205,6 +205,9 @@ class Stream {
         this.live = true
         this.notice = 'You are live.'
         break
+      case 'notice': // something the host should know (no controller driver, say)
+        this.notice = msg.error
+        break
       case 'answer':
         conn?.signal(msg.peer, { kind: 'answer', sdp: msg.sdp, width: msg.width, height: msg.height, fps: msg.fps })
         if (conn && !this.players.some((p) => p.id === msg.peer)) {

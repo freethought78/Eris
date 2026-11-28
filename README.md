@@ -22,9 +22,10 @@
 
 *Not affiliated with Discord, TeamSpeak or Parsec.*
 
-> **Early days.** Eris is at version 0.2. Text chat, files, private rooms, voice, cameras,
-> screen sharing, hosting and Play Together work; push-to-talk comes later. Going live for
-> Play Together is Linux-only for now (Windows can share its screen, join and play).
+> **Early days.** Eris is at version 0.3. Text chat with replies, reactions, mentions and
+> direct messages, files, private rooms, voice, cameras, screen sharing, hosting and Play
+> Together work; push-to-talk comes later. Hosting and going live on Windows are new and
+> still being tried out.
 
 ---
 
@@ -123,7 +124,7 @@ link, and you join as a new member.
 
 ## Hosting your own server
 
-The server comes with the app (Linux for now).
+The server comes with the app, on Linux and Windows.
 
 1. Open **Settings**, **Your server (this PC)**, and press **Start server**. The server opens
    in its own small terminal window, which shows who's online and stays open as long as it
@@ -134,7 +135,9 @@ The server comes with the app (Linux for now).
    becomes the owner.
 3. Your friends need to reach your PC: forward **TCP 7300** and, for voice, cameras and
    screen sharing, **UDP 7301** on your router to it (and, for Play Together, **UDP 7401**),
-   or put it in your router's DMZ.
+   or put it in your router's DMZ. On Windows, the first time, Windows asks whether to let
+   the server (and LiveKit, for voice) use the network: allow it, for private and public
+   networks.
 4. **Turn your VPN off while you host.** A VPN blocks the connections your friends make to
    your PC, so with it on nobody can join your server or your Play Together stream.
    (Joining other people's servers, talking and watching work with a VPN on.)
@@ -157,7 +160,7 @@ days.
 
 ## Playing together
 
-On Linux, press **🎮** in the panel under the rooms to go live: low-latency streaming of
+Press **🎮** in the panel under the rooms to go live: low-latency streaming of
 your main screen, and its sound, for playing together.
 
 - **Players:** members in your room's voice see a card saying you're live and press **Ask
@@ -171,6 +174,11 @@ your main screen, and its sound, for playing together.
   call, with its sound. Everyone else presses **Watch** on the card, as with any shared
   screen, and nothing is sent until someone does. *Stop sharing* on that card stops it
   (Play Together goes on); sharing a screen or window by hand replaces it.
+- **On Windows:** players' controllers need **ViGEmBus**, a free driver that makes them look
+  like Xbox controllers to games. Install it once from
+  https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). For now,
+  players don't hear the game from a Windows host (spectators do), and Windows asks once
+  to let Play Together use the network.
 - **Sound:** players and spectators hear your game and everything else your PC plays,
   except Eris itself: the call's voices are left out, so nobody hears themselves.
 

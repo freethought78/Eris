@@ -42,7 +42,6 @@ import (
 	"github.com/freethought78/eris/helper/internal/rate"
 	"github.com/freethought78/eris/helper/internal/sig"
 	"github.com/freethought78/eris/helper/internal/stats"
-	"github.com/freethought78/eris/helper/internal/uinput"
 	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
@@ -114,6 +113,12 @@ func main() {
 	log.Printf("ptsend: capturing %s %s at %d fps, %d kbps, %s, auto-quality %v; waiting for a player on http://%s",
 		*display, *region, *fps, *kbps, *encoder, *auto, *listen)
 	log.Fatal(http.ListenAndServe(*listen, nil))
+}
+
+// virtualPad is the controller plugged in for the player (vpad_*.go).
+type virtualPad interface {
+	Apply(pad.State) error
+	Close() error
 }
 
 // ladderRungs is the quality ladder for the captured region at -fps.
@@ -511,7 +516,7 @@ type session struct {
 	fecPct  float64 // fixed percentage when not auto; 0 = off
 
 	mu        sync.Mutex
-	pad       *uinput.Pad
+	pad       virtualPad
 	lastSeq   uint32
 	inputLat  stats.Series // player's send -> applied here (same-clock runs only)
 	inputs    int
@@ -644,10 +649,13 @@ func (s *session) input(b []byte) {
 		return
 	}
 	if s.pad == nil {
-		p, err := uinput.Create("Eris Pad")
+		p, err := newPad("Eris Pad")
 		if err != nil {
 			log.Printf("virtual controller: %v", err)
 			*usePad = false
+			if *signal == "stdio" { // the host sees why the player's controller does nothing
+				emit(stdioMsg{Type: "notice", Error: "The player's controller can't work: " + err.Error()})
+			}
 			return
 		}
 		s.pad = p

@@ -349,7 +349,9 @@ function shareHandler(_request, callback) {
         mainScreenNext = false
         const id = String(screen.getPrimaryDisplay().id)
         const s = sources.find((s) => s.display_id === id) || sources.find((s) => s.id.startsWith('screen:'))
-        choice = { id: s?.id, audio: false }
+        // Windows: the PC's sound too (without the call's voices: the page
+        // asks for that); Linux gets it from the host helper's device.
+        choice = { id: s?.id, audio: process.platform === 'win32' }
       } else if (process.env.ERIS_AUTO_SHARE) {
         choice = { id: sources.find((s) => s.id.startsWith('screen:'))?.id, audio: false }
       } else {
@@ -419,7 +421,7 @@ ipcMain.handle('helper-send', (_e, { role, msg }) => {
 ipcMain.handle('info', () => ({
   version: app.getVersion(),
   platform: process.platform,
-  canHost: process.platform === 'linux', // the Windows host (ddagrab, ViGEm) isn't built yet
+  canHost: process.platform === 'linux' || process.platform === 'win32', // Go Live (Play Together hosting)
   dev: !app.isPackaged,
   auto: autoConfig(),
   test: !!process.env.ERIS_FAKE_MEDIA, // automated tests: no desktop notifications

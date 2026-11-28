@@ -6,6 +6,7 @@ app/dist/
 app/out/
 server/eris-data/
 server/bin/
+server/bin-windows/
 dist/
 *.log
 *.pid
