@@ -48,6 +48,30 @@
     if (voice.watching) focus = '' // a share just watched becomes the big one
   })
   let stageH = $state(Number(localStorage.getItem('eris-stage-height')) || 380)
+  // The videos above the chat, or in a panel beside it (kept on this PC).
+  let side = $state(localStorage.getItem('eris-stage-side') === '1')
+  let sideW = $state(Number(localStorage.getItem('eris-stage-width')) || 520)
+  let showMedia = $derived(voice.isIn(conn, room.id) && videos.length > 0)
+  function toggleSide() {
+    side = !side
+    try {
+      localStorage.setItem('eris-stage-side', side ? '1' : '0')
+    } catch {}
+  }
+  function startResizeX(e) {
+    const x0 = e.clientX
+    const w0 = sideW
+    const move = (ev) => (sideW = Math.max(240, Math.min(window.innerWidth * 0.5, w0 - (ev.clientX - x0))))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      try {
+        localStorage.setItem('eris-stage-width', String(Math.round(sideW)))
+      } catch {}
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   function startResize(e) {
     const y0 = e.clientY
@@ -357,6 +381,36 @@
   const starts = (i) => i === 0 || messages[i - 1].member_id !== messages[i].member_id || messages[i].at - messages[i - 1].at > 5 * 60 * 1000
 </script>
 
+{#snippet media()}
+    <div class="media" class:inside={side}>
+      <button class="sidebtn" title={side ? 'Put the videos above the chat' : 'Put the videos beside the chat'} onclick={toggleSide}>{side ? '⬒' : '◨'}</button>
+      {#if big}
+        <div class="stage" style="height: {stageH}px" bind:this={stageEl} ondblclick={() => full(stageEl)} role="presentation">
+          <div class="screen" class:mirror={big.mirror} use:attach={big.track}></div>
+          <div class="stagebar">
+            <span>{big.label}</span>
+            <span class="grow"></span>
+            <button title="Fullscreen (or double-click)" onclick={() => full(stageEl)}><Maximize size={15} /></button>
+            {#if big.kind === 'share' && !big.local}<button onclick={() => voice.unwatch()}>Stop watching</button>{/if}
+            <button title="Back to small" onclick={() => (focus = 'none')}><Minimize size={15} /></button>
+          </div>
+        </div>
+        <div class="resize" title="Drag to resize" onpointerdown={startResize} role="separator" aria-orientation="horizontal"></div>
+      {/if}
+      <div class="tiles">
+        {#each videos.filter((v) => v.key !== big?.key) as v (v.key)}
+          <div class="tile" class:share={v.kind === 'share'}>
+            <button class="pick" title="Click to enlarge, double-click for fullscreen" onclick={() => (focus = v.key)} ondblclick={(e) => full(e.currentTarget.parentElement)}>
+              <div class="video" class:mirror={v.mirror} use:attach={v.track}></div>
+            </button>
+            <span class="tname">{v.label}</span>
+            <button class="tfull" title="Fullscreen" onclick={(e) => full(e.currentTarget.parentElement)}><Maximize size={13} /></button>
+          </div>
+        {/each}
+      </div>
+    </div>
+{/snippet}
+
 <section
   class="chat"
   aria-label={title}
@@ -377,6 +431,8 @@
       {/if}
     {/if}
   </header>
+  <div class="body">
+  <div class="main">
   {#if voice.isIn(conn, room.id) && (voice.shares.length || liveHere.length)}
     <div class="cards">
       {#each voice.shares as s (s.id)}
@@ -422,34 +478,7 @@
       {/each}
     </div>
   {/if}
-  {#if voice.isIn(conn, room.id) && videos.length}
-    <div class="media">
-      {#if big}
-        <div class="stage" style="height: {stageH}px" bind:this={stageEl} ondblclick={() => full(stageEl)} role="presentation">
-          <div class="screen" class:mirror={big.mirror} use:attach={big.track}></div>
-          <div class="stagebar">
-            <span>{big.label}</span>
-            <span class="grow"></span>
-            <button title="Fullscreen (or double-click)" onclick={() => full(stageEl)}><Maximize size={15} /></button>
-            {#if big.kind === 'share' && !big.local}<button onclick={() => voice.unwatch()}>Stop watching</button>{/if}
-            <button title="Back to small" onclick={() => (focus = 'none')}><Minimize size={15} /></button>
-          </div>
-        </div>
-        <div class="resize" title="Drag to resize" onpointerdown={startResize} role="separator" aria-orientation="horizontal"></div>
-      {/if}
-      <div class="tiles">
-        {#each videos.filter((v) => v.key !== big?.key) as v (v.key)}
-          <div class="tile" class:share={v.kind === 'share'}>
-            <button class="pick" title="Click to enlarge, double-click for fullscreen" onclick={() => (focus = v.key)} ondblclick={(e) => full(e.currentTarget.parentElement)}>
-              <div class="video" class:mirror={v.mirror} use:attach={v.track}></div>
-            </button>
-            <span class="tname">{v.label}</span>
-            <button class="tfull" title="Fullscreen" onclick={(e) => full(e.currentTarget.parentElement)}><Maximize size={13} /></button>
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
+  {#if !side && showMedia}{@render media()}{/if}
 
   {#if !room.access}
     <div class="locked">
@@ -570,6 +599,12 @@
     </div>
   {/if}
 
+  </div>
+  {#if side && showMedia}
+    <div class="resize-x" title="Drag to resize" onpointerdown={startResizeX} role="separator" aria-orientation="vertical"></div>
+    <aside class="sidepane" style="width: {sideW}px">{@render media()}</aside>
+  {/if}
+  </div>
   {#if dragging}<div class="dropzone">Drop files to send them to {title}</div>{/if}
   {#if preview}
     <button class="lightbox" onclick={() => (preview = null)}><img src={preview} alt="" /></button>
@@ -587,7 +622,18 @@
   .card button { padding: 4px 12px; font-size: 13px; }
   .card.players { justify-content: flex-start; flex-wrap: wrap; gap: 14px; }
   .player { display: inline-flex; align-items: center; gap: 6px; }
-  .media { padding: 10px 18px 0; display: grid; gap: 6px; }
+  .media { padding: 10px 18px 0; display: grid; gap: 6px; position: relative; }
+  .media.inside { padding: 10px 12px; }
+  .sidebtn { position: absolute; top: 14px; right: 22px; z-index: 2; padding: 1px 6px; font-size: 13px; background: rgba(0, 0, 0, 0.55); border: none; opacity: 0.7; }
+  .media.inside .sidebtn { right: 16px; }
+  .sidebtn:hover { opacity: 1; }
+  .body { flex: 1; display: flex; min-height: 0; }
+  .main { flex: 1 1 0; display: flex; flex-direction: column; min-width: 300px; }
+  /* Its dragged width, but it gives way before the chat gets narrow. */
+  .sidepane { flex: 0 1 auto; min-width: 240px; overflow-y: auto; border-left: 1px solid var(--border); }
+  .sidepane .tiles { flex-wrap: wrap; }
+  .resize-x { width: 6px; margin-right: -6px; cursor: ew-resize; flex: none; z-index: 1; }
+  .resize-x:hover { background: var(--surface-2); }
   .stage { background: #000; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; min-height: 140px; }
   /* The whole picture always shows, with bars where its shape differs from
      the space (Discord-style): the video fills the area exactly and fits

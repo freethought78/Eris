@@ -40,22 +40,83 @@ async function engine() {
   return ctx
 }
 
-// Rnnoise is a LiveKit track processor (track.setProcessor).
-export class Rnnoise {
-  name = 'rnnoise'
+// MicProcessor is the microphone's LiveKit processor (track.setProcessor):
+// Strong noise reduction (RNNoise) when asked, then a gate that lets your
+// voice through only while you speak (above the sensitivity) or, with
+// push-to-talk, while your key is down. The gate opens at once and closes
+// 300 ms after the last loud moment, so words aren't cut between them.
+export class MicProcessor {
+  name = 'eris-mic'
   processedTrack = undefined
+  level = -100 // dB, what the microphone hears now (after noise reduction)
+  open = true // whether your voice is going out now
+  #rnnoise
+  #gate // {mode: 'voice' | 'ptt', threshold: dB, down: bool}
   #src = null
   #node = null
+  #an = null
+  #gain = null
   #dest = null
+  #timer = 0
+  #last = 0
+
+  constructor({ rnnoise = false, gate = { mode: 'voice', threshold: -50, down: false } } = {}) {
+    this.#rnnoise = rnnoise
+    this.#gate = { ...gate }
+  }
+
+  get rnnoise() {
+    return this.#rnnoise
+  }
+
+  // setGate changes the mode, sensitivity or push-to-talk key state at once.
+  setGate(g) {
+    Object.assign(this.#gate, g)
+    this.#tick()
+  }
 
   async init({ track }) {
     const c = await engine()
     this.#src = c.createMediaStreamSource(new MediaStream([track]))
-    this.#node = new RnnoiseWorkletNode(c, { maxChannels: 1, wasmBinary: wasmBinary() })
+    let from = this.#src
+    if (this.#rnnoise) {
+      this.#node = new RnnoiseWorkletNode(c, { maxChannels: 1, wasmBinary: wasmBinary() })
+      this.#src.connect(this.#node)
+      from = this.#node
+    }
+    this.#an = c.createAnalyser()
+    this.#an.fftSize = 1024
+    this.#gain = c.createGain()
     this.#dest = c.createMediaStreamDestination()
-    this.#src.connect(this.#node)
-    this.#node.connect(this.#dest)
+    from.connect(this.#an)
+    from.connect(this.#gain)
+    this.#gain.connect(this.#dest)
     this.processedTrack = this.#dest.stream.getAudioTracks()[0]
+    const buf = new Float32Array(this.#an.fftSize)
+    this.#buf = buf
+    this.#timer = setInterval(() => this.#tick(), 20)
+    this.#tick()
+  }
+
+  #buf = null
+
+  #tick() {
+    if (!this.#an || !this.#gain) return
+    this.#an.getFloatTimeDomainData(this.#buf)
+    let sum = 0
+    for (const v of this.#buf) sum += v * v
+    this.level = 20 * Math.log10(Math.sqrt(sum / this.#buf.length) + 1e-9)
+    const now = performance.now()
+    let open
+    if (this.#gate.mode === 'ptt') open = !!this.#gate.down
+    else {
+      if (this.level > this.#gate.threshold) this.#last = now
+      open = now - this.#last < 300
+    }
+    if (open !== this.open) {
+      this.open = open
+      this.#gain.gain.setTargetAtTime(open ? 1 : 0, this.#gain.context.currentTime, open ? 0.003 : 0.02)
+    }
   }
 
   async restart(opts) {
@@ -64,11 +125,14 @@ export class Rnnoise {
   }
 
   async destroy() {
+    clearInterval(this.#timer)
+    this.#timer = 0
     this.#src?.disconnect()
     this.#node?.disconnect()
     this.#node?.destroy?.()
+    this.#gain?.disconnect()
     this.processedTrack?.stop()
-    this.#src = this.#node = this.#dest = null
+    this.#src = this.#node = this.#an = this.#gain = this.#dest = null
     this.processedTrack = undefined
   }
 }

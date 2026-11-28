@@ -54,6 +54,8 @@ CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
 CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
   PKG_CONFIG_LIBDIR="$FFMPEG_DIR/lib/pkgconfig" PKG_CONFIG_PATH= \
   go build -trimpath "${OVERLAY[@]}" -ldflags "-s -w" -o "$OUT/ptsend.exe" ./cmd/ptsend
+# The push-to-talk key reader.
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$OUT/eris-keys.exe" ./cmd/eris-keys
 
 cp "$SDL2_DIR/bin/SDL2.dll" "$OUT/"
 for d in avcodec avutil swresample avfilter avformat swscale avdevice; do cp "$FFMPEG_DIR"/bin/$d-*.dll "$OUT/"; done

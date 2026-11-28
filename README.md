@@ -24,8 +24,8 @@
 
 > **Early days.** Eris is at version 0.3. Text chat with replies, reactions, mentions and
 > direct messages, files, private rooms, voice, cameras, screen sharing, hosting and Play
-> Together work; push-to-talk comes later. Hosting and going live on Windows are new and
-> still being tried out.
+> Together work, with push-to-talk. Hosting and going live on Windows are new and still
+> being tried out.
 
 ---
 
@@ -90,8 +90,9 @@ link, and you join as a new member.
   (measured on your PC, so it follows their voice straight away).
 - The panel at the bottom of the rooms list has **mute**, **deafen** (hear nobody, and
   mute), **camera**, **share your screen** and **leave** (point at a button for its name).
-  Cameras and shares show above the room's chat: click one to make it big, drag the bar
-  under it to resize, and double-click (or its button) for fullscreen. The whole picture
+  Cameras and shares show above the room's chat, or beside it (the ◨ button on them
+  switches; drag the panel's edge to resize): click one to make it big, drag the bar under
+  it to resize, and double-click (or its button) for fullscreen. The whole picture
   always shows, with black bars where its shape differs from the space. Your own share
   shows too, as others see it.
 - **Sharing your screen:** pick a whole screen or one window (on Windows, tick *Share
@@ -99,6 +100,10 @@ link, and you join as a new member.
   themselves). Others in the room see a card saying you're sharing,
   and only those who press **Watch** receive it, so nobody's connection carries a share
   they aren't watching. Watching opens it big above the chat.
+- **Send my voice** (Settings, Voice & video): **When I speak** sends it only while you're
+  louder than the line you set; speak and watch the bar, and put the line just below your
+  voice. **Push to talk** sends it only while you hold the key you pick, even in a game
+  (Linux needs an X11 desktop for that; Windows works anywhere).
 - **Noise reduction** (Settings, Voice & video) cleans up your microphone before others
   hear it. **Strong** (the default) removes keyboards, fans, traffic and room noise and
   keeps your voice, but also removes music and game sound near your microphone.

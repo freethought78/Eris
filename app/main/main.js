@@ -52,6 +52,27 @@ function send(channel, data) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, data)
 }
 
+// Push-to-talk: the key reader (helper/cmd/eris-keys) watches one key
+// wherever you are and says when it goes down and up. '' stops it.
+let keys = null
+function pushToTalk(code) {
+  if (keys) {
+    keys.kill()
+    keys = null
+  }
+  if (!code) return
+  const exe = helperExe('eris-keys')
+  if (!fs.existsSync(exe)) return console.error(`push-to-talk: ${exe} is missing`)
+  const child = spawn(exe, ['-key', code], { stdio: ['pipe', 'pipe', 'pipe'] })
+  keys = child
+  readline.createInterface({ input: child.stdout }).on('line', (l) => send('ptt', { down: l.trim() === 'down' }))
+  child.stderr.on('data', (d) => console.error(`push-to-talk: ${String(d).trim()}`))
+  child.on('exit', () => {
+    if (keys === child) keys = null
+  })
+}
+ipcMain.handle('push-to-talk', (_e, code) => pushToTalk(typeof code === 'string' ? code : ''))
+
 function startHelper(role, opts) {
   stopHelper(role)
   const name = role === 'host' ? 'ptsend' : 'ptrecv'
@@ -463,6 +484,7 @@ if (serverMode) {
     updater.setup((s) => send('update', s))
   })
   app.on('window-all-closed', () => {
+    pushToTalk('')
     for (const role of Object.keys(helpers)) stopHelper(role)
     app.quit()
   })

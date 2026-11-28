@@ -27,6 +27,26 @@
     ['off', 'Off', 'Your microphone as it is: for a good microphone, an instrument, or a noise filter you already use (NVIDIA Broadcast, NoiseTorch...).'],
   ]
 
+  // The meter: -80 dB (silence) to -10 dB (loud), as 0 to 100%.
+  const pct = (db) => Math.max(0, Math.min(100, ((db + 80) / 70) * 100))
+
+  // Push-to-talk's key: the next key pressed.
+  let catching = $state(false)
+  function catchKey() {
+    catching = true
+    const h = (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      window.removeEventListener('keydown', h, true)
+      catching = false
+      if (e.code !== 'Escape') voice.setPttKey(e.code)
+    }
+    window.addEventListener('keydown', h, true)
+  }
+  const keyName = (code) =>
+    ({ Backquote: '` (backquote)', CapsLock: 'Caps Lock', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Left Alt', AltRight: 'Right Alt', Space: 'Space' })[code] ||
+    code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Numpad ')
+
   const kinds = [
     ['audioinput', 'Microphone'],
     ['audiooutput', 'Speakers or headphones'],
@@ -59,6 +79,24 @@
         </select>
         <span class="muted small hint">{noiseModes.find(([v]) => v === voice.noise)?.[2]}</span>
       </label>
+      <div class="group">
+        <span class="title">Send my voice</span>
+        <label class="choice"><input type="radio" name="mode" checked={voice.inputMode === 'voice'} onchange={() => voice.setInputMode('voice')} /> When I speak</label>
+        <label class="choice"><input type="radio" name="mode" checked={voice.inputMode === 'ptt'} onchange={() => voice.setInputMode('ptt')} /> Push to talk</label>
+        {#if voice.inputMode === 'voice'}
+          <div class="meter" title="Your microphone's level now; the line is the sensitivity">
+            <div class="bar" class:on={voice.sending} style="width: {pct(voice.micLevel)}%"></div>
+            <div class="mark" style="left: {pct(voice.sensitivity)}%"></div>
+          </div>
+          <input type="range" min="-80" max="-10" step="1" value={voice.sensitivity} oninput={(e) => voice.setSensitivity(Number(e.target.value))} aria-label="Sensitivity" />
+          <span class="muted small hint">Your voice goes out when it's louder than the line ({voice.sensitivity} dB). Speak and watch the bar: set the line just below it, above the quiet between your words. {voice.state ? '' : 'The bar moves while you are in a room\'s voice.'}</span>
+        {:else}
+          <div class="ptt">
+            <button onclick={catchKey}>{catching ? 'Press a key...' : keyName(voice.pttKey)}</button>
+            <span class="muted small hint">Hold it to talk, even in a game. {voice.state ? (voice.pttDown ? 'Talking now.' : '') : ''}</span>
+          </div>
+        {/if}
+      </div>
       <p class="muted small">Echo cancellation is on. Changes apply straight away, also in a call.</p>
     {/if}
 </div>
@@ -74,4 +112,14 @@
   select { font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
   .small { font-size: 12px; margin: 0; }
   .hint { font-weight: 400; }
+  .group { display: grid; gap: 6px; font-size: 13px; }
+  .title { font-weight: 600; }
+  .choice { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+  .choice input { width: auto; }
+  .meter { position: relative; height: 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+  .meter .bar { height: 100%; background: var(--muted); transition: width 0.08s; }
+  .meter .bar.on { background: var(--good); }
+  .meter .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
+  .ptt { display: flex; align-items: center; gap: 10px; }
+  .ptt button { min-width: 140px; }
 </style>

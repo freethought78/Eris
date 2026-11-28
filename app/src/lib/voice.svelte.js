@@ -11,7 +11,7 @@
 // while someone watches), to keep traffic down.
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTracks } from 'livekit-client'
 import { httpBase } from './conn.svelte.js'
-import { Rnnoise } from './noise.js'
+import { MicProcessor } from './noise.js'
 
 const store = {
   get(key, fallback) {
@@ -51,6 +51,14 @@ class Voice {
   // Noise reduction on our microphone: 'off', 'standard' (the browser
   // engine's own, the lightest) or 'strong' (RNNoise, noise.js).
   noise = $state(store.get('noise', 'strong'))
+  // How your voice goes out: 'voice' (whenever you speak, above
+  // `sensitivity` dB) or 'ptt' (push-to-talk: while `pttKey` is held).
+  inputMode = $state(store.get('inputMode', 'voice'))
+  sensitivity = $state(store.get('sensitivity', -50))
+  pttKey = $state(store.get('pttKey', 'Backquote')) // a KeyboardEvent.code
+  pttDown = $state(false)
+  micLevel = $state(-100) // dB, for the meter in Settings
+  sending = $state(false) // the gate is open: your voice is going out
 
   #room = null
   // Who's speaking, measured here from each voice's own sound (see #meter).
@@ -64,6 +72,18 @@ class Voice {
   #ctx = null // the call's audio engine: volumes above 100%, with a limiter
   #audio = new Map() // track sid -> element
   #box = null
+
+  constructor() {
+    // Push-to-talk: the key reader (anywhere) and this window's own keys.
+    window.eris.onPtt?.((down) => this.setPtt(down))
+    const key = (down) => (e) => {
+      if (this.inputMode === 'ptt' && e.code === this.pttKey && !e.repeat) this.setPtt(down)
+    }
+    window.addEventListener('keydown', key(true))
+    window.addEventListener('keyup', key(false))
+    window.addEventListener('blur', () => this.inputMode === 'ptt' && this.setPtt(false))
+    if (this.inputMode === 'ptt') window.eris.pushToTalk?.(this.pttKey)
+  }
 
   isIn(conn, roomId) {
     return this.conn === conn && this.roomId === roomId && !!this.state
@@ -454,25 +474,71 @@ class Voice {
     return { echoCancellation: true, noiseSuppression: this.noise === 'standard', autoGainControl: true, deviceId: this.devices.audioinput }
   }
 
-  // #applyNoise puts RNNoise on our microphone for 'strong', and takes it
-  // off otherwise.
+  // #applyNoise puts our microphone processor on (noise.js): RNNoise for
+  // 'strong', and always the gate (sensitivity or push-to-talk).
+  #gate() {
+    return { mode: this.inputMode, threshold: this.sensitivity, down: this.pttDown }
+  }
+
   async #applyNoise() {
     const track = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
     if (!track) return
-    const on = track.getProcessor()?.name === 'rnnoise'
+    const p = track.getProcessor()
+    const want = this.noise === 'strong'
     try {
-      if (this.noise === 'strong' && !on) {
-        await track.setProcessor(new Rnnoise())
-        console.info('noise reduction: strong (RNNoise)')
-      } else if (this.noise !== 'strong' && on) {
-        await track.stopProcessor()
-        console.info(`noise reduction: ${this.noise}`)
+      if (p?.name !== 'eris-mic' || p.rnnoise !== want) {
+        if (p) await track.stopProcessor()
+        await track.setProcessor(new MicProcessor({ rnnoise: want, gate: this.#gate() }))
+        console.info(`microphone: noise reduction ${this.noise}, ${this.inputMode === 'ptt' ? 'push-to-talk' : `voice above ${this.sensitivity} dB`}`)
+      } else {
+        p.setGate(this.#gate())
       }
     } catch (err) {
-      console.error(`noise reduction: ${err.message || err}`)
-      this.error = `Strong noise reduction couldn't start (${err.message || err}); using your microphone as it is.`
+      console.error(`microphone processing: ${err.message || err}`)
+      this.error = `Your microphone's processing couldn't start (${err.message || err}); sending it as it is.`
     }
     this.#meterMic()
+    this.#watchMic()
+  }
+
+  // The level meter and "sending" light follow the processor.
+  #micTimer = 0
+  #watchMic() {
+    if (this.#micTimer) return
+    this.#micTimer = setInterval(() => {
+      const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
+      if (!p || p.name !== 'eris-mic') return
+      this.micLevel = Math.round(p.level)
+      this.sending = p.open && !this.muted && !this.deafened
+    }, 100)
+  }
+
+  setInputMode(mode) {
+    this.inputMode = mode
+    store.set('inputMode', mode)
+    this.#applyNoise()
+    window.eris.pushToTalk(mode === 'ptt' ? this.pttKey : '')
+  }
+
+  setSensitivity(db) {
+    this.sensitivity = db
+    store.set('sensitivity', db)
+    this.#applyNoise()
+  }
+
+  setPttKey(code) {
+    this.pttKey = code
+    store.set('pttKey', code)
+    if (this.inputMode === 'ptt') window.eris.pushToTalk(code)
+  }
+
+  // setPtt: the push-to-talk key went down or up (the key reader, or this
+  // window's own keys).
+  setPtt(down) {
+    if (this.pttDown === down) return
+    this.pttDown = down
+    const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
+    if (p?.name === 'eris-mic') p.setGate(this.#gate())
   }
 
   async setNoise(mode) {
@@ -482,7 +548,6 @@ class Voice {
     const track = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
     if (!track) return
     try {
-      if (this.noise !== 'strong' && track.getProcessor()) await track.stopProcessor()
       await track.restartTrack(this.#capture()) // the browser engine's suppression on or off
     } catch (err) {
       console.error(`noise reduction: ${err.message || err}`)
@@ -643,6 +708,9 @@ class Voice {
   }
 
   #reset() {
+    clearInterval(this.#micTimer)
+    this.#micTimer = 0
+    this.sending = false
     clearInterval(this.#meterTimer)
     this.#meterTimer = 0
     for (const sid of [...this.#meters.keys()]) this.#unmeter(sid)

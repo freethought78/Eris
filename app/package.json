@@ -61,6 +61,7 @@
           "filter": [
             "ptrecv.exe",
             "ptsend.exe",
+            "eris-keys.exe",
             "*.dll",
             "FFMPEG-LICENSE.txt"
           ]
@@ -95,7 +96,8 @@
           "to": "helper",
           "filter": [
             "ptsend",
-            "ptrecv"
+            "ptrecv",
+            "eris-keys"
           ]
         },
         {
