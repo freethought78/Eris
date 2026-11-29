@@ -46,10 +46,12 @@ var (
 	showVer = flag.Bool("version", false, "print the version and exit")
 	media   = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
 	owned   = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
+	webDir  = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
 )
 
 func main() {
 	flag.Parse()
+	browserMode := *webDir != ""
 	if *showVer {
 		fmt.Println(version)
 		return
@@ -89,11 +91,19 @@ func main() {
 	iconRoutes(mux, store, hub, ctl)
 	diagRoutes(mux, store, ctl)
 
-	cert, fingerprint, err := loadCert(dir)
-	if err != nil {
-		fatal("certificate: %v", err)
+	listenAddr := *addr
+	if browserMode && strings.HasPrefix(listenAddr, ":") {
+		listenAddr = "127.0.0.1" + listenAddr
 	}
-	ln, err := net.Listen("tcp", *addr)
+	var cert tls.Certificate
+	var fingerprint string
+	if !browserMode {
+		cert, fingerprint, err = loadCert(dir)
+		if err != nil {
+			fatal("certificate: %v", err)
+		}
+	}
+	ln, err := net.Listen("tcp", listenAddr)
 	if err != nil {
 		fatal("%v (is the server already running?)", err)
 	}
@@ -108,20 +118,24 @@ func main() {
 	lk := startLiveKit(dir, *media, *public)
 	hub.lk = lk
 	voiceRoutes(mux, store, lk)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	plain := &http.Server{Handler: plainHandler(infoHandler(store)), ReadHeaderTimeout: 10 * time.Second}
 	st := store.Settings()
-	log.Printf("eris-server %s: %q, data in %s, listening on %s", version, st.Name, dir, *addr)
+	log.Printf("eris-server %s: %q, data in %s, listening on %s", version, st.Name, dir, listenAddr)
 	host := *public
 	if host == "" {
 		host = "this-pc's-address"
 	}
-	_, port, _ := strings.Cut(*addr, ":")
-	// The link carries the certificate's fingerprint: give members the whole
-	// link, so their app knows it's really this server.
-	ctl.joinLink = fmt.Sprintf("eris://%s:%s#%s", host, port, fingerprint)
-	say("\n  Join link: %s\n", ctl.joinLink)
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	if browserMode {
+		browserHost := net.JoinHostPort("127.0.0.1", port)
+		srv.Handler = browserHandler(*webDir, browserHost, mux)
+		say("\n  Browser: http://%s\n", browserHost)
+	} else {
+		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		ctl.joinLink = fmt.Sprintf("eris://%s:%s#%s", host, port, fingerprint)
+		say("\n  Join link: %s\n", ctl.joinLink)
+	}
 	if first || st.OwnerCode != "" {
 		say("  Owner code (first join only): %s\n", st.OwnerCode)
 	}
@@ -193,9 +207,13 @@ func main() {
 		}()
 	}
 	served := make(chan error, 1)
-	tlsLn, plainLn := splitListen(ln)
-	go func() { served <- srv.Serve(tls.NewListener(tlsLn, srv.TLSConfig)) }()
-	go func() { _ = plain.Serve(plainLn) }()
+	if browserMode {
+		go func() { served <- srv.Serve(ln) }()
+	} else {
+		tlsLn, plainLn := splitListen(ln)
+		go func() { served <- srv.Serve(tls.NewListener(tlsLn, srv.TLSConfig)) }()
+		go func() { _ = plain.Serve(plainLn) }()
+	}
 	shutdown := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		hub.closeAll()

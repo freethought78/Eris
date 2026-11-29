@@ -1,0 +1,13 @@
+*
+!app/
+!app/package.json
+!app/package-lock.json
+!app/vite.config.js
+!app/build/
+!app/build/icon.svg
+!app/src/
+!app/src/**
+!server/
+!server/*.go
+!server/go.mod
+!server/go.sum

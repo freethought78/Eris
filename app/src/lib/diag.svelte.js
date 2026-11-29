@@ -1,3 +1,4 @@
+import { isBrowser, platform } from './platform.js'
 // Diagnostics for server owners (server/diag.go): what helps find problems
 // in a test between two homes, sent automatically to the server it concerns.
 // The app's log (its console), errors, and while in voice, connection stats
@@ -14,6 +15,10 @@ class Diag {
   #info = {}
 
   constructor() {
+    if (isBrowser) {
+      this.enabled = false
+      return
+    }
     try {
       this.enabled = localStorage.getItem(KEY) !== 'off'
     } catch {}
@@ -71,7 +76,7 @@ class Diag {
     for (const [conn, entries] of this.#buf) {
       if (!entries.length || conn.status !== 'online') continue
       this.#buf.set(conn, [])
-      const r = await window.eris.api({ method: 'POST', url: conn.diagUrl(), token: conn.entry.token, body: entries })
+      const r = await platform.api({ method: 'POST', url: conn.diagUrl(), token: conn.entry.token, body: entries })
       if (r.status !== 200 && r.status !== 404) {
         // Try again next time (a server from before diagnostics answers 404: drop).
         this.#buf.set(conn, [...entries, ...(this.#buf.get(conn) || [])].slice(-1000))

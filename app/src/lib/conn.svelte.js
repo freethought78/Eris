@@ -1,3 +1,4 @@
+import { isBrowser, platform } from './platform.js'
 // One connection to one server: who's there, who's live, test results, and
 // the live WebSocket (DESIGN.md 3.4). Reconnects by itself (the server may
 // restart, after an update for example). Before each connection it asks the
@@ -8,6 +9,7 @@ import { newer } from './version.js'
 // Servers are reached over HTTPS with their own certificate (pinned by the
 // main process; see server/tls.go). address is host:port.
 export function httpBase(address) {
+  if (isBrowser) return location.origin
   return 'https://' + address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
 }
 
@@ -27,7 +29,11 @@ export function parseLink(text) {
 }
 
 export function wsUrl(address) {
-  return httpBase(address).replace(/^http/, 'ws') + '/api/ws'
+  return wsBase(address) + '/api/ws'
+}
+
+export function wsBase(address) {
+  return httpBase(address).replace(/^http/, 'ws')
 }
 
 export class Conn {
@@ -75,14 +81,14 @@ export class Conn {
   async connect() {
     clearTimeout(this.#retry)
     this.status = 'connecting'
-    const info = await window.eris.api({ method: 'GET', url: httpBase(this.entry.address) + '/api/info' })
+    const info = await platform.api({ method: 'GET', url: httpBase(this.entry.address) + '/api/info' })
     if (this.#closed) return
     if (info.status !== 200) {
       this.status = 'offline'
       this.error = info.status === 0 ? `Can't reach the server (${info.json?.error || 'no answer'}). Trying again...` : ''
-      if (info.status === 0) {
+      if (!isBrowser && info.status === 0) {
         // A server from before encryption answers plain HTTP only.
-        const old = await window.eris.api({ method: 'GET', url: httpBase(this.entry.address).replace(/^https/, 'http') + '/api/info' })
+        const old = await platform.api({ method: 'GET', url: httpBase(this.entry.address).replace(/^https/, 'http') + '/api/info' })
         if (old.status === 200 && !old.json?.encrypted) {
           this.error = `This server runs Eris ${old.json?.version || '(old)'}, from before encryption. It updates itself within the hour, or its owner can update it now. Trying again...`
         }
@@ -92,11 +98,11 @@ export class Conn {
     }
     this.serverVersion = info.json.version || ''
     this.icon = info.json.icon || ''
-    if (!this.ignoreVersion && newer(this.serverVersion, Conn.appVersion)) {
+    if (!isBrowser && !this.ignoreVersion && newer(this.serverVersion, Conn.appVersion)) {
       console.info(`server ${this.entry.address} runs ${this.serverVersion}, newer than this app (${Conn.appVersion}): suggesting an update`)
       this.status = 'outdated'
       this.error = ''
-      window.eris.checkUpdate()
+      platform.checkUpdate()
       return
     }
     let ws
@@ -158,7 +164,7 @@ export class Conn {
   }
 
   async loadResults() {
-    const r = await window.eris.api({ method: 'GET', url: httpBase(this.entry.address) + '/api/tests?limit=100', token: this.entry.token })
+    const r = await platform.api({ method: 'GET', url: httpBase(this.entry.address) + '/api/tests?limit=100', token: this.entry.token })
     if (r.status === 200 && Array.isArray(r.json)) this.results = r.json
   }
 
@@ -189,7 +195,7 @@ export class Conn {
     if (c.loading || c.done) return
     c.loading = true
     const before = c.messages[0]?.id || 0
-    const r = await window.eris.api({
+    const r = await platform.api({
       method: 'GET',
       url: `${httpBase(this.entry.address)}/api/rooms/${id}/messages?limit=50&before=${before}`,
       token: this.entry.token,
@@ -295,7 +301,7 @@ export class Conn {
     const q = new URLSearchParams()
     if (crop) for (const k of ['x', 'y', 'side']) q.set(k, String(Math.max(0, Math.round(crop[k] || 0))))
     if (memberId) q.set('member', String(memberId))
-    const r = await window.eris.upload({
+    const r = await platform.upload({
       url: `${httpBase(this.entry.address)}/api/avatar?${q}`,
       token: this.entry.token,
       type: file?.type || '',
@@ -344,7 +350,7 @@ export class Conn {
   }
 
   async addEmoji(name, file) {
-    const r = await window.eris.upload({
+    const r = await platform.upload({
       url: `${httpBase(this.entry.address)}/api/emoji?name=${encodeURIComponent(name)}`,
       token: this.entry.token,
       type: file.type,
@@ -380,7 +386,7 @@ export class Conn {
   // upload sends a file to the server, for a message; it gives back its info.
   async upload(file) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
-    const r = await window.eris.upload({
+    const r = await platform.upload({
       url: `${httpBase(this.entry.address)}/api/files?name=${encodeURIComponent(file.name)}`,
       token: this.entry.token,
       type: file.type,
@@ -391,7 +397,7 @@ export class Conn {
   }
 
   async postResult(testId, side, summary) {
-    return window.eris.api({
+    return platform.api({
       method: 'POST',
       url: httpBase(this.entry.address) + '/api/tests',
       token: this.entry.token,
@@ -520,7 +526,7 @@ export class Conn {
 
 // join asks a server for a member token.
 export async function join(address, name, password, ownerCode) {
-  const r = await window.eris.api({
+  const r = await platform.api({
     method: 'POST',
     url: httpBase(address) + '/api/join',
     body: { name, password, owner_code: ownerCode },

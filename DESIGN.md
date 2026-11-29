@@ -63,7 +63,7 @@ up to commit `ea7f535`. It is replaced, not extended.
 
 | Piece | Language | What it does |
 |---|---|---|
-| **Eris app** | Electron, JavaScript/TypeScript | The whole user interface. Voice, cameras and watching use the LiveKit client library. |
+| **Eris app** | Svelte, Electron, JavaScript/TypeScript | The shared interface runs in Electron or as a local browser client. Voice, cameras and watching use the LiveKit client library. |
 | **eris-helper** | Go, ships inside the app | Everything that needs native code: screen capture and hardware encoding, game audio, virtual controllers, the player's game window. |
 | **eris-server** | Go, single binary | Stores and serves everything persistent, handles live chat, hands out LiveKit access, starts LiveKit. |
 | **livekit-server** | Bundled binary (Apache 2.0) | The media relay. Never seen by the host; eris-server runs it. |
@@ -479,7 +479,7 @@ releases, a short hosting guide (ports, owner code, settings).
 
 ```
 eris/
-├── app/          Electron app (UI, LiveKit client, talks to helper)
+├── app/          Shared Svelte renderer and Electron integration
 ├── helper/       eris-helper (Go)
 ├── server/       eris-server (Go)
 ├── tools/        latency and bad-network test tools (netsim etc., from ft party play)

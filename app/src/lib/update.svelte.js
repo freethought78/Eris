@@ -1,3 +1,4 @@
+import { platform } from './platform.js'
 // The app's own updates, as the main process reports them (main/updater.js).
 class Update {
   state = $state('idle') // idle, dev, checking, latest, available, downloading, ready, error
@@ -6,8 +7,8 @@ class Update {
   error = $state('')
 
   constructor() {
-    window.eris.onUpdate((s) => this.#set(s))
-    window.eris.updateStatus().then((s) => this.#set(s))
+    platform.onUpdate?.((s) => this.#set(s))
+    platform.updateStatus?.().then((s) => this.#set(s))
   }
 
   #set(s) {
@@ -19,13 +20,13 @@ class Update {
   }
 
   check() {
-    window.eris.checkUpdate()
+    platform.checkUpdate()
   }
   download() {
-    window.eris.downloadUpdate()
+    platform.downloadUpdate()
   }
   install() {
-    window.eris.installUpdate()
+    platform.installUpdate()
   }
 }
 

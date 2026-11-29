@@ -1,0 +1,14 @@
+[
+  {
+    "label": "Eris: Start browser server",
+    "command": "docker",
+    "args": ["compose", "up", "--build", "--watch"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Eris: Stop browser server",
+    "command": "docker",
+    "args": ["compose", "down"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]

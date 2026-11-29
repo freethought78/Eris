@@ -1,0 +1,59 @@
+services:
+  renderer:
+    build:
+      context: .
+      target: renderer
+    volumes:
+      - ./app/src:/app/src:ro
+      - ./app/build:/app/build:ro
+      - browser-build:/web-dist
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    develop:
+      watch:
+        - action: rebuild
+          path: app/package.json
+        - action: rebuild
+          path: app/package-lock.json
+        - action: rebuild
+          path: app/vite.config.js
+
+  server:
+    build:
+      context: .
+      target: server
+    depends_on: [renderer]
+    command:
+      - -addr
+      - 0.0.0.0:17300
+      - -browser-dir
+      - /web-dist
+      - -data
+      - /var/lib/eris
+      - -public
+      - 127.0.0.1
+      - -media-port
+      - "17301"
+      - -no-update-check
+    ports:
+      - "127.0.0.1:17300:17300"
+      - "127.0.0.1:17301:17301/udp"
+    volumes:
+      - browser-data:/var/lib/eris
+      - browser-build:/web-dist:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:17300/"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    develop:
+      watch:
+        - action: rebuild
+          path: server
+
+volumes:
+  browser-build:
+  browser-data:

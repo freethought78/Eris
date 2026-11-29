@@ -31,6 +31,32 @@
 
 ## Installing
 
+### Run the local browser client from source
+
+With Docker running, open this repository in Zed and run **Eris: Start browser
+server** from the task picker. From a terminal at the repo root, the equivalent
+command is `docker compose up --build --watch`.
+
+Open **[http://127.0.0.1:17300](http://127.0.0.1:17300)** and choose **Join local
+server**. To claim ownership on your first join, use the owner code printed in
+the server's startup log (`docker compose logs server`). Your browser profile
+stores your membership, so use the same profile and address for later visits.
+
+The browser uses the Eris server installed by Compose and shares the Electron
+app's interface for rooms, chat, files, tables, voice, cameras and browser
+screen sharing. Joining other Eris servers and using the native Play Together
+helper require Electron.
+
+This setup publishes web traffic and voice UDP on your computer's loopback
+interface only. Keep these port bindings local. The renderer rebuilds when its
+bind-mounted source changes. Refresh the page to load the new build. Compose
+Watch rebuilds the server when Go source changes.
+
+Run **Eris: Stop browser server** in Zed or `docker compose down` to stop it.
+Server data is kept in the `browser-data` Docker volume.
+
+### Install the desktop app
+
 Download the latest version from the
 [releases page](https://github.com/freethought78/Eris/releases/latest).
 

@@ -1,3 +1,4 @@
+import { platform } from './platform.js'
 // Going live and joining someone's stream, with the streaming helper doing
 // the work (helper/). Connection setup between the two helpers goes through
 // the server's live connection: our helper's offer becomes a "signal" to the
@@ -38,7 +39,7 @@ async function sendSession(conn, side, msg) {
   if (!conn) return
   if (msg.type === 'summary') diag.add({ kind: 'stream-summary', side, summary: msg.summary }, conn)
   if (msg.type === 'exit' && msg.log) {
-    const lines = await window.eris.logTail(msg.log)
+    const lines = await platform.logTail(msg.log)
     diag.add({ kind: 'stream-log', side, code: msg.code, lines }, conn)
   }
 }
@@ -69,7 +70,7 @@ class Stream {
   lastSummary = $state(null) // {side, summary}
 
   constructor() {
-    window.eris.onHelper(({ role, run, msg }) => (role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
+    platform.onHelper?.(({ role, run, msg }) => (role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
   }
 
   // A connection's signals and invitations come here.
@@ -98,7 +99,7 @@ class Stream {
     const seen = (conn.seenIp || '').replace(/^::ffff:/, '')
     const publicAddr = seen && !priv(seen) ? seen : priv(host) ? '' : host
     this.hostRun = ++runs
-    await window.eris.startHelper('host', { publicAddr, ...opts, run: this.hostRun })
+    await platform.startHelper('host', { publicAddr, ...opts, run: this.hostRun })
   }
 
   stopLive() {
@@ -108,7 +109,7 @@ class Stream {
     this.requests = []
     this.players = []
     this.hostConn?.setLive(false)
-    window.eris.stopHelper('host')
+    platform.stopHelper('host')
     this.hosting = false
     this.live = false
     this.notice = 'Stream stopped.'
@@ -124,7 +125,7 @@ class Stream {
     const run = this.hostRun
     return new Promise((resolve, reject) => {
       this.#shareWait = { resolve, reject }
-      window.eris.startHelper('host', { displayId, shareOnly: true, run })
+      platform.startHelper('host', { displayId, shareOnly: true, run })
     })
   }
 
@@ -133,19 +134,19 @@ class Stream {
     this.sharingScreen = false
     this.#shareWait?.reject(new Error('stopped'))
     this.#shareWait = null
-    window.eris.stopHelper('host')
+    platform.stopHelper('host')
   }
 
   // Join hostId's stream; with testId and seconds it's a stream test.
   async join(conn, hostId, { testId = '', seconds = 0, extraArgs } = {}) {
     if (!testId && !extraArgs && playMode() === 'call' && voice.conn === conn && voice.hasLive(hostId)) return this.#joinCall(conn, hostId)
     if (this.playing?.lk) this.leave() // from playing through the call to the direct lane (a stream test)
-    if (this.playing) window.eris.stopHelper('player') // it still reports to its own test
+    if (this.playing) platform.stopHelper('player') // it still reports to its own test
     const run = ++runs
     this.#playerRuns.set(run, { conn, hostId, testId })
     this.playing = { conn, hostId, testId, seconds, state: 'starting', run }
     this.notice = testId ? `Stream test ${testId} starting...` : 'Joining the stream...'
-    await window.eris.startHelper('player', { seconds, width: 1280, height: 720, extraArgs, run })
+    await platform.startHelper('player', { seconds, width: 1280, height: 720, extraArgs, run })
   }
 
   // Start a stream test with a player: they join with a time limit.
@@ -216,7 +217,7 @@ class Stream {
       return
     }
     if (p && p.state === 'asking') p.conn.signal(p.hostId, { kind: 'cancel' })
-    window.eris.stopHelper('player')
+    platform.stopHelper('player')
     this.playing = null
   }
 
@@ -226,13 +227,13 @@ class Stream {
     if (!r) return
     this.requests = this.requests.filter((x) => x !== r)
     if (r.lk) return this.#allowCall(r.conn, r.id)
-    window.eris.sendHelper('host', { type: 'offer', peer: r.id, sdp: r.sdp, test_id: '' })
+    platform.sendHelper('host', { type: 'offer', peer: r.id, sdp: r.sdp, test_id: '' })
   }
 
   // #allowCall lets a member in the call play: their controller goes to our
   // helper over the call.
   #allowCall(conn, id) {
-    window.eris.sendHelper('host', { type: 'allow', peer: id })
+    platform.sendHelper('host', { type: 'allow', peer: id })
     conn.signal(id, { kind: 'answer', lk: true })
     if (!this.players.some((p) => p.id === id)) this.players = [...this.players, { conn, id, name: conn.member(id)?.name || '?', lk: true }]
   }
@@ -250,7 +251,7 @@ class Stream {
     const p = this.players.find((p) => p.id === id)
     if (!p) return
     p.conn.signal(id, { kind: 'ended' })
-    window.eris.sendHelper('host', { type: 'end', peer: id })
+    platform.sendHelper('host', { type: 'end', peer: id })
     this.players = this.players.filter((x) => x !== p)
   }
 
@@ -274,7 +275,7 @@ class Stream {
           if (testId || this.autoAllow || this.players.some((p) => p.id === from)) {
             if (this.autoAllow && !testId) console.info(`auto test: let ${conn.member(from)?.name} play`)
             if (data.lk) this.#allowCall(conn, from)
-            else window.eris.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
+            else platform.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
             break
           }
           const name = conn.member(from)?.name || 'Someone'
@@ -287,7 +288,7 @@ class Stream {
         break
       case 'left': // a player through the call stopped playing
         if (this.players.some((p) => p.id === from && p.lk)) {
-          window.eris.sendHelper('host', { type: 'end', peer: from })
+          platform.sendHelper('host', { type: 'end', peer: from })
           this.players = this.players.filter((p) => p.id !== from)
         }
         break
@@ -304,7 +305,7 @@ class Stream {
           break
         }
         if (this.playing && this.playing.hostId === from) {
-          window.eris.sendHelper('player', { type: 'answer', sdp: data.sdp, width: data.width, height: data.height, fps: data.fps })
+          platform.sendHelper('player', { type: 'answer', sdp: data.sdp, width: data.width, height: data.height, fps: data.fps })
           if (this.playing.state === 'asking') this.notice = "You're in: your controller plays."
           this.playing.state = 'connecting'
         }

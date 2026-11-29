@@ -1,4 +1,5 @@
 <script>
+  import { isBrowser, platform } from './platform.js'
   // Settings, like Discord's: a full view with sections down the side.
   // Voice & video (your devices), Your server (hosting a server on this PC:
   // start it the first time, stop, restart, updates, its log), This server
@@ -23,16 +24,16 @@
 
   let sections = $derived([
     ['voice', 'Voice & video'],
-    ['stream', 'Streaming'],
+    ...(!isBrowser ? [['stream', 'Streaming']] : []),
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
-    ...(owner ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
+    ...(owner && !isBrowser ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ['about', 'About Eris'],
   ])
 
   // The app's own settings (main/main.js app.json).
   let appSet = $state({ closeToTray: true })
-  window.eris.appSettings?.().then((s) => (appSet = s))
-  const setApp = async (change) => (appSet = await window.eris.appSettings(change))
+  platform.appSettings?.().then((s) => (appSet = s))
+  const setApp = async (change) => (appSet = await platform.appSettings(change))
   let play = $state(playMode())
 </script>
 
@@ -68,6 +69,7 @@
       <div class="pane">
         <h2>About Eris</h2>
         <p>Version <b>{info.version}</b>{info.dev ? ' (a dev build)' : ''}.</p>
+        {#if !isBrowser}
         <p>
           {#if update.state === 'available'}Eris {update.version} is out. <button class="primary" onclick={() => update.download()}>Update</button>
           {:else if update.state === 'downloading'}Downloading {update.version}... {update.percent}%
@@ -86,6 +88,7 @@
           Help server owners fix problems: send them this app's diagnostics
         </label>
         <p class="muted small">That's this app's log, connection stats while in voice, and Play Together sessions' logs, sent to the server they're about. Never your messages. They're kept for 14 days.</p>
+        {/if}
       </div>
     {/if}
   </main>

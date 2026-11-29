@@ -4,6 +4,7 @@
   // mention, and for the owner and admins: roles, remove, ban); right-click
   // for the same as a menu. The owner and admins also see who's banned.
   import { stream } from './stream.svelte.js'
+  import { isBrowser } from './platform.js'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
   import { memberActions } from './memberMenu.js'
@@ -64,7 +65,7 @@
           <span class="name">{m.name}{m.id === you?.id ? ' (You)' : ''}</span>
           {#if m.role !== 'member'}<span class="role">{cap(m.role)}</span>{/if}
         </div>
-        {#if conn.live[m.id] && m.id !== you?.id}
+        {#if !isBrowser && conn.live[m.id] && m.id !== you?.id}
           <div class="live">
             <span class="badge">LIVE</span>
             <span class="muted small">{conn.live[m.id].title}</span>

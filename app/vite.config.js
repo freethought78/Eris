@@ -22,9 +22,15 @@ function base64() {
 }
 
 // The window's code: src/ built into dist/ (loaded from disk by main/main.js).
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: 'src',
   base: './',
   plugins: [base64(), svelte()],
-  build: { outDir: '../dist', emptyOutDir: true },
-})
+  build: {
+    outDir: mode === 'browser' ? '/web-dist' : '../dist',
+    emptyOutDir: true,
+    ...(mode === 'browser' ? {
+      watch: { chokidar: { usePolling: true, interval: 500 } },
+    } : {}),
+  },
+}))

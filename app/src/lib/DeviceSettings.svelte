@@ -1,4 +1,5 @@
 <script>
+  import { isBrowser } from './platform.js'
   // Voice & video settings (a section of Settings): which microphone,
   // speakers and camera Eris uses, and how much noise is taken out of your
   // microphone (kept on this PC). Echo cancellation is on.
@@ -117,8 +118,8 @@
             </select>
           </div>
           <span class="muted small hint">
-            {#if voice.inputMode === 'ptt'}{voice.keyStyle === 'hold' ? 'Hold the key to talk' : 'Press the key to start talking, and again to stop'}, even in a game.
-            {:else}{voice.keyStyle === 'hold' ? 'Hold the key to mute yourself for a moment' : 'Press the key to mute, and again to unmute'}, even in a game.{/if}
+            {#if voice.inputMode === 'ptt'}{voice.keyStyle === 'hold' ? 'Hold the key to talk' : 'Press the key to start talking, and again to stop'}
+            {:else}{voice.keyStyle === 'hold' ? 'Hold the key to mute yourself for a moment' : 'Press the key to mute, and again to unmute'}{/if}{isBrowser ? ' while Eris has focus.' : ', even in a game.'}
             {voice.state && voice.pttDown ? (voice.inputMode === 'ptt' ? 'Talking now.' : 'Muted now.') : ''}
           </span>
         {/if}

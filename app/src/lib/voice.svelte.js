@@ -1,3 +1,4 @@
+import { platform } from './platform.js'
 // Voice and cameras in a room (DESIGN.md 4.4), with LiveKit: the server gives
 // a token for the room's voice (server/voice.go), and LiveKit's signalling
 // goes through the server's own port, encrypted and pinned like everything
@@ -10,7 +11,7 @@
 // share is only sent to those who press Watch (LiveKit then sends it only
 // while someone watches), to keep traffic down.
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTracks } from 'livekit-client'
-import { httpBase } from './conn.svelte.js'
+import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream } from './stream.svelte.js'
 
@@ -90,14 +91,14 @@ class Voice {
 
   constructor() {
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
-    window.eris.onPtt?.((down) => this.setPtt(down))
+    platform.onPtt?.((down) => this.setPtt(down))
     const key = (down) => (e) => {
       if (this.#keyed() && e.code === this.pttKey && !e.repeat) this.setPtt(down)
     }
     window.addEventListener('keydown', key(true))
     window.addEventListener('keyup', key(false))
     window.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && this.setPtt(false))
-    if (this.#keyed()) window.eris.pushToTalk?.(this.pttKey)
+    if (this.#keyed()) platform.pushToTalk?.(this.pttKey)
   }
 
   isIn(conn, roomId) {
@@ -112,7 +113,7 @@ class Voice {
     this.conn = conn
     this.roomId = roomId
     this.state = 'connecting'
-    const r = await window.eris.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
+    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
     if (r.status !== 200) {
       this.error = r.json?.error || `Couldn't join the voice (${r.status}).`
       this.#reset()
@@ -152,7 +153,7 @@ class Voice {
         }
       })
     try {
-      await room.connect(httpBase(conn.entry.address).replace(/^https/, 'wss'), r.json.token, { autoSubscribe: false })
+      await room.connect(wsBase(conn.entry.address), r.json.token, { autoSubscribe: false })
       for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) this.#policy(pub)
     } catch (err) {
       this.error = `Couldn't connect to the voice: ${err.message || err}`
@@ -300,10 +301,10 @@ class Voice {
   // picture (helper/cmd/ptsend/livekit.go).
   async #helperJoin(kind) {
     const conn = this.conn
-    const r = await window.eris.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
+    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
     if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
     this.#helperShare = kind
-    await window.eris.sendHelper('host', { type: 'livekit', name: kind, url: httpBase(conn.entry.address).replace(/^https/, 'wss'), token: r.json.token })
+    await platform.sendHelper('host', { type: 'livekit', name: kind, url: wsBase(conn.entry.address), token: r.json.token })
   }
 
   // #shareSound publishes the PC's sound next to the helper's picture,
@@ -312,7 +313,7 @@ class Voice {
   async #shareSound(room) {
     let sound = null
     if (navigator.userAgent.includes('Windows')) {
-      await window.eris.shareMainScreenNext()
+      await platform.shareMainScreenNext()
       const audio = { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       const tracks = await createLocalScreenTracks({ audio, resolution: { width: 640, height: 360, frameRate: 5 } })
       for (const t of tracks) if (t.kind === Track.Kind.Video) t.stop()
@@ -368,7 +369,7 @@ class Voice {
     this.game = false
     const helper = this.#helperShare
     this.#helperShare = ''
-    if (helper) window.eris.sendHelper('host', { type: 'livekit-off' })
+    if (helper) platform.sendHelper('host', { type: 'livekit-off' })
     if (helper === 'screen') stream.stopShare()
     for (const t of tracks) {
       try {
@@ -672,7 +673,7 @@ class Voice {
     store.set('inputMode', mode)
     this.pttDown = false
     this.#applyNoise()
-    window.eris.pushToTalk(this.#keyed() ? this.pttKey : '')
+    platform.pushToTalk?.(this.#keyed() ? this.pttKey : '')
   }
 
   setKeyStyle(style) {
@@ -691,7 +692,7 @@ class Voice {
   setPttKey(code) {
     this.pttKey = code
     store.set('pttKey', code)
-    if (this.#keyed()) window.eris.pushToTalk(code)
+    if (this.#keyed()) platform.pushToTalk?.(code)
   }
 
   // setPtt: the push-to-talk key went down or up (the key reader, or this
@@ -929,7 +930,7 @@ class Voice {
       freeze: d('freezeCount'),
       player: playing,
     }
-    window.eris && this.sendData(new TextEncoder().encode(JSON.stringify(out)), st.live, 'eris-stats')
+    platform && this.sendData(new TextEncoder().encode(JSON.stringify(out)), st.live, 'eris-stats')
     this.playStats = {
       ...out,
       rtt,
@@ -947,7 +948,7 @@ class Voice {
 
   #reset() {
     if (this.#helperShare) {
-      window.eris.sendHelper('host', { type: 'livekit-off' })
+      platform.sendHelper('host', { type: 'livekit-off' })
       if (this.#helperShare === 'screen') stream.stopShare()
       this.#helperShare = ''
     }

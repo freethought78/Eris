@@ -4,6 +4,7 @@
 </script>
 
 <script>
+  import { isBrowser, platform } from './platform.js'
   // A room's text chat (DESIGN.md 4.3): history that loads as you scroll up,
   // sending with Enter (Shift+Enter for a new line), files by button, drag
   // and drop or paste (pictures show in place, others as a download card),
@@ -301,16 +302,16 @@
     }
     const types = [...(e.clipboardData?.types || [])]
     const plain = e.clipboardData?.getData('text/plain') || ''
-    if (types.includes('text/uri-list') || /^file:\/\//m.test(plain)) {
+    if (!isBrowser && (types.includes('text/uri-list') || /^file:\/\//m.test(plain))) {
       e.preventDefault()
-      window.eris.clipboardFiles().then((list) => {
+      platform.clipboardFiles().then((list) => {
         if (list.length) addFiles(asFiles(list))
         else if (plain) document.execCommand('insertText', false, plain)
       })
     }
   }
   $effect(() =>
-    window.eris.onPasteFiles((list) => {
+    platform.onPasteFiles?.((list) => {
       if (document.activeElement === input) addFiles(asFiles(list))
     }),
   )
@@ -588,7 +589,7 @@
           {/if}
         </div>
       {/each}
-      {#each liveHere as m (m.id)}
+      {#each (isBrowser ? [] : liveHere) as m (m.id)}
         <div class="card">
           <span>🎮 <b>{m.id === conn.you?.id ? 'You are' : `${m.name} is`}</b> live for Play Together <span class="muted">{conn.live[m.id]?.title || ''}</span></span>
           {#if m.id === conn.you?.id}
@@ -680,20 +681,20 @@
                 <div class="fname">{f.name} <span class="muted small">{size(f.size)}</span></div>
                 <div class="row2">
                   <audio controls preload="metadata" src={conn.fileUrl(f.id)}></audio>
-                  <button onclick={() => window.eris.download(conn.fileUrl(f.id))}>Save</button>
+                  <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button>
                 </div>
               </div>
             {:else if isVideo(f)}
               <div class="file media">
                 <video controls preload="metadata" src={conn.fileUrl(f.id)}><track kind="captions" /></video>
                 <div class="row2"><span class="fname">{f.name} <span class="muted small">{size(f.size)}</span></span>
-                  <button onclick={() => window.eris.download(conn.fileUrl(f.id))}>Save</button></div>
+                  <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button></div>
               </div>
             {:else}
               <div class="file">
                 <span class="icon">📄</span>
                 <div><div class="fname">{f.name}</div><div class="muted small">{size(f.size)}</div></div>
-                <button onclick={() => window.eris.download(conn.fileUrl(f.id))}>Save</button>
+                <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button>
               </div>
             {/if}
           {/each}

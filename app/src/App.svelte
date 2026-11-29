@@ -1,4 +1,5 @@
 <script>
+  import { isBrowser, platform } from './lib/platform.js'
   import { onMount } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
   import { stream } from './lib/stream.svelte.js'
@@ -70,11 +71,13 @@
   // This PC's server: is it running, and which saved server is it?
   async function checkHost() {
     try {
-      hostInfo = await window.eris.hostStatus()
+      hostInfo = await platform.hostStatus()
     } catch {}
   }
-  checkHost()
-  setInterval(checkHost, 15000)
+  if (!isBrowser) {
+    checkHost()
+    setInterval(checkHost, 15000)
+  }
 
   function isLocalServer(c) {
     if (!hostInfo?.settings || !c) return false
@@ -86,7 +89,7 @@
   let startingLocal = $state(false)
   async function startLocal() {
     startingLocal = true
-    const r = await window.eris.hostStart()
+    const r = await platform.hostStart()
     startingLocal = false
     await checkHost()
     if (!r.ok) conn.error = r.error
@@ -102,7 +105,7 @@
 
   function connect(entry) {
     const c = new Conn(entry)
-    stream.attach(c)
+    if (!isBrowser) stream.attach(c)
     c.on('hello', () => voice.rejoined(c))
     // Calls: ours starts (we join its voice), someone's rings, a decline.
     c.on('call', (m) => {
@@ -138,7 +141,7 @@
       try {
         const n = new Notification(`${m.member}${where}`, { body: body.slice(0, 200), silent: false })
         n.onclick = () => {
-          window.eris.focusWindow()
+          platform.focusWindow()
           selected = entry.address
           roomSel[entry.address] = m.room_id
         }
@@ -153,15 +156,16 @@
   // smaller; kept on this PC. Over the members list, Shift+wheel sizes just
   // that list (Members.svelte), and the table has its own zoom.
   let zoom = Number(localStorage.getItem('eris-zoom')) || 1
-  window.eris.zoom?.(zoom)
+  platform.zoom?.(zoom)
   function setZoom(z) {
     zoom = Math.round(Math.min(2, Math.max(0.6, z)) * 100) / 100
-    window.eris.zoom?.(zoom)
+    platform.zoom?.(zoom)
     try {
       localStorage.setItem('eris-zoom', String(zoom))
     } catch {}
   }
   $effect(() => {
+    if (isBrowser) return
     const wheel = (e) => {
       if (!e.shiftKey || e.ctrlKey || e.defaultPrevented) return
       e.preventDefault()
@@ -182,7 +186,7 @@
 
   // The tray icon (and Windows' taskbar button) shows your voice.
   $effect(() => {
-    window.eris.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
+    platform.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
   })
 
   // Away by itself after 10 minutes without keyboard, mouse or controller
@@ -192,7 +196,7 @@
   let autoAway = false
   $effect(() => {
     const t = setInterval(async () => {
-      let idle = await window.eris.idleSeconds?.()
+      let idle = await platform.idleSeconds?.()
       if (idle == null) return
       if (stream.hosting || stream.playing) idle = 0 // playing together: not away
       for (const c of Object.values(conns)) {
@@ -208,10 +212,10 @@
   })
 
   onMount(async () => {
-    info = await window.eris.info()
+    info = await platform.info()
     diag.setInfo(info)
     Conn.appVersion = info.version
-    servers = await window.eris.loadServers()
+    servers = await platform.loadServers()
     for (const s of servers) connect(s)
     selected = servers[0]?.address || null
     if (info.auto) runAuto(info.auto).catch((e) => console.error('auto test:', e))
@@ -220,7 +224,7 @@
   async function added(entry) {
     adding = false
     servers = [...servers.filter((s) => s.address !== entry.address), entry]
-    await window.eris.saveServers($state.snapshot(servers))
+    await platform.saveServers($state.snapshot(servers))
     conns[entry.address]?.close()
     connect(entry)
     selected = entry.address
@@ -234,7 +238,7 @@
     conns[address]?.close()
     delete conns[address]
     servers = servers.filter((s) => s.address !== address)
-    await window.eris.saveServers($state.snapshot(servers))
+    await platform.saveServers($state.snapshot(servers))
     selected = servers[0]?.address || null
   }
 
@@ -245,7 +249,7 @@
     if (a.stageSide) localStorage.setItem('eris-stage-side', '1') // videos beside the chat
     if (a.update) {
       // Accept an update as soon as one is offered (testing updates).
-      window.eris.checkUpdate()
+      platform.checkUpdate()
       const t = setInterval(() => {
         if (update.state === 'available') update.download()
         if (update.state === 'ready') {
@@ -258,7 +262,7 @@
     if (!a.join) return
     const { address, pin } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
-      await window.eris.pin(address, pin)
+      await platform.pin(address, pin)
       const r = await join(address, a.join.name, a.join.password || '', a.join.ownerCode || '')
       await added({ address, pin, token: r.token, name: r.member.name, role: r.member.role })
     }
@@ -491,15 +495,15 @@
 
   // This PC's server, through the main process (main/host.js).
   const localApi = {
-    status: () => window.eris.hostStatus(),
-    log: () => window.eris.hostLog(),
-    action: (what) => window.eris.hostAction(what),
-    start: () => window.eris.hostStart(),
+    status: () => platform.hostStatus(),
+    log: () => platform.hostLog(),
+    action: (what) => platform.hostAction(what),
+    start: () => platform.hostStart(),
   }
 
   // A server the member owns, wherever it runs (with their member token).
   function remoteApi(c) {
-    const call = (method, path) => window.eris.api({ method, url: httpBase(c.entry.address) + path, token: c.entry.token })
+    const call = (method, path) => platform.api({ method, url: httpBase(c.entry.address) + path, token: c.entry.token })
     return {
       status: async () => {
         const r = await call('GET', '/api/admin/status')
@@ -518,7 +522,7 @@
       icon: () => c.iconUrl(),
       setIcon: async (file) => {
         const r = file
-          ? await window.eris.upload({ url: httpBase(c.entry.address) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
+          ? await platform.upload({ url: httpBase(c.entry.address) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
           : await call('DELETE', '/api/admin/icon')
         return r.status === 200 ? { ok: true } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
@@ -577,7 +581,9 @@
         <span class="dot {conns[s.address]?.status}"></span>
       </button>
     {/each}
-    <button class="icon add" title="Add a server" onclick={() => ((addInitial = {}), (adding = true))}>+</button>
+    {#if !isBrowser || !servers.length}
+      <button class="icon add" title={isBrowser ? 'Join local server' : 'Add a server'} onclick={() => ((addInitial = {}), (adding = true))}>+</button>
+    {/if}
     <span class="grow"></span>
     <button class="icon gear" title="Settings: voice & video, your server, this server" onclick={() => (settings = 'voice')}><SettingsIcon size={22} /></button>
   </nav>
@@ -586,8 +592,8 @@
     <main class="empty">
       <img src={logo} alt="" width="96" height="96" />
       <h1>Eris</h1>
-      <p class="muted">Add a server to start: paste the join link its owner gave you, and your name.</p>
-      <button class="primary" onclick={() => (adding = true)}>Add a server</button>
+      <p class="muted">{isBrowser ? 'Enter a name to join the local Eris server.' : 'Add a server to start: paste the join link its owner gave you, and your name.'}</p>
+      <button class="primary" onclick={() => (adding = true)}>{isBrowser ? 'Join local server' : 'Add a server'}</button>
       {#if hostInfo?.canHost}
         <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
       {/if}
@@ -678,7 +684,7 @@
   {/if}
 </div>
 
-<SharePicker />
+{#if !isBrowser}<SharePicker />{/if}
 {#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 
 {#if settings}
