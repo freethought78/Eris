@@ -11,7 +11,6 @@ import (
 // particular, the Host check prevents a DNS-rebinding site from reaching it.
 func browserHandler(dir, host string, api http.Handler) http.Handler {
 	origin := "http://" + host
-	files := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
 			http.Error(w, "Use "+origin, http.StatusForbidden)
@@ -44,16 +43,41 @@ func browserHandler(dir, host string, api http.Handler) http.Handler {
 			}
 			api.ServeHTTP(w, r)
 		case (r.Method == http.MethodGet || r.Method == http.MethodHead) && path == "/":
-			if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
-				http.Error(w, "The browser build is starting. Refresh in a moment.", http.StatusServiceUnavailable)
+			serveBrowserFile(w, r, dir, "index.html")
+		case (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+			strings.HasPrefix(path, "/assets/"):
+			asset := strings.TrimPrefix(path, "/assets/")
+			if asset == "" || asset == "." || asset == ".." || strings.ContainsAny(asset, "/\\") {
+				http.NotFound(w, r)
 				return
 			}
-			files.ServeHTTP(w, r)
-		case (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-			strings.HasPrefix(path, "/assets/") && !strings.Contains(strings.TrimPrefix(path, "/assets/"), "/") && path != "/assets/":
-			files.ServeHTTP(w, r)
+			serveBrowserFile(w, r, dir, filepath.Join("assets", asset))
 		default:
 			http.NotFound(w, r)
 		}
 	})
+}
+
+func serveBrowserFile(w http.ResponseWriter, r *http.Request, dir, name string) {
+	f, err := os.OpenInRoot(dir, name)
+	if err != nil {
+		if name == "index.html" {
+			http.Error(w, "The browser build is starting. Refresh in a moment.", http.StatusServiceUnavailable)
+		} else {
+			http.NotFound(w, r)
+		}
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	if name != "index.html" {
+		// Vite includes the content hash in each generated asset's filename.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
+	http.ServeContent(w, r, filepath.Base(name), info.ModTime(), f)
 }

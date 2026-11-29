@@ -35,7 +35,8 @@
 
 With Docker running, open this repository in Zed and run **Eris: Start browser
 server** from the task picker. From a terminal at the repo root, the equivalent
-command is `docker compose up --build --watch`.
+command is `docker compose up --build --wait`. The server image includes the
+compiled browser assets, so ordinary use runs only the Go server and LiveKit.
 
 Open **[http://127.0.0.1:17300](http://127.0.0.1:17300)** and choose **Join local
 server**. To claim ownership on your first join, use the owner code printed in
@@ -48,12 +49,18 @@ screen sharing. Joining other Eris servers and using the native Play Together
 helper require Electron.
 
 This setup publishes web traffic and voice UDP on your computer's loopback
-interface only. Keep these port bindings local. The renderer rebuilds when its
-bind-mounted source changes. Refresh the page to load the new build. Compose
-Watch rebuilds the server when Go source changes.
+interface only. Keep these port bindings local.
 
-Run **Eris: Stop browser server** in Zed or `docker compose down` to stop it.
-Server data is kept in the `browser-data` Docker volume.
+For development, use **Eris: Start browser server with watch**, or run
+`docker compose -f compose.yaml -f compose.dev.yaml up --build --watch`.
+The renderer rebuilds when its bind-mounted source changes. Refresh the page to
+load the new build. Compose Watch rebuilds the server when Go source changes.
+Stop the current mode before switching.
+
+Run **Eris: Stop browser server** in Zed to stop either mode from the task
+picker. The terminal equivalent is
+`docker compose -f compose.yaml -f compose.dev.yaml down`.
+Both modes use the same `browser-data` Docker volume.
 
 ### Install the desktop app
 

@@ -52,6 +52,9 @@ var (
 func main() {
 	flag.Parse()
 	browserMode := *webDir != ""
+	if browserMode {
+		*noCheck = true
+	}
 	if *showVer {
 		fmt.Println(version)
 		return
@@ -60,7 +63,7 @@ func main() {
 		runUpdate()
 		return
 	}
-	if os.Getenv(childEnv) == "" {
+	if !browserMode && os.Getenv(childEnv) == "" {
 		runKeeper() // starts the server as its own process, again on each restart
 	}
 	log.SetOutput(io.MultiWriter(os.Stderr, recent))
@@ -87,7 +90,9 @@ func main() {
 	ctl := &control{started: time.Now(), dataDir: dir, stop: make(chan string, 1), restart: make(chan string, 1),
 		ask: make(chan struct{}, 1), checking: !*noCheck}
 	mux := routes(store, hub)
-	adminRoutes(mux, store, hub, ctl)
+	if !browserMode {
+		adminRoutes(mux, store, hub, ctl)
+	}
 	iconRoutes(mux, store, hub, ctl)
 	diagRoutes(mux, store, ctl)
 
@@ -107,8 +112,10 @@ func main() {
 	if err != nil {
 		fatal("%v (is the server already running?)", err)
 	}
-	if err := ctl.writeControlToken(); err != nil {
-		fatal("control token: %v", err)
+	if !browserMode {
+		if err := ctl.writeControlToken(); err != nil {
+			fatal("control token: %v", err)
+		}
 	}
 	if liveKitBinary() == "" && program != "" && !*noCheck && !devBuild() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -130,6 +137,8 @@ func main() {
 	if browserMode {
 		browserHost := net.JoinHostPort("127.0.0.1", port)
 		srv.Handler = browserHandler(*webDir, browserHost, mux)
+		srv.IdleTimeout = time.Minute
+		srv.MaxHeaderBytes = 32 << 10
 		say("\n  Browser: http://%s\n", browserHost)
 	} else {
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}

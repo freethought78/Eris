@@ -1,0 +1,41 @@
+services:
+  renderer:
+    build:
+      context: .
+      target: renderer
+    environment:
+      ERIS_BROWSER_WATCH: "1"
+    network_mode: none
+    volumes:
+      - ./app/src:/app/src:ro
+      - ./app/build:/app/build:ro
+      - browser-build:/web-dist
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+    develop:
+      watch:
+        - action: rebuild
+          path: app/package.json
+        - action: rebuild
+          path: app/package-lock.json
+        - action: rebuild
+          path: app/vite.config.js
+
+  server:
+    depends_on: [renderer]
+    volumes:
+      - type: volume
+        source: browser-build
+        target: /web-dist
+        read_only: true
+        volume:
+          nocopy: true
+    develop:
+      watch:
+        - action: rebuild
+          path: server
+
+volumes:
+  browser-build:

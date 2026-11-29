@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: mode === 'browser' ? '/web-dist' : '../dist',
     emptyOutDir: true,
-    ...(mode === 'browser' ? {
+    ...(mode === 'browser' && process.env.ERIS_BROWSER_WATCH === '1' ? {
       watch: { chokidar: { usePolling: true, interval: 500 } },
     } : {}),
   },

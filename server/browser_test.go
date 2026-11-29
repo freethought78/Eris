@@ -15,6 +15,12 @@ func TestBrowserHandler(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("Eris"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "index-testHash.js"), []byte("export {}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	handler := browserHandler(dir, host, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -24,6 +30,8 @@ func TestBrowserHandler(t *testing.T) {
 		status                                          int
 	}{
 		{"page", "GET", "/", host, "", "cross-site", "", 200},
+		{"asset", "GET", "/assets/index-testHash.js", host, "", "", "", 200},
+		{"missing asset", "GET", "/assets/missing.js", host, "", "", "", 404},
 		{"join", "POST", "/api/join", host, origin, "same-origin", "", 204},
 		{"join missing origin", "POST", "/api/join", host, "", "", "", 403},
 		{"localhost rebinding", "GET", "/", "other.test:17300", "", "", "", 403},
@@ -48,6 +56,15 @@ func TestBrowserHandler(t *testing.T) {
 			}
 			if tc.path == "/" && tc.status == 200 && res.Header().Get("Content-Security-Policy") == "" {
 				t.Fatal("page is missing its Content-Security-Policy")
+			}
+			if tc.status == 200 || tc.status == 204 || tc.name == "missing asset" {
+				wantCache := "no-store"
+				if tc.name == "asset" {
+					wantCache = "private, max-age=31536000, immutable"
+				}
+				if got := res.Header().Get("Cache-Control"); got != wantCache {
+					t.Fatalf("Cache-Control = %q, want %q", got, wantCache)
+				}
 			}
 		})
 	}
