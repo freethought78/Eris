@@ -209,25 +209,52 @@
     if (room.access && !conn.chat[room.id]) conn.loadMore(room.id).then(() => toBottom())
   })
 
-  // Stay at the bottom as messages arrive, if we were there.
-  let atBottom = true
-  $effect.pre(() => {
-    messages.length
-    if (list) atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40
-  })
+  // Staying at the bottom (Dev Notes #124): whether you are there is kept
+  // as you scroll, and while you are, anything that changes the chat's
+  // height (a new message, a picture, video or YouTube card loading, a
+  // reaction or edit, the videos or the typing line resizing it) keeps you
+  // there. Scrolled up, a "Newest" button takes you back down.
+  let atBottom = $state(true)
+  let pinning = 0
+  function pin() {
+    if (!list || pinning) return
+    pinning = requestAnimationFrame(() => {
+      pinning = 0
+      if (list && atBottom) list.scrollTop = list.scrollHeight
+    })
+  }
   $effect(() => {
     messages.length
     if (atBottom) toBottom()
     if (document.hasFocus()) conn.markRead(room.id)
   })
+  $effect(() => {
+    if (!list) return
+    const el = list
+    const again = () => atBottom && pin()
+    const ro = new ResizeObserver(again)
+    ro.observe(el)
+    const mo = new MutationObserver(again)
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    el.addEventListener('load', again, true) // pictures (load doesn't bubble: caught on the way down)
+    el.addEventListener('loadedmetadata', again, true) // videos and audio players
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      el.removeEventListener('load', again, true)
+      el.removeEventListener('loadedmetadata', again, true)
+    }
+  })
 
   async function toBottom() {
     await tick()
+    atBottom = true
     if (list) list.scrollTop = list.scrollHeight
     conn.markRead(room.id)
   }
 
   async function scrolled() {
+    if (list) atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40
     if (!list || list.scrollTop > 60 || chat?.done || chat?.loading) return
     const before = list.scrollHeight
     await conn.loadMore(room.id)
@@ -708,7 +735,7 @@
               <iframe class="yt" src={`https://www.youtube-nocookie.com/embed/${y.id}?autoplay=1${y.start ? '&start=' + y.start : ''}`} title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
             {:else}
               <button class="ytcard" title="Play it here" onclick={() => (playing[m.id + y.id] = true)}>
-                <img src={`https://i.ytimg.com/vi/${y.id}/hqdefault.jpg`} alt="" loading="lazy" onload={() => atBottom && toBottom()} />
+                <img src={`https://i.ytimg.com/vi/${y.id}/hqdefault.jpg`} alt="" loading="lazy" />
                 <span class="ytplay">▶</span>
               </button>
             {/if}
@@ -716,7 +743,7 @@
           {#each m.files as f (f.id)}
             {#if isImage(f)}
               <button class="pic" onclick={() => (preview = conn.fileUrl(f.id))} title={f.name}>
-                <img src={conn.fileUrl(f.id)} alt={f.name} loading="lazy" onload={() => atBottom && toBottom()} />
+                <img src={conn.fileUrl(f.id)} alt={f.name} loading="lazy" />
               </button>
             {:else if isAudio(f)}
               <div class="file media">
@@ -757,6 +784,7 @@
           {/if}
         </div>
       {/each}
+      {#if !atBottom}<button class="jump" title="Back to the newest messages" onclick={() => toBottom()}>↓ Newest</button>{/if}
     </div>
     {/if}
 
@@ -860,6 +888,7 @@
   header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
+  .jump { position: sticky; bottom: 8px; display: block; margin: 6px 0 0 auto; padding: 4px 12px; border-radius: 14px; background: var(--accent); border: 1px solid var(--border); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); z-index: 2; }
   .start { text-align: center; margin: 12px 0; }
   .msg { position: relative; padding: 2px 60px 2px 0; border-radius: var(--radius); }
   .msg.first { margin-top: 12px; }

@@ -17,11 +17,9 @@
   let online = $derived(sorted.filter((m) => m.online))
   let offline = $derived(sorted.filter((m) => !m.online))
   let you = $derived(conn.you)
-  let staff = $derived(conn.can('ban'))
 
   let card = $state(null) // {id, y}: the profile card open
   let cardMember = $derived(card ? conn.members.find((m) => m.id === card.id) : null)
-  let showBans = $state(false)
 
   // Shift+wheel over the list sizes it (names and pictures), kept on this PC.
   let scale = $state(Number(localStorage.getItem('eris-members-scale')) || 1)
@@ -44,10 +42,6 @@
     card = card?.id === m.id ? null : { id: m.id, y: Math.min(r.top, window.innerHeight - 330) }
   }
 
-  function toggleBans() {
-    showBans = !showBans
-    if (showBans) conn.loadBans()
-  }
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (card = null)} />
@@ -79,23 +73,6 @@
       {/each}
     {/if}
   {/each}
-  {#if staff}
-    <button class="banbtn muted" onclick={toggleBans}>{showBans ? 'Hide bans' : 'Bans...'}</button>
-    {#if showBans}
-      {#if !conn.bans}
-        <p class="muted small">Loading...</p>
-      {:else if !conn.bans.length}
-        <p class="muted small">Nobody is banned.</p>
-      {:else}
-        {#each conn.bans as b (b.ip)}
-          <div class="ban">
-            <span class="name">{b.name}</span>
-            <button onclick={() => confirm(`Lift the ban on ${b.name}? They can join again (as a new member).`) && conn.unban(b.ip)}>Lift</button>
-          </div>
-        {/each}
-      {/if}
-    {/if}
-  {/if}
 </aside>
 
 {#if cardMember}
@@ -134,9 +111,6 @@
   .badge { background: var(--highlight); color: white; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; }
   .small { font-size: 11px; }
   .live button { padding: 3px 8px; font-size: 12px; }
-  .banbtn { margin: 14px 4px 4px; background: none; border: none; padding: 2px 0; font-size: 12px; }
-  .ban { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: 13px; }
-  .ban button { margin-left: auto; padding: 2px 8px; font-size: 12px; }
   .shade { position: fixed; inset: 0; z-index: 15; }
   .card { position: fixed; right: 232px; z-index: 16; width: 270px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); display: grid; gap: 12px; }
   .top { display: flex; gap: 12px; align-items: center; }

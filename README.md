@@ -141,6 +141,8 @@ link, and you join as a new member.
 - **YouTube links** show the video's picture; click ▶ to play it right in the chat.
 - Links open in your browser; a server's join link (`eris://...`) offers to add that
   server to your list instead. A dot next to a room means there's something new in it.
+- The chat stays at the newest message while you're there, even as pictures and videos
+  load; scrolled up to read, **↓ Newest** takes you back down.
 
 ## Talking, cameras and sharing your screen
 
@@ -197,6 +199,8 @@ link, and you join as a new member.
 - **Sizes:** Shift+wheel (or Ctrl with +, - or 0) makes everything bigger or smaller; over
   the members list, Shift+wheel sizes just the list. The window opens again where and how
   you left it (maximized too).
+- **Side panels:** the two buttons at the top right of a server hide or show the server
+  list (left) and the members list (right); Eris remembers your choice.
 - **Closing the window** keeps Eris running (a call goes on): open it again from its tray
   icon, or by starting Eris; quit from the tray icon's menu (Settings, About Eris turns
   this off). The tray icon, and the taskbar button on Windows, show a green dot while your
@@ -205,7 +209,12 @@ link, and you join as a new member.
   size apart from Eris.
 
 - **Voice & video:** your microphone, speakers and camera, how your voice is sent, noise
-  reduction, ringtone and sounds.
+  reduction, your ringtone, and **Sounds**: a sound for each kind of event (messages and
+  mentions for you, people joining or leaving your call, someone sharing or going live,
+  someone starting or stopping watching your stream, someone asking to play, being let in
+  to play, muting, and the server connection dropping or coming back), each with its own
+  switch and a ▶ to hear it, and one switch for all of them.
+- **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Streaming:** how you play someone's game: **through the call** (the default) or by a
   **direct link** between your PCs (see Playing together).
@@ -256,11 +265,11 @@ give. Per-room permissions are planned.
 member; an admin is the same as an Administrator role). Those allowed can **Remove** someone
 (they can join again with the link, as a new member) or **Ban** them (they can't join again
 from their internet address); only the owner removes administrators. Administrators can
-**change someone's picture** from their card. **Bans...** under the members list shows
-who's banned, to lift a ban.
+**change someone's picture** from their card. **Settings, Bans** shows who's banned, to
+lift a ban.
 
-As owner, **Settings, Server: (name)** also sets the server's **icon**, which everyone sees in
-their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
+As owner, **Settings, Server: (name)** also renames the server and sets its **icon**, which
+everyone sees in their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
 it or makes it private.
 
 **Rooms (everyone):** anyone can add a room with **+**; it's theirs (its ⚙ changes it and
@@ -310,8 +319,12 @@ game's rules: you play by the rules you agree on, as at a real table.
 
 ## Playing together
 
-Press **🎮** in the panel under the rooms to go live: your main screen and its sound,
-encoded on your graphics card at full frame rate, for playing together.
+Press **🎮** to go live: your main screen and its sound, encoded on your graphics card at
+full frame rate, with **controllers on**, so people can ask to play. In a call, 🎮 sits
+next to the share button: if you're already sharing your whole screen, 🎮 just switches
+controllers on (or off again) and the share goes on; started with 🎮, the share button
+lights up too, and pressing it stops both. Outside a call, 🎮 is next to your name at the
+bottom, for players on the direct link.
 
 - **In a call (the usual way):** your game goes to the call, at 60 fps and as sharp as
   everyone's connection allows (up to 1440p): Eris lowers the bitrate, then the picture

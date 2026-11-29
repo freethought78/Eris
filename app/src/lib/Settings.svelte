@@ -9,6 +9,7 @@
   import DeviceSettings from './DeviceSettings.svelte'
   import ServerPanel from './ServerPanel.svelte'
   import RolesPanel from './RolesPanel.svelte'
+  import BansPanel from './BansPanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
   import { playMode, setPlayMode } from './stream.svelte.js'
@@ -29,6 +30,7 @@
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner && !isBrowser ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
+    ...(conn?.can('ban') ? [['bans', 'Bans']] : []),
     ['about', 'About Eris'],
   ])
 
@@ -51,6 +53,8 @@
   <main>
     {#if current === 'voice'}
       <DeviceSettings />
+    {:else if current === 'bans' && conn}
+      <BansPanel {conn} />
     {:else if current === 'roles' && conn}
       <RolesPanel {conn} />
     {:else if current === 'stream'}

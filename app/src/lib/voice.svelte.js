@@ -14,6 +14,7 @@ import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTr
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream } from './stream.svelte.js'
+import { play } from './sounds.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -145,12 +146,18 @@ class Voice {
     })
     this.#room = room
     room
-      .on(RoomEvent.TrackPublished, (pub) => (this.#policy(pub), this.#refresh()))
+      .on(RoomEvent.TrackPublished, (pub, p) => {
+        this.#policy(pub)
+        // Someone starting to share or going live (their helper's picture
+        // counts as them); not their sound, which comes beside it.
+        if (pub.source === Track.Source.ScreenShare && baseOf(p.identity) !== room.localParticipant.identity) play('live')
+        this.#refresh()
+      })
       .on(RoomEvent.TrackUnpublished, () => this.#refresh())
       .on(RoomEvent.TrackSubscribed, (track, pub, p) => this.#subscribed(track, pub, p))
       .on(RoomEvent.TrackUnsubscribed, (track) => this.#unsubscribed(track))
-      .on(RoomEvent.ParticipantConnected, () => this.#refresh())
-      .on(RoomEvent.ParticipantDisconnected, () => this.#refresh())
+      .on(RoomEvent.ParticipantConnected, (p) => (p.identity.endsWith(LIVE) || play('join'), this.#refresh()))
+      .on(RoomEvent.ParticipantDisconnected, (p) => (p.identity.endsWith(LIVE) || play('leave'), this.#refresh()))
       .on(RoomEvent.TrackMuted, () => this.#refresh())
       .on(RoomEvent.TrackUnmuted, () => (this.#meterMic(), this.#refresh()))
       .on(RoomEvent.LocalTrackPublished, () => (this.#meterMic(), this.#refresh()))
@@ -203,6 +210,7 @@ class Voice {
 
   async toggleMute() {
     this.muted = !this.muted
+    if (this.state) play('mute', !this.muted)
     store.set('muted', this.muted)
     if (this.deafened && !this.muted) this.deafened = false
     await this.#applyMic()
@@ -432,10 +440,11 @@ class Voice {
     }
   }
 
-  // hasLive: whether a member's helper shows their game in this call.
+  // hasLive: whether a member's helper shows their picture in this call.
+  // (A shared screen with controllers on counts too: Dev Notes #134.)
   hasLive(id) {
     const p = this.#room?.remoteParticipants.get(String(id) + LIVE)
-    return p?.getTrackPublication(Track.Source.ScreenShare)?.trackName === 'game'
+    return !!p?.getTrackPublication(Track.Source.ScreenShare)
   }
 
   // helperStopped: our helper can't publish any more (it stopped, or

@@ -11,6 +11,8 @@
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
   import SettingsIcon from '@lucide/svelte/icons/settings'
+  import PanelLeft from '@lucide/svelte/icons/panel-left'
+  import PanelRight from '@lucide/svelte/icons/panel-right'
   import SharePicker from './lib/SharePicker.svelte'
   import GameView from './lib/GameView.svelte'
   import MemberRoles from './lib/MemberRoles.svelte'
@@ -19,7 +21,7 @@
   import ContextMenu from './lib/ContextMenu.svelte'
   import AskBox from './lib/AskBox.svelte'
   import PictureCrop from './lib/PictureCrop.svelte'
-  import { ring, whisper, chime, soundsOn } from './lib/sounds.js'
+  import { ring, play, setQuiet } from './lib/sounds.js'
   import { diag } from './lib/diag.svelte.js'
   import { httpBase } from './lib/conn.svelte.js'
   import logo from '../build/icon.svg'
@@ -31,6 +33,18 @@
   let addInitial = $state({})
   let info = $state({ canHost: false, version: '' })
   let testNotes = $state(0) // notifications logged instead of shown (automated tests)
+  // The server list (left) and the members list (right) can be hidden
+  // (Dev Notes #133), remembered on this PC.
+  const shown = (k) => localStorage.getItem(k) !== '0'
+  let showServers = $state(shown('eris-show-servers'))
+  let showMembers = $state(shown('eris-show-members'))
+  function togglePanel(which) {
+    if (which === 'servers') showServers = !showServers
+    else showMembers = !showMembers
+    try {
+      localStorage.setItem('eris-show-' + which, (which === 'servers' ? showServers : showMembers) ? '1' : '0')
+    } catch {}
+  }
   let incoming = $state(null) // {c, address, room, from, at}: a call ringing for us
   let autoAnswer = false // automated tests: accept calls
   let stopRing = null
@@ -47,6 +61,18 @@
       voice.join(i.c, i.room)
     } else i.c.declineCall(i.room, i.from)
   }
+  // The connection to a server dropping, and coming back (a sound each).
+  const lastStatus = {}
+  $effect(() => {
+    for (const [addr, c] of Object.entries(conns)) {
+      const was = lastStatus[addr]
+      const now = c.status
+      if (was === 'online' && now !== 'online' && now !== 'connecting') play('connection', false)
+      if (was && was !== 'online' && was !== 'connecting' && now === 'online') play('connection', true)
+      if (now !== 'connecting') lastStatus[addr] = now
+    }
+  })
+
   // A call stops ringing when we join its room's voice ourselves (not with
   // Accept: Dev Notes #86), when the caller hangs up, or after 30 seconds.
   $effect(() => {
@@ -141,7 +167,7 @@
       const r = c.room(m.room_id)
       const where = r?.private === 'dm' ? '' : ` in #${r?.name || '?'}`
       const body = m.text || (m.files?.length ? '(a file)' : '')
-      if (soundsOn() && !info?.test) (r?.private === 'dm' ? whisper : chime)()
+      play(r?.private === 'dm' ? 'dm' : 'mention')
       if (info?.test) {
         testNotes++
         console.info(`auto test: notification: ${m.member}${where}: ${body}`)
@@ -229,6 +255,7 @@
 
   onMount(async () => {
     info = await platform.info()
+    setQuiet(!!info.test) // tests never make a sound
     diag.setInfo(info)
     Conn.appVersion = info.version
     servers = await platform.loadServers()
@@ -533,6 +560,17 @@
       await until(() => c.members.some((m) => m.name === a.testWith && m.online))
       await until(() => stream.hosting && c.live[c.you.id])
       if (a.testDelay) await new Promise((r) => setTimeout(r, a.testDelay * 1000))
+      if (a.toggleControllers) {
+        // Controllers off and on again (Dev Notes #134): the stream and its
+        // share in the call go on; only the live card comes and goes.
+        const sharing = () => voice.sharing && stream.hosting && stream.live
+        stream.controllersOff()
+        await until(() => !c.live[c.you.id])
+        const kept = sharing()
+        stream.controllersOn()
+        await until(() => c.live[c.you.id])
+        console.info(`auto test: controllers off and on again; the share went on: ${kept && sharing()}`)
+      }
       const m = c.members.find((m) => m.name === a.testWith)
       stream.testWith(c, m.id, a.seconds || 20)
     }
@@ -572,6 +610,10 @@
           ? await platform.upload({ url: httpBase(c.entry) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
           : await call('DELETE', '/api/admin/icon')
         return r.status === 200 ? { ok: true } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
+      },
+      setName: async (name) => {
+        const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/name', token: c.entry.token, body: { name } })
+        return r.status === 200 ? { ok: true, name: r.json.name } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
     }
   }
@@ -633,6 +675,7 @@
 <PictureCrop />
 
 <div class="layout">
+  {#if showServers || !conn}
   <nav class="servers">
     {#each servers as s (s.address)}
       <button class="icon" class:sel={s.address === selected} class:pic={!!conns[s.address]?.icon} title={conns[s.address]?.serverName || s.address} onclick={() => (selected = s.address)}
@@ -649,6 +692,7 @@
     <span class="grow"></span>
     <button class="icon gear" title="Settings: voice & video, your server, this server" onclick={() => (settings = 'voice')}><SettingsIcon size={22} /></button>
   </nav>
+  {/if}
 
   {#if !conn}
     <main class="empty">
@@ -666,6 +710,10 @@
         <div class="title">
           <h1>{conn.serverName || conn.entry.address}{#if info.dev}<span class="devtag" title="Built from the source folder (tools/dev.sh), not a release">DEV</span>{/if}</h1>
           <span class="muted">You are {conn.you?.name || conn.entry.name}{conn.you?.role === 'owner' ? ' (Owner)' : ''} · {cap(conn.status)}{conn.serverVersion ? ` · Server ${conn.serverVersion}` : ''} · App {info.version}</span>
+        </div>
+        <div class="panels">
+          <button class="panelbtn" class:off={!showServers} title={showServers ? 'Hide the server list' : 'Show the server list'} onclick={() => togglePanel('servers')}><PanelLeft size={18} /></button>
+          <button class="panelbtn" class:off={!showMembers} title={showMembers ? 'Hide the members list' : 'Show the members list'} onclick={() => togglePanel('members')}><PanelRight size={18} /></button>
         </div>
       </header>
 
@@ -740,7 +788,7 @@
         {:else}
           <section class="tests muted">{conn.status === 'online' ? 'No rooms yet.' : 'Connecting...'}</section>
         {/if}
-        <Members {conn} />
+        {#if showMembers}<Members {conn} />{/if}
       </div>
     </div>
   {/if}
@@ -793,6 +841,10 @@
   .server { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
   .title { min-width: 0; }
+  .panels { display: flex; gap: 4px; flex: none; }
+  .panelbtn { background: none; border: none; padding: 4px 6px; border-radius: 6px; color: var(--text); line-height: 0; }
+  .panelbtn:hover { background: var(--surface-2); }
+  .panelbtn.off { color: var(--muted); }
   h1 { margin: 0 0 2px; font-size: 18px; }
   .title .muted { font-size: 12px; }
   .devtag { background: var(--warn); color: #1a1a2e; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-left: 8px; vertical-align: middle; }

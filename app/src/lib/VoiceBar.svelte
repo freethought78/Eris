@@ -57,9 +57,15 @@
         <button class:lit={voice.camera} title={voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={() => voice.toggleCamera()}>
           {#if voice.camera}<Video size={I} />{:else}<VideoOff size={I} />{/if}
         </button>
-        <button class:lit={voice.sharing && !voice.game} title={voice.game ? 'Share a screen or window instead of your game' : voice.sharing ? 'Stop sharing your screen' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => voice.toggleShare()}>
+        <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
           <MonitorUp size={I} />
         </button>
+        {#if canHost && conn}
+          <!-- Controllers (Dev Notes #134): on a share already going, just switched on or off; otherwise Go Live (a share with controllers on). -->
+          <button class:lit={stream.controllers} disabled={conn.status !== 'online'}
+            title={stream.controllers ? 'Controllers off (your share goes on)' : voice.sharing ? 'Controllers on: people can ask to play what you share' : 'Go live for Play Together: share your screen with controllers on'}
+            onclick={() => (stream.controllers ? stream.controllersOff() : stream.goLive(voice.conn || conn))}><Gamepad size={I} /></button>
+        {/if}
         <button class="leave" title="Leave the voice" onclick={() => voice.leave()}><PhoneOff size={I} /></button>
       </div>
     </div>
@@ -71,7 +77,8 @@
         <span class="name">{conn.you.name}</span>
       </button>
     {/if}
-    {#if canHost && conn}
+    {#if canHost && conn && !voice.state}
+      <!-- Outside a call: Go Live for players on the direct link (in a call, it's next to Share). -->
       {#if stream.hosting}
         <button class="lit" title="Stop Play Together" onclick={() => stream.stopLive()}><Gamepad size={I} /></button>
       {:else}
@@ -89,7 +96,7 @@
   .status { color: var(--warn); font-weight: 600; }
   .status.ok { color: var(--good); }
   .room { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
   button { padding: 0; height: 32px; display: grid; place-items: center; background: var(--surface-2); min-width: 0; }
   button.on { background: var(--highlight); }
   button.lit { background: var(--good); }

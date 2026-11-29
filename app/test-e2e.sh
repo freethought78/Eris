@@ -30,8 +30,9 @@ if [ "${2:-}" = watching ]; then HOSTX=',"testDelay":10'; PLAYERX=',"watch":"Hos
 # "game": the host doesn't share by hand; going live shares its game in the
 # call (for spectators), which the player watches (without the game's sound
 # here: Chromium's fake devices hide the device it comes from).
-# The player also plays through the call before the stream test starts.
-SHARE=true; [ "${2:-}" = game ] && SHARE=false && PLAYERX="$PLAYERX,\"playCall\":true" && HOSTX="$HOSTX,\"testDelay\":30"
+# The player also plays through the call before the stream test starts, and
+# afterwards the host switches controllers off and on without stopping.
+SHARE=true; [ "${2:-}" = game ] && SHARE=false && PLAYERX="$PLAYERX,\"playCall\":true" && HOSTX="$HOSTX,\"testDelay\":30,\"toggleControllers\":true"
 pids=()
 # The test server's port, free again: the server runs under a keeper
 # (server/keeper.go) and takes a few seconds to close after it's stopped.
@@ -113,6 +114,9 @@ if [ "${2:-}" = game ]; then
   echo "$helperpic" | grep -q "helper: true" || gameok=0
   echo "$played" | grep -q " fps" || gameok=0
   [ "$plugged" -ge 1 ] || gameok=0
+  toggled=$(grep -c "auto test: controllers off and on again; the share went on: true" $T/logs-host/app.log 2>/dev/null)
+  echo "== controllers switched off and on, the share going on: $toggled of 1"
+  [ "$toggled" -ge 1 ] || gameok=0
 fi
 # Play Together's game sound (Linux hosts with PipeWire): the host sent it,
 # the player decoded it (and, being a test, played it nowhere).

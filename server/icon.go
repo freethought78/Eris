@@ -11,11 +11,14 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode/utf8"
 )
 
 const maxIcon = 1 << 20
@@ -69,6 +72,26 @@ func iconRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 		hub.broadcast(encode(map[string]any{"type": "server", "server": map[string]any{"name": store.Settings().Name, "icon": hash}}))
 		writeJSON(w, http.StatusOK, map[string]any{"icon": hash})
 	}
+	// The server's name (Dev Notes #122): the owner renames it; every app
+	// hears it straight away.
+	mux.HandleFunc("POST /api/admin/name", func(w http.ResponseWriter, r *http.Request) {
+		if !c.allowed(store, r) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the server's owner can rename it"})
+			return
+		}
+		var in struct{ Name string }
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send {\"name\": \"...\"}"})
+			return
+		}
+		name, err := store.SetName(in.Name)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		hub.broadcast(encode(map[string]any{"type": "server", "server": map[string]any{"name": name, "icon": store.Settings().IconHash}}))
+		writeJSON(w, http.StatusOK, map[string]any{"name": name})
+	})
 	mux.HandleFunc("POST /api/admin/icon", func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxIcon+1))
 		if err != nil || len(b) > maxIcon {
@@ -80,4 +103,16 @@ func iconRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 	mux.HandleFunc("DELETE /api/admin/icon", func(w http.ResponseWriter, r *http.Request) {
 		set(w, r, nil, "")
 	})
+}
+
+// SetName renames the server (1 to 48 letters, trimmed).
+func (s *Store) SetName(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if n := utf8.RuneCountInString(name); n < 1 || n > 48 {
+		return "", errors.New("a server's name is 1 to 48 letters")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings.Name = name
+	return name, s.saveSettings()
 }
