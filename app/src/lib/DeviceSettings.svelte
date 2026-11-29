@@ -103,6 +103,10 @@
         </select>
         <span class="muted small hint">{noiseModes.find(([v]) => v === voice.noise)?.[2]}</span>
       </label>
+      <label class="choice">
+        <input type="checkbox" checked={voice.evenOut} onchange={(e) => voice.setEvenOut(e.target.checked)} />
+        Even out voices: quiet and loud people come out about as loud (before each person's own volume)
+      </label>
       <div class="group">
         <span class="title">Send my voice</span>
         <label class="choice"><input type="radio" name="mode" checked={voice.inputMode === 'voice'} onchange={() => voice.setInputMode('voice')} /> When I speak</label>

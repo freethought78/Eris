@@ -95,6 +95,23 @@
       idle: 'not checked yet',
     }[u.state]
   })
+
+  // The join link's address (Dev Notes #93): a name of your own, or empty
+  // for the internet address the router gives.
+  let pubDraft = $state('')
+  let pubLoaded = false
+  $effect(() => {
+    if (st?.settings && !pubLoaded) {
+      pubDraft = st.settings.public || ''
+      pubLoaded = true
+    }
+  })
+  async function savePublic() {
+    const v = await api.setPublic(pubDraft)
+    pubDraft = v
+    if (st?.settings) st.settings.public = v
+    if (st?.running && confirm('Restart the server now, so the join link uses it?')) run('restart')
+  }
 </script>
 
 <section class="panel">
@@ -108,7 +125,7 @@
       <button onclick={() => run('update')} disabled={!!busy}>{busy === 'update' ? 'Checking...' : 'Check for updates'}</button>
       <button onclick={() => run('restart')} disabled={!!busy}>Restart</button>
       <button class="stop" onclick={() => run('stop')} disabled={!!busy}>Stop server</button>
-    {:else if st && local && st.canHost}
+    {:else if st && local && st.canHost && !st.running}
       <button class="primary" onclick={() => run('start')} disabled={!!busy}>{busy === 'start' ? 'Starting...' : 'Start server'}</button>
     {/if}
   </header>
@@ -168,6 +185,22 @@
       {/if}
       <span class="muted">Join link</span>
       <b class="link">{st.join_link} <button class="mini" onclick={() => copy(st.join_link)}>{copied ? 'Copied' : 'Copy'}</button></b>
+      {#if st.router}
+        <span class="muted">Router</span>
+        <b>
+          {#if !st.router.on}not asked (forward the ports by hand)
+          {:else if st.router.ports?.length}{st.router.kind} forwards {st.router.ports.join(' and ')}: friends can join without port forwarding{#if st.router.error}<span class="bad"> · {st.router.error}</span>{/if}
+          {:else}<span class="bad">{st.router.error || 'no answer'}</span><span class="muted"> · forward TCP and UDP ports to this PC by hand, or turn on UPnP in the router</span>{/if}
+        </b>
+      {/if}
+      {#if local && api.setPublic}
+        <span class="muted">Address</span>
+        <b class="pubrow">
+          <input bind:value={pubDraft} placeholder={st.router?.ip ? `${st.router.ip} (from your router)` : 'your internet address or a dynamic DNS name'} />
+          <button class="mini" onclick={savePublic} disabled={pubDraft === (st.settings?.public || '')}>Save</button>
+          <span class="muted small">What the join link points to. Leave it empty for your internet address (from the router), or give a dynamic DNS name (like myname.ddns.net) that keeps working when the address changes. Takes effect when the server restarts.</span>
+        </b>
+      {/if}
       {#if st.owner_code}
         <span class="muted">Owner code</span><b>{st.owner_code} <span class="muted">(the first to join with it becomes the owner)</span></b>
       {/if}
@@ -202,4 +235,8 @@
   .small { font-size: 12px; }
   p { margin: 0; line-height: 1.5; }
   pre { flex: 1; min-height: 120px; overflow: auto; margin: 0; background: #10101f; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; font: 12px ui-monospace, monospace; white-space: pre-wrap; user-select: text; }
+  .pubrow { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+  .pubrow input { font: inherit; font-weight: 400; }
+  .pubrow .small { grid-column: 1 / -1; font-weight: 400; font-size: 12px; }
+  .bad { color: var(--highlight); }
 </style>

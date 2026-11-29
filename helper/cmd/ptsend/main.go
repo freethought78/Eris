@@ -71,7 +71,7 @@ var (
 	iface      = flag.String("iface", "", "use only this network interface (default: all but Docker, VPN and bridge ones)")
 	token      = flag.String("token", "", "secret the player must give; made up and printed if empty and -listen isn't loopback")
 	signal     = flag.String("signal", "http", "how players reach us: http (-listen) or stdio (JSON lines from the Eris app: offers in, answers and summaries out)")
-	gameSound  = flag.Bool("game-sound", false, "send this PC's sound (the game's) to the player, without the Eris app's own (Linux, PipeWire)")
+	gameSound  = flag.Bool("game-sound", false, "send this PC's sound (the game's) to the player, without the Eris app's own (Linux: PipeWire; Windows: process loopback)")
 	notPID     = flag.Int("exclude-pid", 0, "with -game-sound: leave out this process's sound and its children's (default: the program that started us, the Eris app)")
 	maxPlayers = flag.Int("players", 3, "with -signal stdio: most players at once, each with their own stream and controller (players 2 to 4 with the host as player 1)")
 	pipe       = flag.String("pipeline", "lib", "lib: capture and encode with FFmpeg's libraries in this program (NVENC only); ffmpeg: run the ffmpeg program (for comparison)")
@@ -99,8 +99,10 @@ func main() {
 	}
 	h := &host{api: api, sim: sim, players: map[int64]*webrtc.PeerConnection{}}
 	if *gameSound {
-		startGameSound()
-		defer stopGameSound()
+		// Alongside the picture, not before it: a sound that can't start
+		// (PipeWire not answering, say) costs only the sound (Dev Notes #106).
+		go startGameSound()
+		defer func() { stopGameSound() }()
 		quitOnSignal()
 	}
 	if *signal == "stdio" {
@@ -164,7 +166,8 @@ type stdioMsg struct {
 	URL   string `json:"url,omitempty"`
 	Token string `json:"token,omitempty"`
 	FP    string `json:"fp,omitempty"`
-	Name  string `json:"name,omitempty"` // the track: "game" or "screen"
+	Name  string `json:"name,omitempty"`  // the track: "game" or "screen"
+	Sound string `json:"sound,omitempty"` // "livekit-on": who sends the game's sound to the call, "helper" or "app"
 }
 
 var stdoutMu sync.Mutex

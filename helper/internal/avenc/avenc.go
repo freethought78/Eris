@@ -365,7 +365,6 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 // encoders, in the order tried: the graphics card's, then the processor.
 var encoders = []string{"h264_nvenc", "h264_vaapi", "libx264"}
 
-
 // Grab waits for the next captured screen.
 func (enc *Encoder) Grab() error {
 	if err := C.eris_grab(enc.e); err < 0 {

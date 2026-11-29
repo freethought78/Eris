@@ -46,6 +46,7 @@ type Room struct {
 	With      int64   `json:"with,omitempty"`      // a direct message room: the other member
 	Owner     int64   `json:"owner,omitempty"`     // who made it (they can change it)
 	Temporary bool    `json:"temporary,omitempty"` // it vanishes when everyone has left
+	Table     bool    `json:"table,omitempty"`     // its owner put a table in it
 }
 
 // FileInfo is an uploaded file.
@@ -232,7 +233,7 @@ func (s *Store) DeleteMessage(m Member, id int64) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	if msg.MemberID != m.ID && m.Role != "owner" && m.Role != "admin" {
+	if msg.MemberID != m.ID && !s.can(m, PermManageMessages) {
 		return Message{}, errNotYours
 	}
 	files, err := s.fileIDs(`SELECT id FROM files WHERE message_id = ?`, id)

@@ -22,7 +22,7 @@ func TestVoiceAccess(t *testing.T) {
 	_ = other
 
 	lk := &liveKit{key: "k", secret: strings.Repeat("s", 32)}
-	tok, err := lk.token(owner, lobby, 0, false)
+	tok, err := lk.token(owner, lobby, 0, false, []string{"microphone"})
 	if err != nil {
 		t.Fatal(err)
 	}

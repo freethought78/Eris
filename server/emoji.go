@@ -67,7 +67,7 @@ func (s *Store) AddEmoji(m Member, name string, body []byte) (Emoji, error) {
 		return Emoji{}, errors.New("an emoji's name is 2 to 32 letters, digits or _")
 	}
 	var by int64
-	if s.db.QueryRow(`SELECT member_id FROM emoji WHERE name = ?`, name).Scan(&by) == nil && by != m.ID && !staff(m) {
+	if s.db.QueryRow(`SELECT member_id FROM emoji WHERE name = ?`, name).Scan(&by) == nil && by != m.ID && !s.can(m, PermManageEmoji) {
 		return Emoji{}, errors.New("there's already an emoji :" + name + ":")
 	}
 	pic, ext, err := makeEmoji(body)
@@ -96,8 +96,8 @@ func (s *Store) RemoveEmoji(m Member, name string) error {
 	if err := s.db.QueryRow(`SELECT member_id, file FROM emoji WHERE name = ?`, name).Scan(&by, &file); err != nil {
 		return errNotFound
 	}
-	if by != m.ID && !staff(m) {
-		return errors.New("only whoever added it, the owner or an admin removes an emoji")
+	if by != m.ID && !s.can(m, PermManageEmoji) {
+		return errors.New("only whoever added it, or someone who manages emoji, removes an emoji")
 	}
 	if _, err := s.db.Exec(`DELETE FROM emoji WHERE name = ?`, name); err != nil {
 		return err

@@ -20,7 +20,12 @@ import (
 func main() {
 	code := flag.String("key", "", "the key, as a browser KeyboardEvent.code (e.g. Backquote, KeyV, F13, CapsLock)")
 	pads := flag.Bool("pads", false, `instead: print "active" (at most once a second) while a game controller is used, so a player isn't shown as away`)
+	padState := flag.Bool("padstate", false, `instead: print the first controller's whole state when it changes (playing through the call)`)
 	flag.Parse()
+	if *padState {
+		watchPadState()
+		return
+	}
 	if *pads {
 		watchPads()
 		return

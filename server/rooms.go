@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"slices"
 	"time"
 )
 
@@ -55,7 +56,7 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 	if err := s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, roomID).Scan(&private); err != nil {
 		return false
 	}
-	if staff(m) && private != "dm" { // direct messages are only their two members'
+	if s.isAdmin(m) && private != "dm" { // direct messages are only their two members'
 		return true
 	}
 	if private == "" {
@@ -68,7 +69,7 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 
 // Rooms lists the rooms in order, as member m sees them.
 func (s *Store) Rooms(m Member) ([]Room, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary
+	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table
 		FROM rooms r LEFT JOIN messages x ON x.room_id = r.id
 		GROUP BY r.id ORDER BY r.position, r.id`)
 	if err != nil {
@@ -77,7 +78,7 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	all := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -93,7 +94,11 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 			out = append(out, r)
 			continue
 		}
-		// Only the two members' direct messages, named for the other one.
+		// Only the two members' direct messages, named for the other one,
+		// and not one they closed (until a newer message).
+		if upto := s.dmClosedUpTo(m.ID, r.ID); upto >= 0 && r.LastID <= upto {
+			continue
+		}
 		ids, _ := s.allowed(r.ID)
 		for _, id := range ids {
 			if id == m.ID {
@@ -115,6 +120,15 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 		}
 		if r.Private == "list" && r.Access {
 			r.Allowed, _ = s.allowed(r.ID) // who may come in, for everyone who may
+			// Its owner is one of its members too (Dev Notes #77): who made it,
+			// or for a room from before rooms had owners, the server's owner.
+			own := r.Owner
+			if own == 0 {
+				_ = s.db.QueryRow(`SELECT id FROM members WHERE role = 'owner' ORDER BY id LIMIT 1`).Scan(&own)
+			}
+			if own != 0 && !slices.Contains(r.Allowed, own) {
+				r.Allowed = append([]int64{own}, r.Allowed...)
+			}
 		}
 	}
 	return out, nil
@@ -144,7 +158,7 @@ func (s *Store) CreateRoom(by Member, rs RoomSettings) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	temp := rs.Temporary || !staff(by)
+	temp := rs.Temporary || !s.can(by, PermManageRooms)
 	rs.Temporary = temp
 	if rs.Private == "list" && by.ID != 0 {
 		rs.Allowed = append(rs.Allowed, by.ID)
@@ -239,7 +253,7 @@ func (s *Store) RoomOwner(id int64) int64 {
 
 // canChangeRoom: the owner and admins change any room; members, their own.
 func (s *Store) canChangeRoom(m Member, id int64) bool {
-	return staff(m) || (m.ID != 0 && s.RoomOwner(id) == m.ID)
+	return s.can(m, PermManageRooms) || (m.ID != 0 && s.RoomOwner(id) == m.ID)
 }
 
 // temporaryRooms lists the rooms that vanish when empty.
@@ -260,7 +274,7 @@ func (s *Store) temporaryRooms() []int64 {
 }
 
 // sweepRooms removes rooms that vanish when empty, once nobody has been in
-// their voice or at their table for a while (a new room gets the same time
+// their voice for a while (a new room gets the same time
 // before it goes, to be joined).
 func (h *Hub) sweepRooms(grace time.Duration) {
 	empty := map[int64]time.Time{}
@@ -299,17 +313,16 @@ func (h *Hub) sweepRooms(grace time.Duration) {
 	}
 }
 
-// roomInUse: someone is in its voice or at its table.
+// roomInUse: someone is in its voice. Only that: someone who merely still
+// has its table on screen kept a vanishing room alive after everyone had
+// left its call (Dev Notes #85); its table goes with it.
 func (h *Hub) roomInUse(id int64) bool {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	for _, rid := range h.voice {
 		if rid == id {
-			h.mu.Unlock()
 			return true
 		}
 	}
-	h.mu.Unlock()
-	h.tb.mu.Lock()
-	defer h.tb.mu.Unlock()
-	return len(h.tb.at[id]) > 0
+	return false
 }

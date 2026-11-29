@@ -34,6 +34,9 @@ func (s *Store) initMembers() error {
 			return err
 		}
 	}
+	if err := s.initRoles(); err != nil {
+		return err
+	}
 	if err := s.initTables(); err != nil {
 		return err
 	}
@@ -107,9 +110,10 @@ func (s *Store) SetRole(by Member, id int64, role string) (Member, error) {
 	return m, nil
 }
 
-// canManage: the owner manages anyone but themself; admins manage members.
-func canManage(by, m Member) bool {
-	return m.ID != by.ID && m.Role != "owner" && (by.Role == "owner" || (by.Role == "admin" && m.Role == "member"))
+// canManage: the owner manages anyone but themself; administrators manage
+// those who aren't administrators.
+func (s *Store) canManage(by, m Member) bool {
+	return m.ID != by.ID && m.Role != "owner" && (by.Role == "owner" || (s.isAdmin(by) && !s.isAdmin(m)))
 }
 
 // Remove takes a member off the server (their token stops working); with
@@ -120,12 +124,14 @@ func (s *Store) Remove(by Member, id int64, ban bool) (Member, error) {
 		return Member{}, errNotFound
 	}
 	switch {
-	case !staff(by):
-		return Member{}, errors.New("only the owner and admins remove members")
+	case ban && !s.can(by, PermBan):
+		return Member{}, errors.New("you can't ban members here")
+	case !ban && !s.can(by, PermRemove):
+		return Member{}, errors.New("you can't remove members here")
 	case m.Role == "owner":
 		return Member{}, errors.New("the owner can't be removed")
-	case m.Role == "admin" && by.Role != "owner":
-		return Member{}, errors.New("only the owner removes admins")
+	case s.isAdmin(m) && by.Role != "owner":
+		return Member{}, errors.New("only the owner removes administrators")
 	case m.ID == by.ID:
 		return Member{}, errors.New("that's you")
 	}
@@ -213,7 +219,7 @@ func memberRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 				writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such member"})
 				return
 			}
-			if id != m.ID && !canManage(m, t) {
+			if id != m.ID && !store.canManage(m, t) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the owner and admins change others' pictures (admins: members only)"})
 				return
 			}

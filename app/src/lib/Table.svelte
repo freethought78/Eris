@@ -43,7 +43,7 @@
     } catch {}
   })
   // Resetting the table: the room's owner, the server's owner and admins.
-  let canReset = $derived(conn.you?.role === 'owner' || conn.you?.role === 'admin' || room.owner === conn.you?.id)
+  let canReset = $derived(conn.can('tables') || conn.can('rooms') || room.owner === conn.you?.id)
   const name = (id) => conn.member(id)?.name || '?'
   const hue = (id) => (id * 137) % 360
 
@@ -384,6 +384,7 @@
       { label: 'Add a note...', onclick: async () => { const t = await ask('The note says:'); if (t) op({ op: 'add', kind: 'note', text: t, x: c.x, y: c.y }) } },
       canReset ? 'sep' : null,
       canReset ? { label: 'Reset the table...', danger: true, onclick: () => confirm('Reset the table for everyone? Everything on it goes, cards in hands too.') && op({ op: 'clear' }) } : null,
+      canReset ? { label: 'Remove the table from this room...', danger: true, onclick: () => confirm('Take the table out of this room? Everything on it goes; adding a table again gives a fresh one.') && conn.send({ type: 'table-remove', room_id: room.id }) } : null,
     ])
   }
 
@@ -488,6 +489,10 @@
   onMount(() => {
     let gone = false
     const off = conn.on('table', message)
+    // The table follows its own panel's size, not just the window's: videos
+    // opening beside the chat, or zoom, left the picture cut off (Dev Notes #100).
+    const ro = new ResizeObserver(() => app?.resize())
+    ro.observe(host)
     const a = new Application()
     a.init({ resizeTo: host, background: '#1e5a3c', antialias: true, resolution: window.devicePixelRatio || 1, autoDensity: true })
       .then(() => {
@@ -527,6 +532,7 @@
       })
     return () => {
       gone = true
+      ro.disconnect()
       off()
       conn.closeTable(room.id)
       if (app) app.destroy(true, { children: true })

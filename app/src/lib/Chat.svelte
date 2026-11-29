@@ -25,6 +25,14 @@
   // The room's table (DESIGN.md 12), shown instead of the messages; the
   // message box stays, to talk while playing.
   let showTable = $state(tableOpen.get(conn.entry.address + '#' + room.id) || false)
+  // Tables are put in by the room's owner (Dev Notes #78); one taken away closes.
+  let canChangeRoom = $derived(conn.can('rooms') || conn.can('tables') || room.owner === conn.you?.id)
+  $effect(() => {
+    if (!room.table && showTable) {
+      showTable = false
+      tableOpen.set(conn.entry.address + '#' + room.id, false)
+    }
+  })
   function toggleTable() {
     showTable = !showTable
     tableOpen.set(conn.entry.address + '#' + room.id, showTable)
@@ -183,7 +191,7 @@
 
   let chat = $derived(conn.chat[room.id])
   let messages = $derived(chat?.messages || [])
-  let staff = $derived(conn.you?.role === 'owner' || conn.you?.role === 'admin')
+  let staff = $derived(conn.can('messages'))
   let uploading = $derived(pending.some((p) => !p.info && !p.error))
 
   // Load the room when it's shown (and after a reconnect cleared it).
@@ -328,9 +336,23 @@
   })
   onDestroy(keepDraft) // and as the chat closes, however soon after typing
 
+  // Who's typing here, for the line above the box (names, while fresh).
+  let typingNow = $state(Date.now())
+  $effect(() => {
+    const t = setInterval(() => (typingNow = Date.now()), 1000)
+    return () => clearInterval(t)
+  })
+  let typers = $derived(
+    Object.entries(conn.typing[room.id] || {})
+      .filter(([, until]) => until > typingNow)
+      .map(([id]) => conn.member(Number(id))?.name)
+      .filter(Boolean),
+  )
+
   // @mentions: typing @ and the start of a name offers the members it fits;
   // Enter, Tab or a click puts the name in.
   function typed() {
+    if (text.trim()) conn.sendTyping(room.id)
     const caret = input?.selectionStart ?? text.length
     // After @: the start of a name, spaces included (names can have them).
     const m = /(^|\s)@([^@\n]{0,32})$/u.exec(text.slice(0, caret))
@@ -443,7 +465,7 @@
     let last = 0
     // Names after @ are matched whole, longest first (they can have spaces).
     const names = [...conn.members.map((x) => x.name), 'everyone'].sort((a, b) => b.length - a.length)
-    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@|:[a-z0-9_]{2,32}:/gu)) {
+    for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|eris:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]|@|:[a-z0-9_]{2,32}:/gu)) {
       if (m[0][0] === ':' && m[0].length > 1) {
         // The server's own emoji, :name:
         const name = m[0].slice(1, -1)
@@ -465,7 +487,8 @@
         continue
       }
       if (m.index > last) out.push({ text: t.slice(last, m.index) })
-      out.push({ link: m[0] })
+      // A server's join link: clicking it offers to add that server (Dev Notes #92).
+      out.push(m[0].startsWith('eris:') ? { join: m[0] } : { link: m[0] })
       last = m.index + m[0].length
     }
     if (last < t.length) out.push({ text: t.slice(last) })
@@ -557,7 +580,8 @@
     <h2>{dm ? conn.roomName(room) : room.name}</h2>
     {#if dm}<span class="muted">direct messages: only the two of you</span>{:else if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
     <span class="grow"></span>
-    {#if room.access}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>{/if}
+    {#if room.access && room.table}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>
+    {:else if room.access && !dm && canChangeRoom}<button class="addtable" onclick={() => conn.send({ type: 'table-add', room_id: room.id })} title="Put a table in this room: cards, dice and tokens to play with together (you can take it away again)">＋ Table</button>{/if}
     {#if conn.voiceOn && room.access}
       {#if voice.isIn(conn, room.id)}
         <span class="invoice">In this room's voice</span>
@@ -640,7 +664,7 @@
       {#each messages as m, i (m.id || i)}
         <div class="msg" class:first={starts(i)} class:forme={conn.forYou(m)} id={m.id ? 'msg-' + m.id : undefined} oncontextmenu={(e) => msgMenu(e, m)} role="article">
           {#if starts(i)}
-            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b>{m.member}</b> <span class="muted">{when(m.at)}</span></div>
+            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b style:color={conn.colorOf(conn.member(m.member_id)) || null}>{m.member}</b> <span class="muted">{when(m.at)}</span></div>
           {/if}
           {#if m.reply}
             <button class="quote" onclick={() => jump(m.reply.id)} title="Go to the message">↪ <b>{m.reply.member}</b> {m.reply.text || (m.reply.files ? '(a file)' : '')}</button>
@@ -657,7 +681,7 @@
             <div class="muted small">Enter to save, Escape to cancel</div>
           {:else if m.text}
             <div class="text">
-              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
+              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
             </div>
           {/if}
           {#each youtube(m.text) as y (y.id)}
@@ -718,6 +742,7 @@
     {/if}
 
     <div class="compose">
+      <div class="typing muted small">{#if typers.length}{typers.length === 1 ? `${typers[0]} is typing...` : typers.length === 2 ? `${typers[0]} and ${typers[1]} are typing...` : 'Several people are typing...'}{/if}</div>
       {#if suggest.list.length}
         <div class="suggest" role="listbox">
           {#each suggest.list as name, i (name)}
@@ -881,4 +906,6 @@
   .noprev { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; }
   .info { position: absolute; top: 8px; left: 8px; z-index: 3; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 6px; line-height: 1.5; pointer-events: auto; cursor: pointer; }
   .info .k { color: #aaa; display: inline-block; min-width: 96px; }
+  .typing { height: 16px; line-height: 16px; font-size: 12px; padding: 0 4px; overflow: hidden; }
+  .addtable { font-size: 12px; padding: 4px 10px; opacity: 0.8; }
 </style>

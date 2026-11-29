@@ -104,6 +104,7 @@ type control struct {
 	token    string
 	started  time.Time
 	joinLink string
+	router   *router // the router's forwards (nat.go), or nil
 	dataDir  string
 	stop     chan string
 	restart  chan string
@@ -148,7 +149,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name": st.Name, "version": version, "started": c.started.UnixMilli(),
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
-			"join_link": c.joinLink, "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
+			"join_link": c.joinLink, "router": c.router.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
 		})
 	}))
 	mux.HandleFunc("GET /api/admin/log", guard(func(w http.ResponseWriter, r *http.Request) {

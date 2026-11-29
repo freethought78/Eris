@@ -84,7 +84,7 @@ func TestProfilesAndModeration(t *testing.T) {
 	if err != nil || len(g.Image) != 5 || g.Image[0].Bounds().Dx() != avatarGIF {
 		t.Fatalf("stored GIF: %v, %d frames", err, len(g.Image))
 	}
-	if canManage(other, owner) || !canManage(owner, other) {
+	if s.canManage(other, owner) || !s.canManage(owner, other) {
 		t.Fatal("who may change whose picture")
 	}
 

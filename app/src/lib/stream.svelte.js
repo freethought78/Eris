@@ -54,6 +54,8 @@ let runs = 0
 class Stream {
   hosting = $state(false) // our helper is streaming our screen (Go Live)
   sharingScreen = $state(false) // our helper is sharing a screen into the call (no players)
+  callSound = $state('') // once our helper is in the call: who sends the sound, 'helper' (Windows) or 'app'
+
   #shareWait = null // {resolve, reject} until the share's helper is ready
   #playSamples = [] // the call's picture as it arrived, while playing through the call
   live = $state(false) // ...and it's ready: we're live
@@ -329,6 +331,7 @@ class Stream {
       return
     }
     if (run !== this.hostRun) return // an earlier run, already replaced
+    if (msg.type === 'livekit-on') this.callSound = msg.sound || 'app'
     if (this.sharingScreen) {
       // A shared screen: no players, nothing to say about being live.
       if (msg.type === 'ready') {

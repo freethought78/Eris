@@ -7,14 +7,36 @@ package main
 
 static Display *dpy;
 static int eris_open(void) { dpy = XOpenDisplay(NULL); return dpy != NULL; }
-static int eris_keycode(const char *name) {
+
+// Every key code that gives the key (a keyboard can have several, and the
+// first one X names isn't always the key pressed: Dev Notes #104, F7 on a
+// laptop). Up to 8, in codes; returns how many.
+static int eris_keycodes(const char *name, int *codes) {
 	KeySym s = XStringToKeysym(name);
-	return s == NoSymbol ? 0 : XKeysymToKeycode(dpy, s);
+	if (s == NoSymbol) return 0;
+	int min = 0, max = 0, per = 0, n = 0;
+	XDisplayKeycodes(dpy, &min, &max);
+	KeySym *map = XGetKeyboardMapping(dpy, min, max - min + 1, &per);
+	if (!map) return 0;
+	for (int k = min; k <= max && n < 8; k++) {
+		for (int j = 0; j < per; j++) {
+			if (map[(k - min) * per + j] == s) {
+				codes[n++] = k;
+				break;
+			}
+		}
+	}
+	XFree(map);
+	return n;
 }
-static int eris_down(int code) {
+
+static int eris_down(int *codes, int n) {
 	char map[32];
 	XQueryKeymap(dpy, map);
-	return (map[code / 8] >> (code % 8)) & 1;
+	for (int i = 0; i < n; i++) {
+		if ((map[codes[i] / 8] >> (codes[i] % 8)) & 1) return 1;
+	}
+	return 0;
 }
 */
 import "C"
@@ -33,9 +55,11 @@ func open(k key) (func() bool, error) {
 	}
 	name := C.CString(k.x11)
 	defer C.free(unsafe.Pointer(name))
-	code := C.eris_keycode(name)
-	if code == 0 {
+	codes := (*C.int)(C.calloc(8, C.size_t(unsafe.Sizeof(C.int(0)))))
+	n := C.eris_keycodes(name, codes)
+	if n == 0 {
+		C.free(unsafe.Pointer(codes))
 		return nil, errors.New("this keyboard has no such key")
 	}
-	return func() bool { return C.eris_down(code) != 0 }, nil
+	return func() bool { return C.eris_down(codes, n) != 0 }, nil
 }

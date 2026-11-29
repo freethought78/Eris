@@ -12,6 +12,7 @@ package avenc
 /*
 #cgo pkg-config: libavfilter libavcodec libavutil
 #include <stdlib.h>
+#include <string.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/opt.h>
 #include <libavfilter/avfilter.h>
@@ -50,7 +51,9 @@ static int eris_open_capture(eris_enc *e, const char *desc) {
 }
 
 static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fps, int kbps) {
-	const AVCodec *codec = avcodec_find_encoder_by_name(name);
+	// "h264_mf_sw": Windows' own H.264 encoder on the processor, the last try.
+	int sw = strcmp(name, "h264_mf_sw") == 0;
+	const AVCodec *codec = avcodec_find_encoder_by_name(sw ? "h264_mf" : name);
 	if (!codec) return AVERROR_ENCODER_NOT_FOUND;
 	AVCodecContext *c = avcodec_alloc_context3(codec);
 	c->width = w;
@@ -65,23 +68,33 @@ static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fp
 	c->max_b_frames = 0;
 	c->flags |= AV_CODEC_FLAG_LOW_DELAY;
 	AVDictionary *o = NULL;
-	// Low delay for each kind (options an encoder doesn't have are ignored).
-	av_dict_set(&o, "preset", "p1", 0);          // nvenc
-	av_dict_set(&o, "tune", "ull", 0);           // nvenc
-	av_dict_set(&o, "zerolatency", "1", 0);      // nvenc
-	av_dict_set(&o, "delay", "0", 0);            // nvenc
-	av_dict_set(&o, "rc-lookahead", "0", 0);     // nvenc
-	av_dict_set(&o, "intra-refresh", "1", 0);    // nvenc
-	av_dict_set(&o, "forced-idr", "1", 0);       // nvenc
-	av_dict_set(&o, "usage", "ultralowlatency", 0); // amf
-	av_dict_set(&o, "quality", "speed", 0);      // amf
-	av_dict_set(&o, "async_depth", "1", 0);      // qsv
-	av_dict_set(&o, "look_ahead", "0", 0);       // qsv
-	av_dict_set(&o, "low_power", "1", 0);        // qsv
-	av_dict_set(&o, "scenario", "display_remoting", 0); // mf
-	av_dict_set(&o, "hw_encoding", "1", 0);      // mf
-	av_dict_set(&o, "rate_control", "cbr", 0);   // mf
-	av_dict_set(&o, "rc", "cbr", 0);             // nvenc, amf
+	// Low delay, each encoder with its own options: several share an
+	// option's name with different values ("preset", "quality"), and one
+	// encoder's value made another refuse to start (Dev Notes #105: a PC
+	// whose NVIDIA driver is too old for NVENC got no encoder at all).
+	if (strstr(name, "nvenc")) {
+		av_dict_set(&o, "preset", "p1", 0);
+		av_dict_set(&o, "tune", "ull", 0);
+		av_dict_set(&o, "zerolatency", "1", 0);
+		av_dict_set(&o, "delay", "0", 0);
+		av_dict_set(&o, "rc-lookahead", "0", 0);
+		av_dict_set(&o, "intra-refresh", "1", 0);
+		av_dict_set(&o, "forced-idr", "1", 0);
+		av_dict_set(&o, "rc", "cbr", 0);
+	} else if (strstr(name, "amf")) {
+		av_dict_set(&o, "usage", "ultralowlatency", 0);
+		av_dict_set(&o, "quality", "speed", 0);
+		av_dict_set(&o, "rc", "cbr", 0);
+	} else if (strstr(name, "qsv")) {
+		av_dict_set(&o, "preset", "veryfast", 0);
+		av_dict_set(&o, "async_depth", "1", 0);
+		av_dict_set(&o, "look_ahead", "0", 0);
+		av_dict_set(&o, "low_power", "1", 0);
+	} else if (strstr(name, "_mf")) {
+		av_dict_set(&o, "scenario", "display_remoting", 0);
+		if (!sw) av_dict_set(&o, "hw_encoding", "1", 0);
+		av_dict_set(&o, "rate_control", "cbr", 0);
+	}
 	int err = avcodec_open2(c, codec, &o);
 	av_dict_free(&o);
 	if (err < 0) { avcodec_free_context(&c); return err; }
@@ -148,7 +161,7 @@ func averr(code C.int) error {
 }
 
 // encoders in the order tried, when asked for "auto" or one this PC lacks.
-var encoders = []string{"h264_nvenc", "h264_amf", "h264_qsv", "h264_mf"}
+var encoders = []string{"h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "h264_mf_sw"}
 
 var chosen string // the one that worked, kept for the next (quality ladder) open
 

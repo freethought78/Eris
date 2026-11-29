@@ -70,7 +70,8 @@ link, and you join as a new member.
   see it full size), audio and videos play in it, and other files get a *Save* button.
 - **Right-click** in a text box for cut, copy, paste and spelling suggestions (or to add a
   word to the dictionary); elsewhere to copy text, links and pictures.
-- What you've typed but not sent stays with its room while you look at another.
+- What you've typed but not sent stays with its room while you look at another. Above the
+  box, you see who's typing in the room.
 - **Replies and reactions:** point at a message for ↩ (reply) and ☺ (react; *More
   reactions* for the rest), or right-click it for those, copying, editing and deleting. A reply shows what it answers; click that to
   jump to it. Click a reaction to add yours, or take it back.
@@ -86,20 +87,23 @@ link, and you join as a new member.
   them (there, under a room's voice, or a direct message) for the same as a menu.
 - **Direct messages:** from someone's card or menu, **Message**.
   Only the two of you can see it, not even the server's owner. It's listed under *Direct
-  messages*, and its voice works like a room's, so double-click it to call.
+  messages*, and its voice works like a room's, so double-click it to call. Right-click it
+  and **Close conversation** to take it off your list (on every PC); it comes back when
+  either of you writes in it again.
 - **Whisper:** from someone's menu, **Whisper...**: a private message that makes a soft sound
   for them. Private messages to you sound like that, and mentions chime (unless you're
   looking at them; Settings, Voice & video turns sounds off).
 - **Calls:** from someone's menu or card, **Call**: a private room for the two of you opens
-  (it disappears when you've both left) and they hear their ringtone, with **Accept** or
-  **Decline**. Add more people from the room's ⚙. Your ringtone (what you hear when called)
+  (it disappears a minute after you've both left its call) and they hear their ringtone,
+  with **Accept** or **Decline** (joining the room's call by hand answers it too). Add more people from the room's ⚙. Your ringtone (what you hear when called)
   is in Settings, Voice & video: try the built-in ones, or choose a sound file of your own.
 - **Emoji:** 😀 beside **Send** opens them all, with search. The ★ tab is the server's own
   emoji: anyone can add a picture (any size, moving GIFs too) and use it as `:name:` in
   messages and as a reaction. Right-click yours to remove it (the owner and admins can
   remove any).
 - **YouTube links** show the video's picture; click ▶ to play it right in the chat.
-- Links open in your browser. A dot next to a room means there's something new in it.
+- Links open in your browser; a server's join link (`eris://...`) offers to add that
+  server to your list instead. A dot next to a room means there's something new in it.
 
 ## Talking, cameras and sharing your screen
 
@@ -140,6 +144,10 @@ link, and you join as a new member.
   **Standard** only takes out steady hum and uses the least of your PC. **Off** sends your
   microphone as it is: for a good microphone, an instrument, or a noise filter you already
   use (NVIDIA Broadcast, NoiseTorch...).
+- **Watching:** next to someone sharing their screen, under the room, click the screen icon
+  to watch it.
+- **Even out voices** (Settings, Voice & video; on by default) brings quiet and loud people
+  closer to the same loudness, before each person's own volume.
 - Click someone's name under the room to change how loud they are, from silent to 300%
   (just for you; a limiter keeps loud moments from crackling).
 
@@ -159,6 +167,7 @@ link, and you join as a new member.
 
 - **Voice & video:** your microphone, speakers and camera, how your voice is sent, noise
   reduction, ringtone and sounds.
+- **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Streaming:** how you play someone's game: **through the call** (the default) or by a
   **direct link** between your PCs (see Playing together).
 - **Your server (this PC):** host a server on this PC (see below).
@@ -180,29 +189,44 @@ The server comes with the app, on Linux and Windows.
 2. Copy the **join link** there and give it to your friends. The first time, press
    **Join it** yourself: the **owner code** is filled in, and whoever joins with it first
    becomes the owner.
-3. Your friends need to reach your PC: forward **TCP 7300** and, for voice, cameras and
-   screen sharing, **UDP 7301** on your router to it (and, for Play Together, **UDP 7401**),
-   or put it in your router's DMZ. On Windows, the first time, Windows asks whether to let
-   the server (and LiveKit, for voice) use the network: allow it, for private and public
-   networks.
+3. Your friends need to reach your PC. The server asks your router to let them in (UPnP or
+   NAT-PMP, which most home routers have on), and puts your internet address in the join
+   link; the *Router* line on its page says whether that worked. If it didn't (UPnP is off
+   in the router, or your provider shares one internet address among many homes), forward
+   **TCP 7300** and, for voice, cameras and screen sharing, **UDP 7301** on your router to
+   your PC (and, for the Play Together direct link, **UDP 7401**), or put it in your
+   router's DMZ. On Windows, the first time, Windows asks whether to let the server (and
+   LiveKit, for voice) use the network: allow it, for private and public networks.
+   **Address** on the same page sets what the join link points to: leave it empty for your
+   internet address, or give a dynamic DNS name (like `myname.ddns.net`) that keeps working
+   when your address changes.
 4. **Turn your VPN off while you host.** A VPN blocks the connections your friends make to
    your PC, so with it on nobody can join your server or your Play Together stream.
    (Joining other people's servers, talking and watching work with a VPN on.)
 
+**Roles** (Settings, **Roles**), as on Discord: what members may do. Every member has the
+**everyone** role (sending messages, files, reactions, making rooms, joining calls,
+speaking, cameras and sharing, to start with); make more roles with a name, a colour and
+permissions (managing messages, rooms, tables and emoji, removing, banning, managing roles,
+mentioning @everyone, and **Administrator**, which is everything), and give them from
+someone's menu or card (**Roles...**). A member's name takes their highest role's colour.
+Nobody gives a permission they don't have themselves, and Administrator is the owner's to
+give. Per-room permissions are planned.
+
 **Members:** as owner, click someone in the members list to **Make admin** (or back to
-member). The owner and admins can **Remove** someone (they can join again with the link, as
-a new member) or **Ban** them (they can't join again from their internet address); admins
-can remove members but not other admins. The same people can **change someone's
-picture** from their card. **Bans...** under the members list shows who's
-banned, to lift a ban.
+member; an admin is the same as an Administrator role). Those allowed can **Remove** someone
+(they can join again with the link, as a new member) or **Ban** them (they can't join again
+from their internet address); only the owner removes administrators. Administrators can
+**change someone's picture** from their card. **Bans...** under the members list shows
+who's banned, to lift a ban.
 
 As owner, **Settings, Server: (name)** also sets the server's **icon**, which everyone sees in
 their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
 it or makes it private.
 
 **Rooms (everyone):** anyone can add a room with **+**; it's theirs (its ⚙ changes it and
-who's allowed in), and rooms members make disappear once everyone has left (the owner and
-admins choose that per room, for a game night or a call). Private rooms are listed under
+who's allowed in), and rooms members make disappear a minute after everyone has left its
+call (those who manage rooms choose that per room, for a game night or a call). Private rooms are listed under
 *Private*, and a members-list room is only shown to the people on its list, with who's
 allowed in listed under it (grey while they're not in the call).
 
@@ -220,8 +244,9 @@ days.
 
 ## The table: cards and dice
 
-Every room has a table for board and card games: press **🎲 Table** at the top of the
-room (the message box stays below it, to talk while playing). Everyone in the room can play
+A room can have a table for board and card games. Its owner (or anyone who manages tables)
+puts one in with **＋ Table** at the top of the room; then everyone presses **🎲 Table** to
+see it (the message box stays below it, to talk while playing). Everyone in the room can play
 on it, and it's kept, so a game can carry on another night. The table doesn't know any
 game's rules: you play by the rules you agree on, as at a real table.
 
@@ -239,8 +264,9 @@ game's rules: you play by the rules you agree on, as at a real table.
 - **Dice:** double-click (or R) to roll; everyone sees who rolled what.
 - **Keys:** F turn over, R roll, Q and E turn (by the **Turn by** steps at the top: 90° down
   to 5°), Delete, WASD look around, + and - zoom, C (or **Centre**) to see everything.
-- **Resetting the table** (right-click it) clears everything for everyone: the room's
-  owner, the server's owner and admins can.
+- **Resetting the table** (right-click it) clears everything for everyone; **Remove the
+  table** takes it out of the room, and adding one again gives a fresh table. The room's
+  owner and those who manage tables can do both.
 - You see everyone's pointer moving on the table.
 
 ## Playing together
@@ -270,11 +296,14 @@ encoded on your graphics card at full frame rate, for playing together.
   diagnostics, so they can be compared.
 - **On Windows:** players' controllers need **ViGEmBus**, a free driver that makes them look
   like Xbox controllers to games. Install it once from
-  https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). For now,
-  players on the direct link don't hear the game from a Windows host (in a call they do),
-  and Windows asks once to let Play Together use the network.
+  https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). Windows
+  asks once to let Play Together use the network.
 - **Sound:** players and spectators hear your game and everything else your PC plays,
-  except Eris itself: the call's voices are left out, so nobody hears themselves.
+  except Eris itself: the call's voices are left out, so nobody hears themselves (on
+  Windows this needs Windows 10 version 2004 or later, or Windows 11).
+- **Controllers:** a player's controller is read by Eris itself (Xbox controllers, and
+  others through Steam or DS4Windows, on Windows; most controllers on Linux), whichever
+  they used last if several are plugged in.
 
 ---
 

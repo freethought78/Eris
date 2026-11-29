@@ -246,7 +246,10 @@ func (lk *liveKit) enabled() (bool, string) {
 // whole-screen shares, encoded on the graphics card): its own participant,
 // "<id>~live", which the app shows as the member's share, not as a person.
 // It publishes the picture and takes players' controllers over data.
-func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration, live bool) (string, error) {
+//
+// sources are what it may send ("microphone", "camera", "screen_share",
+// "screen_share_audio"): what the member's roles allow (perms.go).
+func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration, live bool, sources []string) (string, error) {
 	if lk.secret == "" {
 		return "", errors.New("voice is off")
 	}
@@ -263,7 +266,7 @@ func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration, live bool) (
 		"exp":  now.Add(ttl).Unix(),
 		"video": map[string]any{
 			"room": voiceRoom(roomID), "roomJoin": true,
-			"canPublish": true, "canSubscribe": !live, "canPublishData": true,
+			"canPublish": len(sources) > 0, "canPublishSources": sources, "canSubscribe": !live, "canPublishData": true,
 		},
 	}
 	return signJWT(claims, lk.secret)
@@ -308,7 +311,16 @@ func voiceRoutes(mux *http.ServeMux, store *Store, lk *liveKit) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "voice is off on this server (" + why + ")"})
 			return
 		}
-		t, err := lk.token(m, id, 6*time.Hour, r.URL.Query().Get("live") == "1")
+		live := r.URL.Query().Get("live") == "1"
+		if !store.can(m, PermConnect) || (live && !store.can(m, PermShare)) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "your roles don't let you do that in calls here"})
+			return
+		}
+		sources := store.voiceSources(m)
+		if live {
+			sources = []string{"screen_share", "screen_share_audio"}
+		}
+		t, err := lk.token(m, id, 6*time.Hour, live, sources)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return

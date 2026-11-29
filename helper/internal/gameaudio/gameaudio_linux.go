@@ -14,6 +14,7 @@ package gameaudio
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -59,7 +60,7 @@ func Start(exclude func(pid int) bool) (*Capture, error) {
 	}
 	removeLeftovers()
 	def := map[string]string{"sink": defaultDev("sink"), "source": defaultDev("source")}
-	out, err := exec.Command("pactl", "load-module", "module-null-sink", "sink_name="+sinkName,
+	out, err := quick("pactl", "load-module", "module-null-sink", "sink_name="+sinkName,
 		"sink_properties='device.description=Eris-game-sound-capture "+lowPriority+"'", "rate=48000", "channels=2").Output()
 	if err != nil {
 		return nil, fmt.Errorf("making the game sound sink: %v", err)
@@ -67,7 +68,7 @@ func Start(exclude func(pid int) bool) (*Capture, error) {
 	c := &Capture{exclude: exclude, modules: []string{strings.TrimSpace(string(out))}, stop: make(chan struct{}), failed: map[[2]int]bool{}}
 	// The same sound as an ordinary input device, for the Eris app (its
 	// share for spectators): Chromium doesn't list "monitor" devices.
-	if out, err := exec.Command("pactl", "load-module", "module-remap-source", "master="+sinkName+".monitor",
+	if out, err := quick("pactl", "load-module", "module-remap-source", "master="+sinkName+".monitor",
 		"source_name="+sinkName+"_source", "source_properties='device.description=Eris-game-sound "+lowPriority+"'").Output(); err == nil {
 		c.modules = append(c.modules, strings.TrimSpace(string(out)))
 	} else {
@@ -114,7 +115,7 @@ func (c *Capture) Stop() {
 			c.rec.Wait()
 		}
 		for i := len(c.modules) - 1; i >= 0; i-- {
-			exec.Command("pactl", "unload-module", c.modules[i]).Run()
+			quick("pactl", "unload-module", c.modules[i]).Run()
 		}
 	})
 }
@@ -124,14 +125,14 @@ func (c *Capture) Stop() {
 func (c *Capture) keepDefaults() {
 	for kind, was := range c.defaults {
 		if now := defaultDev(kind); was != "" && now != was && strings.HasPrefix(now, sinkName) {
-			exec.Command("pactl", "set-default-"+kind, was).Run()
+			quick("pactl", "set-default-"+kind, was).Run()
 			log.Printf("game sound: put the default %s back to %s", kind, was)
 		}
 	}
 }
 
 func defaultDev(kind string) string {
-	out, err := exec.Command("pactl", "get-default-"+kind).Output()
+	out, err := quick("pactl", "get-default-"+kind).Output()
 	if err != nil {
 		return ""
 	}
@@ -140,7 +141,7 @@ func defaultDev(kind string) string {
 
 // removeLeftovers unloads devices left by an earlier run that ended badly.
 func removeLeftovers() {
-	out, err := exec.Command("pactl", "list", "short", "modules").Output()
+	out, err := quick("pactl", "list", "short", "modules").Output()
 	if err != nil {
 		return
 	}
@@ -148,7 +149,7 @@ func removeLeftovers() {
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
 		if len(f) >= 3 && (f[1] == "module-null-sink" || f[1] == "module-remap-source") && strings.Contains(sc.Text(), sinkName) {
-			exec.Command("pactl", "unload-module", f[0]).Run()
+			quick("pactl", "unload-module", f[0]).Run()
 		}
 	}
 }
@@ -177,7 +178,7 @@ func prop(o pwObject, k string) string {
 // link connects every program's output (not excluded) to the sink, channel
 // by channel (FL to FL, FR to FR; mono to both), as well as where it plays.
 func (c *Capture) link() {
-	out, err := exec.Command("pw-dump").Output()
+	out, err := quick("pw-dump").Output()
 	if err != nil {
 		return
 	}
@@ -186,7 +187,7 @@ func (c *Capture) link() {
 		return
 	}
 	for _, p := range plan(objs, c.exclude) {
-		if err := exec.Command("pw-link", strconv.Itoa(p[0]), strconv.Itoa(p[1])).Run(); err != nil && !c.failed[p] {
+		if err := quick("pw-link", strconv.Itoa(p[0]), strconv.Itoa(p[1])).Run(); err != nil && !c.failed[p] {
 			c.failed[p] = true
 			log.Printf("game sound: linking port %d: %v", p[0], err)
 		}
@@ -273,4 +274,17 @@ func ProcessTree(root int) func(pid int) bool {
 		}
 		return false
 	}
+}
+
+// StartExcluding begins capturing everything but process root and its
+// children (as on Windows).
+func StartExcluding(root int) (*Capture, error) { return Start(ProcessTree(root)) }
+
+// quick runs a PipeWire tool with a time limit: if PipeWire stops answering
+// (it crashed on a tester's PC as a screen share started: Dev Notes #106),
+// a hung tool mustn't hold up the stream; only the sound is lost.
+func quick(name string, args ...string) *exec.Cmd {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	time.AfterFunc(6*time.Second, cancel)
+	return exec.CommandContext(ctx, name, args...)
 }

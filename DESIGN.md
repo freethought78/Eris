@@ -113,11 +113,25 @@ Host on the PC that runs it, Server for the owner from anywhere. The server upda
 (hourly, restarting when nobody is streaming, or at once when asked); the app follows its
 servers' versions. See app/README.md, "Hosting a server".
 
+**The router (2026-11-28, Dev Notes #99):** on start the server asks the router to forward
+its TCP and UDP ports (UPnP IGD, or NAT-PMP; server/nat.go), an hour at a time, renewed
+every 20 minutes and removed on stop, and takes the internet address the router reports for
+the join link and LiveKit's node address. No relay (the user's choice). Development builds
+don't, so tests never touch a real router.
+
 **Ports:** one TCP port (default `7300`) for HTTP and WebSocket, including LiveKit's
 signalling, which eris-server proxies. One UDP port (default `7301`) for all media, using
 LiveKit's single-port mode. The host forwards those two ports. That's all.
 
 ### 3.2 Identity and roles
+
+*Roles and permissions (2026-11-28, Dev Notes #81-82):* Discord-style roles (server/perms.go):
+an "everyone" role every member has, plus named, coloured roles with permission bits
+(messages, files, reactions, @everyone, rooms, tables, emoji, calls: join, speak, camera,
+share; remove, ban, roles; Administrator). The owner and the older "admin" role count as
+Administrator. Permissions are checked on the server (messages, rooms, tables, emoji,
+moderation, and LiveKit tokens' `canPublishSources`). Nobody grants what they lack;
+Administrator is the owner's. Per-room overrides are the next layer.
 
 - **Joining:** the first time you join, you give the server password (if it has one) and a
   display name. The server answers with a random **member token**. The app stores it in
@@ -271,7 +285,9 @@ The point of Eris owning voice: the stream's audio is everything on the PC **exc
 itself**.
 
 - **Windows:** capture all system audio while excluding Eris's process tree, using Windows'
-  process loopback capture. Microsoft documents it for Windows 11 (build 20348 and later);
+  process loopback capture. *Built 2026-11-28* (helper/internal/gameaudio, after Chromium's
+  `restrictOwnAudio` turned out not to work on a tester's PC: Dev Notes #71). The helper
+  publishes it into the call itself; the app's own capture is only the fallback. Microsoft documents it for Windows 11 (build 20348 and later);
   it's reported to work on recent Windows 10 too, which Phase 3 must confirm. On a system
   without it, Go Live falls back to full system audio with a warning. Needs a small piece of
   Windows-specific code, because FFmpeg can't do this.

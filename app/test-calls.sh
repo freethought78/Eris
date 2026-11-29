@@ -17,7 +17,8 @@ cleanup() { for p in "${pids[@]}"; do kill $p 2>/dev/null; done; sleep 1; for p 
 trap cleanup EXIT
 portfree
 $R/server/bin/eris-server -addr 127.0.0.1:7398 -media-port 7322 -data $T/data -no-update-check > $T/server.log 2>&1 & pids+=($!)
-sleep 1
+# Until it has printed its owner code (a fixed second wasn't always enough).
+for i in $(seq 1 60); do grep -q "Owner code" $T/server.log 2>/dev/null && break; sleep 0.25; done
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//')
 LINK="127.0.0.1:7398#$FP"
