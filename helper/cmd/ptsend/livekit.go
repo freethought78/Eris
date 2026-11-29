@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,6 +98,28 @@ type lkPub struct {
 	started time.Time
 	frames  int64
 	bytes   int64
+
+	// Steady jitter isn't congestion: each watcher's usual smoothing wait,
+	// so only a wait that grows counts as trouble (a tester whose connection
+	// always waited ~94 ms got 46 needless cuts in 12 minutes).
+	jb   map[string][]float64
+	jbAt map[string]time.Time // the report last counted, per watcher
+	// What the encoder really keeps up with: frames made over the last few
+	// seconds; a picture size it can't make at full rate is stepped back
+	// from and not tried again for a while (a PC whose encoder made ~48 fps
+	// at 900p flipped between 720p and 900p every half minute).
+	fpsWin   []lkFrames
+	encFPS   float64
+	prevRung lkRung
+	stepUpAt time.Time
+	capH     int
+	capUntil time.Time
+	slowFrom time.Time
+}
+
+type lkFrames struct {
+	at     time.Time
+	frames int64
 }
 
 var lk = &lkPub{players: map[string]*lkPlayer{}, reports: map[string]lkStats{}}
@@ -137,6 +160,9 @@ func (p *lkPub) pick(kbps int, up bool) lkRung {
 		need = lkUpBPP
 	}
 	for _, r := range p.rungs {
+		if p.capH > 0 && r.H > p.capH && time.Now().Before(p.capUntil) {
+			continue // the encoder couldn't keep up at this size lately
+		}
 		if float64(kbps)*1000/float64(r.W*r.H*p.fps) >= need {
 			return r
 		}
@@ -181,6 +207,7 @@ func (p *lkPub) join(url, token, fp, name string) {
 	cb.OnParticipantDisconnected = func(rp *lksdk.RemoteParticipant) {
 		p.mu.Lock()
 		delete(p.reports, rp.Identity())
+		delete(p.jb, rp.Identity())
 		p.mu.Unlock()
 	}
 	room, err := lksdk.ConnectToRoomWithToken(url, token, cb, lksdk.WithAutoSubscribe(false))
@@ -219,6 +246,7 @@ func (p *lkPub) join(url, token, fp, name string) {
 	p.started = time.Now()
 	p.changes = nil
 	p.frames, p.bytes = 0, 0
+	p.jb, p.jbAt, p.fpsWin, p.encFPS, p.capH, p.stepUpAt, p.slowFrom = nil, nil, nil, 0, 0, time.Time{}, time.Time{}
 	p.calm = time.Now()
 	p.mu.Unlock()
 	if _, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
@@ -483,11 +511,34 @@ func (p *lkPub) control(ctx context.Context) {
 		}
 		now := time.Now()
 		p.mu.Lock()
+		// The frame rate the encoder really makes, over the last 3 seconds.
+		p.fpsWin = append(p.fpsWin, lkFrames{now, p.frames})
+		for len(p.fpsWin) > 1 && now.Sub(p.fpsWin[0].at) > 3*time.Second {
+			p.fpsWin = p.fpsWin[1:]
+		}
+		if first := p.fpsWin[0]; now.Sub(first.at) >= 2*time.Second {
+			p.encFPS = float64(p.frames-first.frames) / now.Sub(first.at).Seconds()
+		}
+		made := float64(p.fps)
+		if p.encFPS > 0 {
+			made = min(made, p.encFPS)
+		}
+		if p.jb == nil {
+			p.jb, p.jbAt = map[string][]float64{}, map[string]time.Time{}
+		}
 		var worst string
 		trouble := false
 		for who, s := range p.reports {
 			if now.Sub(s.at) > 3*time.Second {
 				continue
+			}
+			usual := median(p.jb[who])
+			if !s.at.Equal(p.jbAt[who]) { // each report counted once
+				p.jbAt[who] = s.at
+				p.jb[who] = append(p.jb[who], s.JB)
+				if len(p.jb[who]) > 30 {
+					p.jb[who] = p.jb[who][1:]
+				}
 			}
 			bad := ""
 			switch {
@@ -495,9 +546,13 @@ func (p *lkPub) control(ctx context.Context) {
 				bad = fmt.Sprintf("%s loses %.0f%% of packets", who, s.Lost)
 			case s.Freeze > 0:
 				bad = fmt.Sprintf("%s's picture froze", who)
-			case s.JB > 120:
-				bad = fmt.Sprintf("%s's picture waits %.0f ms to smooth out arrival", who, s.JB)
-			case s.FPS > 0 && s.FPS < 0.7*float64(p.fps) && s.Kbps < 0.8*float64(p.kbps):
+			case s.JB > 120 && (len(p.jb[who]) < 10 || s.JB > 1.5*usual+20):
+				// Only a wait that's growing: a steady one is the connection's
+				// jitter, which a lower bitrate doesn't cure.
+				bad = fmt.Sprintf("%s's picture waits %.0f ms to smooth out arrival (usually %.0f)", who, s.JB, usual)
+			case s.FPS > 0 && s.FPS < 0.7*made && s.Kbps < 0.8*float64(p.kbps):
+				// Against what the encoder makes, not the target: a slow
+				// encoder isn't a slow connection.
 				bad = fmt.Sprintf("%s shows only %.0f fps, %.1f Mbps arriving", who, s.FPS, s.Kbps/1000)
 			}
 			if bad != "" {
@@ -505,6 +560,32 @@ func (p *lkPub) control(ctx context.Context) {
 			}
 		}
 		before, rung := p.kbps, p.rung
+		// A picture size the encoder can't make at full rate: back to the
+		// last one, and that size isn't tried again for 3 minutes.
+		slow := p.encFPS > 0 && p.encFPS < 0.85*float64(p.fps)
+		if !slow {
+			p.slowFrom = time.Time{}
+		} else if p.slowFrom.IsZero() {
+			p.slowFrom = now
+		}
+		if slow && now.Sub(p.stepUpAt) < 8*time.Second && now.Sub(p.stepUpAt) >= 3*time.Second && p.prevRung.H > 0 && p.prevRung.H < rung.H {
+			p.capH, p.capUntil = p.prevRung.H, now.Add(3*time.Minute)
+			p.rung = p.prevRung
+			p.note("picture %dx%d -> %dx%d: the encoder makes only %.0f fps at the bigger size", rung.W, rung.H, p.rung.W, p.rung.H, p.encFPS)
+			rung = p.rung
+			p.stepUpAt = time.Time{}
+		} else if slow && now.Sub(p.slowFrom) >= 6*time.Second && rung.H > p.rungs[len(p.rungs)-1].H {
+			for i, r := range p.rungs {
+				if r == rung && i+1 < len(p.rungs) {
+					p.capH, p.capUntil = p.rungs[i+1].H, now.Add(3*time.Minute)
+					p.rung = p.rungs[i+1]
+					p.note("picture %dx%d -> %dx%d: the encoder makes only %.0f fps", rung.W, rung.H, p.rung.W, p.rung.H, p.encFPS)
+					rung = p.rung
+					p.slowFrom = time.Time{}
+					break
+				}
+			}
+		}
 		switch {
 		case trouble:
 			p.calm = now
@@ -523,6 +604,9 @@ func (p *lkPub) control(ctx context.Context) {
 			}
 			p.note("bitrate %.1f -> %.1f Mbps: %s", float64(before)/1000, float64(p.kbps)/1000, worst)
 			if want := p.pick(p.kbps, p.kbps > before); (p.kbps < before && want.H < rung.H) || (p.kbps > before && want.H > rung.H) {
+				if want.H > rung.H {
+					p.prevRung, p.stepUpAt = rung, now
+				}
 				p.rung = want
 				p.note("picture %dx%d -> %dx%d at %d fps", rung.W, rung.H, want.W, want.H, p.fps)
 			}
@@ -535,7 +619,7 @@ func (p *lkPub) control(ctx context.Context) {
 					who = append(who, fmt.Sprintf("%s %.0f fps %.1f Mbps lost %.1f%% wait %.0f ms", id, s.FPS, s.Kbps/1000, s.Lost, s.JB))
 				}
 			}
-			log.Printf("call: %.1f Mbps set, %dx%d; watchers: %s", float64(p.kbps)/1000, p.rung.W, p.rung.H, strings.Join(who, " | "))
+			log.Printf("call: %.1f Mbps set, %dx%d, encoder %.0f fps; watchers: %s", float64(p.kbps)/1000, p.rung.W, p.rung.H, p.encFPS, strings.Join(who, " | "))
 		}
 		p.mu.Unlock()
 	}
@@ -546,4 +630,13 @@ func (p *lkPub) note(format string, a ...any) {
 	line := fmt.Sprintf("%5.1fs ", time.Since(p.started).Seconds()) + fmt.Sprintf(format, a...)
 	p.changes = append(p.changes, line)
 	log.Printf("call: %s", line)
+}
+
+func median(v []float64) float64 {
+	if len(v) == 0 {
+		return 0
+	}
+	c := append([]float64(nil), v...)
+	sort.Float64s(c)
+	return c[len(c)/2]
 }

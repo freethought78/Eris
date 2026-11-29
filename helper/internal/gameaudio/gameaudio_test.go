@@ -63,6 +63,11 @@ func TestCapture(t *testing.T) {
 			t.Skip("no PipeWire tools")
 		}
 	}
+	// A real stream's game sound is going (Eris is live on this PC): the
+	// test would link into the same sound and disturb it, so it waits.
+	if mods, _ := exec.Command("pactl", "list", "short", "modules").Output(); strings.Contains(string(mods), sinkPrefix) {
+		t.Skip("Eris is streaming on this PC; not touching its sound")
+	}
 	out, err := exec.Command("pactl", "load-module", "module-null-sink", "sink_name=eris_test_out", "rate=48000", "channels=2").Output()
 	if err != nil {
 		t.Skip("can't make a test sink: ", err)

@@ -491,6 +491,14 @@
         await until(() => voice.stage?.track)
         await until(() => (voice.stage.track.mediaStreamTrack?.getSettings().width || 0) > 0 || document.querySelector('.stage video')?.videoWidth > 0)
         console.info(`auto test: watching ${s.name}'s screen`)
+        // The stream's own volume (Dev Notes #119): the control opens, and a
+        // new volume sticks.
+        await until(() => [...document.querySelectorAll('.stagebar button')].some((b) => b.textContent.includes('🔊')))
+        ;[...document.querySelectorAll('.stagebar button')].find((b) => b.textContent.includes('🔊')).click()
+        await until(() => document.querySelector('.streamsound'))
+        voice.setStreamVolume(s.id, 2)
+        console.info(`auto test: stream sound control: shown, volume ${Math.round(voice.streamVolume(s.id) * 100)}%`)
+        voice.setStreamVolume(s.id, 1)
         if (voice.stage.game) {
           // The game's sound comes from the host helper's capture device,
           // which Chromium's fake devices (tests) hide: then there's none.

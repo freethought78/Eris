@@ -182,7 +182,9 @@ link, and you join as a new member.
   microphone as it is: for a good microphone, an instrument, or a noise filter you already
   use (NVIDIA Broadcast, NoiseTorch...).
 - **Watching:** next to someone sharing their screen, under the room, click the screen icon
-  to watch it.
+  to watch it. **🔊** on the bar under a stream you watch sets its sound's volume, from
+  silent to 300% (just for you), and can even out its quiet and loud parts (off by
+  default: it suits talk and videos more than games and music).
 - **Even out voices** (Settings, Voice & video; on by default) brings quiet and loud people
   closer to the same loudness, before each person's own volume.
 - Click someone's name under the room to change how loud they are, from silent to 300%

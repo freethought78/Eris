@@ -27,7 +27,12 @@ import (
 	"time"
 )
 
-const sinkName = "eris_game_sound"
+// sinkName is this run's own device: with the process id, so that another
+// helper running at the same time (a test, a dev build, a second share)
+// never removes it as a leftover.
+var sinkName = fmt.Sprintf("%s_%d", sinkPrefix, os.Getpid())
+
+const sinkPrefix = "eris_game_sound"
 
 // lowPriority keeps our devices from becoming the default output or
 // microphone: the host's sound and the call's microphone stay where they are.
@@ -139,7 +144,11 @@ func defaultDev(kind string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// removeLeftovers unloads devices left by an earlier run that ended badly.
+// removeLeftovers unloads devices left by an earlier run that ended badly:
+// only ones named with a process id that no longer runs. Devices of a run
+// that's still going, and those of older versions (named without an id,
+// whose owner can't be told), are left alone: a test once took a live
+// stream's device away this way.
 func removeLeftovers() {
 	out, err := quick("pactl", "list", "short", "modules").Output()
 	if err != nil {
@@ -148,10 +157,37 @@ func removeLeftovers() {
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) >= 3 && (f[1] == "module-null-sink" || f[1] == "module-remap-source") && strings.Contains(sc.Text(), sinkName) {
+		if len(f) < 3 || (f[1] != "module-null-sink" && f[1] != "module-remap-source") {
+			continue
+		}
+		pid := leftoverPID(sc.Text())
+		if pid > 0 && pid != os.Getpid() && !alive(pid) {
 			quick("pactl", "unload-module", f[0]).Run()
 		}
 	}
+}
+
+// leftoverPID: the process id in a device name of ours (0: not ours, or an
+// older one without an id).
+func leftoverPID(line string) int {
+	i := strings.Index(line, sinkPrefix+"_")
+	if i < 0 {
+		return 0
+	}
+	rest := line[i+len(sinkPrefix)+1:]
+	n := 0
+	for _, c := range rest {
+		if c < '0' || c > '9' {
+			break
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+func alive(pid int) bool {
+	_, err := os.Stat(fmt.Sprintf("/proc/%d", pid))
+	return err == nil
 }
 
 type pwObject struct {

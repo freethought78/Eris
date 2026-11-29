@@ -144,6 +144,15 @@
     for (const w of popped.values()) if (!w.closed) w.close() // leaving the room
   })
 
+  // The watched stream's sound panel (Dev Notes #119), closed by clicking elsewhere.
+  let soundOpen = $state(false)
+  $effect(() => {
+    if (!soundOpen) return
+    const close = () => (soundOpen = false)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  })
+
   // Media info on a video (right-click it): live figures, once a second.
   let info = $state(null) // {key, lines}
   let infoTimer = 0
@@ -543,6 +552,15 @@
             <span class="grow"></span>
             <button title="Fullscreen (or double-click)" onclick={() => full(stageEl)}><Maximize size={15} /></button>
             <button title="Pop out into its own window" onclick={() => popOut(big)}>⧉</button>
+            {#if big.kind === 'share' && !big.local && voice.stage}
+              <button title="The stream's sound: volume and evening-out" class:on={soundOpen} onclick={(e) => (e.stopPropagation(), (soundOpen = !soundOpen))}>🔊 {Math.round(voice.streamVolume(voice.stage.id) * 100)}%</button>
+              {#if soundOpen}
+                <div class="streamsound" role="presentation" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+                  <input type="range" min="0" max="3" step="0.05" value={voice.streamVolume(voice.stage.id)} oninput={(e) => voice.setStreamVolume(voice.stage.id, Number(e.target.value))} aria-label="Stream volume" title="Up to 300%; a limiter keeps loud moments from crackling" />
+                  <label><input type="checkbox" checked={!!voice.streamEven[voice.stage.id]} onchange={(e) => voice.setStreamEven(voice.stage.id, e.target.checked)} /> Even out (quiet and loud parts closer together)</label>
+                </div>
+              {/if}
+            {/if}
             {#if big.kind === 'share' && !big.local}<button onclick={() => voice.unwatch()}>Stop watching</button>{/if}
             <button title="Back to small" onclick={() => (focus = 'none')}><Minimize size={15} /></button>
           </div>
@@ -909,4 +927,8 @@
   .info .k { color: #aaa; display: inline-block; min-width: 96px; }
   .typing { height: 16px; line-height: 16px; font-size: 12px; padding: 0 4px; overflow: hidden; }
   .addtable { font-size: 12px; padding: 4px 10px; opacity: 0.8; }
+  .streamsound { position: absolute; bottom: 44px; right: 8px; z-index: 4; display: grid; gap: 8px; width: min(260px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 12px; }
+  .streamsound input[type='range'] { width: 100%; }
+  .streamsound label { display: flex; gap: 6px; align-items: center; }
+  .streamsound label input { width: auto; }
 </style>

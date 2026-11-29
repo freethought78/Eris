@@ -35,11 +35,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown key %q\n", *code)
 		os.Exit(2)
 	}
-	pressed, err := open(k)
+	pressed, desc, err := open(k)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "can't watch keys: %v\n", err)
+		fmt.Fprintf(os.Stderr, "can't watch %s: %v\n", *code, err)
 		os.Exit(1)
 	}
+	fmt.Fprintf(os.Stderr, "watching %s (%s)\n", *code, desc)
 	go func() { // the app closes our stdin to stop us
 		io.Copy(io.Discard, bufio.NewReader(os.Stdin))
 		os.Exit(0)

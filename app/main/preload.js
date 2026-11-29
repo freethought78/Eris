@@ -35,6 +35,11 @@ contextBridge.exposeInMainWorld('eris', {
     ipcRenderer.on('pad-state', h)
     return () => ipcRenderer.removeListener('pad-state', h)
   },
+  onPttNote: (fn) => {
+    const h = (_e, text) => fn(text)
+    ipcRenderer.on('ptt-note', h)
+    return () => ipcRenderer.removeListener('ptt-note', h)
+  },
   onPtt: (fn) => {
     const h = (_e, data) => fn(data.down)
     ipcRenderer.on('ptt', h)

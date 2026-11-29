@@ -36,12 +36,22 @@ pids=()
 # The test server's port, free again: the server runs under a keeper
 # (server/keeper.go) and takes a few seconds to close after it's stopped.
 portfree() { for i in $(seq 1 40); do ss -ltn 2>/dev/null | grep -q ":7399 " || return 0; sleep 0.5; done; }
-cleanup() { for p in "${pids[@]}"; do kill $p 2>/dev/null; done; sleep 1; for p in "${pids[@]}"; do kill -9 $p 2>/dev/null; done; for n in ptsend ptrecv ptclock; do for p in $(pgrep -x $n); do kill $p 2>/dev/null; done; done; portfree; }
+# Only what this test started, with everything those started (the apps'
+# helpers): never other programs of the same name. (It once stopped every
+# "ptsend" on the PC, the owner's own live stream among them.)
+tree() { for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
+cleanup() { local all; all=$(tree "${pids[@]}"); for p in $all; do kill $p 2>/dev/null; done; sleep 1; for p in $all; do kill -9 $p 2>/dev/null; done; portfree; }
 trap cleanup EXIT
+# Not while Eris streams or plays on this PC: the test's helpers would fight
+# it over the game sound and the streaming port.
+if pgrep -x ptsend >/dev/null || pgrep -x ptrecv >/dev/null; then
+  echo "Eris is streaming or playing on this PC (a ptsend or ptrecv runs): not testing now." >&2
+  exit 2
+fi
 # Its own ports (7399, and UDP 7321 for voice), so a real or dev server can run meanwhile.
 portfree # (a run just before may still be closing its server)
 LK=$($R/tools/livekit.sh linux) && cp -f "$LK" $R/server/bin/livekit-server.new && mv -f $R/server/bin/livekit-server.new $R/server/bin/livekit-server
-$R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data > $T/server.log 2>&1 & pids+=($!)
+$R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data -router no -no-update-check > $T/server.log 2>&1 & pids+=($!)
 # Until it has printed its owner code (a fixed second wasn't always enough).
 for i in $(seq 1 60); do grep -q "Owner code" $T/server.log 2>/dev/null && break; sleep 0.25; done
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
@@ -118,7 +128,9 @@ echo "== diagnostics: files for $diagfiles of 2 members; voice stats entries: $v
 # Roles, typing, closing a direct message (Dev Notes #81, #87, #84).
 newer=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: role Testers seen (colour #3fa7d6)\|auto test: someone typing seen\|auto test: DM closed and opened again")
 echo "== a coloured role given, typing seen, a direct message closed and back: $newer of 3"
-if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ]; then
+streamvol=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: stream sound control: shown, volume 200%")
+echo "== stream sound control: $streamvol of 1"
+if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ]; then
   echo "PASS"
   [ -n "${KEEP:-}" ] || rm -rf "$T" # the logs are only kept when it fails (or with KEEP=1)
 else

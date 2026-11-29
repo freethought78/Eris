@@ -85,13 +85,26 @@ function pushToTalk(code) {
   }
   if (!code) return
   const exe = helperExe('eris-keys')
-  if (!fs.existsSync(exe)) return console.error(`push-to-talk: ${exe} is missing`)
+  // What the reader says (the key it watches, or why it can't) goes to the
+  // window too, so it reaches the diagnostics (Dev Notes #114: F7 failed on
+  // a tester's PC and the reason never left it).
+  const note = (t) => send('ptt-note', t)
+  if (!fs.existsSync(exe)) {
+    console.error(`push-to-talk: ${exe} is missing`)
+    return note(`the key reader is missing (${exe})`)
+  }
   const child = spawn(exe, ['-key', code], { stdio: ['pipe', 'pipe', 'pipe'] })
   keys = child
   readline.createInterface({ input: child.stdout }).on('line', (l) => send('ptt', { down: l.trim() === 'down' }))
-  child.stderr.on('data', (d) => console.error(`push-to-talk: ${String(d).trim()}`))
-  child.on('exit', () => {
-    if (keys === child) keys = null
+  readline.createInterface({ input: child.stderr }).on('line', (l) => {
+    console.error(`push-to-talk: ${l}`)
+    note(l)
+  })
+  child.on('exit', (exitCode) => {
+    if (keys === child) {
+      keys = null
+      if (exitCode) note(`the key reader stopped (exit code ${exitCode}) watching ${code}`)
+    }
   })
 }
 ipcMain.handle('push-to-talk', (_e, code) => pushToTalk(typeof code === 'string' ? code : ''))
@@ -113,7 +126,9 @@ function startHelper(role, opts) {
     const s = d.scaleFactor || 1
     const region = `${Math.round(b.width * s)}x${Math.round(b.height * s)}+${Math.round(b.x * s)}+${Math.round(b.y * s)}`
     // A dev build (tools/dev.sh) streams on its own port, so it can run next to the real app.
-    const udpPort = opts.udpPort || (process.env.ERIS_PROFILE === 'dev' ? 7411 : 7401)
+    // Tests (ERIS_PROFILE e2e-...) have their own too, never the real one's.
+    const prof = process.env.ERIS_PROFILE || ''
+    const udpPort = opts.udpPort || (prof === 'dev' ? 7411 : prof.startsWith('e2e') ? 7421 : 7401)
     args.push('-region', region, '-udp-port', String(udpPort))
     if (opts.shareOnly) args.push('-players', '0') // a shared screen: nobody plays
     else args.push('-pad')
@@ -475,7 +490,16 @@ ipcMain.handle('log-tail', (_e, file) => {
   const p = path.resolve(String(file || ''))
   if (!p.startsWith(dir)) return []
   try {
-    return fs.readFileSync(p, 'utf8').split('\n').slice(-300)
+    const lines = fs.readFileSync(p, 'utf8').split('\n')
+    // A crash's reason is at the start of its dump, which a plain tail cut
+    // off (Dev Notes: a Windows helper crashed six times, reasons lost):
+    // keep the log up to the crash, the reason and the crashing goroutine's
+    // first lines, then the end.
+    const at = lines.findIndex((l) => /^(panic: |fatal error: |Exception 0x|SIGSEGV|unexpected fault address)/.test(l))
+    if (at < 0 || lines.length <= 300) return lines.slice(-300)
+    const head = lines.slice(Math.max(0, at - 40), at + 60)
+    const tail = lines.slice(Math.max(at + 60, lines.length - 200))
+    return [...head, ...(tail.length && at + 60 < lines.length - 200 ? ['... (the rest of the crash dump left out) ...'] : []), ...tail]
   } catch {
     return []
   }

@@ -50,6 +50,22 @@ function pick() {
   return null
 }
 
+let active = '' // the reading used last: 'native' or 'browser'
+
+// fromBrowser reads a browser gamepad as [buttons, lx, ly, rx, ry, lt, rt].
+function fromBrowser(g) {
+  let buttons = 0
+  for (const [i, bit] of BITS) if (g.buttons[i]?.pressed) buttons |= bit
+  return [buttons, axis(g.axes[0]), axis(g.axes[1]), axis(g.axes[2]), axis(g.axes[3]), trig(g.buttons[6]), trig(g.buttons[7])]
+}
+
+// used: a button held, a stick off its middle, or a trigger in.
+function used(st) {
+  if (!st) return false
+  const [b, lx, ly, rx, ry, lt, rt] = st
+  return b !== 0 || [lx, ly, rx, ry].some((v) => Math.abs(v) > 8000) || lt > 40 || rt > 40
+}
+
 function fromNative(line) {
   if (line.startsWith('name ')) native = { name: line.slice(5), st: native?.st || [0, 0, 0, 0, 0, 0, 0] }
   else if (line.startsWith('pad ')) native = { name: native?.name || 'controller', st: line.slice(4).split(' ').map(Number) }
@@ -68,22 +84,20 @@ function tick() {
     secondAt = now
     onSecond()
   }
-  let buttons = 0
-  let lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0
-  const g = native ? null : pick()
-  if (native) {
-    ;[buttons, lx, ly, rx, ry, lt, rt] = native.st
-    note(`${native.name} (read natively)`)
-  } else if (g) {
-    note(`${g.id} (read by the browser, mapping "${g.mapping || 'none'}")`)
-    for (const [i, bit] of BITS) if (g.buttons[i]?.pressed) buttons |= bit
-    lx = axis(g.axes[0])
-    ly = axis(g.axes[1])
-    rx = axis(g.axes[2])
-    ry = axis(g.axes[3])
-    lt = trig(g.buttons[6])
-    rt = trig(g.buttons[7])
-  } else note('none found')
+  // Both readings, each tick: the native one (XInput / Linux's joystick
+  // devices) and the browser's. Whichever was used last is sent: a pad
+  // Windows only knows as DirectInput shows in the browser but not in
+  // XInput, where another device may sit idle.
+  const nat = native ? native.st : null
+  const g = pick()
+  const br = g ? fromBrowser(g) : null
+  if (used(br) && !used(nat)) active = 'browser'
+  else if (used(nat)) active = 'native'
+  const src = active === 'browser' && br ? 'browser' : nat ? 'native' : br ? 'browser' : ''
+  let [buttons, lx, ly, rx, ry, lt, rt] = src === 'native' ? nat : src === 'browser' ? br : [0, 0, 0, 0, 0, 0, 0]
+  if (src === 'native') note(`${native.name} (read natively)`)
+  else if (src === 'browser') note(`${g.id} (read by the browser, mapping "${g.mapping || 'none'}")`)
+  else note('none found')
   const key = `${buttons},${lx},${ly},${rx},${ry},${lt},${rt}`
   if (key === last && now - lastSent < 100) return
   last = key
@@ -108,6 +122,7 @@ export function startPads(helperIdentity, second) {
   stopPads()
   native = null
   source = ''
+  active = ''
   offNative = window.eris.onPadState?.(fromNative) || null
   window.eris.padReader?.(true)
   to = helperIdentity

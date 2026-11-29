@@ -13,10 +13,11 @@ for d in :95 :96; do
 done
 pids=()
 portfree() { for i in $(seq 1 40); do ss -ltn 2>/dev/null | grep -q ":7398 " || return 0; sleep 0.5; done; }
-cleanup() { for p in "${pids[@]}"; do kill $p 2>/dev/null; done; sleep 1; for p in "${pids[@]}"; do kill -9 $p 2>/dev/null; done; portfree; rm -rf ~/.config/Eris-calls-host ~/.config/Eris-calls-player; }
+tree() { for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
+cleanup() { local all; all=$(tree "${pids[@]}"); for p in $all; do kill $p 2>/dev/null; done; sleep 1; for p in $all; do kill -9 $p 2>/dev/null; done; portfree; rm -rf ~/.config/Eris-calls-host ~/.config/Eris-calls-player; }
 trap cleanup EXIT
 portfree
-$R/server/bin/eris-server -addr 127.0.0.1:7398 -media-port 7322 -data $T/data -no-update-check > $T/server.log 2>&1 & pids+=($!)
+$R/server/bin/eris-server -addr 127.0.0.1:7398 -media-port 7322 -data $T/data -no-update-check -router no > $T/server.log 2>&1 & pids+=($!)
 # Until it has printed its owner code (a fixed second wasn't always enough).
 for i in $(seq 1 60); do grep -q "Owner code" $T/server.log 2>/dev/null && break; sleep 0.25; done
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')

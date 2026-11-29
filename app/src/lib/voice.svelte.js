@@ -63,6 +63,12 @@ class Voice {
   // Even out voices (Dev Notes #89): quiet and loud people come out about
   // as loud, before each person's own volume (up to 300%).
   evenOut = $state(store.get('evenOut', true))
+  // Each stream's sound (a share's or a game's), by its member (Dev Notes
+  // #119): its own volume, up to 300%, and evening-out, off unless asked
+  // (it flattens a game's or music's loud and quiet moments).
+  streamVolumes = $state(store.get('streamVolumes', {}))
+  streamEven = $state(store.get('streamEven', {}))
+  #streamTracks = new Map() // track sid -> {track, owner}: streams' sound, to re-plug
   #voiceTracks = new Map() // track sid -> track: voices, to re-plug when evenOut changes
   // How your voice goes out: 'voice' (whenever you speak, above
   // `sensitivity` dB) or 'ptt' (push-to-talk: while `pttKey` is held).
@@ -96,6 +102,9 @@ class Voice {
   constructor() {
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     platform.onPtt?.((down) => this.setPtt(down))
+    // The key reader's own words (which key codes it watches, or why it
+    // can't), for the diagnostics.
+    platform.onPttNote?.((t) => console.info(`push-to-talk: ${t}`))
     const key = (down) => (e) => {
       if (this.#keyed() && e.code === this.pttKey && !e.repeat) this.setPtt(down)
     }
@@ -756,14 +765,17 @@ class Voice {
     if (track.kind === Track.Kind.Audio && pub.source === Track.Source.Microphone) this.#meter(track.sid, p.identity, track.mediaStreamTrack)
     if (track.kind === Track.Kind.Audio) {
       const isVoice = pub.source === Track.Source.Microphone
+      const owner = baseOf(p.identity)
       if (isVoice) this.#voiceTracks.set(track.sid, track)
-      this.#plug(track, isVoice)
+      else this.#streamTracks.set(track.sid, { track, owner })
+      this.#plug(track, isVoice ? this.evenOut : !!this.streamEven[owner])
       const el = track.attach()
       el.muted = this.deafened
       this.#container().appendChild(el)
       this.#audio.set(track.sid, el)
       this.hearing = this.#audio.size
-      p.setVolume(this.volume(p.identity))
+      if (isVoice) p.setVolume(this.volume(p.identity))
+      else p.setVolume(this.streamVolume(owner), Track.Source.ScreenShareAudio)
     }
     this.#refresh()
   }
@@ -771,10 +783,10 @@ class Voice {
   // #plug sets a received sound's chain, before its person's volume: voices
   // are evened out (when on), and everything gets a limiter, which leaves
   // normal sound alone and holds peaks below clipping.
-  #plug(track, isVoice) {
+  #plug(track, level) {
     if (!this.#ctx || !track.setWebAudioPlugins) return
     const nodes = []
-    if (isVoice && this.evenOut) {
+    if (level) {
       // A slow, gentle compressor brings loud voices down, then a fixed lift
       // brings quiet ones up: speech ends up near the same loudness.
       const lev = this.#ctx.createDynamicsCompressor()
@@ -800,11 +812,30 @@ class Voice {
   setEvenOut(on) {
     this.evenOut = on
     store.set('evenOut', on)
-    for (const t of this.#voiceTracks.values()) this.#plug(t, true)
+    for (const t of this.#voiceTracks.values()) this.#plug(t, on)
+  }
+
+  streamVolume(id) {
+    return this.streamVolumes[id] ?? 1
+  }
+
+  // setStreamVolume: a member's stream's sound, 0 to 3 (300%), whichever of
+  // their participants sends it (the app, or their helper on Windows).
+  setStreamVolume(id, v) {
+    this.streamVolumes[id] = v
+    store.set('streamVolumes', $state.snapshot(this.streamVolumes))
+    for (const key of [String(id), String(id) + LIVE]) this.#room?.remoteParticipants.get(key)?.setVolume(v, Track.Source.ScreenShareAudio)
+  }
+
+  setStreamEven(id, on) {
+    this.streamEven[id] = on
+    store.set('streamEven', $state.snapshot(this.streamEven))
+    for (const x of this.#streamTracks.values()) if (x.owner === String(id)) this.#plug(x.track, on)
   }
 
   #unsubscribed(track) {
     this.#voiceTracks.delete(track.sid)
+    this.#streamTracks.delete(track.sid)
     this.#unmeter(track.sid)
     const el = this.#audio.get(track.sid)
     if (el) {
@@ -1012,6 +1043,7 @@ class Voice {
     for (const el of this.#audio.values()) el.remove()
     this.#audio.clear()
     this.#voiceTracks.clear()
+    this.#streamTracks.clear()
     this.#ctx?.close().catch(() => {})
     this.#ctx = null
     this.hearing = 0

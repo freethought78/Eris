@@ -43,15 +43,17 @@ import "C"
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"unsafe"
 )
 
-func open(k key) (func() bool, error) {
+func open(k key) (func() bool, string, error) {
 	if k.x11 == "" {
-		return nil, errors.New("that key can't be watched on Linux yet")
+		return nil, "", errors.New("that key can't be watched on Linux yet")
 	}
 	if C.eris_open() == 0 {
-		return nil, errors.New("no X11 display (Wayland isn't supported yet)")
+		return nil, "", errors.New("no X11 display (Wayland isn't supported yet)")
 	}
 	name := C.CString(k.x11)
 	defer C.free(unsafe.Pointer(name))
@@ -59,7 +61,11 @@ func open(k key) (func() bool, error) {
 	n := C.eris_keycodes(name, codes)
 	if n == 0 {
 		C.free(unsafe.Pointer(codes))
-		return nil, errors.New("this keyboard has no such key")
+		return nil, "", errors.New("this keyboard has no key giving " + k.x11)
 	}
-	return func() bool { return C.eris_down(codes, n) != 0 }, nil
+	var desc []string
+	for _, c := range unsafe.Slice(codes, int(n)) {
+		desc = append(desc, fmt.Sprint(int(c)))
+	}
+	return func() bool { return C.eris_down(codes, n) != 0 }, "X11 keysym " + k.x11 + ", key codes " + strings.Join(desc, " "), nil
 }
