@@ -135,6 +135,14 @@
   $effect(() => {
     voice.setGameShare(stream.live && !!stream.hostConn && voice.conn === stream.hostConn && !!voice.state && voice.state !== 'connecting')
   })
+  // A call that takes turns: your microphone stays closed until you're
+  // first in line, unless you run the room (Dev Notes #60).
+  $effect(() => {
+    const c = voice.conn
+    const r = c?.room(voice.roomId)
+    const line = c?.queues[voice.roomId] || []
+    voice.setHeld(!!(voice.state && r?.mic_queue && !c.runsRoom(r) && line[0] !== c.you?.id))
+  })
   const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w)
   let room = $derived(conn ? conn.rooms.find((r) => r.id === roomSel[conn.entry.address]) || conn.rooms[0] : null)
 
@@ -155,6 +163,10 @@
         incoming = { c, address: entry.address, room: m.room_id, from: m.from, at: Date.now() }
         if (info?.test) console.info(`auto test: call from ${c.member(m.from)?.name} ringing`)
         if (autoAnswer) setTimeout(() => answer(true), 1000)
+      } else if (m.type === 'voice-moved') {
+        if (voice.conn !== c || !voice.state) return // this window isn't in the call
+        voice.join(c, m.room_id)
+        callNote = `${m.by} moved you to #${c.room(m.room_id)?.name || '?'}.`
       } else if (m.type === 'call-declined') callNote = `${c.member(m.from)?.name || 'They'} declined the call.`
     })
     // A direct message opened (from a member's menu): show it.
@@ -459,14 +471,18 @@
       // roll, and that no face it shouldn't see ever reached it.
       const r = c.roomList[0]
       roomSel[c.entry.address] = r.id
-      let say = '', hands = {}, players = [], deck = 0, die = 0, leaks = 0
+      let say = '', rolled = '', hands = {}, players = [], deck = 0, die = 0, leaks = 0, board = 0
+      const pieces = new Map()
       c.on('table', (m) => {
         if (m.say) say = m.say
+        if (m.say?.includes('rolled')) rolled = m.say
         if (m.hands) hands = m.hands
         if (m.players) players = m.players
         for (const v of m.objs || []) {
           if (v.kind === 'deck') deck = v.id
           if (v.kind === 'die') die = v.id
+          if (v.kind === 'board') board = v.id
+          if (v.kind === 'piece') pieces.set(v.id, v)
           if (v.face && !v.up && !v.hand) leaks++
         }
       })
@@ -483,10 +499,24 @@
         await until(() => die)
         c.tableOp(r.id, { op: 'roll', ids: [die] })
         console.info('auto test: table set out, dealt and rolled')
+        // Games step 2: chess set out, a piece moved and the move undone, a
+        // game pack (as from a file) set out.
+        c.tableOp(r.id, { op: 'setup', pack: 'chess', x: 0, y: 700 })
+        await until(() => board && pieces.size >= 32)
+        const p = [...pieces.values()].find((v) => v.text === '♟')
+        const x0 = p.x
+        c.tableOp(r.id, { op: 'move', ids: [p.id], pos: [x0, p.y - 128], on: true })
+        await until(() => pieces.get(p.id).y !== p.y)
+        c.tableOp(r.id, { op: 'undo' })
+        await until(() => say.includes('undid') && pieces.get(p.id).y === p.y && pieces.get(p.id).x === x0)
+        const undid = say
+        c.tableOp(r.id, { op: 'pack', set: { name: 'Test pack', items: [{ kind: 'card', face: 'text:Go to jail', up: true }, { kind: 'note', x: 160, text: 'hi' }] }, x: 0, y: -400 })
+        await until(() => say.includes('Test pack'))
+        console.info(`auto test: games: chess set out (${pieces.size} pieces), a move undone ("${undid === 'Host undid their move'}"), a game pack set out`)
       } else {
         const host = () => c.members.find((m) => m.name !== c.you.name)?.id
-        await until(() => document.querySelectorAll('.hand img').length === 5 && hands[host()] === 5 && say.includes('rolled'))
-        console.info(`auto test: table: 5 cards in my hand, the other holds ${hands[host()]}; "${say}"; faces seen that shouldn't be: ${leaks}`)
+        await until(() => document.querySelectorAll('.hand img').length === 5 && hands[host()] === 5 && rolled)
+        console.info(`auto test: table: 5 cards in my hand, the other holds ${hands[host()]}; "${rolled}"; faces seen that shouldn't be: ${leaks}`)
       }
     }
     if (a.voice) {
@@ -503,6 +533,26 @@
       if (a.camera) {
         await until(() => voice.tiles.some((t) => !t.local))
         console.info(`auto test: seeing ${voice.tiles.filter((t) => !t.local).map((t) => t.name).join(', ')}`)
+      }
+      // The mic queue (Dev Notes #60): the host (the owner) makes the call
+      // take turns; the player's microphone closes until its hand is up
+      // and it's first in line, then it passes on.
+      const qr = c.rooms[0]
+      if (a.queue === 'host') {
+        // The player was made admin earlier (admins can always speak): a member again.
+        const p = c.members.find((m) => m.id !== c.you.id)
+        if (p?.role === 'admin') c.setRole(p.id, 'member')
+        await until(() => c.members.find((m) => m.id === p.id)?.role === 'member')
+        c.updateRoom(qr.id, { name: qr.name, private: qr.private, password: '', allowed: qr.allowed || [], temporary: !!qr.temporary, mic_queue: true })
+        await until(() => c.room(qr.id)?.mic_queue)
+        console.info('auto test: mic queue on')
+      } else if (a.queue === 'player') {
+        await until(() => c.room(qr.id)?.mic_queue && c.you.role === 'member' && voice.held)
+        const held = voice.held && !voice.sending
+        c.raiseHand(qr.id)
+        await until(() => c.queue(qr.id)[0] === c.you.id && !voice.held)
+        console.info(`auto test: mic queue: closed while waiting: ${held}, open when up: ${!voice.held}`)
+        c.queueNext(qr.id)
       }
       if (a.share) {
         await voice.toggleShare()

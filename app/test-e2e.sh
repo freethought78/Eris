@@ -64,11 +64,11 @@ sleep 1
 DISPLAY=:97 $R/helper/bin/ptclock -busy -pattern shapes -noise 128 -w 2560 -h 1440 >/dev/null 2>&1 & pids+=($!)
 cd $R/app
 ERIS_FAKE_MEDIA=1 ERIS_AUTO_SHARE=1 ERIS_PROFILE=e2e-host DISPLAY=:97 npx electron . --no-sandbox --disable-gpu \
-  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"say\":\"hello from Host\",\"expect\":\"hello from Player\",\"voice\":true,\"camera\":true,\"share\":$SHARE,\"live\":true,\"draft\":true,\"expectSocial\":true,\"stageSide\":true,\"table\":\"host\",\"testWith\":\"Player\",\"seconds\":$SECS$HOSTX}" \
+  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"say\":\"hello from Host\",\"expect\":\"hello from Player\",\"voice\":true,\"camera\":true,\"share\":$SHARE,\"live\":true,\"draft\":true,\"expectSocial\":true,\"stageSide\":true,\"table\":\"host\",\"queue\":\"host\",\"testWith\":\"Player\",\"seconds\":$SECS$HOSTX}" \
   > $T/app-host.log 2>&1 & pids+=($!)
 sleep 2
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-player DISPLAY=:98 npx electron . --no-sandbox --disable-gpu \
-  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Player\"},\"say\":\"hello from Player\",\"expect\":\"hello from Host\",\"social\":\"Host\",\"stageSide\":true,\"table\":\"player\",\"voice\":true,\"camera\":true,\"watch\":true$PLAYERX}" > $T/app-player.log 2>&1 & pids+=($!)
+  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Player\"},\"say\":\"hello from Player\",\"expect\":\"hello from Host\",\"social\":\"Host\",\"stageSide\":true,\"table\":\"player\",\"queue\":\"player\",\"voice\":true,\"camera\":true,\"watch\":true$PLAYERX}" > $T/app-player.log 2>&1 & pids+=($!)
 for i in $(seq 1 $((SECS + 70))); do
   n=$(ls $T/data/tests 2>/dev/null | wc -l)
   [ "$n" -ge 2 ] && break
@@ -132,9 +132,13 @@ echo "== diagnostics: files for $diagfiles of 2 members; voice stats entries: $v
 # Roles, typing, closing a direct message (Dev Notes #81, #87, #84).
 newer=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: role Testers seen (colour #3fa7d6)\|auto test: someone typing seen\|auto test: DM closed and opened again")
 echo "== a coloured role given, typing seen, a direct message closed and back: $newer of 3"
+# Games step 2, and the mic queue (Dev Notes #60).
+games=$(grep -c 'auto test: games: chess set out (32 pieces), a move undone ("true"), a game pack set out' $T/logs-host/app.log 2>/dev/null)
+queue=$(grep -c "auto test: mic queue: closed while waiting: true, open when up: true" $T/logs-player/app.log 2>/dev/null)
+echo "== games (chess, undo, a pack): $games of 1; mic queue: $queue of 1"
 streamvol=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: stream sound control: shown, volume 200%")
 echo "== stream sound control: $streamvol of 1"
-if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ]; then
+if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ]; then
   echo "PASS"
   [ -n "${KEEP:-}" ] || rm -rf "$T" # the logs are only kept when it fails (or with KEEP=1)
 else

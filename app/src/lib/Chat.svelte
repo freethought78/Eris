@@ -27,7 +27,7 @@
   // message box stays, to talk while playing.
   let showTable = $state(tableOpen.get(conn.entry.address + '#' + room.id) || false)
   // Tables are put in by the room's owner (Dev Notes #78); one taken away closes.
-  let canChangeRoom = $derived(conn.can('rooms') || conn.can('tables') || room.owner === conn.you?.id)
+  let canChangeRoom = $derived(conn.can('rooms') || conn.canIn('tables', room) || room.owner === conn.you?.id)
   $effect(() => {
     if (!room.table && showTable) {
       showTable = false
@@ -201,7 +201,7 @@
 
   let chat = $derived(conn.chat[room.id])
   let messages = $derived(chat?.messages || [])
-  let staff = $derived(conn.can('messages'))
+  let staff = $derived(conn.canIn('messages', room))
   let uploading = $derived(pending.some((p) => !p.info && !p.error))
 
   // Load the room when it's shown (and after a reconnect cleared it).
@@ -815,7 +815,7 @@
       <div class="row">
         <button class="attach" title={`Attach files (up to ${conn.maxFileMB} MB each)`} onclick={() => picker.click()}>+</button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
-        <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} placeholder={`Message ${title}`}></textarea>
+        <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>

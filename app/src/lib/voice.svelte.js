@@ -186,7 +186,7 @@ class Voice {
     conn.send({ type: 'voice', room_id: roomId })
     console.info(`voice: joined room ${roomId} on ${conn.entry.address}`)
     try {
-      await room.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
+      await room.localParticipant.setMicrophoneEnabled(this.#micOn())
       await this.#applyNoise()
     } catch (err) {
       this.error = `Your microphone couldn't be used (${err.message || err}); you can still listen.`
@@ -215,6 +215,18 @@ class Voice {
     if (this.deafened && !this.muted) this.deafened = false
     await this.#applyMic()
     this.#applyDeafen()
+  }
+
+  // The mic queue (a room whose call takes turns): while it isn't your turn
+  // your microphone stays closed, whatever your mute says (App.svelte sets it).
+  held = $state(false)
+  #micOn() {
+    return !this.muted && !this.deafened && !this.held
+  }
+  async setHeld(on) {
+    if (this.held === on) return
+    this.held = on
+    if (this.state && this.state !== 'connecting') await this.#applyMic()
   }
 
   async toggleDeafen() {
@@ -656,7 +668,7 @@ class Voice {
       const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
       if (!p || p.name !== 'eris-mic') return
       this.micLevel = Math.round(p.level)
-      this.sending = p.open && !this.muted && !this.deafened
+      this.sending = p.open && this.#micOn()
     }, 100)
   }
 
@@ -757,7 +769,7 @@ class Voice {
 
   async #applyMic() {
     try {
-      await this.#room?.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
+      await this.#room?.localParticipant.setMicrophoneEnabled(this.#micOn())
       await this.#applyNoise()
     } catch (err) {
       this.error = `Your microphone couldn't be used (${err.message || err}).`

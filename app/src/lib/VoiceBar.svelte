@@ -25,6 +25,15 @@
 
   let roomName = $derived(voice.conn?.room(voice.roomId)?.name || '')
 
+  // A call that takes turns (Dev Notes #60): your place in the line, your
+  // hand, and passing on.
+  let qRoom = $derived(voice.conn?.room(voice.roomId))
+  let turns = $derived(!!qRoom?.mic_queue && voice.state === 'connected')
+  let line = $derived(turns ? voice.conn.queue(voice.roomId) : [])
+  let place = $derived(line.indexOf(voice.conn?.you?.id)) // -1: hand down
+  let runs = $derived(turns && voice.conn.runsRoom(qRoom))
+  const nth = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th')
+
   // Your status and picture (on this server), from your name.
   function meMenu(e) {
     if (!conn?.you) return
@@ -45,6 +54,18 @@
         </span>
         <span class="room">#{roomName} · {voice.conn?.serverName || ''}</span>
       </div>
+      {#if turns}
+        <div class="turns">
+          <span class="where-q" title="This room's call takes turns: raise your hand, and speak when you're first in line">
+            {place === 0 ? "✋ You're speaking" : place > 0 ? `✋ ${nth(place + 1)} in line` : runs ? 'Taking turns (you can always speak)' : 'Taking turns'}
+            {#if line.length && place !== 0} · {voice.conn.member(line[0])?.name || '?'} speaking{/if}
+          </span>
+          {#if place === 0}<button title="Done: the next in line speaks" onclick={() => voice.conn.queueNext(voice.roomId)}>Done</button>
+          {:else if place > 0}<button title="Lower your hand" onclick={() => voice.conn.lowerHand(voice.roomId)}>Lower</button>
+          {:else}<button title="Raise your hand to speak" onclick={() => voice.conn.raiseHand(voice.roomId)}>✋ Raise</button>{/if}
+          {#if runs && line.length && place !== 0}<button title="Pass the turn on to the next in line" onclick={() => voice.conn.queueNext(voice.roomId)}>Next</button>{/if}
+        </div>
+      {/if}
       <div class="buttons">
         <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={() => voice.toggleMute()}>
           {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
@@ -92,6 +113,9 @@
 <style>
   .bar { margin: 8px -8px 0; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
   .call { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .turns { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+  .where-q { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .turns button { height: 24px; padding: 0 8px; width: auto; font-size: 12px; }
   .where { display: grid; font-size: 12px; min-width: 0; }
   .status { color: var(--warn); font-weight: 600; }
   .status.ok { color: var(--good); }

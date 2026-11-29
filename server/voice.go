@@ -312,11 +312,11 @@ func voiceRoutes(mux *http.ServeMux, store *Store, lk *liveKit) {
 			return
 		}
 		live := r.URL.Query().Get("live") == "1"
-		if !store.can(m, PermConnect) || (live && !store.can(m, PermShare)) {
+		if !store.canIn(m, id, PermConnect) || (live && !store.canIn(m, id, PermShare)) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "your roles don't let you do that in calls here"})
 			return
 		}
-		sources := store.voiceSources(m)
+		sources := store.voiceSources(m, id)
 		if live {
 			sources = []string{"screen_share", "screen_share_audio"}
 		}

@@ -69,6 +69,8 @@ export class Conn {
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
   emoji = $state([]) // the server's own emoji: [{name, file, by}]
+  roomPermList = $state([]) // the permissions a room can change (none: a server from before)
+  queues = $state({}) // room id -> member ids waiting to speak, the speaker first (rooms whose call takes turns)
 
   constructor(entry) {
     this.entry = entry // {address, token, name, pin}
@@ -243,6 +245,17 @@ export class Conn {
     return (admin && this.myPerms & admin.bit) || (this.myPerms & p.bit) === p.bit ? true : false
   }
 
+  // canIn: the same in one room, after its own permissions (a room from a
+  // server before those: as can).
+  canIn(key, r) {
+    if (r?.my_perms === undefined) return this.can(key)
+    if (this.you?.role === 'owner' || this.you?.role === 'admin') return true
+    const p = this.permList.find((x) => x.key === key)
+    if (!p) return false
+    const admin = this.permList.find((x) => x.key === 'admin')
+    return (admin && r.my_perms & admin.bit) || (r.my_perms & p.bit) === p.bit ? true : false
+  }
+
   // A member's colour: their highest coloured role's.
   colorOf(m) {
     if (!m?.roles?.length) return ''
@@ -389,6 +402,34 @@ export class Conn {
     this.send({ type: 'call', to: memberId })
   }
 
+  // The mic queue: raise or lower your hand, pass on (the speaker, or
+  // someone who runs the room), take someone out of the line.
+  raiseHand(roomId) {
+    this.send({ type: 'queue-raise', room_id: roomId })
+  }
+  lowerHand(roomId) {
+    this.send({ type: 'queue-lower', room_id: roomId })
+  }
+  queueNext(roomId) {
+    this.send({ type: 'queue-next', room_id: roomId })
+  }
+  queueRemove(roomId, memberId) {
+    this.send({ type: 'queue-remove', room_id: roomId, id: memberId })
+  }
+  queue(roomId) {
+    return this.queues[roomId] || []
+  }
+  // Whether we run a room: change it, or move people in it (they speak
+  // whenever they like in a room that takes turns, and pass the turn on).
+  runsRoom(r) {
+    return !!r && (this.can('rooms') || r.owner === this.you?.id || this.canIn('move', r))
+  }
+
+  // Moving someone in a call to another room's call (Move members).
+  moveMember(memberId, roomId) {
+    this.send({ type: 'voice-move', id: memberId, room_id: roomId })
+  }
+
   declineCall(roomId, from) {
     this.send({ type: 'call-decline', to: from, room_id: roomId })
   }
@@ -474,6 +515,7 @@ export class Conn {
         this.emoji = m.emoji || []
         this.roles = m.roles || []
         this.permList = m.perm_list || []
+        this.roomPermList = m.room_perm_list || []
         this.myPerms = m.my_perms ?? 0
         this.live = Object.fromEntries((m.live || []).map((l) => [l.member_id, l]))
         this.maxFileMB = m.server?.max_file_mb || 100
@@ -481,6 +523,7 @@ export class Conn {
         this.chat = {} // reloaded when shown: messages may have come and gone while away
         this.voice = Object.fromEntries((m.voice || []).map((v) => [v.member_id, v.room_id]))
         this.voiceOn = !!m.server?.voice
+        this.queues = m.queues || {}
         this.icon = m.server?.icon || ''
         this.loadResults()
         for (const fn of this.#handlers.hello) fn()
@@ -496,6 +539,9 @@ export class Conn {
       case 'rooms':
         this.#setRooms(m.rooms)
         for (const r of m.rooms) if (!r.access) delete this.chat[r.id]
+        break
+      case 'queue':
+        this.queues[m.room_id] = m.queue || []
         break
       case 'roles':
         this.roles = m.roles || []
@@ -530,11 +576,13 @@ export class Conn {
       case 'table-update':
       case 'table-players':
       case 'table-pointer':
+      case 'table-pack':
         for (const fn of this.#handlers.table) fn(m)
         break
       case 'call-started':
       case 'call-incoming':
       case 'call-declined':
+      case 'voice-moved': // someone moved us to another room's call
         for (const fn of this.#handlers.call) fn(m)
         break
       case 'room-created': // ours: show it
