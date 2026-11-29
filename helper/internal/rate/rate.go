@@ -45,6 +45,7 @@ type Report struct {
 	Sent      float64       // kbps the host sent over the same time
 	Gap       time.Duration // longest time with no packet arriving at all
 	Link      float64       // link speed measured from how frames arrive (package pace), kbps; 0 = unknown
+	Lost      int           // packets the player saw go missing during the report (before recovery)
 }
 
 const (
@@ -170,10 +171,10 @@ func stalled(r Report) bool {
 	return r.Gap >= stallGap || r.Delivered < 0.1*r.Sent || (r.Frames == 0 && r.Delivered == 0)
 }
 
-func (c *Controller) average(span time.Duration) (delivered, sent float64, ok bool) {
+func (c *Controller) average(span time.Duration) (delivered, sent float64, lost int, ok bool) {
 	n := len(c.hist)
 	if n == 0 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	from := c.hist[n-1].At.Add(-span)
 	k := 0
@@ -183,12 +184,13 @@ func (c *Controller) average(span time.Duration) (delivered, sent float64, ok bo
 		}
 		delivered += c.hist[i].Delivered
 		sent += c.hist[i].Sent
+		lost += c.hist[i].Lost
 		k++
 	}
 	if k < 3 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
-	return delivered / float64(k), sent / float64(k), true
+	return delivered / float64(k), sent / float64(k), lost, true
 }
 
 // Update takes a report and says whether the rate changed, and why.
@@ -208,7 +210,7 @@ func (c *Controller) Update(r Report) (bool, string) {
 		c.thawUntil = now.Add(thaw)
 		c.thawPrev = -1
 	}
-	delivered, sent, haveRates := c.average(deliverWin)
+	delivered, sent, lost, haveRates := c.average(deliverWin)
 	target := c.cfg.Target
 	if r.Link > 0 {
 		if c.link == 0 {
@@ -234,8 +236,12 @@ func (c *Controller) Update(r Report) (bool, string) {
 		c.overSince = time.Time{}
 	}
 
-	// A link that drops what it can't carry, instead of queueing it.
-	if haveRates && sent > 0 && delivered < shortfall*sent && now.Sub(c.lastCut) >= deliverWin &&
+	// A link that drops what it can't carry, instead of queueing it. Only
+	// with packets really going missing: the two rates are measured on
+	// different clocks over half a second, and reports that arrive bunched
+	// together (seen from a Windows player) made them disagree by half with
+	// nothing lost, cutting a healthy stream from 1440p to 720p.
+	if haveRates && sent > 0 && lost > 0 && delivered < shortfall*sent && now.Sub(c.lastCut) >= deliverWin &&
 		!now.Before(c.thawUntil) {
 		return c.cut(now, r.Behind, delivered, fmt.Sprintf("only %.1f of %.1f Mbps sent is arriving", delivered/1000, sent/1000))
 	}

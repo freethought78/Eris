@@ -1,0 +1,497 @@
+package main
+
+// Publishing into the call (LiveKit): the stream everyone in the call sees,
+// encoded here on the graphics card at full frame rate, instead of the app's
+// own screen capture (encoded by Chromium, in software, at about 15 fps).
+//
+// The helper joins the call as its own participant, "<member>~live" (the
+// server's token says so), and publishes one video track, "game" (Go Live) or "screen" (a shared
+// screen). The app
+// publishes the sound next to it, as it always has. Players the host has let
+// in send their controller over the call's data channel ("eris-pad", the same
+// packets as the direct path), and every watcher reports how the picture
+// arrives ("eris-stats"), which sets the bitrate and picture size: one
+// picture for all, so the slowest watcher sets it.
+//
+// The app drives it over stdio: "livekit" (url, token, fingerprint) joins a
+// call, "livekit-off" leaves it, "allow" lets a player's controller in, and
+// "end" takes it back.
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/livekit/protocol/livekit"
+	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
+
+	"github.com/freethought78/eris/helper/internal/avenc"
+	"github.com/freethought78/eris/helper/internal/mono"
+	"github.com/freethought78/eris/helper/internal/pad"
+)
+
+// lkRung is a picture size for the call's stream; all at the capture rate.
+type lkRung struct{ W, H int }
+
+// lkMinBPP is the fewest bits per pixel a picture size needs to look clean:
+// under it, a smaller picture at the same bitrate looks better (as package
+// ladder does for players).
+const (
+	lkMinBPP  = 0.04
+	lkUpBPP   = 0.05 // ...and a size is only gone back up to with room to spare
+	lkMinKbps = 1500
+)
+
+// lkStats is a watcher's report, about once a second.
+type lkStats struct {
+	Lost   float64 `json:"lost"`   // % of packets lost since the last report
+	FPS    float64 `json:"fps"`    // frames shown per second
+	Kbps   float64 `json:"kbps"`   // video arriving
+	JB     float64 `json:"jb"`     // ms frames wait in the jitter buffer
+	Freeze int     `json:"freeze"` // pictures that froze since the last report
+	Player bool    `json:"player"` // they're playing, not just watching
+	at     time.Time
+}
+
+type lkPlayer struct {
+	pad     virtualPad
+	lastSeq uint32
+	inputs  int
+	since   time.Time
+}
+
+type lkPub struct {
+	ops     sync.Mutex // one join or leave at a time
+	mu      sync.Mutex
+	room    *lksdk.Room
+	track   *lksdk.LocalTrack
+	cancel  context.CancelFunc
+	enc     *avenc.Encoder
+	kbps    int
+	maxKbps int
+	rung    lkRung
+	rungs   []lkRung
+	fps     int
+	lastCut time.Time
+	lastUp  time.Time
+	calm    time.Time // since when no watcher has had trouble
+	reports map[string]lkStats
+	players map[string]*lkPlayer // member id -> their controller
+	changes []string
+	started time.Time
+	frames  int64
+	bytes   int64
+}
+
+var lk = &lkPub{players: map[string]*lkPlayer{}, reports: map[string]lkStats{}}
+
+// lkRungs: the captured size (up to 1440 lines), then 1080p, 900p and 720p.
+func lkRungs() []lkRung {
+	var rs []lkRung
+	add := func(h int) {
+		if h > height {
+			return
+		}
+		w := (width*h/height + 1) &^ 1
+		if len(rs) > 0 && rs[len(rs)-1].H == h {
+			return
+		}
+		rs = append(rs, lkRung{w, h})
+	}
+	add(min(height, 1440))
+	for _, h := range []int{1080, 900, 720} {
+		add(h)
+	}
+	if len(rs) == 0 {
+		rs = []lkRung{{width &^ 1, height &^ 1}}
+	}
+	return rs
+}
+
+// pick is the largest picture the bitrate makes look clean.
+func (p *lkPub) pick(kbps int, up bool) lkRung {
+	need := lkMinBPP
+	if up {
+		need = lkUpBPP
+	}
+	for _, r := range p.rungs {
+		if float64(kbps)*1000/float64(r.W*r.H*p.fps) >= need {
+			return r
+		}
+	}
+	return p.rungs[len(p.rungs)-1]
+}
+
+// pinTLS makes the LiveKit signalling trust only the server's own
+// certificate (its fingerprint, as in the join link), as the app does.
+func pinTLS(fp string) {
+	if fp == "" {
+		return
+	}
+	d := *websocket.DefaultDialer
+	d.TLSClientConfig = &tls.Config{
+		InsecureSkipVerify: true, // checked below, against the pin
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("no certificate")
+			}
+			sum := sha256.Sum256(raw[0])
+			if base64.RawURLEncoding.EncodeToString(sum[:]) != fp {
+				return errors.New("the server's certificate doesn't match its fingerprint")
+			}
+			return nil
+		},
+	}
+	websocket.DefaultDialer = &d
+}
+
+// join connects to a call and starts publishing (replacing an earlier call).
+func (p *lkPub) join(url, token, fp, name string) {
+	if name != "screen" {
+		name = "game"
+	}
+	p.ops.Lock()
+	defer p.ops.Unlock()
+	p.leaveLocked()
+	pinTLS(fp)
+	cb := lksdk.NewRoomCallback()
+	cb.ParticipantCallback.OnDataPacket = p.data
+	cb.OnParticipantDisconnected = func(rp *lksdk.RemoteParticipant) {
+		p.mu.Lock()
+		delete(p.reports, rp.Identity())
+		p.mu.Unlock()
+	}
+	room, err := lksdk.ConnectToRoomWithToken(url, token, cb, lksdk.WithAutoSubscribe(false))
+	if err != nil {
+		log.Printf("call: couldn't join: %v", err)
+		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
+		return
+	}
+	track, err := lksdk.NewLocalTrack(webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
+		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+	}, lksdk.WithRTCPHandler(func(pkt rtcp.Packet) {
+		switch pkt.(type) {
+		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+			p.mu.Lock()
+			if p.enc != nil {
+				p.enc.RequestKeyframe() // someone new is watching, or lost the picture
+			}
+			p.mu.Unlock()
+		}
+	}))
+	if err != nil {
+		room.Disconnect()
+		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
+		return
+	}
+	p.mu.Lock()
+	p.rungs = lkRungs()
+	p.fps = *fps
+	p.maxKbps = *kbps
+	if *maxKbps > 0 {
+		p.maxKbps = *maxKbps
+	}
+	p.kbps = min(p.maxKbps, 8000)
+	p.rung = p.pick(p.kbps, false)
+	p.started = time.Now()
+	p.changes = nil
+	p.frames, p.bytes = 0, 0
+	p.calm = time.Now()
+	p.mu.Unlock()
+	if _, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
+		Name: name, Source: livekit.TrackSource_SCREEN_SHARE, VideoWidth: p.rung.W, VideoHeight: p.rung.H,
+	}); err != nil {
+		room.Disconnect()
+		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.mu.Lock()
+	p.room, p.track, p.cancel = room, track, cancel
+	p.mu.Unlock()
+	log.Printf("call: publishing %dx%d at %d fps, %d kbps, to %s", p.rung.W, p.rung.H, p.fps, p.kbps, room.Name())
+	emit(stdioMsg{Type: "livekit-on", Width: p.rung.W, Height: p.rung.H, FPS: p.fps})
+	go p.stream(ctx)
+	go p.control(ctx)
+}
+
+// leave stops publishing and leaves the call; players' controllers unplug.
+func (p *lkPub) leave() {
+	p.ops.Lock()
+	defer p.ops.Unlock()
+	p.leaveLocked()
+}
+
+func (p *lkPub) leaveLocked() {
+	p.mu.Lock()
+	room, cancel := p.room, p.cancel
+	p.room, p.track, p.cancel = nil, nil, nil
+	players := p.players
+	p.players = map[string]*lkPlayer{}
+	p.reports = map[string]lkStats{}
+	p.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	for id, pl := range players {
+		p.endPlayer(id, pl)
+	}
+	if room != nil {
+		room.Disconnect()
+		emit(stdioMsg{Type: "summary", Summary: p.summary()})
+		log.Printf("call: stopped publishing")
+	}
+}
+
+func (p *lkPub) summary() map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	secs := time.Since(p.started).Seconds()
+	return map[string]any{
+		"mode": "call", "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
+		"video_mbps": float64(p.bytes) * 8 / max(secs, 1) / 1e6,
+		"final_picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "final_rate_kbps": p.kbps,
+		"changes": p.changes,
+	}
+}
+
+// allow lets a member's controller in (the host said yes).
+func (p *lkPub) allow(peer int64) {
+	id := strconv.FormatInt(peer, 10)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.players[id]; !ok {
+		p.players[id] = &lkPlayer{since: time.Now()}
+		log.Printf("call: player %s may use a controller", id)
+	}
+}
+
+// end takes a member's controller back.
+func (p *lkPub) end(peer int64) {
+	id := strconv.FormatInt(peer, 10)
+	p.mu.Lock()
+	pl := p.players[id]
+	delete(p.players, id)
+	p.mu.Unlock()
+	if pl != nil {
+		p.endPlayer(id, pl)
+	}
+}
+
+func (p *lkPub) endPlayer(id string, pl *lkPlayer) {
+	if pl.pad != nil {
+		pl.pad.Close()
+	}
+	peer, _ := strconv.ParseInt(id, 10, 64)
+	log.Printf("call: player %s's controller unplugged (%d inputs)", id, pl.inputs)
+	emit(stdioMsg{Type: "summary", Peer: peer, Summary: map[string]any{
+		"mode": "call", "seconds": time.Since(pl.since).Seconds(), "inputs": pl.inputs,
+	}})
+}
+
+// data takes controllers and watchers' reports.
+func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
+	u, ok := d.(*lksdk.UserDataPacket)
+	if !ok {
+		return
+	}
+	who := params.SenderIdentity
+	switch u.Topic {
+	case "eris-pad":
+		st, err := pad.Unmarshal(u.Payload)
+		if err != nil {
+			return
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		pl := p.players[who]
+		if pl == nil || !*usePad {
+			return // not let in (or taken back)
+		}
+		if st.Seq <= pl.lastSeq && pl.lastSeq-st.Seq < 1<<31 {
+			return // older than what we already applied
+		}
+		pl.lastSeq = st.Seq
+		pl.inputs++
+		if pl.pad == nil {
+			v, err := newPad("Eris Pad")
+			if err != nil {
+				log.Printf("virtual controller: %v", err)
+				emit(stdioMsg{Type: "notice", Error: "The player's controller can't work: " + err.Error()})
+				*usePad = false
+				return
+			}
+			pl.pad = v
+			log.Printf("call: virtual controller plugged in for player %s", who)
+		}
+		if err := pl.pad.Apply(st); err != nil {
+			log.Printf("virtual controller: %v", err)
+		}
+	case "eris-stats":
+		var s lkStats
+		if json.Unmarshal(u.Payload, &s) != nil {
+			return
+		}
+		s.at = time.Now()
+		p.mu.Lock()
+		p.reports[who] = s
+		p.mu.Unlock()
+	}
+}
+
+// stream captures, encodes and publishes until the call ends; a new picture
+// size needs a new encoder.
+func (p *lkPub) stream(ctx context.Context) {
+	for ctx.Err() == nil {
+		p.mu.Lock()
+		r, kbps, fps, track := p.rung, p.kbps, p.fps, p.track
+		p.mu.Unlock()
+		if track == nil {
+			return
+		}
+		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, "h264_nvenc")
+		if err != nil {
+			log.Printf("call: %v", err)
+			emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
+			return
+		}
+		p.mu.Lock()
+		p.enc = enc
+		p.mu.Unlock()
+		log.Printf("call: encoding %dx%d at %d fps", r.W, r.H, fps)
+		frame := time.Second / time.Duration(fps)
+		last := mono.Now()
+		for ctx.Err() == nil {
+			p.mu.Lock()
+			changed := p.rung != r
+			p.mu.Unlock()
+			if changed {
+				break
+			}
+			if err := enc.Grab(); err != nil {
+				log.Printf("call: %v", err)
+				break
+			}
+			au, _, err := enc.Encode()
+			if err != nil {
+				log.Printf("call: %v", err)
+				break
+			}
+			if au == nil {
+				continue
+			}
+			now := mono.Now()
+			d := time.Duration(now - last)
+			last = now
+			if d <= 0 || d > time.Second {
+				d = frame
+			}
+			if err := track.WriteSample(media.Sample{Data: au, Duration: d}, nil); err != nil && !errors.Is(err, context.Canceled) {
+				log.Printf("call: send: %v", err)
+			}
+			p.mu.Lock()
+			p.frames++
+			p.bytes += int64(len(au))
+			p.mu.Unlock()
+		}
+		p.mu.Lock()
+		p.enc = nil
+		p.mu.Unlock()
+		enc.Close()
+	}
+}
+
+// control sets the bitrate from watchers' reports, once a second: down
+// quickly when anyone's picture suffers, up slowly when nobody's has for a
+// while; the picture size follows the bitrate.
+func (p *lkPub) control(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	logT := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		now := time.Now()
+		p.mu.Lock()
+		var worst string
+		trouble := false
+		for who, s := range p.reports {
+			if now.Sub(s.at) > 3*time.Second {
+				continue
+			}
+			bad := ""
+			switch {
+			case s.Lost > 3:
+				bad = fmt.Sprintf("%s loses %.0f%% of packets", who, s.Lost)
+			case s.Freeze > 0:
+				bad = fmt.Sprintf("%s's picture froze", who)
+			case s.JB > 120:
+				bad = fmt.Sprintf("%s's picture waits %.0f ms to smooth out arrival", who, s.JB)
+			case s.FPS > 0 && s.FPS < 0.7*float64(p.fps) && s.Kbps < 0.8*float64(p.kbps):
+				bad = fmt.Sprintf("%s shows only %.0f fps, %.1f Mbps arriving", who, s.FPS, s.Kbps/1000)
+			}
+			if bad != "" {
+				trouble, worst = true, bad
+			}
+		}
+		before, rung := p.kbps, p.rung
+		switch {
+		case trouble:
+			p.calm = now
+			if now.Sub(p.lastCut) >= 2*time.Second && p.kbps > lkMinKbps {
+				p.kbps = max(lkMinKbps, p.kbps*3/4)
+				p.lastCut = now
+			}
+		case now.Sub(p.calm) >= 4*time.Second && now.Sub(p.lastUp) >= 3*time.Second && p.kbps < p.maxKbps:
+			p.kbps = min(p.maxKbps, p.kbps*11/10+100)
+			p.lastUp = now
+			worst = "nobody's picture is suffering"
+		}
+		if p.kbps != before {
+			if p.enc != nil {
+				p.enc.SetKbps(p.kbps)
+			}
+			p.note("bitrate %.1f -> %.1f Mbps: %s", float64(before)/1000, float64(p.kbps)/1000, worst)
+			if want := p.pick(p.kbps, p.kbps > before); (p.kbps < before && want.H < rung.H) || (p.kbps > before && want.H > rung.H) {
+				p.rung = want
+				p.note("picture %dx%d -> %dx%d at %d fps", rung.W, rung.H, want.W, want.H, p.fps)
+			}
+		}
+		if now.Sub(logT) >= 2*time.Second {
+			logT = now
+			var who []string
+			for id, s := range p.reports {
+				if now.Sub(s.at) <= 3*time.Second {
+					who = append(who, fmt.Sprintf("%s %.0f fps %.1f Mbps lost %.1f%% wait %.0f ms", id, s.FPS, s.Kbps/1000, s.Lost, s.JB))
+				}
+			}
+			log.Printf("call: %.1f Mbps set, %dx%d; watchers: %s", float64(p.kbps)/1000, p.rung.W, p.rung.H, strings.Join(who, " | "))
+		}
+		p.mu.Unlock()
+	}
+}
+
+// note logs a change for the summary. Call with p.mu held.
+func (p *lkPub) note(format string, a ...any) {
+	line := fmt.Sprintf("%5.1fs ", time.Since(p.started).Seconds()) + fmt.Sprintf(format, a...)
+	p.changes = append(p.changes, line)
+	log.Printf("call: %s", line)
+}

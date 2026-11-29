@@ -118,6 +118,11 @@ type receiver struct {
 
 	dec    io.WriteCloser // -decoder ffmpeg
 	lib    *avdec.Decoder // -decoder lib
+	// libMu is held while the decoder works; libDone stops it for good at
+	// exit, before SDL and the process go (on Windows, a decode still
+	// running then corrupted memory: exit code 0xC0000374).
+	libMu   sync.Mutex
+	libDone bool
 	ready  chan struct{}  // closed once the decoder is open
 	mu     sync.Mutex
 	fifo   []meta
@@ -513,6 +518,13 @@ func main() {
 	if *signal == "stdio" {
 		emitJSON(map[string]any{"type": "summary", "summary": r.summary(&all, secs, text.String())})
 	}
+	// An orderly end: the connection first (its reading stops), then the
+	// decoder and the game sound, and only then SDL (the deferred calls).
+	pc.Close()
+	r.libMu.Lock()
+	r.libDone = true
+	r.libMu.Unlock()
+	stopSound()
 }
 
 // summary is the player's side of a session, for the app (and a stream
@@ -1094,7 +1106,14 @@ func (r *receiver) frameReady(pkts []*rtp.Packet, rx int64) {
 		r.rxFrames++
 		r.mu.Unlock()
 		f := <-r.pool
+		r.libMu.Lock()
+		if r.libDone {
+			r.libMu.Unlock()
+			r.pool <- f
+			return
+		}
 		pw, ph, ok, err := r.lib.Decode(out, f.data)
+		r.libMu.Unlock()
 		f.w, f.h = pw, ph
 		r.mu.Lock()
 		r.hwFrames, r.swFrames = r.lib.HWFrames, r.lib.SWFrames

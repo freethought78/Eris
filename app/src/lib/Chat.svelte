@@ -13,6 +13,7 @@
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
+  import { mediaInfo } from './mediainfo.js'
   import Avatar from './Avatar.svelte'
   import Table from './Table.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
@@ -134,6 +135,38 @@
     for (const w of popped.values()) if (!w.closed) w.close() // leaving the room
   })
 
+  // Media info on a video (right-click it): live figures, once a second.
+  let info = $state(null) // {key, lines}
+  let infoTimer = 0
+  function toggleInfo(v) {
+    clearInterval(infoTimer)
+    if (info?.key === v.key) return (info = null)
+    let prev = null
+    const read = async () => {
+      const r = await mediaInfo(v.track, prev)
+      prev = r
+      if (r) info = { key: v.key, lines: r.lines }
+      else info = { key: v.key, lines: [['', 'No figures for this video yet.']] }
+    }
+    info = { key: v.key, lines: [] }
+    read()
+    infoTimer = setInterval(read, 1000)
+  }
+  $effect(() => () => clearInterval(infoTimer))
+  $effect(() => {
+    if (info && !videos.some((v) => v.key === info.key)) {
+      clearInterval(infoTimer)
+      info = null
+    }
+  })
+  function videoMenu(e, v) {
+    if (!v.track) return
+    menu.open(e, [
+      { label: info?.key === v.key ? 'Hide media info' : 'Media info', onclick: () => toggleInfo(v) },
+      { label: 'Pop out', onclick: () => popOut(v) },
+    ])
+  }
+
   function full(el) {
     if (document.fullscreenElement) document.exitFullscreen()
     else el?.requestFullscreen()
@@ -191,6 +224,7 @@
     conn.sendMessage(room.id, text, files, replying?.id)
     text = ''
     replying = null
+    for (const p of pending) if (p.thumb) URL.revokeObjectURL(p.thumb)
     pending = []
     atBottom = true
   }
@@ -226,16 +260,19 @@
     }
   }
 
-  // addFiles uploads files and sends them straight away (with whatever is
-  // typed), as one message; a file that fails stays shown with its error.
+  // addFiles uploads files and keeps them above the box (pictures with a
+  // small preview) until you send, so you can add words first (Dev Notes
+  // #66: a pasted picture used to go at once). Enter or Send sends them
+  // with whatever is typed; × takes one off. A file that fails stays shown
+  // with its error.
   async function addFiles(files) {
-    const batch = files.map((f) => ({ key: Math.random(), name: f.name, info: null, error: '' }))
+    const batch = files.map((f) => ({ key: Math.random(), name: f.name, info: null, error: '', thumb: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' }))
     pending = [...pending, ...batch]
+    input?.focus()
     await Promise.all(
       files.map(async (f, i) => {
         try {
           const info = await conn.upload(f)
-          batch[i].info = info
           pending = pending.map((x) => (x.key === batch[i].key ? { ...x, info } : x))
         } catch (err) {
           console.error(`upload failed: ${f.name} (${f.size} bytes): ${err.message}`)
@@ -243,15 +280,6 @@
         }
       }),
     )
-    const ids = batch.filter((b) => b.info).map((b) => b.info.id)
-    if (ids.length) {
-      conn.sendMessage(room.id, text, ids, replying?.id)
-      text = ''
-      replying = null
-      atBottom = true
-    }
-    const sent = new Set(batch.filter((b) => b.info).map((b) => b.key))
-    pending = pending.filter((x) => !sent.has(x.key))
   }
 
   function drop(e) {
@@ -262,7 +290,7 @@
 
   // Pasting files: pictures come with the paste itself; files copied in a
   // file manager arrive as file:// links, which the main process reads
-  // (main/contextmenu.js). The right-click menu's Paste sends them too.
+  // (main/contextmenu.js). The right-click menu's Paste adds them too.
   const asFiles = (list) => list.map((f) => new File([f.data], f.name, { type: f.type }))
   function paste(e) {
     const files = [...(e.clipboardData?.files || [])]
@@ -472,12 +500,20 @@
   const starts = (i) => i === 0 || messages[i - 1].member_id !== messages[i].member_id || messages[i].at - messages[i - 1].at > 5 * 60 * 1000
 </script>
 
+{#snippet infoBox()}
+  <div class="info" role="presentation" onclick={() => toggleInfo({ key: info.key })}>
+    {#each info.lines as [k, val]}<div><span class="k">{k}</span> {val}</div>{/each}
+  </div>
+{/snippet}
+
 {#snippet media()}
     <div class="media" class:inside={side}>
       <button class="sidebtn" title={side ? 'Put the videos above the chat' : 'Put the videos beside the chat'} onclick={toggleSide}>{side ? '⬒' : '◨'}</button>
       {#if big}
-        <div class="stage" style="height: {stageH}px" bind:this={stageEl} ondblclick={() => full(stageEl)} role="presentation">
-          <div class="screen" class:mirror={big.mirror} use:attach={big.track}></div>
+        <div class="stage" style="height: {stageH}px" bind:this={stageEl} ondblclick={() => full(stageEl)} oncontextmenu={(e) => videoMenu(e, big)} role="presentation">
+          {#if big.track}<div class="screen" class:mirror={big.mirror} use:attach={big.track}></div>
+          {:else}<div class="noprev"><button onclick={() => voice.previewOwn(true)}>Show preview</button><span class="muted small">Off to spare your graphics card; others see it either way.</span></div>{/if}
+          {#if info?.key === big.key}{@render infoBox()}{/if}
           <div class="stagebar">
             <span>{big.label}</span>
             <span class="grow"></span>
@@ -491,10 +527,15 @@
       {/if}
       <div class="tiles">
         {#each videos.filter((v) => v.key !== big?.key) as v (v.key)}
-          <div class="tile" class:share={v.kind === 'share'}>
-            <button class="pick" title="Click to enlarge, double-click for fullscreen" onclick={() => (focus = v.key)} ondblclick={(e) => full(e.currentTarget.parentElement)}>
-              <div class="video" class:mirror={v.mirror} use:attach={v.track}></div>
-            </button>
+          <div class="tile" class:share={v.kind === 'share'} oncontextmenu={(e) => videoMenu(e, v)} role="presentation">
+            {#if v.track}
+              <button class="pick" title="Click to enlarge, double-click for fullscreen" onclick={() => (focus = v.key)} ondblclick={(e) => full(e.currentTarget.parentElement)}>
+                <div class="video" class:mirror={v.mirror} use:attach={v.track}></div>
+              </button>
+            {:else}
+              <div class="noprev"><button onclick={() => voice.previewOwn(true)}>Show preview</button></div>
+            {/if}
+            {#if info?.key === v.key}{@render infoBox()}{/if}
             <span class="tname">{v.label}</span>
             <button class="tfull" title="Fullscreen" onclick={(e) => full(e.currentTarget.parentElement)}><Maximize size={13} /></button>
             <button class="tfull tpop" title="Pop out into its own window" onclick={() => popOut(v)}>⧉</button>
@@ -692,6 +733,7 @@
         <div class="pending">
           {#each pending as p (p.key)}
             <span class="chip" class:bad={p.error} title={p.error}>
+              {#if p.thumb}<img class="thumb" src={p.thumb} alt="" />{/if}
               {p.error ? '⚠ ' : p.info ? '' : '⏳ '}{p.name}
               <button onclick={() => (pending = pending.filter((x) => x.key !== p.key))}>×</button>
             </span>
@@ -746,7 +788,7 @@
   .sidepane .tiles { flex-wrap: wrap; }
   .resize-x { width: 6px; margin-right: -6px; cursor: ew-resize; flex: none; z-index: 1; }
   .resize-x:hover { background: var(--surface-2); }
-  .stage { background: #000; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; min-height: 140px; }
+  .stage { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; min-height: 140px; }
   /* The whole picture always shows, with bars where its shape differs from
      the space (Discord-style): the video fills the area exactly and fits
      the picture inside it. (As a grid item it took the picture's own
@@ -825,6 +867,7 @@
   .pending { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .chip { background: var(--surface-2); border-radius: 12px; padding: 2px 4px 2px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
   .chip.bad { border: 1px solid var(--highlight); }
+  .chip .thumb { height: 48px; max-width: 96px; object-fit: cover; border-radius: 4px; margin: 2px 2px 2px -6px; }
   .chip button { background: none; border: none; padding: 0 4px; }
   .row { display: flex; gap: 8px; align-items: flex-end; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
   .row textarea { flex: 1; resize: none; max-height: 200px; min-height: 22px; font: inherit; color: var(--text); background: none; border: none; outline: none; padding: 6px 4px; field-sizing: content; }
@@ -835,4 +878,7 @@
   .dropzone { position: absolute; inset: 0; background: rgba(15, 52, 96, 0.85); display: grid; place-items: center; font-size: 18px; border: 2px dashed var(--muted); pointer-events: none; }
   .lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: grid; place-items: center; border: none; border-radius: 0; z-index: 10; }
   .lightbox img { max-width: 92vw; max-height: 92vh; }
+  .noprev { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; }
+  .info { position: absolute; top: 8px; left: 8px; z-index: 3; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 6px; line-height: 1.5; pointer-events: auto; cursor: pointer; }
+  .info .k { color: #aaa; display: inline-block; min-width: 96px; }
 </style>

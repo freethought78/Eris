@@ -33,6 +33,7 @@ export function wsUrl(address) {
 export class Conn {
   static appVersion = '0.0.0'
 
+  seenIp = '' // this PC's address as the server sees it
   status = $state('connecting') // connecting, online, offline, rejected, outdated
   serverVersion = $state('')
   ignoreVersion = false
@@ -400,6 +401,9 @@ export class Conn {
 
   #handle(m) {
     switch (m.type) {
+      case 'address': // where the server sees us from (Go Live offers it to players)
+        this.seenIp = m.ip || ''
+        break
       case 'hello':
         this.status = 'online'
         this.error = ''

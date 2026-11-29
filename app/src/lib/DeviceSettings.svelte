@@ -107,7 +107,22 @@
         <span class="title">Send my voice</span>
         <label class="choice"><input type="radio" name="mode" checked={voice.inputMode === 'voice'} onchange={() => voice.setInputMode('voice')} /> When I speak</label>
         <label class="choice"><input type="radio" name="mode" checked={voice.inputMode === 'ptt'} onchange={() => voice.setInputMode('ptt')} /> Push to talk</label>
-        {#if voice.inputMode === 'voice'}
+        <label class="choice"><input type="radio" name="mode" checked={voice.inputMode === 'ptm'} onchange={() => voice.setInputMode('ptm')} /> When I speak, with a key to mute</label>
+        {#if voice.inputMode !== 'voice'}
+          <div class="ptt">
+            <button onclick={catchKey}>{catching ? 'Press a key...' : keyName(voice.pttKey)}</button>
+            <select value={voice.keyStyle} onchange={(e) => voice.setKeyStyle(e.target.value)} aria-label="How the key works">
+              <option value="hold">Hold it</option>
+              <option value="toggle">Press to switch</option>
+            </select>
+          </div>
+          <span class="muted small hint">
+            {#if voice.inputMode === 'ptt'}{voice.keyStyle === 'hold' ? 'Hold the key to talk' : 'Press the key to start talking, and again to stop'}, even in a game.
+            {:else}{voice.keyStyle === 'hold' ? 'Hold the key to mute yourself for a moment' : 'Press the key to mute, and again to unmute'}, even in a game.{/if}
+            {voice.state && voice.pttDown ? (voice.inputMode === 'ptt' ? 'Talking now.' : 'Muted now.') : ''}
+          </span>
+        {/if}
+        {#if voice.inputMode !== 'ptt'}
           <div class="meter" title="Your microphone's level now; the line is the sensitivity">
             <div class="bar" class:on={voice.sending} style="width: {pct(voice.micLevel)}%"></div>
             <div class="mark" style="left: {pct(voice.sensitivity)}%"></div>
@@ -117,11 +132,6 @@
           {#if !voice.state}
             <button class="test" onclick={() => (voice.testing ? voice.stopMicTest() : voice.startMicTest())}>{voice.testing ? 'Stop the test' : 'Test my microphone'}</button>
           {/if}
-        {:else}
-          <div class="ptt">
-            <button onclick={catchKey}>{catching ? 'Press a key...' : keyName(voice.pttKey)}</button>
-            <span class="muted small hint">Hold it to talk, even in a game. {voice.state ? (voice.pttDown ? 'Talking now.' : '') : ''}</span>
-          </div>
         {/if}
       </div>
       <label>

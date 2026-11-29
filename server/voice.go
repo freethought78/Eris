@@ -241,24 +241,36 @@ func (lk *liveKit) enabled() (bool, string) {
 
 // token is a LiveKit access token for member m in a room's voice: a JWT
 // signed with the server's LiveKit secret.
-func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration) (string, error) {
+//
+// With live, it's for the member's streaming helper instead (Go Live and
+// whole-screen shares, encoded on the graphics card): its own participant,
+// "<id>~live", which the app shows as the member's share, not as a person.
+// It publishes the picture and takes players' controllers over data.
+func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration, live bool) (string, error) {
 	if lk.secret == "" {
 		return "", errors.New("voice is off")
 	}
 	now := time.Now()
+	sub := strconv.FormatInt(m.ID, 10)
+	if live {
+		sub += liveSuffix
+	}
 	claims := map[string]any{
 		"iss":  lk.key,
-		"sub":  strconv.FormatInt(m.ID, 10),
+		"sub":  sub,
 		"name": m.Name,
 		"nbf":  now.Add(-10 * time.Second).Unix(),
 		"exp":  now.Add(ttl).Unix(),
 		"video": map[string]any{
 			"room": voiceRoom(roomID), "roomJoin": true,
-			"canPublish": true, "canSubscribe": true, "canPublishData": true,
+			"canPublish": true, "canSubscribe": !live, "canPublishData": true,
 		},
 	}
 	return signJWT(claims, lk.secret)
 }
+
+// liveSuffix marks a member's streaming helper in a call.
+const liveSuffix = "~live"
 
 func voiceRoom(roomID int64) string { return fmt.Sprintf("room-%d", roomID) }
 
@@ -296,7 +308,7 @@ func voiceRoutes(mux *http.ServeMux, store *Store, lk *liveKit) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "voice is off on this server (" + why + ")"})
 			return
 		}
-		t, err := lk.token(m, id, 6*time.Hour)
+		t, err := lk.token(m, id, 6*time.Hour, r.URL.Query().Get("live") == "1")
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return

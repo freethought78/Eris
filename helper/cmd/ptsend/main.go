@@ -160,6 +160,11 @@ type stdioMsg struct {
 	FPS     int            `json:"fps,omitempty"`
 	Error   string         `json:"error,omitempty"`
 	Summary map[string]any `json:"summary,omitempty"`
+	// "livekit": the call to publish into (livekit.go).
+	URL   string `json:"url,omitempty"`
+	Token string `json:"token,omitempty"`
+	FP    string `json:"fp,omitempty"`
+	Name  string `json:"name,omitempty"` // the track: "game" or "screen"
 }
 
 var stdoutMu sync.Mutex
@@ -223,11 +228,20 @@ func (h *host) serveStdio() {
 		case "end": // the host took this player's controller back
 			log.Printf("ending player %d's session (the host's choice)", m.Peer)
 			h.endPlayer(m.Peer)
+			lk.end(m.Peer)
+		case "livekit": // publish into this call (livekit.go)
+			go lk.join(m.URL, m.Token, m.FP, m.Name)
+		case "livekit-off":
+			go lk.leave()
+		case "allow": // a player in the call may use a controller
+			lk.allow(m.Peer)
 		case "stop":
+			lk.leave()
 			h.endAll()
 			return
 		}
 	}
+	lk.leave()
 	h.endAll()
 }
 
@@ -1037,7 +1051,7 @@ func (s *session) feedback(b []byte) {
 	}
 	before := s.ctl.Kbps()
 	changed, why := s.ctl.Update(rate.Report{At: time.Unix(0, now), Behind: time.Duration(fb.BehindNs),
-		Frames: fb.Frames, Delivered: deliveredKbps, Sent: sentKbps, Gap: time.Duration(fb.GapNs),
+		Frames: fb.Frames, Delivered: deliveredKbps, Sent: sentKbps, Gap: time.Duration(fb.GapNs), Lost: int(fb.EarlyN+fb.LateN) + fb.Lost,
 		Link: s.linkForRate(fb)})
 	if changed {
 		log.Printf("auto-quality: %.1f -> %.1f Mbps: %s", float64(before)/1000, float64(s.ctl.Kbps())/1000, why)

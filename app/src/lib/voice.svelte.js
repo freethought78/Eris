@@ -12,6 +12,14 @@
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTracks } from 'livekit-client'
 import { httpBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
+import { stream } from './stream.svelte.js'
+
+// A member's streaming helper in a call (Go Live, and whole-screen shares)
+// is its own participant, "<id>~live" (server/voice.go): the picture,
+// encoded on the graphics card. It's shown as that member's share, never as
+// a person; the sound comes from the member's own app, as before.
+export const LIVE = '~live'
+const baseOf = (id) => (id.endsWith(LIVE) ? id.slice(0, -LIVE.length) : id)
 
 const store = {
   get(key, fallback) {
@@ -56,7 +64,9 @@ class Voice {
   inputMode = $state(store.get('inputMode', 'voice'))
   sensitivity = $state(store.get('sensitivity', -50))
   pttKey = $state(store.get('pttKey', 'Backquote')) // a KeyboardEvent.code
-  pttDown = $state(false)
+  pttDown = $state(false) // the key's effect is on: talking (ptt) or muted (ptm)
+  // 'hold': the key works while held; 'toggle': each press turns it on or off.
+  keyStyle = $state(store.get('keyStyle', 'hold'))
   micLevel = $state(-100) // dB, for the meter in Settings
   sending = $state(false) // the gate is open: your voice is going out
 
@@ -69,6 +79,11 @@ class Voice {
   #gameWanted = false // we're live for Play Together in this call
   #gameDeclined = false // ...but its share was stopped by hand
   #gameTracks = [] // the game share's video and sound
+  #helperShare = '' // what our helper publishes in this call: '', 'game' or 'screen'
+  ownPreview = $state(false) // we receive our own helper's picture, to see it
+  #statsTimer = 0
+  #last = null // the watched share's previous stats, for the reports
+  playStats = $state(null) // the watched helper share, as it arrives (game window)
   #ctx = null // the call's audio engine: volumes above 100%, with a limiter
   #audio = new Map() // track sid -> element
   #box = null
@@ -77,12 +92,12 @@ class Voice {
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     window.eris.onPtt?.((down) => this.setPtt(down))
     const key = (down) => (e) => {
-      if (this.inputMode === 'ptt' && e.code === this.pttKey && !e.repeat) this.setPtt(down)
+      if (this.#keyed() && e.code === this.pttKey && !e.repeat) this.setPtt(down)
     }
     window.addEventListener('keydown', key(true))
     window.addEventListener('keyup', key(false))
-    window.addEventListener('blur', () => this.inputMode === 'ptt' && this.setPtt(false))
-    if (this.inputMode === 'ptt') window.eris.pushToTalk?.(this.pttKey)
+    window.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && this.setPtt(false))
+    if (this.#keyed()) window.eris.pushToTalk?.(this.pttKey)
   }
 
   isIn(conn, roomId) {
@@ -200,6 +215,7 @@ class Voice {
   // Screen sharing: the window shows a picker (main/main.js asks it).
   async toggleShare() {
     if (!this.#room) return
+    if (this.#helperShare === 'screen') return this.#stopGame()
     if (this.game) {
       // Sharing by hand instead of the game.
       await this.#stopGame()
@@ -247,31 +263,72 @@ class Voice {
       return
     }
     const room = this.#room
-    if (!room || this.game || this.sharing || this.#gameDeclined) return
+    if (!room || this.game || this.sharing || this.#gameDeclined || !stream.hosting) return
     this.game = true
     try {
-      await window.eris.shareMainScreenNext()
-      // Windows: the screen's capture brings the PC's sound, minus the call's
-      // voices. Linux: the host helper's "Eris-game-sound" device (below).
-      const win = navigator.userAgent.includes('Windows')
-      const audio = win ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
-      const [video, winSound] = await createLocalScreenTracks({ audio, resolution: { width: 1280, height: 720, frameRate: 30 }, contentHint: 'motion' })
-      if (!this.game || this.#room !== room) return (video.stop(), winSound?.stop())
-      this.#gameTracks.push(video)
-      await room.localParticipant.publishTrack(video, { source: Track.Source.ScreenShare, name: 'game', simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 } })
-      const sound = winSound ? winSound.mediaStreamTrack : await this.#gameSound()
-      if (sound && this.game && this.#room === room) {
-        this.#gameTracks.push(sound)
-        await room.localParticipant.publishTrack(sound, {
-          source: Track.Source.ScreenShareAudio, name: 'game-sound', dtx: false, red: false, forceStereo: true, audioPreset: AudioPresets.musicHighQualityStereo,
-        })
-      } else if (sound) sound.stop()
+      await this.#helperJoin('game')
+      const sound = await this.#shareSound(room)
       console.info(`game share: on, ${sound ? 'with' : 'without'} its sound`)
     } catch (err) {
       console.error(`game share: ${err.message || err}`)
       await this.#stopGame()
     }
     this.#refresh()
+  }
+
+  // shareScreen shares a whole screen through the streaming helper (graphics
+  // card, full frame rate) with this PC's sound; SharePicker calls it when a
+  // screen is picked. Windows are shared by the app itself.
+  async shareScreen(displayId) {
+    const room = this.#room
+    if (!room || stream.hosting || this.#helperShare) return
+    try {
+      await stream.startShare(this.conn, displayId)
+      if (this.#room !== room) return stream.stopShare()
+      await this.#helperJoin('screen')
+      const sound = await this.#shareSound(room)
+      console.info(`screen share (helper): on, ${sound ? 'with' : 'without'} its sound`)
+    } catch (err) {
+      this.error = `Couldn't share the whole screen through your graphics card (${err.message || err}). Sharing a window still works.`
+      await this.#stopGame()
+    }
+    this.#refresh()
+  }
+
+  // #helperJoin sends our streaming helper into this call, to publish the
+  // picture (helper/cmd/ptsend/livekit.go).
+  async #helperJoin(kind) {
+    const conn = this.conn
+    const r = await window.eris.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
+    if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
+    this.#helperShare = kind
+    await window.eris.sendHelper('host', { type: 'livekit', name: kind, url: httpBase(conn.entry.address).replace(/^https/, 'wss'), token: r.json.token })
+  }
+
+  // #shareSound publishes the PC's sound next to the helper's picture,
+  // without the call's voices: on Windows the screen capture's own sound
+  // (its picture is dropped), on Linux the helper's "Eris-game-sound" device.
+  async #shareSound(room) {
+    let sound = null
+    if (navigator.userAgent.includes('Windows')) {
+      await window.eris.shareMainScreenNext()
+      const audio = { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      const tracks = await createLocalScreenTracks({ audio, resolution: { width: 640, height: 360, frameRate: 5 } })
+      for (const t of tracks) if (t.kind === Track.Kind.Video) t.stop()
+      sound = tracks.find((t) => t.kind === Track.Kind.Audio)?.mediaStreamTrack || null
+    } else {
+      sound = await this.#gameSound()
+    }
+    if (!sound) return null
+    if (this.#room !== room || !this.#helperShare) {
+      sound.stop()
+      return null
+    }
+    this.#gameTracks.push(sound)
+    await room.localParticipant.publishTrack(sound, {
+      source: Track.Source.ScreenShareAudio, name: 'game-sound', dtx: false, red: false, forceStereo: true, audioPreset: AudioPresets.musicHighQualityStereo,
+    })
+    return sound
   }
 
   // The game's sound: the host helper's capture device (Linux), found by
@@ -300,8 +357,12 @@ class Voice {
   async #stopGame() {
     const tracks = this.#gameTracks
     this.#gameTracks = []
-    const was = this.game
+    const was = this.game || !!this.#helperShare
     this.game = false
+    const helper = this.#helperShare
+    this.#helperShare = ''
+    if (helper) window.eris.sendHelper('host', { type: 'livekit-off' })
+    if (helper === 'screen') stream.stopShare()
     for (const t of tracks) {
       try {
         await this.#room?.localParticipant.unpublishTrack(t, true)
@@ -331,18 +392,51 @@ class Voice {
   }
 
   #subscribeShare(id, on) {
-    const p = this.#room?.remoteParticipants.get(String(id))
-    if (!p) return
-    for (const pub of p.trackPublications.values()) {
-      if (pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio) pub.setSubscribed(on)
+    for (const key of [String(id), String(id) + LIVE]) {
+      const p = this.#room?.remoteParticipants.get(key)
+      if (!p) continue
+      for (const pub of p.trackPublications.values()) {
+        if (pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio) pub.setSubscribed(on)
+      }
     }
+  }
+
+  // hasLive: whether a member's helper shows their game in this call.
+  hasLive(id) {
+    const p = this.#room?.remoteParticipants.get(String(id) + LIVE)
+    return p?.getTrackPublication(Track.Source.ScreenShare)?.trackName === 'game'
+  }
+
+  // helperStopped: our helper can't publish any more (it stopped, or
+  // couldn't join): drop the sound that went with its picture.
+  async helperStopped(why) {
+    if (!this.#helperShare) return
+    console.error(`helper share stopped: ${why}`)
+    await this.#stopGame()
+    this.#gameDeclined = true
+  }
+
+  // previewOwn: receive our own helper's picture, to see what others see
+  // (off by default: it costs download and the graphics card's time).
+  previewOwn(on) {
+    this.ownPreview = on
+    const p = this.#room?.remoteParticipants.get(this.#room.localParticipant.identity + LIVE)
+    p?.getTrackPublication(Track.Source.ScreenShare)?.setSubscribed(on)
+  }
+
+  // sendData sends bytes to one participant over the call (a controller, to
+  // the host's helper): unreliable, as a newer packet replaces a lost one.
+  sendData(bytes, to, topic) {
+    this.#room?.localParticipant.publishData(bytes, { reliable: false, destinationIdentities: [to], topic }).catch(() => {})
   }
 
   // #policy: voices and cameras come automatically; screen shares only when watched.
   #policy(pub) {
     if (!pub.setSubscribed) return // our own
     if (pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio) {
-      pub.setSubscribed(this.watching === pub.participantIdentity || this.watching === this.#ownerOf(pub))
+      const owner = this.#ownerOf(pub)
+      if (owner === this.#room.localParticipant.identity + LIVE) pub.setSubscribed(this.ownPreview)
+      else pub.setSubscribed(!!this.watching && this.watching === baseOf(owner))
     } else {
       pub.setSubscribed(true)
     }
@@ -371,7 +465,7 @@ class Voice {
         }
         if (s.type === 'inbound-rtp' || s.type === 'outbound-rtp') {
           out.tracks.push({
-            level: s.kind === 'audio' && s.type === 'inbound-rtp' ? level(s) : undefined,
+            level: s.kind === 'audio' && s.type === 'inbound-rtp' ? this.#levelOf(track.sid, s) : undefined,
             dir, from, source, kind: s.kind,
             lost: s.packetsLost, packets: s.packetsReceived ?? s.packetsSent, jitter_ms: s.jitter != null ? Math.round(s.jitter * 1000) : undefined,
             fps: s.framesPerSecond, w: s.frameWidth, h: s.frameHeight, bytes: s.bytesReceived ?? s.bytesSent,
@@ -395,6 +489,16 @@ class Voice {
     }
     for (const pub of room.localParticipant.trackPublications.values()) await read(pub.track, 'me', pub.source, 'out')
     return out
+  }
+
+  // #levelOf: a voice's loudness. The engine's own figures stay at 0 here
+  // (our voices play through our audio engine, not the browser's), so the
+  // speaking light's measure is used: now, and the loudest since last time.
+  #levelOf(sid, s) {
+    const m = this.#meters.get(sid)
+    if (!m) return { avg: undefined, now: s.audioLevel || undefined }
+    const v = Math.round((m.rms || 0) * 1000) / 1000
+    return { now: v, db: m.rms > 0 ? Math.round(20 * Math.log10(m.rms)) : -100 }
   }
 
   // receivingShare: whether someone's screen share is coming to us (tests:
@@ -490,7 +594,7 @@ class Voice {
       if (p?.name !== 'eris-mic' || p.rnnoise !== want) {
         if (p) await track.stopProcessor()
         await track.setProcessor(new MicProcessor({ rnnoise: want, gate: this.#gate() }))
-        console.info(`microphone: noise reduction ${this.noise}, ${this.inputMode === 'ptt' ? 'push-to-talk' : `voice above ${this.sensitivity} dB`}`)
+        console.info(`microphone: noise reduction ${this.noise}, ${this.inputMode === 'ptt' ? `push-to-talk (${this.keyStyle})` : `voice above ${this.sensitivity} dB${this.inputMode === 'ptm' ? `, push-to-mute (${this.keyStyle})` : ''}`}`)
       } else {
         p.setGate(this.#gate())
       }
@@ -549,11 +653,24 @@ class Voice {
     this.micLevel = -100
   }
 
+  // #keyed: a key works the microphone (push to talk, or push to mute).
+  #keyed() {
+    return this.inputMode === 'ptt' || this.inputMode === 'ptm'
+  }
+
   setInputMode(mode) {
     this.inputMode = mode
     store.set('inputMode', mode)
+    this.pttDown = false
     this.#applyNoise()
-    window.eris.pushToTalk(mode === 'ptt' ? this.pttKey : '')
+    window.eris.pushToTalk(this.#keyed() ? this.pttKey : '')
+  }
+
+  setKeyStyle(style) {
+    this.keyStyle = style
+    store.set('keyStyle', style)
+    this.pttDown = false
+    this.#applyNoise()
   }
 
   setSensitivity(db) {
@@ -565,14 +682,19 @@ class Voice {
   setPttKey(code) {
     this.pttKey = code
     store.set('pttKey', code)
-    if (this.inputMode === 'ptt') window.eris.pushToTalk(code)
+    if (this.#keyed()) window.eris.pushToTalk(code)
   }
 
   // setPtt: the push-to-talk key went down or up (the key reader, or this
   // window's own keys).
   setPtt(down) {
-    if (this.pttDown === down) return
-    this.pttDown = down
+    if (this.keyStyle === 'toggle') {
+      if (!down) return
+      this.pttDown = !this.pttDown
+    } else {
+      if (this.pttDown === down) return
+      this.pttDown = down
+    }
     const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
     if (p?.name === 'eris-mic') p.setGate(this.#gate())
   }
@@ -689,7 +811,8 @@ class Voice {
       m.an.getFloatTimeDomainData(m.buf)
       let sum = 0
       for (const v of m.buf) sum += v * v
-      if (Math.sqrt(sum / m.buf.length) > 0.00316) m.last = now // -50 dBFS
+      m.rms = Math.sqrt(sum / m.buf.length)
+      if (m.rms > 0.00316) m.last = now // -50 dBFS
       if (now - m.last < 300) lit.add(m.id)
     }
     if (lit.size === this.#talking.size && [...lit].every((id) => this.#talking.has(id))) return
@@ -710,40 +833,120 @@ class Voice {
   #refresh() {
     const room = this.#room
     if (!room) return
+    const me = room.localParticipant.identity
     const all = [room.localParticipant, ...room.remoteParticipants.values()]
-    this.people = all.map((p) => ({
+    const persons = all.filter((p) => !p.identity.endsWith(LIVE))
+    const lives = new Map(all.filter((p) => p.identity.endsWith(LIVE)).map((p) => [baseOf(p.identity), p]))
+    this.people = persons.map((p) => ({
       id: p.identity,
       name: p.name || p.identity,
       speaking: this.#meters.size ? this.#talking.has(p.identity) : p.isSpeaking,
       muted: !p.isMicrophoneEnabled,
       camera: p.isCameraEnabled,
-      sharing: p.isScreenShareEnabled,
+      sharing: p.isScreenShareEnabled || !!lives.get(p.identity)?.isScreenShareEnabled,
       local: p === room.localParticipant,
     }))
     const tiles = []
     const shares = []
     let stage = null
-    for (const p of all) {
+    for (const p of persons) {
       const local = p === room.localParticipant
       const name = p.name || p.identity
       const pub = p.getTrackPublication(Track.Source.Camera)
       if (pub?.track && !pub.isMuted) tiles.push({ id: p.identity, name, track: pub.track, local })
-      const sh = p.getTrackPublication(Track.Source.ScreenShare)
+      // The helper's picture wins over the app's own share (they don't run together).
+      const live = lives.get(p.identity)
+      const lsh = live?.getTrackPublication(Track.Source.ScreenShare)
+      const sh = lsh || p.getTrackPublication(Track.Source.ScreenShare)
       if (sh) {
-        shares.push({ id: p.identity, name, local, game: sh.trackName === 'game' })
-        if (!local && this.watching === p.identity && sh.track) stage = { id: p.identity, name, track: sh.track, game: sh.trackName === 'game' }
+        const game = sh.trackName === 'game'
+        shares.push({ id: p.identity, name, local, game, helper: !!lsh })
+        if (!local && this.watching === p.identity && sh.track) stage = { id: p.identity, name, track: sh.track, game, helper: !!lsh, live: live?.identity }
       }
     }
     if (this.watching && !shares.some((s) => s.id === this.watching)) this.watching = '' // they stopped
     this.tiles = tiles
     this.shares = shares
     this.stage = stage
-    const mine = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)
+    const ownLive = lives.get(me)?.getTrackPublication(Track.Source.ScreenShare)
+    const mine = ownLive || room.localParticipant.getTrackPublication(Track.Source.ScreenShare)
     this.sharing = !!mine
-    this.myShare = mine?.track ? { track: mine.track } : null
+    this.myShare = mine ? { track: mine.track || null, helper: !!ownLive } : null
+    // Reports to the helper whose picture we watch (it sets the quality from them).
+    if (stage?.helper && !this.#statsTimer) this.#statsTimer = setInterval(() => this.#report(), 1000)
+    if (!stage?.helper && this.#statsTimer) {
+      clearInterval(this.#statsTimer)
+      this.#statsTimer = 0
+      this.#last = null
+      this.playStats = null
+    }
+  }
+
+  // #report tells the helper we watch how its picture arrives, once a
+  // second: loss, frames shown, bitrate, how long frames wait to smooth out
+  // arrival, and freezes. A player's app also asks for no waiting at all.
+  async #report() {
+    const st = this.stage
+    if (!st?.helper || !st.track) return
+    const playing = !!stream.playing?.lk && String(stream.playing.hostId) === st.id
+    const recv = st.track.receiver
+    if (recv && 'jitterBufferTarget' in recv) {
+      const want = playing ? 0 : null
+      if (recv.jitterBufferTarget !== want) recv.jitterBufferTarget = want
+    }
+    const rep = await st.track.getRTCStatsReport?.()
+    if (!rep) return
+    let v = null
+    let rtt = 0
+    rep.forEach((x) => {
+      if (x.type === 'inbound-rtp' && x.kind === 'video') v = x
+      if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') rtt = (x.currentRoundTripTime || 0) * 1000
+    })
+    if (!v) return
+    const prev = this.#last
+    this.#last = { ...v, at: performance.now() }
+    if (!prev) return
+    const secs = (performance.now() - prev.at) / 1000
+    const d = (k) => (v[k] || 0) - (prev[k] || 0)
+    const got = d('packetsReceived')
+    const lost = Math.max(0, d('packetsLost'))
+    const emitted = d('jitterBufferEmittedCount')
+    const decoded = d('framesDecoded')
+    const out = {
+      lost: got + lost > 0 ? (100 * lost) / (got + lost) : 0,
+      fps: v.framesPerSecond || d('framesDecoded') / secs,
+      kbps: (d('bytesReceived') * 8) / secs / 1000,
+      jb: emitted > 0 ? (1000 * d('jitterBufferDelay')) / emitted : 0,
+      freeze: d('freezeCount'),
+      player: playing,
+    }
+    window.eris && this.sendData(new TextEncoder().encode(JSON.stringify(out)), st.live, 'eris-stats')
+    this.playStats = {
+      ...out,
+      rtt,
+      decode: decoded > 0 ? (1000 * d('totalDecodeTime')) / decoded : 0,
+      // From a frame's first packet arriving to it being decoded: waiting
+      // for the rest of it, the smoothing wait, and decoding.
+      processing: decoded > 0 ? (1000 * d('totalProcessingDelay')) / decoded : 0,
+      w: v.frameWidth,
+      h: v.frameHeight,
+      codec: rep.get(v.codecId)?.mimeType,
+      decoder: v.decoderImplementation,
+      hw: v.powerEfficientDecoder,
+    }
   }
 
   #reset() {
+    if (this.#helperShare) {
+      window.eris.sendHelper('host', { type: 'livekit-off' })
+      if (this.#helperShare === 'screen') stream.stopShare()
+      this.#helperShare = ''
+    }
+    clearInterval(this.#statsTimer)
+    this.#statsTimer = 0
+    this.#last = null
+    this.playStats = null
+    this.ownPreview = false
     clearInterval(this.#micTimer)
     this.#micTimer = 0
     this.sending = false

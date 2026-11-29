@@ -4,6 +4,7 @@ import (
 	"flag"
 	"log"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/freethought78/eris/helper/internal/opus"
@@ -29,8 +30,39 @@ type soundStats struct {
 
 var sound soundStats
 
+// soundDone is closed when the game sound has stopped and its device is
+// closed; stopSound waits for it (briefly), so SDL never shuts down under it.
+var (
+	soundDone    = make(chan struct{})
+	soundStarted bool
+	soundStop    = make(chan struct{})
+	soundOnce    sync.Once
+)
+
+func stopSound() {
+	soundOnce.Do(func() { close(soundStop) })
+	sound.mu.Lock()
+	started := soundStarted
+	sound.mu.Unlock()
+	if !started {
+		return
+	}
+	select {
+	case <-soundDone:
+	case <-time.After(time.Second):
+	}
+}
+
 // playTrack decodes the host's game sound and plays it.
 func playTrack(t *webrtc.TrackRemote) {
+	sound.mu.Lock()
+	if soundStarted {
+		sound.mu.Unlock()
+		return
+	}
+	soundStarted = true
+	sound.mu.Unlock()
+	defer close(soundDone)
 	dec, err := opus.NewDecoder()
 	if err != nil {
 		log.Printf("game sound: %v", err)
@@ -54,6 +86,11 @@ func playTrack(t *webrtc.TrackRemote) {
 	logf("game sound: playing")
 	playing := false
 	for {
+		select {
+		case <-soundStop:
+			return
+		default:
+		}
 		pkt, _, err := t.ReadRTP()
 		if err != nil {
 			return

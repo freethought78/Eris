@@ -9,6 +9,7 @@
   import ServerPanel from './ServerPanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
+  import { playMode, setPlayMode } from './stream.svelte.js'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
   let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
@@ -22,6 +23,7 @@
 
   let sections = $derived([
     ['voice', 'Voice & video'],
+    ['stream', 'Streaming'],
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ['about', 'About Eris'],
@@ -31,6 +33,7 @@
   let appSet = $state({ closeToTray: true })
   window.eris.appSettings?.().then((s) => (appSet = s))
   const setApp = async (change) => (appSet = await window.eris.appSettings(change))
+  let play = $state(playMode())
 </script>
 
 <div class="settings">
@@ -44,6 +47,17 @@
     <button class="close" title="Close (Esc)" onclick={onclose}>✕</button>
     {#if current === 'voice'}
       <DeviceSettings />
+    {:else if current === 'stream'}
+      <div class="pane">
+        <h2>Streaming</h2>
+        <p>Go Live and sharing a whole screen send your picture into the call from your graphics card, at full frame rate, with this PC's sound (never the call's voices).</p>
+        <h3>Playing someone's game</h3>
+        <label class="opt"><input type="radio" name="play" checked={play === 'call'} onchange={() => (setPlayMode('call'), (play = 'call'))} />
+          Through the call (you must be in their call): their game fills Eris's window, and your controller plays.</label>
+        <label class="opt"><input type="radio" name="play" checked={play === 'direct'} onchange={() => (setPlayMode('direct'), (play = 'direct'))} />
+          Direct link: their PC sends the game straight to yours, in a window of its own.</label>
+        <p class="muted small">Both are being compared: each session's figures go to the server's diagnostics. When you aren't in their call, the direct link is used.</p>
+      </div>
     {:else if current === 'host'}
       <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} />
     {:else if current === 'server' && owner}
@@ -84,7 +98,9 @@
   nav button { background: none; border: none; text-align: left; padding: 8px 10px; color: var(--muted); border-radius: var(--radius); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   nav button:hover { background: var(--surface-2); color: var(--text); }
   nav button.sel { background: var(--accent); color: var(--text); }
-  main { flex: 1; position: relative; display: flex; min-width: 0; padding: 24px 28px; overflow-y: auto; }
+  /* Room on the right for the round close button, so it never sits on a
+     section's own buttons (Dev Notes #65: on "Start server"). */
+  main { flex: 1; position: relative; display: flex; min-width: 0; padding: 24px 64px 24px 28px; overflow-y: auto; }
   main :global(.panel) { padding: 0; }
   .close { position: absolute; top: 16px; right: 18px; border-radius: 50%; width: 36px; height: 36px; padding: 0; z-index: 1; }
   .pane { display: grid; gap: 12px; align-content: start; flex: 1; }

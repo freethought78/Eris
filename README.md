@@ -64,8 +64,9 @@ link, and you join as a new member.
 
 - **Enter** sends, **Shift+Enter** starts a new line, **Up** edits your last message.
 - Attach files with the **+** button, by dragging them in, or by pasting (Ctrl+V, or
-  right-click and **Paste**): pictures, and files copied in your file manager. They're
-  sent straight away (with anything you've typed). Pictures show in the chat (click one to
+  right-click and **Paste**): pictures, and files copied in your file manager. They wait
+  above the box (pictures with a small preview) until you press **Enter** or **Send**, so
+  you can add words first; **×** takes one off. Pictures show in the chat (click one to
   see it full size), audio and videos play in it, and other files get a *Save* button.
 - **Right-click** in a text box for cut, copy, paste and spelling suggestions (or to add a
   word to the dictionary); elsewhere to copy text, links and pictures.
@@ -113,18 +114,25 @@ link, and you join as a new member.
   switches; drag the panel's edge to resize): click one to make it big, drag the bar under
   it to resize, and double-click (or its button) for fullscreen. The whole picture
   always shows, with black bars where its shape differs from the space. Your own share
-  shows too, as others see it.
-- **Sharing your screen:** pick a whole screen or one window (on Windows, tick *Share
-  sound too* to include its sound; Eris leaves the call's voices out of it, so nobody hears
-  themselves). Others in the room see a card saying you're sharing,
+  shows too, as others see it (for a whole screen, press *Show preview*: it's off to spare
+  your graphics card). **Right-click a video** for *Media info*: its size, frame rate,
+  bitrate, codec, whether the graphics card decodes it, loss and delays, live.
+- **Sharing your screen:** pick a whole screen or one window. A **whole screen** goes
+  through Eris's streaming helper: encoded on your graphics card at full frame rate (60
+  fps, up to 1440p, sharper as the watchers' connections allow), with your PC's sound,
+  leaving the call's voices out so nobody hears themselves. A **window** is shared by the
+  app itself, at a lower frame rate (on Windows, tick *Share sound too* for its sound;
+  on Linux a window has no sound). Others in the room see a card saying you're sharing,
   and only those who press **Watch** receive it, so nobody's connection carries a share
   they aren't watching. Watching opens it big above the chat.
 - **Send my voice** (Settings, Voice & video): **When I speak** sends it only while you're
   louder than the line you set; speak and watch the bar, and put the line just below your
   voice (outside a call, **Test my microphone** shows the bar). **Push to talk** sends it
-  only while you hold the key you pick (the mic button shows PTT, lit while you talk), even
-  in a game
-  (Linux needs an X11 desktop for that; Windows works anywhere).
+  only while you hold the key you pick (the mic button shows PTT, lit while you talk).
+  **When I speak, with a key to mute** is the opposite: your voice goes out as you speak,
+  and the key mutes you (the mic button shows PTM, red while muted). For either, choose
+  *Hold it* or *Press to switch* (press once to talk or mute, again to stop). The key works
+  even in a game (Linux needs an X11 desktop for that; Windows works anywhere).
 - **Noise reduction** (Settings, Voice & video) cleans up your microphone before others
   hear it. **Strong** (the default) removes keyboards, fans, traffic and room noise and
   keeps your voice, but also removes music and game sound near your microphone.
@@ -148,8 +156,10 @@ link, and you join as a new member.
 - **Videos in their own window:** ⧉ on a camera or a shared screen pops it out, to move and
   size apart from Eris.
 
-- **Voice & video:** your microphone, speakers and camera. Echo cancellation and noise
-  suppression are always on.
+- **Voice & video:** your microphone, speakers and camera, how your voice is sent, noise
+  reduction, ringtone and sounds.
+- **Streaming:** how you play someone's game: **through the call** (the default) or by a
+  **direct link** between your PCs (see Playing together).
 - **Your server (this PC):** host a server on this PC (see below).
 - **Server: (name):** for a server you own, from any PC: its status, log, icon, *Check for
   updates*, *Restart* and *Stop*.
@@ -234,25 +244,34 @@ game's rules: you play by the rules you agree on, as at a real table.
 
 ## Playing together
 
-Press **🎮** in the panel under the rooms to go live: low-latency streaming of
-your main screen, and its sound, for playing together.
+Press **🎮** in the panel under the rooms to go live: your main screen and its sound,
+encoded on your graphics card at full frame rate, for playing together.
 
-- **Players:** members in your room's voice see a card saying you're live and press **Ask
-  to play** (or next to your name in the members list). You see who's asking, at the top,
-  and choose **Let them play** or **Decline**. Once in, the game opens in a window on their
-  PC (F11, Alt+Enter or a double-click for fullscreen), with the game's sound, and their
-  controller works in your game. Up to 3 players at once (players 2 to 4; you're player
-  1), each with their own controller. **Take controller back**, on your live card, unplugs
-  a player's controller and closes their game window; they can ask again.
-- **Spectators:** while you're live and in a room's voice, your game is also shared in the
-  call, with its sound. Everyone else presses **Watch** on the card, as with any shared
-  screen, and nothing is sent until someone does. *Stop sharing* on that card stops it
-  (Play Together goes on); sharing a screen or window by hand replaces it.
+- **In a call (the usual way):** your game goes to the call, at 60 fps and as sharp as
+  everyone's connection allows (up to 1440p): Eris lowers the bitrate, then the picture
+  size, when anyone's picture suffers, and raises them again when nobody's has for a
+  while. Everyone presses **Watch** on the card, as with any shared screen, and nothing is
+  sent until someone does. *Stop sharing* on that card stops it (Play Together goes on);
+  sharing a screen or window by hand replaces it.
+- **Players:** members press **Ask to play** on your card (or next to your name in the
+  members list). You see who's asking, at the top, and choose **Let them play** or
+  **Decline**. Once in, when they're in your call, your game fills their Eris window, with
+  no waiting to smooth the picture out (*Full screen*, or a double-click), and their
+  controller works in your game. The bar at the top (move the mouse to see it) shows the
+  picture's size, frame rate, bitrate and how far behind it is; **Stop playing** ends it.
+  Up to 3 players at once (players 2 to 4; you're player 1), each with their own
+  controller. **Take controller back**, on your live card, unplugs a player's controller;
+  they can ask again.
+- **Direct link:** when a player isn't in your call, or chose *Direct link* in Settings,
+  Streaming, your PC sends the game straight to theirs, in a window of its own (F11,
+  Alt+Enter or a double-click for fullscreen). That needs your router to forward the port
+  (see Hosting your own server). Both ways send their figures to the server's
+  diagnostics, so they can be compared.
 - **On Windows:** players' controllers need **ViGEmBus**, a free driver that makes them look
   like Xbox controllers to games. Install it once from
   https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). For now,
-  players don't hear the game from a Windows host (spectators do), and Windows asks once
-  to let Play Together use the network.
+  players on the direct link don't hear the game from a Windows host (in a call they do),
+  and Windows asks once to let Play Together use the network.
 - **Sound:** players and spectators hear your game and everything else your PC plays,
   except Eris itself: the call's voices are left out, so nobody hears themselves.
 

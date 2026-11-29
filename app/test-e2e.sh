@@ -30,7 +30,8 @@ if [ "${2:-}" = watching ]; then HOSTX=',"testDelay":10'; PLAYERX=',"watch":"Hos
 # "game": the host doesn't share by hand; going live shares its game in the
 # call (for spectators), which the player watches (without the game's sound
 # here: Chromium's fake devices hide the device it comes from).
-SHARE=true; [ "${2:-}" = game ] && SHARE=false
+# The player also plays through the call before the stream test starts.
+SHARE=true; [ "${2:-}" = game ] && SHARE=false && PLAYERX="$PLAYERX,\"playCall\":true" && HOSTX="$HOSTX,\"testDelay\":30"
 pids=()
 # The test server's port, free again: the server runs under a keeper
 # (server/keeper.go) and takes a few seconds to close after it's stopped.
@@ -91,6 +92,16 @@ if [ "${2:-}" = game ]; then
   game=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: watching Host's game")
   echo "== game shared for spectators and watched: $game of 1"
   [ "$game" -ge 1 ] || gameok=0
+  # ...as the host helper's picture (graphics card, full frame rate), and
+  # played through the call: the helper plugged in a controller for it.
+  helperpic=$(grep -h "auto test: game picture from the helper" $T/logs-player/app.log 2>/dev/null | head -1)
+  played=$(grep -h "auto test: playing through the call" $T/logs-player/app.log 2>/dev/null | head -1)
+  plugged=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "call: virtual controller plugged in")
+  echo "== ${helperpic#*auto test: }"
+  echo "== ${played#*auto test: }; controller plugged in on the host: $plugged"
+  echo "$helperpic" | grep -q "helper: true" || gameok=0
+  echo "$played" | grep -q " fps" || gameok=0
+  [ "$plugged" -ge 1 ] || gameok=0
 fi
 # Play Together's game sound (Linux hosts with PipeWire): the host sent it,
 # the player decoded it (and, being a test, played it nowhere).
@@ -105,7 +116,7 @@ voicediag=$(cat $T/data/logs/diag-*.jsonl 2>/dev/null | grep -c '"kind":"voice"'
 echo "== diagnostics: files for $diagfiles of 2 members; voice stats entries: $voicediag"
 if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ]; then
   echo "PASS"
-  rm -rf "$T" # the logs are only kept when it fails
+  [ -n "${KEEP:-}" ] || rm -rf "$T" # the logs are only kept when it fails (or with KEEP=1)
 else
   echo "FAIL: expected both sides' results, both chat messages, voice and cameras both ways, an opt-in screen share watched, game sound, and both apps' diagnostics"
   exit 1

@@ -281,6 +281,24 @@ itself**.
 
 ### 5.3 Watching
 
+*Built 2026-11-28, after the first remote test of both paths.* Until then the call got the
+app's own screen capture (Chromium, software encoding: about 15 fps at 720p to 1080p, and
+no sound for a whole screen on Linux), which testers rightly called low quality. Now:
+
+- The helper joins the call as its own participant, `<member>~live` (the server's token
+  says so; `canSubscribe` off), and publishes its NVENC H.264 picture as one track,
+  `game` (Go Live) or `screen` (a whole screen shared by hand). The app shows it as the
+  member's share, never as a person. The sound stays the app's own track next to it
+  (PipeWire's game-sound device on Linux, Chromium's loopback without Eris on Windows).
+- **One picture for everyone** (no simulcast yet): every watcher reports how it arrives
+  once a second (loss, frames shown, bitrate, smoothing wait, freezes) over the call's
+  data channel, and the helper cuts 25% when anyone suffers, raises 10% after 4 s calm,
+  and steps the picture size (native up to 1440p, 1080p, 900p, 720p, all at 60 fps) by
+  bits per pixel. Starts at 8 Mbps; at most the host's `-kbps` (12 Mbps).
+- New watchers' keyframe requests reach the helper through LiveKit (PLI), which makes an
+  IDR at once; otherwise it's intra refresh as in 5.1.
+- A window shared by hand still uses the app's own capture.
+
 The helper publishes the stream into the voice channel's LiveKit room. Watchers see it in
 the Eris app like any video tile. LiveKit gives each watcher the best quality their
 connection allows. The streamer sees a viewer count and the host's limits apply (section
@@ -291,6 +309,18 @@ instead of the helper. It's a few lines with the LiveKit client and is fine for 
 content.
 
 ### 5.4 Play Together
+
+*Revised 2026-11-28: playing through the call.* The user's direction: one streaming path,
+LiveKit's, if it keeps the latency. So a player in the host's call now plays the call's
+picture (5.3): their app receives it with `jitterBufferTarget = 0` (no smoothing wait) in
+a full-window game view, and sends the controller (the same 24-byte state packets as the
+direct path, 250 reads a second, sent on change and every 100 ms) to the helper's
+participant over LiveKit's unreliable data channel, only once the host let them in. Both
+paths report to the diagnostics (`mode: call` for this one), and Settings, Streaming
+chooses between them, so they can be compared on real connections before the direct
+path is retired. The direct path below stays for players outside the call, and until
+the numbers are in. On one PC: 60 fps, 1080p to 1440p, about 15 ms from a frame's
+arrival to its decoding.
 
 1. The streamer turns on "Allow controllers" for their stream.
 2. A watcher clicks **Request controller**. The streamer approves and picks a slot (Player

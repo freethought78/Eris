@@ -107,13 +107,16 @@ function startHelper(role, opts) {
   }
   const args = ['-signal', 'stdio']
   if (role === 'host') {
-    const d = screen.getPrimaryDisplay()
+    // A shared screen is the one picked; Go Live streams the main one.
+    const d = (opts.displayId && screen.getAllDisplays().find((x) => String(x.id) === String(opts.displayId))) || screen.getPrimaryDisplay()
     const b = d.bounds
     const s = d.scaleFactor || 1
     const region = `${Math.round(b.width * s)}x${Math.round(b.height * s)}+${Math.round(b.x * s)}+${Math.round(b.y * s)}`
     // A dev build (tools/dev.sh) streams on its own port, so it can run next to the real app.
     const udpPort = opts.udpPort || (process.env.ERIS_PROFILE === 'dev' ? 7411 : 7401)
-    args.push('-region', region, '-udp-port', String(udpPort), '-pad')
+    args.push('-region', region, '-udp-port', String(udpPort))
+    if (opts.shareOnly) args.push('-players', '0') // a shared screen: nobody plays
+    else args.push('-pad')
     if (opts.publicAddr) args.push('-public', opts.publicAddr)
     // The game's sound goes to the player too, without this app's own
     // (the call's voices): Linux with PipeWire for now.
@@ -428,7 +431,7 @@ function shareHandler(_request, callback) {
         const n = ++pickCount
         const list = sources
           .filter((s) => s.name !== 'Eris' && s.name !== 'Eris (dev)')
-          .map((s) => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL() }))
+          .map((s) => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), display: s.display_id, thumb: s.thumbnail.toDataURL() }))
         send('pick-share', { n, sources: list, canAudio: process.platform === 'win32' })
         choice = await new Promise((resolve) => picks.set(n, resolve))
       }
@@ -486,7 +489,15 @@ ipcMain.handle('helper-start', (_e, { role, opts }) => startHelper(role, opts ||
 ipcMain.handle('helper-stop', (_e, role) => stopHelper(role))
 ipcMain.handle('helper-send', (_e, { role, msg }) => {
   const child = helpers[role]
-  if (child) child.stdin.write(JSON.stringify(msg) + '\n')
+  if (!child) return
+  // Joining a call: the helper trusts the server's certificate by the same
+  // pin as this app (it connects to LiveKit through the server's port).
+  if (msg?.type === 'livekit' && msg.url) {
+    try {
+      msg = { ...msg, fp: pins[new URL(msg.url.replace(/^wss/, 'https')).hostname] || '' }
+    } catch {}
+  }
+  child.stdin.write(JSON.stringify(msg) + '\n')
 })
 ipcMain.handle('info', () => ({
   version: app.getVersion(),

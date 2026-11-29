@@ -2,6 +2,14 @@
   // Picking what to share: a whole screen or one window, with thumbnails.
   // The main process asks for this (main/main.js, shareHandler).
   import { onDestroy } from 'svelte'
+  import { voice } from './voice.svelte.js'
+  import { stream } from './stream.svelte.js'
+
+  // A whole screen goes through the streaming helper (graphics card, full
+  // frame rate, with this PC's sound) when this PC can run it and isn't live
+  // already; a window is shared by the app itself.
+  let canHelper = $state(false)
+  window.eris.info().then((i) => (canHelper = !!i.canHost))
 
   let ask = $state(null) // {n, sources, canAudio}
   let picked = $state('')
@@ -14,6 +22,13 @@
   onDestroy(off)
 
   function answer(id) {
+    const src = ask.sources.find((s) => s.id === id)
+    if (src?.screen && canHelper && !stream.hosting) {
+      window.eris.sharePicked(ask.n, '', false) // not the app's own capture
+      ask = null
+      voice.shareScreen(src.display)
+      return
+    }
     window.eris.sharePicked(ask.n, id, ask.canAudio && audio)
     ask = null
   }
@@ -41,7 +56,8 @@
       {/each}
       <p class="muted small">Only people in the room who press <b>Watch</b> receive it.</p>
       <div class="row">
-        {#if ask.canAudio}<label class="opt"><input type="checkbox" bind:checked={audio} /> Share sound too</label>{/if}
+        {#if canHelper && !stream.hosting && ask.sources.find((s) => s.id === picked)?.screen}<span class="muted small">A whole screen goes at full frame rate, with this PC's sound (not the call's voices).</span>
+        {:else if ask.canAudio}<label class="opt"><input type="checkbox" bind:checked={audio} /> Share sound too</label>{/if}
         <span class="grow"></span>
         <button onclick={() => answer('')}>Cancel</button>
         <button class="primary" disabled={!picked} onclick={() => answer(picked)}>Share</button>

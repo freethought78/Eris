@@ -17,6 +17,20 @@
 // reports to the test it belonged to, and its ending can't touch the new run.
 
 import { diag } from './diag.svelte.js'
+import { voice, LIVE } from './voice.svelte.js'
+import { startPads, stopPads } from './pads.js'
+
+// How a player gets the host's game: 'call' (the default) watches the
+// helper's picture in the call (LiveKit) with no smoothing wait and sends
+// the controller over the call; 'direct' is the older fast lane, the
+// helpers connected to each other with the game in its own window. The
+// call is used when both are in the same call; otherwise the direct lane.
+export const playMode = () => localStorage.getItem('eris-play-mode') || 'call'
+export function setPlayMode(v) {
+  try {
+    localStorage.setItem('eris-play-mode', v)
+  } catch {}
+}
 
 // A helper's session goes to the server's diagnostics: its summary, and the
 // end of its log.
@@ -38,7 +52,10 @@ function newTestId() {
 let runs = 0
 
 class Stream {
-  hosting = $state(false) // our helper is streaming our screen
+  hosting = $state(false) // our helper is streaming our screen (Go Live)
+  sharingScreen = $state(false) // our helper is sharing a screen into the call (no players)
+  #shareWait = null // {resolve, reject} until the share's helper is ready
+  #playSamples = [] // the call's picture as it arrived, while playing through the call
   live = $state(false) // ...and it's ready: we're live
   hostConn = $state(null) // the server we're live on
   hostRun = 0 // our host helper's run
@@ -68,18 +85,26 @@ class Stream {
   // Go Live: stream our main monitor on conn.
   async goLive(conn, opts = {}) {
     if (this.hosting) return
+    if (this.sharingScreen) await voice.toggleShare() // the game replaces a shared screen
     this.hostConn = conn
     this.hosting = true
     this.notice = 'Starting the stream...'
+    // The internet address players reach us at. The server sees ours: when
+    // it's a private one we're on the server's PC or network, and share its
+    // internet address (its name), unless that's private too. A player on
+    // the same network reaches us directly either way.
+    const priv = (h) => /^(localhost|::1|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80)/i.test(h)
     const host = conn.entry.address.replace(/^.*:\/\//, '').replace(/:\d+$/, '')
-    const isLocal = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+    const seen = (conn.seenIp || '').replace(/^::ffff:/, '')
+    const publicAddr = seen && !priv(seen) ? seen : priv(host) ? '' : host
     this.hostRun = ++runs
-    await window.eris.startHelper('host', { publicAddr: isLocal ? '' : host, ...opts, run: this.hostRun })
+    await window.eris.startHelper('host', { publicAddr, ...opts, run: this.hostRun })
   }
 
   stopLive() {
     if (!this.hosting) return
     for (const r of this.requests) r.conn.signal(r.id, { kind: 'refused', error: 'stopped streaming' })
+    for (const p of this.players) if (p.lk) p.conn.signal(p.id, { kind: 'ended' })
     this.requests = []
     this.players = []
     this.hostConn?.setLive(false)
@@ -89,8 +114,32 @@ class Stream {
     this.notice = 'Stream stopped.'
   }
 
+  // startShare starts the helper sharing a screen (displayId) into the call,
+  // without players; it resolves once the helper is ready (voice.svelte.js).
+  startShare(conn, displayId) {
+    if (this.hosting) return Promise.reject(new Error('you are live already'))
+    this.hostConn = conn
+    this.sharingScreen = true
+    this.hostRun = ++runs
+    const run = this.hostRun
+    return new Promise((resolve, reject) => {
+      this.#shareWait = { resolve, reject }
+      window.eris.startHelper('host', { displayId, shareOnly: true, run })
+    })
+  }
+
+  stopShare() {
+    if (!this.sharingScreen) return
+    this.sharingScreen = false
+    this.#shareWait?.reject(new Error('stopped'))
+    this.#shareWait = null
+    window.eris.stopHelper('host')
+  }
+
   // Join hostId's stream; with testId and seconds it's a stream test.
   async join(conn, hostId, { testId = '', seconds = 0, extraArgs } = {}) {
+    if (!testId && !extraArgs && playMode() === 'call' && voice.conn === conn && voice.hasLive(hostId)) return this.#joinCall(conn, hostId)
+    if (this.playing?.lk) this.leave() // from playing through the call to the direct lane (a stream test)
     if (this.playing) window.eris.stopHelper('player') // it still reports to its own test
     const run = ++runs
     this.#playerRuns.set(run, { conn, hostId, testId })
@@ -108,8 +157,64 @@ class Stream {
     return testId
   }
 
+  // #joinCall: play through the call. The host's yes plugs in our
+  // controller on their helper; the picture is their share, watched with no
+  // smoothing wait (voice.svelte.js), in the game view (GameView.svelte).
+  #joinCall(conn, hostId) {
+    if (this.playing) this.leave()
+    this.playing = { conn, hostId, testId: '', seconds: 0, state: 'asking', run: 0, lk: true }
+    conn.signal(hostId, { kind: 'offer', lk: true })
+    this.notice = `Asking ${conn.member(hostId)?.name || 'the host'} to let you play...`
+  }
+
+  #startCallPlay(p) {
+    p.state = 'playing'
+    p.since = performance.now()
+    this.#playSamples = []
+    voice.watch(String(p.hostId))
+    startPads(String(p.hostId) + LIVE, () => {
+      if (voice.playStats) this.#playSamples.push(voice.playStats)
+    })
+  }
+
+  // #callSummary: how the picture arrived while playing through the call,
+  // for the diagnostics (as the direct lane's player summary).
+  #callSummary(p) {
+    const xs = this.#playSamples
+    this.#playSamples = []
+    if (!xs.length) return
+    const med = (k) => {
+      const v = xs.map((x) => x[k] || 0).sort((a, b) => a - b)
+      return Math.round(v[Math.floor(v.length / 2)] * 10) / 10
+    }
+    const p95 = (k) => {
+      const v = xs.map((x) => x[k] || 0).sort((a, b) => a - b)
+      return Math.round(v[Math.min(v.length - 1, Math.floor(v.length * 0.95))] * 10) / 10
+    }
+    const last = xs[xs.length - 1]
+    const summary = {
+      mode: 'call', seconds: Math.round((performance.now() - (p.since || 0)) / 100) / 10,
+      shown_fps: med('fps'), video_mbps: Math.round(med('kbps') / 100) / 10, lost_pct: [med('lost'), p95('lost')],
+      round_trip: [med('rtt'), p95('rtt')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
+      decode: [med('decode'), p95('decode')], freezes: xs.reduce((a, x) => a + (x.freeze || 0), 0),
+      picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw,
+    }
+    sendSession(p.conn, 'player', { type: 'summary', summary })
+    this.lastSummary = { side: 'player', summary }
+  }
+
   leave() {
     const p = this.playing
+    if (p?.lk) {
+      if (p.state === 'asking') p.conn.signal(p.hostId, { kind: 'cancel' })
+      else {
+        p.conn.signal(p.hostId, { kind: 'left' })
+        this.#callSummary(p)
+      }
+      stopPads()
+      this.playing = null
+      return
+    }
     if (p && p.state === 'asking') p.conn.signal(p.hostId, { kind: 'cancel' })
     window.eris.stopHelper('player')
     this.playing = null
@@ -120,7 +225,16 @@ class Stream {
     const r = this.requests.find((r) => r.id === id)
     if (!r) return
     this.requests = this.requests.filter((x) => x !== r)
+    if (r.lk) return this.#allowCall(r.conn, r.id)
     window.eris.sendHelper('host', { type: 'offer', peer: r.id, sdp: r.sdp, test_id: '' })
+  }
+
+  // #allowCall lets a member in the call play: their controller goes to our
+  // helper over the call.
+  #allowCall(conn, id) {
+    window.eris.sendHelper('host', { type: 'allow', peer: id })
+    conn.signal(id, { kind: 'answer', lk: true })
+    if (!this.players.some((p) => p.id === id)) this.players = [...this.players, { conn, id, name: conn.member(id)?.name || '?', lk: true }]
   }
 
   decline(id) {
@@ -149,22 +263,33 @@ class Stream {
         }
         {
           // An older player app may not pass the test id on; we know whom we invited.
+          if (data.lk && !voice.isIn(conn, voice.roomId)) {
+            conn.signal(from, { kind: 'refused', error: "isn't in a call to play through" })
+            return
+          }
           const testId = data.test_id || this.#invited.get(from) || ''
           this.#invited.delete(from)
           // A stream test we started, someone already playing (their player
           // restarted), or a test run: no need to ask.
           if (testId || this.autoAllow || this.players.some((p) => p.id === from)) {
             if (this.autoAllow && !testId) console.info(`auto test: let ${conn.member(from)?.name} play`)
-            window.eris.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
+            if (data.lk) this.#allowCall(conn, from)
+            else window.eris.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
             break
           }
           const name = conn.member(from)?.name || 'Someone'
-          this.requests = [...this.requests.filter((r) => r.id !== from), { conn, id: from, name, sdp: data.sdp }]
+          this.requests = [...this.requests.filter((r) => r.id !== from), { conn, id: from, name, sdp: data.sdp, lk: !!data.lk }]
           this.notice = `${name} wants to play.`
         }
         break
       case 'cancel': // they stopped asking
         this.requests = this.requests.filter((r) => !(r.conn === conn && r.id === from))
+        break
+      case 'left': // a player through the call stopped playing
+        if (this.players.some((p) => p.id === from && p.lk)) {
+          window.eris.sendHelper('host', { type: 'end', peer: from })
+          this.players = this.players.filter((p) => p.id !== from)
+        }
         break
       case 'ended': // the host took our controller back
         if (this.playing && this.playing.hostId === from) {
@@ -173,6 +298,11 @@ class Stream {
         }
         break
       case 'answer': // the host's helper answered ours
+        if (this.playing?.lk && this.playing.hostId === from) {
+          this.notice = "You're in: your controller plays."
+          this.#startCallPlay(this.playing)
+          break
+        }
         if (this.playing && this.playing.hostId === from) {
           window.eris.sendHelper('player', { type: 'answer', sdp: data.sdp, width: data.width, height: data.height, fps: data.fps })
           if (this.playing.state === 'asking') this.notice = "You're in: your controller plays."
@@ -199,7 +329,25 @@ class Stream {
       return
     }
     if (run !== this.hostRun) return // an earlier run, already replaced
+    if (this.sharingScreen) {
+      // A shared screen: no players, nothing to say about being live.
+      if (msg.type === 'ready') {
+        this.#shareWait?.resolve()
+        this.#shareWait = null
+      } else if (msg.type === 'error' || msg.type === 'exit' || msg.type === 'livekit-error') {
+        const why = msg.error || `the helper exited with ${msg.code}`
+        this.#shareWait?.reject(new Error(why))
+        this.#shareWait = null
+        if (msg.type !== 'livekit-error') this.sharingScreen = false
+        voice.helperStopped(why)
+      }
+      return
+    }
     switch (msg.type) {
+      case 'livekit-error': // the game couldn't go to the call (players can still join directly)
+        this.notice = `Your game couldn't go to the call (${msg.error}).`
+        voice.helperStopped(msg.error)
+        break
       case 'ready':
         conn?.setLive(true, `${msg.width}x${msg.height} at ${msg.fps} fps`)
         this.live = true

@@ -43,7 +43,8 @@ async function engine() {
 // MicProcessor is the microphone's LiveKit processor (track.setProcessor):
 // Strong noise reduction (RNNoise) when asked, then a gate that lets your
 // voice through only while you speak (above the sensitivity) or, with
-// push-to-talk, while your key is down. The gate opens at once and closes
+// push-to-talk, while your key is down; with push-to-mute, while you speak
+// and your key isn't down. The gate opens at once and closes
 // 300 ms after the last loud moment, so words aren't cut between them.
 export class MicProcessor {
   name = 'eris-mic'
@@ -51,7 +52,7 @@ export class MicProcessor {
   level = -100 // dB, what the microphone hears now (after noise reduction)
   open = true // whether your voice is going out now
   #rnnoise
-  #gate // {mode: 'voice' | 'ptt', threshold: dB, down: bool}
+  #gate // {mode: 'voice' | 'ptt' | 'ptm', threshold: dB, down: bool}
   #src = null
   #node = null
   #an = null
@@ -112,6 +113,7 @@ export class MicProcessor {
     else {
       if (this.level > this.#gate.threshold) this.#last = now
       open = now - this.#last < 300
+      if (this.#gate.mode === 'ptm' && this.#gate.down) open = false // push to mute
     }
     if (open !== this.open) {
       this.open = open

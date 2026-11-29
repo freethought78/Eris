@@ -560,6 +560,10 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.send <- hello
+	// The address the member reaches us from: a member who isn't on this
+	// server's PC or network offers it to players when they go live (their
+	// helper can't know its own internet address).
+	c.send <- encode(map[string]any{"type": "address", "ip": ip})
 	h.add(c)
 	defer h.remove(c)
 	log.Printf("%s connected from %s", m.Name, r.RemoteAddr)

@@ -46,9 +46,10 @@
         <span class="room">#{roomName} · {voice.conn?.serverName || ''}</span>
       </div>
       <div class="buttons">
-        <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push-to-talk: hold your key to talk)' : 'Mute'} onclick={() => voice.toggleMute()}>
+        <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={() => voice.toggleMute()}>
           {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
           {#if voice.inputMode === 'ptt' && !voice.muted}<span class="ptt" class:down={voice.pttDown}>PTT</span>{/if}
+          {#if voice.inputMode === 'ptm' && !voice.muted}<span class="ptt" class:muting={voice.pttDown}>PTM</span>{/if}
         </button>
         <button class:on={voice.deafened} title={voice.deafened ? 'Undeafen' : 'Deafen (hear nobody, and mute)'} onclick={() => voice.toggleDeafen()}>
           {#if voice.deafened}<HeadphoneOff size={I} />{:else}<Headphones size={I} />{/if}
@@ -105,4 +106,5 @@
   .buttons button { position: relative; }
   .ptt { position: absolute; top: -6px; right: -6px; font-size: 8px; font-weight: 800; padding: 1px 3px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
   .ptt.down { background: var(--good); color: #102; }
+  .ptt.muting { background: var(--highlight); color: #fff; }
 </style>

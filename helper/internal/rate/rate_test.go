@@ -17,7 +17,7 @@ type link struct {
 
 // step sends kbps for dt and returns what arrived and how far behind the
 // frames are.
-func (l *link) step(t, dt time.Duration, kbps float64, rng *rand.Rand) (delivered float64, behind time.Duration) {
+func (l *link) step(t, dt time.Duration, kbps float64, rng *rand.Rand) (delivered float64, behind time.Duration, dropped bool) {
 	c := l.kbps(t)
 	in := kbps * dt.Seconds()
 	l.q += in
@@ -25,12 +25,13 @@ func (l *link) step(t, dt time.Duration, kbps float64, rng *rand.Rand) (delivere
 	l.q -= out
 	if limit := c * l.maxQueue.Seconds(); l.q > limit {
 		l.q = limit // dropped
+		dropped = true
 	}
 	behind = time.Duration(l.q / c * float64(time.Second))
 	if l.jitter > 0 {
 		behind += time.Duration(rng.Int64N(int64(l.jitter)))
 	}
-	return out / dt.Seconds(), behind
+	return out / dt.Seconds(), behind, dropped
 }
 
 type result struct {
@@ -50,8 +51,12 @@ func simulate(t *testing.T, cfg Config, l *link, length time.Duration) result {
 	var res result
 	for at := time.Duration(0); at < length; at += dt {
 		sent := float64(c.Kbps())
-		del, behind := l.step(at, dt, sent, rng)
-		changed, why := c.Update(Report{At: start.Add(at), Behind: behind, Frames: 6, Delivered: del, Sent: sent})
+		del, behind, dropped := l.step(at, dt, sent, rng)
+		lost := 0
+		if dropped {
+			lost = 5
+		}
+		changed, why := c.Update(Report{At: start.Add(at), Behind: behind, Frames: 6, Delivered: del, Sent: sent, Lost: lost})
 		if changed {
 			if c.Kbps() < int(sent) {
 				res.cuts++
@@ -143,7 +148,7 @@ func TestHeavyLossIsNotAStall(t *testing.T) {
 	start := time.Unix(1000, 0)
 	for i := 0; i < 10; i++ {
 		changed, _ := c.Update(Report{At: start.Add(time.Duration(i) * 100 * time.Millisecond),
-			Frames: 0, Delivered: 5000, Sent: 12000})
+			Frames: 0, Delivered: 5000, Sent: 12000, Lost: 40})
 		if changed {
 			if c.Kbps() > 6000 {
 				t.Fatalf("cut only to %d", c.Kbps())
@@ -184,5 +189,22 @@ func TestFitLink(t *testing.T) {
 	}
 	if changed, _ := c.FitLink(time.Unix(1001, 0), 6000); changed {
 		t.Fatal("cut again when already under the link")
+	}
+}
+
+func TestRatesDisagreeingWithoutLossDoNotCut(t *testing.T) {
+	// Seen with a Windows player: reports arriving bunched made what arrived
+	// look like half of what was sent, with nothing lost and frames on time.
+	c := New(cfg)
+	start := time.Unix(1000, 0)
+	for i := 0; i < 50; i++ {
+		del := 12000.0
+		if i%3 != 0 {
+			del = 4000
+		}
+		if changed, why := c.Update(Report{At: start.Add(time.Duration(i) * 100 * time.Millisecond),
+			Behind: 3 * time.Millisecond, Frames: 6, Delivered: del, Sent: 12000}); changed && c.Kbps() < 12000 {
+			t.Fatalf("cut to %d kbps with nothing lost: %s", c.Kbps(), why)
+		}
 	}
 }

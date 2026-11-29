@@ -11,6 +11,7 @@
   import Settings from './lib/Settings.svelte'
   import SettingsIcon from '@lucide/svelte/icons/settings'
   import SharePicker from './lib/SharePicker.svelte'
+  import GameView from './lib/GameView.svelte'
   import { voice } from './lib/voice.svelte.js'
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
@@ -453,6 +454,19 @@
           // which Chromium's fake devices (tests) hide: then there's none.
           for (let i = 0; i < 25 && !voice.shareSound(s.id); i++) await new Promise((r) => setTimeout(r, 200))
           console.info(`auto test: watching ${s.name}'s game, ${voice.shareSound(s.id) ? 'with' : 'without'} its sound`)
+          // The picture should be the host helper's (graphics card, full rate).
+          for (let i = 0; i < 40 && !voice.playStats?.fps; i++) await new Promise((r) => setTimeout(r, 250))
+          const st = voice.playStats
+          console.info(`auto test: game picture from the helper: ${!!voice.stage?.helper}${st ? `, ${st.w}x${st.h} at ${Math.round(st.fps)} fps, ${st.codec}` : ''}`)
+          if (a.playCall) {
+            // Play through the call: asked, let in, the controller goes over the call.
+            stream.join(c, Number(s.id))
+            await until(() => stream.playing?.state === 'playing')
+            await new Promise((r) => setTimeout(r, 6000))
+            const ps = voice.playStats
+            console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind` : 'no figures'}`)
+            stream.leave()
+          }
         }
       }
     }
@@ -665,6 +679,7 @@
 </div>
 
 <SharePicker />
+{#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 
 {#if settings}
   <Settings
