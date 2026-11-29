@@ -55,7 +55,7 @@ in Electron.
 This setup publishes web traffic and voice UDP on your computer's loopback
 interface only. Keep these port bindings local.
 
-For development, use **Eris: Start browser server with watch**, or run
+For development with automatic rebuilds, run
 `docker compose -f compose.yaml -f compose.dev.yaml up --build --watch`.
 The renderer rebuilds when its bind-mounted source changes. Refresh the page to
 load the new build. Compose Watch rebuilds the server when Go source changes.
