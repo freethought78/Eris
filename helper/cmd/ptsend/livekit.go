@@ -364,16 +364,34 @@ func (p *lkPub) stream(ctx context.Context) {
 		if track == nil {
 			return
 		}
-		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, "h264_nvenc")
+		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, *encoder)
 		if err != nil {
 			log.Printf("call: %v", err)
 			emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
 			return
 		}
+		if enc.Name == "libx264" && r.H > 1080 {
+			// Encoding on the processor: at most 1080p, so it keeps up.
+			enc.Close()
+			p.mu.Lock()
+			var rs []lkRung
+			for _, x := range p.rungs {
+				if x.H <= 1080 {
+					rs = append(rs, x)
+				}
+			}
+			if len(rs) > 0 {
+				p.rungs = rs
+			}
+			p.rung = p.pick(p.kbps, false)
+			p.mu.Unlock()
+			log.Printf("call: encoding on the processor: at most 1080p")
+			continue
+		}
 		p.mu.Lock()
 		p.enc = enc
 		p.mu.Unlock()
-		log.Printf("call: encoding %dx%d at %d fps", r.W, r.H, fps)
+		log.Printf("call: encoding %dx%d at %d fps with %s", r.W, r.H, fps, enc.Name)
 		frame := time.Second / time.Duration(fps)
 		last := mono.Now()
 		for ctx.Err() == nil {

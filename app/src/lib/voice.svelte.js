@@ -271,6 +271,7 @@ class Voice {
       console.info(`game share: on, ${sound ? 'with' : 'without'} its sound`)
     } catch (err) {
       console.error(`game share: ${err.message || err}`)
+      this.error = `Your game couldn't go to the call (${err.message || err}).`
       await this.#stopGame()
     }
     this.#refresh()
@@ -289,7 +290,7 @@ class Voice {
       const sound = await this.#shareSound(room)
       console.info(`screen share (helper): on, ${sound ? 'with' : 'without'} its sound`)
     } catch (err) {
-      this.error = `Couldn't share the whole screen through your graphics card (${err.message || err}). Sharing a window still works.`
+      this.error = `Couldn't share your screen (${err.message || err}).`
       await this.#stopGame()
     }
     this.#refresh()
@@ -316,6 +317,12 @@ class Voice {
       const tracks = await createLocalScreenTracks({ audio, resolution: { width: 640, height: 360, frameRate: 5 } })
       for (const t of tracks) if (t.kind === Track.Kind.Video) t.stop()
       sound = tracks.find((t) => t.kind === Track.Kind.Audio)?.mediaStreamTrack || null
+      // Whether Windows really leaves Eris (the call's voices) out of it, for
+      // the diagnostics: the engine says so in the track's settings.
+      if (sound) {
+        const st = sound.getSettings()
+        console.info(`share sound: Eris left out: ${st.restrictOwnAudio === true ? 'yes' : st.restrictOwnAudio === false ? 'NO' : 'unknown (not reported)'}; ${JSON.stringify(st)}`)
+      }
     } else {
       sound = await this.#gameSound()
     }
@@ -410,10 +417,12 @@ class Voice {
   // helperStopped: our helper can't publish any more (it stopped, or
   // couldn't join): drop the sound that went with its picture.
   async helperStopped(why) {
-    if (!this.#helperShare) return
+    const kind = this.#helperShare
+    if (!kind) return
     console.error(`helper share stopped: ${why}`)
+    if (!/exited/.test(String(why))) this.error = `Your ${kind === 'game' ? 'game' : 'screen'} couldn't go to the call (${why}).`
     await this.#stopGame()
-    this.#gameDeclined = true
+    this.#gameDeclined = kind === 'game'
   }
 
   // previewOwn: receive our own helper's picture, to see what others see

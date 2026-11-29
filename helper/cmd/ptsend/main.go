@@ -58,7 +58,7 @@ var (
 	minKbps    = flag.Int("min-kbps", 1500, "auto-quality's lowest bitrate (video and recovery packets)")
 	maxKbps    = flag.Int("max-kbps", 0, "auto-quality's highest bitrate (0 = -kbps)")
 	target     = flag.Duration("target", 15*time.Millisecond, "auto-quality: how far frames may queue behind their best delay")
-	encoder    = flag.String("encoder", "nvenc", "nvenc or x264")
+	encoder    = flag.String("encoder", "nvenc", "the encoder to try first: nvenc, vaapi (AMD and Intel graphics) or x264 (the processor); the others follow if it doesn't work here")
 	usePad     = flag.Bool("pad", false, "plug in a virtual controller and apply the player's input")
 	stun       = flag.String("stun", "", "optional STUN server, e.g. stun:stun.l.google.com:19302")
 	netSim     = flag.String("net", "", "simulate a bad network for what the host sends, e.g. delay=20ms,jitter=5ms,loss=1%,burst=2,kbps=20000 (see netsim)")
@@ -843,10 +843,6 @@ func (s *session) sender(ctx context.Context) {
 }
 
 func (s *session) streamLib(ctx context.Context) {
-	if *encoder != "nvenc" {
-		log.Printf("-pipeline lib supports -encoder nvenc only; use -pipeline ffmpeg")
-		return
-	}
 	if *kbpsAt != "" {
 		for _, step := range strings.Split(*kbpsAt, ",") {
 			at, k, ok := strings.Cut(step, ":")
@@ -874,7 +870,7 @@ func (s *session) streamLib(ctx context.Context) {
 		s.mu.Lock()
 		videoKbps := s.videoKbps
 		s.mu.Unlock()
-		enc, err := avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, "h264_nvenc")
+		enc, err := avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder)
 		if err != nil {
 			log.Printf("%v", err)
 			return

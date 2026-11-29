@@ -139,7 +139,7 @@
   {:else if st.legacy}
     <p>This server runs Eris <b>{st.version}</b>, from before it could be controlled from the app. It updates itself
       within the hour (or {local ? 'type update in its window' : 'its owner can type update in its window'}); after that,
-      everything here works.{#if local} To stop it now, close its window.{/if}</p>
+      everything here works.{#if local}{' '}To stop it now, close its window.{/if}</p>
   {:else}
     <div class="facts">
       <span class="muted">Name</span><b>{st.name}</b>

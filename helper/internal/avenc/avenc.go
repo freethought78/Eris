@@ -1,7 +1,9 @@
 //go:build linux
 
-// Package avenc captures the screen and hardware-encodes it inside the
-// program with FFmpeg's libraries: x11grab for capture, NVENC for encoding.
+// Package avenc captures the screen and encodes it inside the program with
+// FFmpeg's libraries: x11grab for capture, then the first encoder that works
+// on this PC: NVENC (NVIDIA), VA-API (AMD and Intel graphics) or x264 (the
+// processor, any PC), as on Windows (avenc_windows.go).
 // Unlike the ffmpeg program, it can change the bitrate between frames and
 // make a keyframe on request. When the output is smaller than the capture
 // (the quality ladder), the picture is uploaded to the graphics card and
@@ -35,7 +37,67 @@ typedef struct {
 	AVFilterGraph *graph;
 	AVFilterContext *src, *sink;
 	AVFrame *scaled;
+	int kind; // 0 NVENC, 1 VA-API, 2 x264 (software)
 } eris_enc;
+
+// Builds capture (bgr0) -> hwupload -> scale_vaapi=w:h:format=nv12 -> sink:
+// VA-API takes the picture on the graphics card, converted and scaled there.
+static int eris_open_vaapi(eris_enc *e, int cw, int ch, int w, int h, int fps) {
+	int err = av_hwdevice_ctx_create(&e->dev, AV_HWDEVICE_TYPE_VAAPI, NULL, NULL, 0);
+	if (err < 0) return err;
+	e->graph = avfilter_graph_alloc();
+	if (!e->graph) return AVERROR(ENOMEM);
+	char args[256];
+	snprintf(args, sizeof args, "video_size=%dx%d:pix_fmt=%d:time_base=1/%d:pixel_aspect=1/1",
+	         cw, ch, e->in->streams[0]->codecpar->format, fps);
+	if ((err = avfilter_graph_create_filter(&e->src, avfilter_get_by_name("buffer"), "in", args, NULL, e->graph)) < 0) return err;
+	if ((err = avfilter_graph_create_filter(&e->sink, avfilter_get_by_name("buffersink"), "out", NULL, NULL, e->graph)) < 0) return err;
+	AVFilterContext *up, *scale;
+	if ((err = avfilter_graph_create_filter(&up, avfilter_get_by_name("hwupload"), "up", NULL, NULL, e->graph)) < 0) return err;
+	up->hw_device_ctx = av_buffer_ref(e->dev);
+	snprintf(args, sizeof args, "w=%d:h=%d:format=nv12", w, h);
+	if ((err = avfilter_graph_create_filter(&scale, avfilter_get_by_name("scale_vaapi"), "scale", args, NULL, e->graph)) < 0) return err;
+	if ((err = avfilter_link(e->src, 0, up, 0)) < 0) return err;
+	if ((err = avfilter_link(up, 0, scale, 0)) < 0) return err;
+	if ((err = avfilter_link(scale, 0, e->sink, 0)) < 0) return err;
+	if ((err = avfilter_graph_config(e->graph, NULL)) < 0) return err;
+	e->scaled = av_frame_alloc();
+	e->kind = 1;
+	return 0;
+}
+
+// Builds capture (bgr0) -> scale=w:h -> yuv420p -> sink, on the processor,
+// for x264.
+static int eris_open_soft(eris_enc *e, int cw, int ch, int w, int h, int fps) {
+	e->graph = avfilter_graph_alloc();
+	if (!e->graph) return AVERROR(ENOMEM);
+	char args[256];
+	snprintf(args, sizeof args, "video_size=%dx%d:pix_fmt=%d:time_base=1/%d:pixel_aspect=1/1",
+	         cw, ch, e->in->streams[0]->codecpar->format, fps);
+	int err;
+	if ((err = avfilter_graph_create_filter(&e->src, avfilter_get_by_name("buffer"), "in", args, NULL, e->graph)) < 0) return err;
+	if ((err = avfilter_graph_create_filter(&e->sink, avfilter_get_by_name("buffersink"), "out", NULL, NULL, e->graph)) < 0) return err;
+	AVFilterContext *scale, *fmt;
+	snprintf(args, sizeof args, "w=%d:h=%d:flags=fast_bilinear", w, h);
+	if ((err = avfilter_graph_create_filter(&scale, avfilter_get_by_name("scale"), "scale", args, NULL, e->graph)) < 0) return err;
+	if ((err = avfilter_graph_create_filter(&fmt, avfilter_get_by_name("format"), "fmt", "pix_fmts=yuv420p", NULL, e->graph)) < 0) return err;
+	if ((err = avfilter_link(e->src, 0, scale, 0)) < 0) return err;
+	if ((err = avfilter_link(scale, 0, fmt, 0)) < 0) return err;
+	if ((err = avfilter_link(fmt, 0, e->sink, 0)) < 0) return err;
+	if ((err = avfilter_graph_config(e->graph, NULL)) < 0) return err;
+	e->scaled = av_frame_alloc();
+	e->kind = 2;
+	return 0;
+}
+
+// Undoes a scaler, so another encoder can be tried.
+static void eris_drop_scaler(eris_enc *e) {
+	if (e->graph) avfilter_graph_free(&e->graph);
+	if (e->scaled) av_frame_free(&e->scaled);
+	if (e->dev) av_buffer_unref(&e->dev);
+	e->src = e->sink = NULL;
+	e->kind = 0;
+}
 
 // Builds capture (bgr0) -> hwupload_cuda -> scale_cuda=w:h -> sink.
 static int eris_open_scaler(eris_enc *e, int cw, int ch, int w, int h, int fps) {
@@ -84,7 +146,13 @@ static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fp
 	AVCodecContext *c = avcodec_alloc_context3(codec);
 	c->width = w;
 	c->height = h;
-	if (e->sink) { // scaled on the graphics card: NVENC reads the CUDA frames there
+	if (e->kind == 1) { // VA-API surfaces from the graph
+		c->pix_fmt = AV_PIX_FMT_VAAPI;
+		c->sw_pix_fmt = AV_PIX_FMT_NV12;
+		c->hw_frames_ctx = av_buffer_ref(av_buffersink_get_hw_frames_ctx(e->sink));
+	} else if (e->kind == 2) {
+		c->pix_fmt = AV_PIX_FMT_YUV420P;
+	} else if (e->sink) { // scaled on the graphics card: NVENC reads the CUDA frames there
 		c->pix_fmt = AV_PIX_FMT_CUDA;
 		c->sw_pix_fmt = eris_capture_format(e);
 		c->hw_frames_ctx = av_buffer_ref(av_buffersink_get_hw_frames_ctx(e->sink));
@@ -105,15 +173,27 @@ static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fp
 	const char *sl = getenv("ERIS_SLICES");
 	c->slices = sl ? atoi(sl) : 4;
 	AVDictionary *o = NULL;
-	av_dict_set(&o, "preset", "p1", 0);
-	av_dict_set(&o, "tune", "ull", 0);
-	av_dict_set(&o, "rc", "cbr", 0);
-	av_dict_set(&o, "profile", "high", 0);
-	av_dict_set(&o, "zerolatency", "1", 0);
-	av_dict_set(&o, "delay", "0", 0);
-	av_dict_set(&o, "rc-lookahead", "0", 0);
-	av_dict_set(&o, "intra-refresh", "1", 0);
-	av_dict_set(&o, "forced-idr", "1", 0);
+	if (e->kind == 1) { // VA-API: steady bitrate, nothing held back
+		av_dict_set(&o, "rc_mode", "CBR", 0);
+		av_dict_set(&o, "async_depth", "1", 0);
+		c->gop_size = 2 * fps; // no intra refresh here: a keyframe every 2 s
+	} else if (e->kind == 2) { // x264: the fastest settings, nothing held back
+		av_dict_set(&o, "preset", "ultrafast", 0);
+		av_dict_set(&o, "tune", "zerolatency", 0);
+		av_dict_set(&o, "intra-refresh", "1", 0);
+		av_dict_set(&o, "forced-idr", "1", 0);
+		c->slices = 0; // zerolatency already splits frames for its threads
+	} else {
+		av_dict_set(&o, "preset", "p1", 0);
+		av_dict_set(&o, "tune", "ull", 0);
+		av_dict_set(&o, "rc", "cbr", 0);
+		av_dict_set(&o, "profile", "high", 0);
+		av_dict_set(&o, "zerolatency", "1", 0);
+		av_dict_set(&o, "delay", "0", 0);
+		av_dict_set(&o, "rc-lookahead", "0", 0);
+		av_dict_set(&o, "intra-refresh", "1", 0);
+		av_dict_set(&o, "forced-idr", "1", 0);
+	}
 	int err = avcodec_open2(c, codec, &o);
 	av_dict_free(&o);
 	if (err < 0) { avcodec_free_context(&c); return err; }
@@ -184,7 +264,9 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
+	"strings"
 	"sync/atomic"
 	"unsafe"
 )
@@ -195,6 +277,7 @@ type Encoder struct {
 	fps        int
 	capW, capH int          // the captured region
 	OutW, OutH int          // the encoded picture
+	Name       string       // the encoder that worked (h264_nvenc, h264_vaapi, libx264)
 	pending    atomic.Int64 // bitrate to apply before the next frame, 0 = none
 }
 
@@ -218,9 +301,8 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 	url := C.CString(fmt.Sprintf("%s+%d,%d", display, x, y))
 	size := C.CString(fmt.Sprintf("%dx%d", w, h))
 	cfps := C.CString(fmt.Sprint(fps))
-	name := C.CString(encoder)
 	defer func() {
-		for _, p := range []*C.char{url, size, cfps, name} {
+		for _, p := range []*C.char{url, size, cfps} {
 			C.free(unsafe.Pointer(p))
 		}
 	}()
@@ -229,20 +311,60 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 		C.free(unsafe.Pointer(e))
 		return nil, fmt.Errorf("open capture: %w", averr(err))
 	}
-	if outW != w || outH != h {
-		if err := C.eris_open_scaler(e, C.int(w), C.int(h), C.int(outW), C.int(outH), C.int(fps)); err < 0 {
-			C.eris_close(e)
-			C.free(unsafe.Pointer(e))
-			return nil, fmt.Errorf("scaling on the graphics card: %w", averr(err))
+	// The encoder asked for first (as a name, or "nvenc", "vaapi", "x264"),
+	// then the others in order: whichever this PC can run.
+	try := []string{}
+	switch encoder {
+	case "", "auto":
+	case "nvenc":
+		try = append(try, "h264_nvenc")
+	case "vaapi":
+		try = append(try, "h264_vaapi")
+	case "x264":
+		try = append(try, "libx264")
+	default:
+		try = append(try, encoder)
+	}
+	for _, n := range encoders {
+		if len(try) == 0 || try[0] != n {
+			try = append(try, n)
 		}
 	}
-	if err := C.eris_open_encoder(e, name, C.int(outW), C.int(outH), C.int(fps), C.int(kbps)); err < 0 {
-		C.eris_close(e)
-		C.free(unsafe.Pointer(e))
-		return nil, fmt.Errorf("open %s: %w", encoder, averr(err))
+	var errs []string
+	for _, n := range try {
+		var err C.int
+		switch n {
+		case "h264_vaapi":
+			err = C.eris_open_vaapi(e, C.int(w), C.int(h), C.int(outW), C.int(outH), C.int(fps))
+		case "libx264":
+			err = C.eris_open_soft(e, C.int(w), C.int(h), C.int(outW), C.int(outH), C.int(fps))
+		default:
+			if outW != w || outH != h {
+				err = C.eris_open_scaler(e, C.int(w), C.int(h), C.int(outW), C.int(outH), C.int(fps))
+			}
+		}
+		if err >= 0 {
+			cn := C.CString(n)
+			err = C.eris_open_encoder(e, cn, C.int(outW), C.int(outH), C.int(fps), C.int(kbps))
+			C.free(unsafe.Pointer(cn))
+			if err >= 0 {
+				if n != try[0] {
+					log.Printf("encoder: %s (%s)", n, strings.Join(errs, "; "))
+				}
+				return &Encoder{e: e, fps: fps, capW: w, capH: h, OutW: outW, OutH: outH, Name: n}, nil
+			}
+		}
+		errs = append(errs, fmt.Sprintf("%s: %v", n, averr(err)))
+		C.eris_drop_scaler(e)
 	}
-	return &Encoder{e: e, fps: fps, capW: w, capH: h, OutW: outW, OutH: outH}, nil
+	C.eris_close(e)
+	C.free(unsafe.Pointer(e))
+	return nil, fmt.Errorf("no H.264 encoder worked on this PC (%s)", strings.Join(errs, "; "))
 }
+
+// encoders, in the order tried: the graphics card's, then the processor.
+var encoders = []string{"h264_nvenc", "h264_vaapi", "libx264"}
+
 
 // Grab waits for the next captured screen.
 func (enc *Encoder) Grab() error {

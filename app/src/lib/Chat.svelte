@@ -599,7 +599,7 @@
           {:else if stream.playing?.hostId === m.id}
             <button onclick={() => stream.leave()}>Leave</button>
           {:else}
-            <button class="primary" onclick={() => stream.join(conn, m.id)} title="Asks {m.name} to let you play: their game opens in a window and your controller plays">Ask to play</button>
+            <button class="primary" onclick={() => stream.join(conn, m.id)} title="Asks {m.name} to let you play: their game opens on your screen and your controller plays">Ask to play</button>
           {/if}
         </div>
         {#if m.id === conn.you?.id && stream.players.length}

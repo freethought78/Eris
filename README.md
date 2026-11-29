@@ -118,7 +118,8 @@ link, and you join as a new member.
   your graphics card). **Right-click a video** for *Media info*: its size, frame rate,
   bitrate, codec, whether the graphics card decodes it, loss and delays, live.
 - **Sharing your screen:** pick a whole screen or one window. A **whole screen** goes
-  through Eris's streaming helper: encoded on your graphics card at full frame rate (60
+  through Eris's streaming helper: encoded on your graphics card (NVIDIA, AMD or Intel; on
+  a PC without one, the processor does it, up to 1080p) at full frame rate (60
   fps, up to 1440p, sharper as the watchers' connections allow), with your PC's sound,
   leaving the call's voices out so nobody hears themselves. A **window** is shared by the
   app itself, at a lower frame rate (on Windows, tick *Share sound too* for its sound;

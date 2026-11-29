@@ -298,6 +298,10 @@ no sound for a whole screen on Linux), which testers rightly called low quality.
 - New watchers' keyframe requests reach the helper through LiveKit (PLI), which makes an
   IDR at once; otherwise it's intra refresh as in 5.1.
 - A window shared by hand still uses the app's own capture.
+- Encoders, in order, on both systems: NVENC, then (Linux) VA-API for AMD and Intel
+  graphics or (Windows) AMF, Quick Sync and Media Foundation, then x264 on the processor
+  (Linux, capped at 1080p in the call). The Linux app uses the system's FFmpeg, which has
+  them all; the user chose this over falling back to the app's own capture.
 
 The helper publishes the stream into the voice channel's LiveKit room. Watchers see it in
 the Eris app like any video tile. LiveKit gives each watcher the best quality their
