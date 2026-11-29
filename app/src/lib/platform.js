@@ -3,11 +3,18 @@ import { version } from '../../package.json'
 export const isBrowser = !window.eris
 
 const serverKey = 'eris-browser-server'
+export const joinFingerprint = /^[A-Za-z0-9_-]{43}$/
+
+export function browserBase({ address, pin }) {
+  if (address === location.host && !pin) return location.origin
+  return `${location.origin}/remote/${encodeURIComponent(address)}/${encodeURIComponent(pin)}`
+}
 
 function sameOriginURL(url, prefix) {
   const target = new URL(url, location.origin)
-  if (target.origin !== location.origin || !target.pathname.startsWith(prefix)) {
-    throw new Error('The browser client only connects to its local Eris server.')
+  const path = target.pathname.replace(/^\/remote\/[^/]+\/[^/]+(?=\/api\/)/, '')
+  if (target.origin !== location.origin || !path.startsWith(prefix)) {
+    throw new Error('Eris requests must go through the local client.')
   }
   return target
 }
@@ -36,14 +43,16 @@ export const platform = window.eris ?? {
   info: async () => ({ version, platform: 'browser', canHost: false }),
   loadServers: async () => {
     try {
-      const entry = JSON.parse(localStorage.getItem(serverKey))
-      return entry?.address === location.host && typeof entry.token === 'string' ? [entry] : []
+      const saved = JSON.parse(localStorage.getItem(serverKey))
+      const entries = Array.isArray(saved) ? saved : [saved]
+      return entries.filter((entry) => typeof entry?.token === 'string' && typeof entry.address === 'string' &&
+        (entry.address === location.host && !entry.pin || typeof entry.pin === 'string' && joinFingerprint.test(entry.pin)))
     } catch {
       return []
     }
   },
-  saveServers: async ([entry]) => {
-    if (entry) localStorage.setItem(serverKey, JSON.stringify(entry))
+  saveServers: async (entries) => {
+    if (entries.length) localStorage.setItem(serverKey, JSON.stringify(entries))
     else localStorage.removeItem(serverKey)
   },
   api: ({ body, ...req }) => request({

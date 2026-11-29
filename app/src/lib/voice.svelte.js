@@ -113,7 +113,7 @@ class Voice {
     this.conn = conn
     this.roomId = roomId
     this.state = 'connecting'
-    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
+    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
     if (r.status !== 200) {
       this.error = r.json?.error || `Couldn't join the voice (${r.status}).`
       this.#reset()
@@ -153,7 +153,7 @@ class Voice {
         }
       })
     try {
-      await room.connect(wsBase(conn.entry.address), r.json.token, { autoSubscribe: false })
+      await room.connect(wsBase(conn.entry), r.json.token, { autoSubscribe: false })
       for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) this.#policy(pub)
     } catch (err) {
       this.error = `Couldn't connect to the voice: ${err.message || err}`
@@ -301,10 +301,10 @@ class Voice {
   // picture (helper/cmd/ptsend/livekit.go).
   async #helperJoin(kind) {
     const conn = this.conn
-    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry.address)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
+    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
     if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
     this.#helperShare = kind
-    await platform.sendHelper('host', { type: 'livekit', name: kind, url: wsBase(conn.entry.address), token: r.json.token })
+    await platform.sendHelper('host', { type: 'livekit', name: kind, url: wsBase(conn.entry), token: r.json.token })
   }
 
   // #shareSound publishes the PC's sound next to the helper's picture,

@@ -263,7 +263,7 @@
     const { address, pin } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
       await platform.pin(address, pin)
-      const r = await join(address, a.join.name, a.join.password || '', a.join.ownerCode || '')
+      const r = await join({ address, pin }, a.join.name, a.join.password || '', a.join.ownerCode || '')
       await added({ address, pin, token: r.token, name: r.member.name, role: r.member.role })
     }
     const c = conns[address]
@@ -503,7 +503,7 @@
 
   // A server the member owns, wherever it runs (with their member token).
   function remoteApi(c) {
-    const call = (method, path) => platform.api({ method, url: httpBase(c.entry.address) + path, token: c.entry.token })
+    const call = (method, path) => platform.api({ method, url: httpBase(c.entry) + path, token: c.entry.token })
     return {
       status: async () => {
         const r = await call('GET', '/api/admin/status')
@@ -522,7 +522,7 @@
       icon: () => c.iconUrl(),
       setIcon: async (file) => {
         const r = file
-          ? await platform.upload({ url: httpBase(c.entry.address) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
+          ? await platform.upload({ url: httpBase(c.entry) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
           : await call('DELETE', '/api/admin/icon')
         return r.status === 200 ? { ok: true } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
@@ -581,9 +581,7 @@
         <span class="dot {conns[s.address]?.status}"></span>
       </button>
     {/each}
-    {#if !isBrowser || !servers.length}
-      <button class="icon add" title={isBrowser ? 'Join local server' : 'Add a server'} onclick={() => ((addInitial = {}), (adding = true))}>+</button>
-    {/if}
+    <button class="icon add" title="Add a server" onclick={() => ((addInitial = {}), (adding = true))}>+</button>
     <span class="grow"></span>
     <button class="icon gear" title="Settings: voice & video, your server, this server" onclick={() => (settings = 'voice')}><SettingsIcon size={22} /></button>
   </nav>
@@ -592,8 +590,8 @@
     <main class="empty">
       <img src={logo} alt="" width="96" height="96" />
       <h1>Eris</h1>
-      <p class="muted">{isBrowser ? 'Enter a name to join the local Eris server.' : 'Add a server to start: paste the join link its owner gave you, and your name.'}</p>
-      <button class="primary" onclick={() => (adding = true)}>{isBrowser ? 'Join local server' : 'Add a server'}</button>
+      <p class="muted">Add a server to start: paste the join link its owner gave you, and your name.</p>
+      <button class="primary" onclick={() => (adding = true)}>Add a server</button>
       {#if hostInfo?.canHost}
         <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
       {/if}

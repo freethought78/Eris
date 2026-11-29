@@ -38,15 +38,19 @@ server** from the task picker. From a terminal at the repo root, the equivalent
 command is `docker compose up --build --wait`. The server image includes the
 compiled browser assets, so ordinary use runs only the Go server and LiveKit.
 
-Open **[http://127.0.0.1:17300](http://127.0.0.1:17300)** and choose **Join local
-server**. To claim ownership on your first join, use the owner code printed in
-the server's startup log (`docker compose logs server`). Your browser profile
-stores your membership, so use the same profile and address for later visits.
+Open **[http://127.0.0.1:17300](http://127.0.0.1:17300)** and choose **Add a
+server**. To join a friend's server over the internet, paste the full
+`eris://` join link, including the fingerprint after `#`, and enter your
+name. The local client verifies that exact TLS certificate before sending
+join credentials or member tokens. If the certificate changes, ask the
+server owner for a fresh link.
 
-The browser uses the Eris server installed by Compose and shares the Electron
-app's interface for rooms, chat, files, tables, voice, cameras and browser
-screen sharing. Joining other Eris servers and using the native Play Together
-helper require Electron.
+To join the Eris server started by Compose, leave **Join link** blank. To
+claim ownership on your first local join, use the owner code printed in
+`docker compose logs server`. Your browser profile stores your memberships.
+The browser shares the Electron interface for rooms, chat, files, tables,
+voice, cameras, and screen sharing. Play Together requires the native helper
+in Electron.
 
 This setup publishes web traffic and voice UDP on your computer's loopback
 interface only. Keep these port bindings local.

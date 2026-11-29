@@ -11,6 +11,7 @@ import (
 // particular, the Host check prevents a DNS-rebinding site from reaching it.
 func browserHandler(dir, host string, api http.Handler) http.Handler {
 	origin := "http://" + host
+	remote := &browserRemote{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
 			http.Error(w, "Use "+origin, http.StatusForbidden)
@@ -33,7 +34,8 @@ func browserHandler(dir, host string, api http.Handler) http.Handler {
 		switch {
 		case strings.HasPrefix(path, "/api/admin/"):
 			http.NotFound(w, r)
-		case strings.HasPrefix(path, "/api/"), path == "/rtc", strings.HasPrefix(path, "/rtc/"):
+		case strings.HasPrefix(path, "/api/"), path == "/rtc", strings.HasPrefix(path, "/rtc/"),
+			strings.HasPrefix(path, "/remote/"):
 			site := r.Header.Get("Sec-Fetch-Site")
 			needsOrigin := r.Method != http.MethodGet && r.Method != http.MethodHead ||
 				strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
@@ -41,7 +43,11 @@ func browserHandler(dir, host string, api http.Handler) http.Handler {
 				http.Error(w, "Cross-origin requests are forbidden", http.StatusForbidden)
 				return
 			}
-			api.ServeHTTP(w, r)
+			if strings.HasPrefix(path, "/remote/") {
+				remote.ServeHTTP(w, r)
+			} else {
+				api.ServeHTTP(w, r)
+			}
 		case (r.Method == http.MethodGet || r.Method == http.MethodHead) && path == "/":
 			serveBrowserFile(w, r, dir, "index.html")
 		case (r.Method == http.MethodGet || r.Method == http.MethodHead) &&

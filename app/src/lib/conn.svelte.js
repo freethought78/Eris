@@ -1,4 +1,4 @@
-import { isBrowser, platform } from './platform.js'
+import { browserBase, isBrowser, platform } from './platform.js'
 // One connection to one server: who's there, who's live, test results, and
 // the live WebSocket (DESIGN.md 3.4). Reconnects by itself (the server may
 // restart, after an update for example). Before each connection it asks the
@@ -6,11 +6,11 @@ import { isBrowser, platform } from './platform.js'
 // suggests updating the app first ("outdated"); the user can connect anyway.
 import { newer } from './version.js'
 
-// Servers are reached over HTTPS with their own certificate (pinned by the
-// main process; see server/tls.go). address is host:port.
-export function httpBase(address) {
-  if (isBrowser) return location.origin
-  return 'https://' + address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
+// Electron pins the certificate in its main process. The browser uses the
+// same-origin gateway, with the fingerprint bound to this server entry.
+export function httpBase(entry) {
+  if (isBrowser) return browserBase(entry)
+  return 'https://' + entry.address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
 }
 
 // parseLink splits a join link (eris://host:port#fingerprint, or just
@@ -28,12 +28,12 @@ export function parseLink(text) {
   return { address: t, pin }
 }
 
-export function wsUrl(address) {
-  return wsBase(address) + '/api/ws'
+export function wsUrl(entry) {
+  return wsBase(entry) + '/api/ws'
 }
 
-export function wsBase(address) {
-  return httpBase(address).replace(/^http/, 'ws')
+export function wsBase(entry) {
+  return httpBase(entry).replace(/^http/, 'ws')
 }
 
 export class Conn {
@@ -81,14 +81,15 @@ export class Conn {
   async connect() {
     clearTimeout(this.#retry)
     this.status = 'connecting'
-    const info = await platform.api({ method: 'GET', url: httpBase(this.entry.address) + '/api/info' })
+    const info = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/info' })
     if (this.#closed) return
     if (info.status !== 200) {
       this.status = 'offline'
-      this.error = info.status === 0 ? `Can't reach the server (${info.json?.error || 'no answer'}). Trying again...` : ''
+      this.error = info.status === 0 || isBrowser
+        ? `Can't reach the server (${info.json?.error || 'no answer'}). Trying again...` : ''
       if (!isBrowser && info.status === 0) {
         // A server from before encryption answers plain HTTP only.
-        const old = await platform.api({ method: 'GET', url: httpBase(this.entry.address).replace(/^https/, 'http') + '/api/info' })
+        const old = await platform.api({ method: 'GET', url: httpBase(this.entry).replace(/^https/, 'http') + '/api/info' })
         if (old.status === 200 && !old.json?.encrypted) {
           this.error = `This server runs Eris ${old.json?.version || '(old)'}, from before encryption. It updates itself within the hour, or its owner can update it now. Trying again...`
         }
@@ -107,7 +108,7 @@ export class Conn {
     }
     let ws
     try {
-      ws = new WebSocket(wsUrl(this.entry.address))
+      ws = new WebSocket(wsUrl(this.entry))
     } catch (e) {
       this.error = String(e)
       this.#later()
@@ -164,7 +165,7 @@ export class Conn {
   }
 
   async loadResults() {
-    const r = await platform.api({ method: 'GET', url: httpBase(this.entry.address) + '/api/tests?limit=100', token: this.entry.token })
+    const r = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/tests?limit=100', token: this.entry.token })
     if (r.status === 200 && Array.isArray(r.json)) this.results = r.json
   }
 
@@ -197,7 +198,7 @@ export class Conn {
     const before = c.messages[0]?.id || 0
     const r = await platform.api({
       method: 'GET',
-      url: `${httpBase(this.entry.address)}/api/rooms/${id}/messages?limit=50&before=${before}`,
+      url: `${httpBase(this.entry)}/api/rooms/${id}/messages?limit=50&before=${before}`,
       token: this.entry.token,
     })
     c.loading = false
@@ -276,21 +277,21 @@ export class Conn {
   }
 
   diagUrl() {
-    return `${httpBase(this.entry.address)}/api/diag`
+    return `${httpBase(this.entry)}/api/diag`
   }
 
   iconUrl() {
-    return this.icon ? `${httpBase(this.entry.address)}/api/icon?v=${this.icon}` : ''
+    return this.icon ? `${httpBase(this.entry)}/api/icon?v=${this.icon}` : ''
   }
 
   fileUrl(id) {
-    return `${httpBase(this.entry.address)}/api/files/${id}`
+    return `${httpBase(this.entry)}/api/files/${id}`
   }
 
   // --- Profiles and moderation ---
 
   avatarUrl(m) {
-    return m?.avatar ? `${httpBase(this.entry.address)}/api/avatar/${m.id}?v=${m.avatar}` : ''
+    return m?.avatar ? `${httpBase(this.entry)}/api/avatar/${m.id}?v=${m.avatar}` : ''
   }
 
   // setAvatar sends a picture (a File) with the square to keep ({x, y, side}
@@ -302,7 +303,7 @@ export class Conn {
     if (crop) for (const k of ['x', 'y', 'side']) q.set(k, String(Math.max(0, Math.round(crop[k] || 0))))
     if (memberId) q.set('member', String(memberId))
     const r = await platform.upload({
-      url: `${httpBase(this.entry.address)}/api/avatar?${q}`,
+      url: `${httpBase(this.entry)}/api/avatar?${q}`,
       token: this.entry.token,
       type: file?.type || '',
       data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
@@ -346,12 +347,12 @@ export class Conn {
   // Custom emoji (:name:): their pictures, adding and removing.
   emojiUrl(name) {
     const e = this.emoji.find((x) => x.name === name)
-    return e ? `${httpBase(this.entry.address)}/api/emoji/${name}?v=${e.file}` : ''
+    return e ? `${httpBase(this.entry)}/api/emoji/${name}?v=${e.file}` : ''
   }
 
   async addEmoji(name, file) {
     const r = await platform.upload({
-      url: `${httpBase(this.entry.address)}/api/emoji?name=${encodeURIComponent(name)}`,
+      url: `${httpBase(this.entry)}/api/emoji?name=${encodeURIComponent(name)}`,
       token: this.entry.token,
       type: file.type,
       data: await file.arrayBuffer(),
@@ -387,7 +388,7 @@ export class Conn {
   async upload(file) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
     const r = await platform.upload({
-      url: `${httpBase(this.entry.address)}/api/files?name=${encodeURIComponent(file.name)}`,
+      url: `${httpBase(this.entry)}/api/files?name=${encodeURIComponent(file.name)}`,
       token: this.entry.token,
       type: file.type,
       data: await file.arrayBuffer(),
@@ -399,7 +400,7 @@ export class Conn {
   async postResult(testId, side, summary) {
     return platform.api({
       method: 'POST',
-      url: httpBase(this.entry.address) + '/api/tests',
+      url: httpBase(this.entry) + '/api/tests',
       token: this.entry.token,
       body: { test_id: testId, side, summary },
     })
@@ -525,10 +526,10 @@ export class Conn {
 }
 
 // join asks a server for a member token.
-export async function join(address, name, password, ownerCode) {
+export async function join(entry, name, password, ownerCode) {
   const r = await platform.api({
     method: 'POST',
-    url: httpBase(address) + '/api/join',
+    url: httpBase(entry) + '/api/join',
     body: { name, password, owner_code: ownerCode },
   })
   if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
