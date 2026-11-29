@@ -42,6 +42,13 @@ func (s *Store) initSocial() error {
 			return err
 		}
 	}
+	// Direct messages a member closed (Dev Notes #84): hidden from them until
+	// a newer message than upto comes.
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS dm_closed (
+		member_id INTEGER NOT NULL, room_id INTEGER NOT NULL, upto INTEGER NOT NULL,
+		PRIMARY KEY (member_id, room_id))`); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS reactions (
 		message_id INTEGER NOT NULL, member_id INTEGER NOT NULL, emoji TEXT NOT NULL, at INTEGER NOT NULL,
 		PRIMARY KEY (message_id, member_id, emoji));
@@ -158,6 +165,7 @@ func (s *Store) OpenDM(m Member, otherID int64) (int64, error) {
 		AND EXISTS (SELECT 1 FROM room_access a WHERE a.room_id = r.id AND a.member_id = ?)
 		AND EXISTS (SELECT 1 FROM room_access a WHERE a.room_id = r.id AND a.member_id = ?)`, m.ID, otherID).Scan(&id)
 	if err == nil {
+		s.db.Exec(`DELETE FROM dm_closed WHERE member_id = ? AND room_id = ?`, m.ID, id) // opened again
 		return id, nil
 	}
 	r, err := s.db.Exec(`INSERT INTO rooms (name, position, created, private) VALUES ('direct message', 1000000, ?, 'dm')`, time.Now().Unix())
@@ -169,6 +177,47 @@ func (s *Store) OpenDM(m Member, otherID int64) (int64, error) {
 		return 0, err
 	}
 	return id, nil
+}
+
+// CloseDM hides a direct message conversation from m's list until a new
+// message comes (or they open it again).
+func (s *Store) CloseDM(m Member, roomID int64) error {
+	var priv string
+	if err := s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, roomID).Scan(&priv); err != nil || priv != "dm" || !s.CanAccess(m, roomID) {
+		return errors.New("that isn't one of your direct messages")
+	}
+	var last int64
+	_ = s.db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM messages WHERE room_id = ?`, roomID).Scan(&last)
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO dm_closed (member_id, room_id, upto) VALUES (?, ?, ?)`, m.ID, roomID, last)
+	return err
+}
+
+// dmClosedUpTo: the newest message when m closed a direct message (-1: not closed).
+func (s *Store) dmClosedUpTo(memberID, roomID int64) int64 {
+	upto := int64(-1)
+	_ = s.db.QueryRow(`SELECT upto FROM dm_closed WHERE member_id = ? AND room_id = ?`, memberID, roomID).Scan(&upto)
+	return upto
+}
+
+// reopenDM shows a direct message to everyone who'd closed it again (a new
+// message came): their ids.
+func (s *Store) reopenDM(roomID int64) []int64 {
+	rows, err := s.db.Query(`SELECT member_id FROM dm_closed WHERE room_id = ?`, roomID)
+	if err != nil {
+		return nil
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if len(ids) > 0 {
+		s.db.Exec(`DELETE FROM dm_closed WHERE room_id = ?`, roomID)
+	}
+	return ids
 }
 
 // calls handles calling someone (a private room for the two, that vanishes

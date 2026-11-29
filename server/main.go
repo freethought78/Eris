@@ -45,6 +45,7 @@ var (
 	every   = flag.Duration("update-every", time.Hour, "how often to check for a newer server")
 	showVer = flag.Bool("version", false, "print the version and exit")
 	media   = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
+	routerF = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
 	owned   = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
 	webDir  = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
 )
@@ -86,7 +87,7 @@ func main() {
 	logFileWriter = logFile
 	program, _ = thisProgram()
 	hub := newHub(store)
-	go hub.sweepRooms(2 * time.Minute)
+	go hub.sweepRooms(time.Minute)
 	ctl := &control{started: time.Now(), dataDir: dir, stop: make(chan string, 1), restart: make(chan string, 1),
 		ask: make(chan struct{}, 1), checking: !*noCheck}
 	mux := routes(store, hub)
@@ -122,18 +123,29 @@ func main() {
 		fetchLiveKit(ctx, program)
 		cancel()
 	}
-	lk := startLiveKit(dir, *media, *public)
+	// The router forwards the ports, and says the internet address (nat.go).
+	tcpPort := ln.Addr().(*net.TCPAddr).Port
+	var rt *router
+	if !browserMode && (*routerF == "yes" || (*routerF == "auto" && !devBuild())) {
+		rt = openPorts(findRouter, tcpPort, *media)
+	}
+	pub := *public
+	if pub == "" && rt != nil && rt.ip != "" {
+		pub = rt.ip
+	}
+	ctl.router = rt
+	lk := startLiveKit(dir, *media, pub)
 	hub.lk = lk
 	voiceRoutes(mux, store, lk)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	plain := &http.Server{Handler: plainHandler(infoHandler(store)), ReadHeaderTimeout: 10 * time.Second}
 	st := store.Settings()
 	log.Printf("eris-server %s: %q, data in %s, listening on %s", version, st.Name, dir, listenAddr)
-	host := *public
+	host := pub
 	if host == "" {
 		host = "this-pc's-address"
 	}
-	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	port := strconv.Itoa(tcpPort)
 	if browserMode {
 		browserHost := net.JoinHostPort("127.0.0.1", port)
 		srv.Handler = browserHandler(*webDir, browserHost, mux)
@@ -227,6 +239,7 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		hub.closeAll()
 		lk.stop()
+		rt.close()
 		_ = srv.Shutdown(ctx)
 		_ = plain.Shutdown(ctx)
 		ln.Close()

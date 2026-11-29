@@ -22,16 +22,21 @@ import (
 // the capture's "Eris-game-sound" device (gameaudio).
 var gameSnd struct {
 	mu     sync.Mutex
-	tracks map[*webrtc.TrackLocalStaticSample]bool // the players' (connected ones)
-	note   string                                  // how it went, for summaries
+	tracks map[sampleWriter]bool // the players' (connected ones), and the call's (Windows)
+	note   string                // how it went, for summaries
 }
 
-// soundTo starts (on) or stops sending the game's sound on a player's track.
-func soundTo(t *webrtc.TrackLocalStaticSample, on bool) {
+// sampleWriter is a track the game's sound goes to.
+type sampleWriter interface{ WriteSample(media.Sample) error }
+
+var _ sampleWriter = (*webrtc.TrackLocalStaticSample)(nil)
+
+// soundTo starts (on) or stops sending the game's sound on a track.
+func soundTo(t sampleWriter, on bool) {
 	gameSnd.mu.Lock()
 	defer gameSnd.mu.Unlock()
 	if gameSnd.tracks == nil {
-		gameSnd.tracks = map[*webrtc.TrackLocalStaticSample]bool{}
+		gameSnd.tracks = map[sampleWriter]bool{}
 	}
 	if on {
 		gameSnd.tracks[t] = true
@@ -58,7 +63,7 @@ func startGameSound() {
 	if pid == 0 {
 		pid = os.Getppid()
 	}
-	c, err := gameaudio.Start(gameaudio.ProcessTree(pid))
+	c, err := gameaudio.StartExcluding(pid)
 	if err != nil {
 		log.Printf("game sound: %v", err)
 		setSoundNote("off: " + err.Error())

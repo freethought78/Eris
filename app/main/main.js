@@ -120,7 +120,8 @@ function startHelper(role, opts) {
     if (opts.publicAddr) args.push('-public', opts.publicAddr)
     // The game's sound goes to the player too, without this app's own
     // (the call's voices): Linux with PipeWire for now.
-    if (process.platform === 'linux') args.push('-game-sound', '-exclude-pid', String(process.pid))
+    // (Linux with PipeWire; Windows by its own capture that leaves programs out).
+    if (process.platform === 'linux' || process.platform === 'win32') args.push('-game-sound', '-exclude-pid', String(process.pid))
   } else {
     args.push('-w', String(opts.width || 1280), '-h', String(opts.height || 720))
     if (opts.seconds) args.push('-seconds', String(opts.seconds))
@@ -528,6 +529,26 @@ function watchPads() {
   child.on('error', () => {})
   app.on('will-quit', () => child.kill())
 }
+// The player's controller, read natively while playing through the call
+// (eris-keys -padstate; the browser's own reading missed a player's
+// controller: Dev Notes #72). Lines go to the window as they come.
+let padReader = null
+ipcMain.handle('pad-reader', (_e, on) => {
+  if (padReader) {
+    padReader.kill()
+    padReader = null
+  }
+  if (!on) return false
+  const exe = helperExe('eris-keys')
+  if (!fs.existsSync(exe)) return false
+  const child = spawn(exe, ['-padstate'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  padReader = child
+  readline.createInterface({ input: child.stdout }).on('line', (line) => send('pad-state', line))
+  child.on('error', () => {})
+  child.on('exit', () => padReader === child && (padReader = null))
+  return true
+})
+app.on('will-quit', () => padReader?.kill())
 ipcMain.handle('idle-seconds', () => Math.min(powerMonitor.getSystemIdleTime(), lastPad ? Math.floor((Date.now() - lastPad) / 1000) : Infinity))
 
 // A notification was clicked: bring the window forward.
@@ -548,6 +569,7 @@ ipcMain.handle('host-add-icon', () => linuxInstall.addServerIcon())
 ipcMain.handle('host-start', () => host.start())
 ipcMain.handle('host-action', (_e, what) => (['stop', 'restart', 'update'].includes(what) ? host.action(what) : null))
 ipcMain.handle('host-log', () => host.log())
+ipcMain.handle('host-public', (_e, name) => host.setPublic(name))
 
 if (serverMode) {
   app.whenReady().then(async () => {

@@ -1,0 +1,304 @@
+package main
+
+// Roles and permissions, after Discord's (Dev Notes #81-82): named,
+// coloured roles, each a set of permissions. Everyone has the "everyone"
+// role; members get more. What a member may do is everything their roles
+// allow together. The owner may do everything, and so may admins (the
+// older role, kept: an admin is a member with Administrator). Per-room
+// overrides (Discord's channel permissions) are for later.
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+)
+
+// Perm is a set of permissions.
+type Perm uint64
+
+const (
+	PermSend Perm = 1 << iota
+	PermAttach
+	PermReact
+	PermMentionEveryone
+	PermCreateRooms
+	PermConnect
+	PermSpeak
+	PermVideo
+	PermShare
+	PermManageMessages
+	PermManageRooms
+	PermManageTables
+	PermManageEmoji
+	PermRemove
+	PermBan
+	PermManageRoles
+	PermAdmin
+
+	permAll = PermAdmin<<1 - 1
+)
+
+// The permissions as the app shows them, in groups.
+var permList = []struct {
+	Bit   Perm   `json:"bit"`
+	Key   string `json:"key"`
+	Group string `json:"group"`
+	Name  string `json:"name"`
+	Help  string `json:"help"`
+}{
+	{PermSend, "send", "Messages", "Send messages", "Write in rooms and direct messages."},
+	{PermAttach, "attach", "Messages", "Attach files", "Pictures, videos and other files."},
+	{PermReact, "react", "Messages", "Add reactions", ""},
+	{PermMentionEveryone, "everyone", "Messages", "Mention @everyone", "A message to everyone, which they're told about."},
+	{PermManageMessages, "messages", "Messages", "Manage messages", "Delete anyone's messages."},
+	{PermCreateRooms, "createrooms", "Rooms", "Create rooms", "Their rooms vanish when everyone has left."},
+	{PermManageRooms, "rooms", "Rooms", "Manage rooms", "Add, change and delete any room; choose whether it vanishes."},
+	{PermManageTables, "tables", "Rooms", "Manage tables", "Put a table in any room, reset it or take it away."},
+	{PermManageEmoji, "emoji", "Rooms", "Manage emoji", "Remove anyone's server emoji."},
+	{PermConnect, "connect", "Voice and video", "Join calls", ""},
+	{PermSpeak, "speak", "Voice and video", "Speak", "Without it, they listen only."},
+	{PermVideo, "video", "Voice and video", "Camera", ""},
+	{PermShare, "share", "Voice and video", "Share screens and go live", "Screen shares and Play Together."},
+	{PermRemove, "remove", "Members", "Remove members", "They can join again with the link."},
+	{PermBan, "ban", "Members", "Ban members", "Their internet address can't join again."},
+	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
+	{PermAdmin, "admin", "Members", "Administrator", "Everything, and every room. Only the owner gives it."},
+}
+
+// What everyone may do on a new server.
+const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | PermConnect | PermSpeak | PermVideo | PermShare
+
+// Role is a named set of permissions.
+type Role struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Color    string `json:"color"` // "#rrggbb" or ""
+	Position int    `json:"position"`
+	Perms    Perm   `json:"perms"`
+	Everyone bool   `json:"everyone,omitempty"` // the role everyone has
+}
+
+func (s *Store) initRoles() error {
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS roles (
+		id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
+		perms INTEGER NOT NULL, everyone INTEGER NOT NULL DEFAULT 0);
+		CREATE TABLE IF NOT EXISTS member_roles (member_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (member_id, role_id))`); err != nil {
+		return err
+	}
+	var n int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM roles WHERE everyone = 1`).Scan(&n)
+	if n == 0 {
+		_, err := s.db.Exec(`INSERT INTO roles (name, perms, everyone, position) VALUES ('everyone', ?, 1, 0)`, int64(defaultEveryone))
+		return err
+	}
+	return nil
+}
+
+// Roles lists the roles, everyone's first, then by position.
+func (s *Store) Roles() ([]Role, error) {
+	rows, err := s.db.Query(`SELECT id, name, color, position, perms, everyone FROM roles ORDER BY everyone DESC, position, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Role{}
+	for rows.Next() {
+		var r Role
+		var p int64
+		if err := rows.Scan(&r.ID, &r.Name, &r.Color, &r.Position, &p, &r.Everyone); err != nil {
+			return nil, err
+		}
+		r.Perms = Perm(p)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// perms is everything m may do.
+func (s *Store) perms(m Member) Perm {
+	if m.Role == "owner" || m.Role == "admin" {
+		return permAll
+	}
+	var p int64
+	rows, err := s.db.Query(`SELECT r.perms FROM roles r JOIN member_roles x ON x.role_id = r.id WHERE x.member_id = ?
+		UNION SELECT perms FROM roles WHERE everyone = 1`, m.ID)
+	if err == nil {
+		for rows.Next() {
+			var v int64
+			if rows.Scan(&v) == nil {
+				p |= v
+			}
+		}
+		rows.Close()
+	}
+	if Perm(p)&PermAdmin != 0 {
+		return permAll
+	}
+	return Perm(p)
+}
+
+// can says whether m may do something.
+func (s *Store) can(m Member, p Perm) bool { return s.perms(m)&p == p }
+
+// isAdmin: the owner, admins, and members with Administrator: they see
+// every room and outrank the rest.
+func (s *Store) isAdmin(m Member) bool { return s.can(m, PermAdmin) }
+
+// memberRoles fills members' role lists.
+func (s *Store) memberRoles(ms []Member) {
+	for i := range ms {
+		ms[i].Roles = s.rolesOf(ms[i].ID)
+	}
+}
+
+func (s *Store) rolesOf(id int64) []int64 {
+	var list string
+	_ = s.db.QueryRow(`SELECT COALESCE(group_concat(role_id), '') FROM member_roles WHERE member_id = ?`, id).Scan(&list)
+	out := []int64{}
+	for _, f := range strings.Split(list, ",") {
+		if v, err := strconv.ParseInt(f, 10, 64); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// SaveRole makes (ID 0) or changes a role. Administrator stays the owner's
+// to give, and nobody gives permissions they don't have themselves.
+func (s *Store) SaveRole(by Member, r Role) (Role, error) {
+	if !s.can(by, PermManageRoles) {
+		return Role{}, errors.New("you can't manage roles here")
+	}
+	r.Name = strings.TrimSpace(r.Name)
+	if r.Name == "" || len([]rune(r.Name)) > 32 {
+		return Role{}, errors.New("a role's name is 1 to 32 letters")
+	}
+	if r.Color != "" && (len(r.Color) != 7 || r.Color[0] != '#') {
+		return Role{}, errors.New("a colour is like #3fa7d6")
+	}
+	r.Perms &= permAll
+	mine := s.perms(by)
+	var old Perm
+	var everyone bool
+	if r.ID != 0 {
+		var p int64
+		if err := s.db.QueryRow(`SELECT perms, everyone FROM roles WHERE id = ?`, r.ID).Scan(&p, &everyone); err != nil {
+			return Role{}, errNotFound
+		}
+		old = Perm(p)
+	}
+	changed := r.Perms ^ old
+	if changed&PermAdmin != 0 && by.Role != "owner" {
+		return Role{}, errors.New("only the owner gives or takes Administrator")
+	}
+	if everyone && r.Perms&PermAdmin != 0 {
+		return Role{}, errors.New("everyone can't be Administrator")
+	}
+	if changed&^mine != 0 {
+		return Role{}, errors.New("you can't give or take permissions you don't have")
+	}
+	if r.ID == 0 {
+		var pos int
+		_ = s.db.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1 FROM roles`).Scan(&pos)
+		res, err := s.db.Exec(`INSERT INTO roles (name, color, position, perms) VALUES (?, ?, ?, ?)`, r.Name, r.Color, pos, int64(r.Perms))
+		if err != nil {
+			return Role{}, err
+		}
+		r.ID, _ = res.LastInsertId()
+		r.Position = pos
+		return r, nil
+	}
+	if everyone {
+		r.Name = "everyone" // its name stays
+	}
+	_, err := s.db.Exec(`UPDATE roles SET name = ?, color = ?, perms = ? WHERE id = ?`, r.Name, r.Color, int64(r.Perms), r.ID)
+	r.Everyone = everyone
+	return r, err
+}
+
+// DeleteRole removes a role (not everyone's) from the server and its members.
+func (s *Store) DeleteRole(by Member, id int64) error {
+	if !s.can(by, PermManageRoles) {
+		return errors.New("you can't manage roles here")
+	}
+	var p int64
+	var everyone bool
+	if err := s.db.QueryRow(`SELECT perms, everyone FROM roles WHERE id = ?`, id).Scan(&p, &everyone); err != nil {
+		return errNotFound
+	}
+	if everyone {
+		return errors.New("everyone's role stays")
+	}
+	if Perm(p)&PermAdmin != 0 && by.Role != "owner" {
+		return errors.New("only the owner removes an Administrator role")
+	}
+	s.db.Exec(`DELETE FROM member_roles WHERE role_id = ?`, id)
+	_, err := s.db.Exec(`DELETE FROM roles WHERE id = ?`, id)
+	return err
+}
+
+// SetMemberRoles gives a member exactly these roles. Roles with
+// Administrator are the owner's to give or take.
+func (s *Store) SetMemberRoles(by Member, id int64, roles []int64) (Member, error) {
+	if !s.can(by, PermManageRoles) {
+		return Member{}, errors.New("you can't give roles here")
+	}
+	m, ok := s.ByID(id)
+	if !ok {
+		return Member{}, errNotFound
+	}
+	if m.Role == "owner" {
+		return Member{}, errors.New("the owner has every permission already")
+	}
+	admin := func(rid int64) bool {
+		var p int64
+		_ = s.db.QueryRow(`SELECT perms FROM roles WHERE id = ? AND everyone = 0`, rid).Scan(&p)
+		return Perm(p)&PermAdmin != 0
+	}
+	want := map[int64]bool{}
+	for _, r := range roles {
+		var n int
+		if s.db.QueryRow(`SELECT COUNT(*) FROM roles WHERE id = ? AND everyone = 0`, r).Scan(&n) == nil && n == 1 {
+			want[r] = true
+		}
+	}
+	have := map[int64]bool{}
+	for _, r := range s.rolesOf(id) {
+		have[r] = true
+	}
+	for r := range want {
+		if !have[r] && admin(r) && by.Role != "owner" {
+			return Member{}, errors.New("only the owner gives Administrator")
+		}
+	}
+	for r := range have {
+		if !want[r] && admin(r) && by.Role != "owner" {
+			return Member{}, errors.New("only the owner takes Administrator away")
+		}
+	}
+	if s.isAdmin(m) && by.Role != "owner" && m.ID != by.ID {
+		return Member{}, errors.New("only the owner changes an administrator's roles")
+	}
+	s.db.Exec(`DELETE FROM member_roles WHERE member_id = ?`, id)
+	for r := range want {
+		s.db.Exec(`INSERT INTO member_roles (member_id, role_id) VALUES (?, ?)`, id, r)
+	}
+	m.Roles = s.rolesOf(id)
+	return m, nil
+}
+
+// voiceGrants: what a member may send in a call (LiveKit's sources).
+func (s *Store) voiceSources(m Member) []string {
+	p := s.perms(m)
+	out := []string{}
+	if p&PermSpeak != 0 {
+		out = append(out, "microphone")
+	}
+	if p&PermVideo != 0 {
+		out = append(out, "camera")
+	}
+	if p&PermShare != 0 {
+		out = append(out, "screen_share", "screen_share_audio")
+	}
+	return out
+}

@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package gameaudio
 
@@ -25,3 +25,6 @@ func (c *Capture) Stop()                    {}
 
 // ProcessTree: not used off Linux.
 func ProcessTree(int) func(int) bool { return func(int) bool { return false } }
+
+// StartExcluding: game sound is captured on Linux and Windows hosts only.
+func StartExcluding(int) (*Capture, error) { return Start(nil) }

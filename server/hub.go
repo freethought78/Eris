@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -175,7 +176,9 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 		voiceOn, _ = h.lk.enabled()
 	}
 	emoji, _ := h.store.Emojis()
+	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "rooms": rooms, "voice": voice, "emoji": emoji,
+		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you),
 		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash}}), nil
 }
 
@@ -284,6 +287,8 @@ type inMsg struct {
 	Room     RoomSettings `json:"room"`
 	ReplyTo  int64        `json:"reply_to"`
 	Emoji    string       `json:"emoji"`
+	RoleData Role         `json:"role_data"` // role-save
+	RoleIDs  []int64      `json:"roles"`     // member-roles
 }
 
 // setVoice notes that m is in a room's voice (roomID 0: in none), and tells
@@ -355,12 +360,36 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(errors.New("up to 10 files per message"))
 			return
 		}
+		switch me := c.who(); {
+		case !h.store.can(me, PermSend):
+			fail(errors.New("you can't send messages here"))
+			return
+		case len(in.Files) > 0 && !h.store.can(me, PermAttach):
+			fail(errors.New("you can't attach files here"))
+			return
+		case strings.Contains(strings.ToLower(in.Text), "@everyone") && !h.store.can(me, PermMentionEveryone):
+			fail(errors.New("you can't mention @everyone here"))
+			return
+		}
 		m, err := h.store.AddMessage(c.who(), in.RoomID, in.Text, in.Files, in.ReplyTo)
 		if err != nil {
 			fail(err)
 			return
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message", "message": m}))
+		for _, id := range h.store.reopenDM(m.RoomID) { // a closed conversation comes back
+			h.sendRoomsTo(id)
+		}
+	case "typing": // someone's typing in a room (Dev Notes #87): only to those who can read it
+		if h.store.CanAccess(c.who(), in.RoomID) {
+			h.toRoom(in.RoomID, encode(map[string]any{"type": "typing", "room_id": in.RoomID, "member_id": c.who().ID}))
+		}
+	case "dm-close":
+		if err := h.store.CloseDM(c.who(), in.RoomID); err != nil {
+			fail(err)
+			return
+		}
+		h.sendRoomsTo(c.who().ID)
 	case "edit":
 		m, err := h.store.EditMessage(c.who(), in.ID, in.Text)
 		if err != nil {
@@ -376,6 +405,10 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-delete", "id": m.ID, "room_id": m.RoomID}))
 	case "react":
+		if in.On && !h.store.can(c.who(), PermReact) {
+			fail(errors.New("you can't add reactions here"))
+			return
+		}
 		room, rs, err := h.store.React(c.who(), in.ID, in.Emoji, in.On)
 		if err != nil {
 			fail(err)
@@ -403,8 +436,12 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(errors.New("only the room's owner, the server's owner and admins change a room"))
 			return
 		}
-		if !staff(c.who()) {
-			in.Room.Temporary = true // members' rooms vanish when empty
+		if in.Type == "room-create" && !h.store.can(c.who(), PermCreateRooms) && !h.store.can(c.who(), PermManageRooms) {
+			fail(errors.New("you can't create rooms here"))
+			return
+		}
+		if !h.store.can(c.who(), PermManageRooms) {
+			in.Room.Temporary = true // others' rooms vanish when empty
 		}
 		var err error
 		switch in.Type {
@@ -465,11 +502,13 @@ func (h *Hub) handle(c *client, in inMsg) {
 			return
 		}
 		h.sendEmoji()
-	case "member-role", "member-remove", "bans", "unban":
+	case "member-role", "member-remove", "bans", "unban", "role-save", "role-delete", "member-roles":
 		h.moderate(c, in)
+	case "table-add", "table-remove":
+		h.tableAddRemove(c, in)
 	case "table-open", "table-close", "table-op", "table-pointer":
 		h.tableMsg(c, in)
-	case "message", "edit", "delete", "react", "dm-open", "room-unlock", "room-create", "room-update", "room-delete":
+	case "message", "edit", "delete", "react", "dm-open", "dm-close", "typing", "room-unlock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
 	}
 }
@@ -501,8 +540,8 @@ func (h *Hub) moderate(c *client, in inMsg) {
 		h.kick(m.ID, why)
 		h.broadcast(encode(map[string]any{"type": "member-removed", "id": m.ID}))
 	case "bans":
-		if c.who().Role != "owner" && c.who().Role != "admin" {
-			fail(errors.New("only the owner and admins see bans"))
+		if !h.store.can(c.who(), PermBan) {
+			fail(errors.New("only those who can ban see bans"))
 			return
 		}
 		bans, err := h.store.Bans()
@@ -511,9 +550,30 @@ func (h *Hub) moderate(c *client, in inMsg) {
 			return
 		}
 		c.send <- encode(map[string]any{"type": "bans", "bans": bans})
+	case "role-save", "role-delete", "member-roles":
+		var err error
+		var changed []int64
+		switch in.Type {
+		case "role-save":
+			_, err = h.store.SaveRole(c.who(), in.RoleData)
+		case "role-delete":
+			err = h.store.DeleteRole(c.who(), in.ID)
+		default:
+			var m Member
+			m, err = h.store.SetMemberRoles(c.who(), in.ID, in.RoleIDs)
+			if err == nil {
+				changed = append(changed, m.ID)
+				log.Printf("%s gave %s roles %v", c.who().Name, m.Name, m.Roles)
+			}
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.rolesChanged(changed)
 	case "unban":
-		if c.who().Role != "owner" && c.who().Role != "admin" {
-			fail(errors.New("only the owner and admins lift bans"))
+		if !h.store.can(c.who(), PermBan) {
+			fail(errors.New("only those who can ban lift bans"))
 			return
 		}
 		if err := h.store.Unban(in.Text); err != nil {
@@ -523,6 +583,31 @@ func (h *Hub) moderate(c *client, in inMsg) {
 		bans, _ := h.store.Bans()
 		c.send <- encode(map[string]any{"type": "bans", "bans": bans})
 	}
+}
+
+// rolesChanged tells everyone the roles, and each member what they may do
+// now (and their rooms: Administrator sees every room); members whose
+// roles changed are sent anew.
+func (h *Hub) rolesChanged(members []int64) {
+	roles, _ := h.store.Roles()
+	for _, id := range members {
+		h.memberChanged(id)
+	}
+	h.mu.Lock()
+	all := make([]*client, 0, len(h.clients))
+	for _, cs := range h.clients {
+		for c := range cs {
+			all = append(all, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range all {
+		select {
+		case c.send <- encode(map[string]any{"type": "roles", "roles": roles, "my_perms": h.store.perms(c.who())}):
+		default:
+		}
+	}
+	h.sendRooms()
 }
 
 // serveWS is the /api/ws endpoint.

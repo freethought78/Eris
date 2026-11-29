@@ -116,19 +116,19 @@ type receiver struct {
 	fbHW, fbSW         int64        // ... at the last report
 	picW, picH         int          // size of the latest picture
 
-	dec    io.WriteCloser // -decoder ffmpeg
-	lib    *avdec.Decoder // -decoder lib
+	dec io.WriteCloser // -decoder ffmpeg
+	lib *avdec.Decoder // -decoder lib
 	// libMu is held while the decoder works; libDone stops it for good at
 	// exit, before SDL and the process go (on Windows, a decode still
 	// running then corrupted memory: exit code 0xC0000374).
 	libMu   sync.Mutex
 	libDone bool
-	ready  chan struct{}  // closed once the decoder is open
-	mu     sync.Mutex
-	fifo   []meta
-	frames chan *frame
-	pool   chan *frame
-	wake   uint32
+	ready   chan struct{} // closed once the decoder is open
+	mu      sync.Mutex
+	fifo    []meta
+	frames  chan *frame
+	pool    chan *frame
+	wake    uint32
 
 	// counters, guarded by mu
 	rxFrames, dropped, damaged int

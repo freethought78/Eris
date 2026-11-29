@@ -60,6 +60,10 @@ class Voice {
   // Noise reduction on our microphone: 'off', 'standard' (the browser
   // engine's own, the lightest) or 'strong' (RNNoise, noise.js).
   noise = $state(store.get('noise', 'strong'))
+  // Even out voices (Dev Notes #89): quiet and loud people come out about
+  // as loud, before each person's own volume (up to 300%).
+  evenOut = $state(store.get('evenOut', true))
+  #voiceTracks = new Map() // track sid -> track: voices, to re-plug when evenOut changes
   // How your voice goes out: 'voice' (whenever you speak, above
   // `sensitivity` dB) or 'ptt' (push-to-talk: while `pttKey` is held).
   inputMode = $state(store.get('inputMode', 'voice'))
@@ -240,7 +244,9 @@ class Voice {
       const audio = this.#room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track
       if (audio) console.info(`share sound: ${JSON.stringify(audio.mediaStreamTrack.getSettings())}`)
     } catch (err) {
-      if (!/denied|cancel|abort/i.test(String(err.message || err))) this.error = `Couldn't share your screen (${err.message || err}).`
+      // A whole screen picked goes to the helper (SharePicker): the app's own
+      // capture is cancelled on purpose then, which isn't an error (Dev Notes #75).
+      if (!stream.sharingScreen && !this.#helperShare && !/denied|cancel|abort/i.test(String(err.message || err))) this.error = `Couldn't share your screen (${err.message || err}).`
     }
     this.#refresh()
     // No share by hand now, while live for Play Together: the game again.
@@ -304,6 +310,7 @@ class Voice {
     const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
     if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
     this.#helperShare = kind
+    stream.callSound = ''
     await platform.sendHelper('host', { type: 'livekit', name: kind, url: wsBase(conn.entry), token: r.json.token })
   }
 
@@ -313,6 +320,13 @@ class Voice {
   async #shareSound(room) {
     let sound = null
     if (navigator.userAgent.includes('Windows')) {
+      // The helper sends it itself when Windows' capture without Eris works
+      // (Dev Notes #71); it says so once it's in the call.
+      for (let i = 0; i < 80 && !stream.callSound && this.#helperShare; i++) await new Promise((r) => setTimeout(r, 100))
+      if (stream.callSound === 'helper') {
+        console.info('share sound: from the helper, Eris left out by Windows')
+        return 'helper'
+      }
       await platform.shareMainScreenNext()
       const audio = { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       const tracks = await createLocalScreenTracks({ audio, resolution: { width: 640, height: 360, frameRate: 5 } })
@@ -741,16 +755,9 @@ class Voice {
   #subscribed(track, pub, p) {
     if (track.kind === Track.Kind.Audio && pub.source === Track.Source.Microphone) this.#meter(track.sid, p.identity, track.mediaStreamTrack)
     if (track.kind === Track.Kind.Audio) {
-      if (this.#ctx && track.setWebAudioPlugins) {
-        // A limiter: leaves normal speech alone, holds peaks below clipping.
-        const lim = this.#ctx.createDynamicsCompressor()
-        lim.threshold.value = -3
-        lim.knee.value = 0
-        lim.ratio.value = 20
-        lim.attack.value = 0.002
-        lim.release.value = 0.15
-        track.setWebAudioPlugins([lim])
-      }
+      const isVoice = pub.source === Track.Source.Microphone
+      if (isVoice) this.#voiceTracks.set(track.sid, track)
+      this.#plug(track, isVoice)
       const el = track.attach()
       el.muted = this.deafened
       this.#container().appendChild(el)
@@ -761,7 +768,43 @@ class Voice {
     this.#refresh()
   }
 
+  // #plug sets a received sound's chain, before its person's volume: voices
+  // are evened out (when on), and everything gets a limiter, which leaves
+  // normal sound alone and holds peaks below clipping.
+  #plug(track, isVoice) {
+    if (!this.#ctx || !track.setWebAudioPlugins) return
+    const nodes = []
+    if (isVoice && this.evenOut) {
+      // A slow, gentle compressor brings loud voices down, then a fixed lift
+      // brings quiet ones up: speech ends up near the same loudness.
+      const lev = this.#ctx.createDynamicsCompressor()
+      lev.threshold.value = -36
+      lev.knee.value = 12
+      lev.ratio.value = 4
+      lev.attack.value = 0.02
+      lev.release.value = 0.4
+      const lift = this.#ctx.createGain()
+      lift.gain.value = 2.5 // about +8 dB
+      nodes.push(lev, lift)
+    }
+    const lim = this.#ctx.createDynamicsCompressor()
+    lim.threshold.value = -3
+    lim.knee.value = 0
+    lim.ratio.value = 20
+    lim.attack.value = 0.002
+    lim.release.value = 0.15
+    nodes.push(lim)
+    track.setWebAudioPlugins(nodes)
+  }
+
+  setEvenOut(on) {
+    this.evenOut = on
+    store.set('evenOut', on)
+    for (const t of this.#voiceTracks.values()) this.#plug(t, true)
+  }
+
   #unsubscribed(track) {
+    this.#voiceTracks.delete(track.sid)
     this.#unmeter(track.sid)
     const el = this.#audio.get(track.sid)
     if (el) {
@@ -968,6 +1011,7 @@ class Voice {
     this.#talking = new Set()
     for (const el of this.#audio.values()) el.remove()
     this.#audio.clear()
+    this.#voiceTracks.clear()
     this.#ctx?.close().catch(() => {})
     this.#ctx = null
     this.hearing = 0

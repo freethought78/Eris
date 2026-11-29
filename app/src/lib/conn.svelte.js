@@ -40,6 +40,11 @@ export class Conn {
   static appVersion = '0.0.0'
 
   seenIp = '' // this PC's address as the server sees it
+  roles = $state([]) // the server's roles (server/perms.go), everyone's first
+  permList = $state([]) // {bit, key, group, name, help}: the permissions there are
+  myPerms = $state(0) // what you may do here
+  typing = $state({}) // room id -> {member id: until (ms)}: who's typing there (Dev Notes #87)
+  #typedAt = 0
   status = $state('connecting') // connecting, online, offline, rejected, outdated
   serverVersion = $state('')
   ignoreVersion = false
@@ -224,6 +229,54 @@ export class Conn {
   // the 'dm' handlers hear which room it is.
   openDM(memberId) {
     this.send({ type: 'dm-open', to: memberId })
+  }
+
+  // can says whether you may do something here (a permission's key, as in
+  // server/perms.go); the server checks each thing too. A server from
+  // before roles: the owner and admins may do everything.
+  can(key) {
+    if (this.you?.role === 'owner' || this.you?.role === 'admin') return true
+    if (!this.permList.length) return !!this.you && key === 'createrooms'
+    const p = this.permList.find((x) => x.key === key)
+    if (!p) return false
+    const admin = this.permList.find((x) => x.key === 'admin')
+    return (admin && this.myPerms & admin.bit) || (this.myPerms & p.bit) === p.bit ? true : false
+  }
+
+  // A member's colour: their highest coloured role's.
+  colorOf(m) {
+    if (!m?.roles?.length) return ''
+    const mine = this.roles.filter((r) => r.color && m.roles.includes(r.id)).sort((a, b) => b.position - a.position)
+    return mine[0]?.color || ''
+  }
+
+  saveRole(role) {
+    this.send({ type: 'role-save', role_data: role })
+  }
+  deleteRole(id) {
+    this.send({ type: 'role-delete', id })
+  }
+  setMemberRoles(id, roles) {
+    this.send({ type: 'member-roles', id, roles })
+  }
+
+  // sendTyping tells the room we're typing, at most every 3 seconds.
+  sendTyping(roomId) {
+    const now = Date.now()
+    if (now - this.#typedAt < 3000) return
+    this.#typedAt = now
+    this.send({ type: 'typing', room_id: roomId })
+  }
+
+  // closeDM takes a direct messages conversation off your list (on every
+  // PC) until a new message comes, or you open it again (Dev Notes #84).
+  closeDM(roomId) {
+    this.send({ type: 'dm-close', room_id: roomId })
+  }
+
+  #setRooms(rooms) {
+    // Before roles and optional tables, every room had a table.
+    this.rooms = this.permList.length ? rooms : rooms.map((room) => ({ ...room, table: true }))
   }
 
   // The rooms list, and direct messages apart.
@@ -419,9 +472,12 @@ export class Conn {
         this.serverName = m.server?.name || ''
         this.members = m.members
         this.emoji = m.emoji || []
+        this.roles = m.roles || []
+        this.permList = m.perm_list || []
+        this.myPerms = m.my_perms ?? 0
         this.live = Object.fromEntries((m.live || []).map((l) => [l.member_id, l]))
         this.maxFileMB = m.server?.max_file_mb || 100
-        this.rooms = m.rooms || []
+        this.#setRooms(m.rooms || [])
         this.chat = {} // reloaded when shown: messages may have come and gone while away
         this.voice = Object.fromEntries((m.voice || []).map((v) => [v.member_id, v.room_id]))
         this.voiceOn = !!m.server?.voice
@@ -438,10 +494,22 @@ export class Conn {
         else delete this.voice[m.member_id]
         break
       case 'rooms':
-        this.rooms = m.rooms
+        this.#setRooms(m.rooms)
         for (const r of m.rooms) if (!r.access) delete this.chat[r.id]
         break
+      case 'roles':
+        this.roles = m.roles || []
+        this.myPerms = m.my_perms ?? this.myPerms
+        break
+      case 'typing':
+        if (m.member_id !== this.you?.id) this.typing[m.room_id] = { ...(this.typing[m.room_id] || {}), [m.member_id]: Date.now() + 6000 }
+        break
       case 'message': {
+        if (this.typing[m.message.room_id]?.[m.message.member_id]) {
+          const t = { ...this.typing[m.message.room_id] }
+          delete t[m.message.member_id]
+          this.typing[m.message.room_id] = t
+        }
         const r = this.room(m.message.room_id)
         if (r && m.message.id > r.last_id) r.last_id = m.message.id
         const c = this.chat[m.message.room_id]

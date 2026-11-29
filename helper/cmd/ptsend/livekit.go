@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -76,6 +77,7 @@ type lkPlayer struct {
 
 type lkPub struct {
 	ops     sync.Mutex // one join or leave at a time
+	sound   *lkSound   // the game's sound, published by us (Windows)
 	mu      sync.Mutex
 	room    *lksdk.Room
 	track   *lksdk.LocalTrack
@@ -98,6 +100,12 @@ type lkPub struct {
 }
 
 var lk = &lkPub{players: map[string]*lkPlayer{}, reports: map[string]lkStats{}}
+
+// lkSound is the game's sound as a track of the call (Windows: Windows
+// itself leaves Eris out; Chromium's own way didn't, Dev Notes #71).
+type lkSound struct{ t *lksdk.LocalTrack }
+
+func (s lkSound) WriteSample(m media.Sample) error { return s.t.WriteSample(m, nil) }
 
 // lkRungs: the captured size (up to 1440 lines), then 1080p, 900p and 720p.
 func lkRungs() []lkRung {
@@ -220,12 +228,34 @@ func (p *lkPub) join(url, token, fp, name string) {
 		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
 		return
 	}
+	// On Windows the sound goes from here too, when Windows' capture
+	// without Eris works; otherwise the app sends its own (see voice.svelte.js).
+	soundFrom := "app"
+	for i := 0; i < 30 && *gameSound && soundNote() == ""; i++ {
+		time.Sleep(100 * time.Millisecond) // the sound may still be starting
+	}
+	if runtime.GOOS == "windows" && soundNote() == "on" {
+		st, err := lksdk.NewLocalTrack(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2})
+		if err == nil {
+			_, err = room.LocalParticipant.PublishTrack(st, &lksdk.TrackPublicationOptions{
+				Name: "game-sound", Source: livekit.TrackSource_SCREEN_SHARE_AUDIO, Stereo: true, DisableDTX: true,
+			})
+		}
+		if err != nil {
+			log.Printf("call: the game's sound couldn't go to the call: %v", err)
+		} else {
+			p.sound = &lkSound{st}
+			soundTo(p.sound, true)
+			soundFrom = "helper"
+			log.Printf("call: the game's sound goes from here (Eris left out by Windows)")
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.mu.Lock()
 	p.room, p.track, p.cancel = room, track, cancel
 	p.mu.Unlock()
 	log.Printf("call: publishing %dx%d at %d fps, %d kbps, to %s", p.rung.W, p.rung.H, p.fps, p.kbps, room.Name())
-	emit(stdioMsg{Type: "livekit-on", Width: p.rung.W, Height: p.rung.H, FPS: p.fps})
+	emit(stdioMsg{Type: "livekit-on", Width: p.rung.W, Height: p.rung.H, FPS: p.fps, Sound: soundFrom})
 	go p.stream(ctx)
 	go p.control(ctx)
 }
@@ -238,6 +268,10 @@ func (p *lkPub) leave() {
 }
 
 func (p *lkPub) leaveLocked() {
+	if p.sound != nil {
+		soundTo(p.sound, false)
+		p.sound = nil
+	}
 	p.mu.Lock()
 	room, cancel := p.room, p.cancel
 	p.room, p.track, p.cancel = nil, nil, nil
@@ -264,7 +298,7 @@ func (p *lkPub) summary() map[string]any {
 	secs := time.Since(p.started).Seconds()
 	return map[string]any{
 		"mode": "call", "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
-		"video_mbps": float64(p.bytes) * 8 / max(secs, 1) / 1e6,
+		"video_mbps":    float64(p.bytes) * 8 / max(secs, 1) / 1e6,
 		"final_picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "final_rate_kbps": p.kbps,
 		"changes": p.changes,
 	}

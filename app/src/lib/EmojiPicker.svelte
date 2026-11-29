@@ -57,7 +57,7 @@
   }
 
   function customMenu(e, x) {
-    const mine = x.by === conn.you?.id || conn.you?.role === 'owner' || conn.you?.role === 'admin'
+    const mine = x.by === conn.you?.id || conn.can('emoji')
     if (!mine) return
     menu.open(e, [{ label: `Remove :${x.name}:`, danger: true, onclick: () => confirm(`Remove :${x.name}: from this server's emoji?`) && conn.removeEmoji(x.name) }])
   }

@@ -13,7 +13,7 @@
 
   // Anyone besides yourself can be picked (staff can always go in anyway).
   let others = $derived(conn.members.filter((m) => m.id !== conn.you?.id))
-  let staff = $derived(conn.you?.role === 'owner' || conn.you?.role === 'admin')
+  let staff = $derived(conn.can('rooms'))
   let temporary = $state(room ? !!room.temporary : false)
 
   function save(e) {

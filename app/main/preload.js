@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('eris', {
   hostStart: () => ipcRenderer.invoke('host-start'),
   hostAction: (what) => ipcRenderer.invoke('host-action', what),
   hostLog: () => ipcRenderer.invoke('host-log'),
+  hostPublic: (name) => ipcRenderer.invoke('host-public', name),
   logTail: (file) => ipcRenderer.invoke('log-tail', file),
   hostAddIcon: () => ipcRenderer.invoke('host-add-icon'),
   onPickShare: (fn) => {
@@ -28,6 +29,12 @@ contextBridge.exposeInMainWorld('eris', {
   voiceState: (s) => ipcRenderer.invoke('voice-state', s),
   appSettings: (change) => ipcRenderer.invoke('app-settings', change),
   pushToTalk: (code) => ipcRenderer.invoke('push-to-talk', code),
+  padReader: (on) => ipcRenderer.invoke('pad-reader', on),
+  onPadState: (fn) => {
+    const h = (_e, line) => fn(line)
+    ipcRenderer.on('pad-state', h)
+    return () => ipcRenderer.removeListener('pad-state', h)
+  },
   onPtt: (fn) => {
     const h = (_e, data) => fn(data.down)
     ipcRenderer.on('ptt', h)

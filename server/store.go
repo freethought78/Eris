@@ -76,12 +76,13 @@ func (s Settings) withDefaults() Settings {
 
 // Member is someone who has joined.
 type Member struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Role   string `json:"role"` // owner, admin, member
-	Joined int64  `json:"joined"`
-	Status string `json:"status"`           // online, away, busy, invisible (as they set it)
-	Avatar string `json:"avatar,omitempty"` // their picture's name, if any (GET /api/avatar/ID)
+	ID     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Role   string  `json:"role"` // owner, admin, member
+	Joined int64   `json:"joined"`
+	Status string  `json:"status"`           // online, away, busy, invisible (as they set it)
+	Avatar string  `json:"avatar,omitempty"` // their picture's name, if any (GET /api/avatar/ID)
+	Roles  []int64 `json:"roles"`            // their roles (perms.go), besides everyone's
 }
 
 // TestResult is one side's report from a stream test.
@@ -227,6 +228,9 @@ func (s *Store) ByToken(token string) (Member, bool) {
 	var m Member
 	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar FROM members WHERE token_hash = ? AND removed = 0`, hashToken(token)).
 		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar)
+	if err == nil {
+		m.Roles = s.rolesOf(m.ID)
+	}
 	return m, err == nil
 }
 
@@ -235,6 +239,9 @@ func (s *Store) ByID(id int64) (Member, bool) {
 	var m Member
 	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar FROM members WHERE id = ? AND removed = 0`, id).
 		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar)
+	if err == nil {
+		m.Roles = s.rolesOf(m.ID)
+	}
 	return m, err == nil
 }
 
@@ -253,7 +260,12 @@ func (s *Store) Members() ([]Member, error) {
 		}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	s.memberRoles(out)
+	return out, nil
 }
 
 // AddTestResult stores one side's report, in the database and as a file.

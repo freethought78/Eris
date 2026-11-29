@@ -30,6 +30,25 @@ function withDot(img, [r, g, b]) {
   return nativeImage.createFromBitmap(bmp, size)
 }
 
+// dot is a plain coloured dot, for the taskbar button's corner (Windows
+// lays it over the app's own icon; a whole small icon there looked like a
+// second copy of Eris: Dev Notes #76).
+function dot([r, g, b]) {
+  const n = 16
+  const bmp = Buffer.alloc(n * n * 4) // transparent
+  const c = (n - 1) / 2
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const d = Math.hypot(x - c, y - c)
+      if (d > 7.5) continue
+      const i = (y * n + x) * 4
+      if (d > 6) bmp.set([20, 20, 30, 255], i) // a dark rim
+      else bmp.set([b, g, r, 255], i)
+    }
+  }
+  return nativeImage.createFromBitmap(bmp, { width: n, height: n })
+}
+
 function icon(kind) {
   if (!icons[kind]) {
     icons[kind] =
@@ -65,7 +84,7 @@ function voice(win, s) {
     tray.setToolTip(kind === 'idle' ? 'Eris' : kind === 'talking' ? 'Eris: in a call, talking' : kind === 'muted' ? 'Eris: in a call, muted' : 'Eris: in a call')
   }
   if (process.platform === 'win32' && win && !win.isDestroyed()) {
-    win.setOverlayIcon(kind === 'idle' ? null : withDot(base.resize({ width: 16, height: 16 }), kind === 'talking' ? [78, 204, 163] : kind === 'muted' ? [233, 69, 96] : [40, 110, 90]), kind)
+    win.setOverlayIcon(kind === 'idle' ? null : dot(kind === 'talking' ? [78, 204, 163] : kind === 'muted' ? [233, 69, 96] : [40, 110, 90]), kind)
   }
 }
 

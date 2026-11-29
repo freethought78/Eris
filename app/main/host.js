@@ -42,6 +42,17 @@ function saveSettings(s) {
   fs.writeFileSync(file('host.json'), JSON.stringify(s, null, 2) + '\n')
 }
 
+// setPublic sets the address the join link gives (an internet address or a
+// dynamic DNS name; empty: the one the router says). It applies from the
+// server's next start or restart.
+function setPublic(name) {
+  const s = settings()
+  s.public = String(name || '').trim().replace(/^\w+:\/\//, '').replace(/[:/].*$/, '')
+  fs.mkdirSync(hostDir(), { recursive: true })
+  fs.writeFileSync(file('host.json'), JSON.stringify(s, null, 2) + '\n')
+  return s.public
+}
+
 function port(s) {
   return Number(String(s.addr).split(':').pop()) || 7300
 }
@@ -231,4 +242,4 @@ async function log() {
   return r.status === 200 && Array.isArray(r.json) ? r.json : []
 }
 
-module.exports = { status, start, action, log, settings }
+module.exports = { status, start, action, log, settings, setPublic }

@@ -207,8 +207,10 @@ func TestPrivateRooms(t *testing.T) {
 	}
 	view, _ = s.Rooms(owner)
 	for _, r := range view {
-		if r.ID == list && (len(r.Allowed) != 1 || r.Allowed[0] != other.ID) {
-			t.Fatalf("the owner doesn't see the list: %+v", r)
+		// The room's owner is on its list too (Dev Notes #77): here, made
+		// before rooms had owners, the server's owner.
+		if r.ID == list && (len(r.Allowed) != 2 || r.Allowed[0] != owner.ID || r.Allowed[1] != other.ID) {
+			t.Fatalf("the owner doesn't see the list, with themself on it: %+v", r)
 		}
 	}
 }

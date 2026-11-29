@@ -17,7 +17,7 @@
   let online = $derived(sorted.filter((m) => m.online))
   let offline = $derived(sorted.filter((m) => !m.online))
   let you = $derived(conn.you)
-  let staff = $derived(you?.role === 'owner' || you?.role === 'admin')
+  let staff = $derived(conn.can('ban'))
 
   let card = $state(null) // {id, y}: the profile card open
   let cardMember = $derived(card ? conn.members.find((m) => m.id === card.id) : null)
@@ -62,7 +62,7 @@
           onkeydown={(e) => e.key === 'Enter' && open(e, m)}
           oncontextmenu={(e) => menu.open(e, actions(m))}>
           <Avatar {conn} member={m} size={Math.round(28 * scale)} />
-          <span class="name">{m.name}{m.id === you?.id ? ' (You)' : ''}</span>
+          <span class="name" style:color={conn.colorOf(m) || null}>{m.name}{m.id === you?.id ? ' (You)' : ''}</span>
           {#if m.role !== 'member'}<span class="role">{cap(m.role)}</span>{/if}
         </div>
         {#if !isBrowser && conn.live[m.id] && m.id !== you?.id}
@@ -104,11 +104,16 @@
     <div class="top">
       <Avatar {conn} member={cardMember} size={64} />
       <div class="who">
-        <b>{cardMember.name}</b>
+        <b style:color={conn.colorOf(cardMember) || null}>{cardMember.name}</b>
         <span class="muted small">{cap(cardMember.role)} · {statusText(cardMember)}</span>
         <span class="muted small">Joined {new Date(cardMember.joined * 1000).toLocaleDateString()}</span>
       </div>
     </div>
+    {#if cardMember.roles?.length}
+      <div class="roles">
+        {#each conn.roles.filter((r) => cardMember.roles.includes(r.id)) as r (r.id)}<span class="role"><span class="rdot" style="background: {r.color || 'var(--muted)'}"></span>{r.name}</span>{/each}
+      </div>
+    {/if}
     <div class="acts">
       {#each actions(cardMember).filter((a) => a && a !== 'sep') as a (a.label)}
         <button class:danger={a.danger} onclick={() => ((card = null), a.onclick())}>{a.label}</button>
@@ -139,4 +144,7 @@
   .who b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
   .acts { display: grid; gap: 6px; }
   .acts button { text-align: left; padding: 6px 10px; }
+  .roles { display: flex; flex-wrap: wrap; gap: 4px; }
+  .role { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; background: var(--surface-2); border-radius: 10px; padding: 2px 8px; }
+  .rdot { width: 8px; height: 8px; border-radius: 50%; }
 </style>

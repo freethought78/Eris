@@ -3,6 +3,11 @@
 // player (helper/internal/pad): every packet carries the whole state, so a
 // lost one is simply replaced by the next. Read 250 times a second; sent on
 // every change, and at least every 100 ms.
+//
+// Read natively by the helper's key reader (eris-keys -padstate: XInput on
+// Windows, the joystick devices on Linux), since the browser's own reading
+// sent nothing but "untouched" for a player (Dev Notes #72); the browser's
+// is only used when the native reader has no controller.
 import { voice } from './voice.svelte.js'
 
 let timer = 0
@@ -12,6 +17,9 @@ let last = ''
 let lastSent = 0
 let onSecond = null
 let secondAt = 0
+let native = null // the native reader's latest: {name, st: [buttons, lx, ly, rx, ry, lt, rt]}
+let offNative = null
+let source = '' // for the diagnostics: which controller, and how it's read
 
 // Standard mapping (the browser's) to our button bits (pad.go's order).
 const BITS = [
@@ -42,16 +50,32 @@ function pick() {
   return null
 }
 
+function fromNative(line) {
+  if (line.startsWith('name ')) native = { name: line.slice(5), st: native?.st || [0, 0, 0, 0, 0, 0, 0] }
+  else if (line.startsWith('pad ')) native = { name: native?.name || 'controller', st: line.slice(4).split(' ').map(Number) }
+  else if (line === 'none') native = null
+}
+
+function note(s) {
+  if (s === source) return
+  source = s
+  console.info(`controller: ${s}`)
+}
+
 function tick() {
   const now = performance.now()
   if (onSecond && now - secondAt >= 1000) {
     secondAt = now
     onSecond()
   }
-  const g = pick()
   let buttons = 0
   let lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0
-  if (g) {
+  const g = native ? null : pick()
+  if (native) {
+    ;[buttons, lx, ly, rx, ry, lt, rt] = native.st
+    note(`${native.name} (read natively)`)
+  } else if (g) {
+    note(`${g.id} (read by the browser, mapping "${g.mapping || 'none'}")`)
     for (const [i, bit] of BITS) if (g.buttons[i]?.pressed) buttons |= bit
     lx = axis(g.axes[0])
     ly = axis(g.axes[1])
@@ -59,7 +83,7 @@ function tick() {
     ry = axis(g.axes[3])
     lt = trig(g.buttons[6])
     rt = trig(g.buttons[7])
-  }
+  } else note('none found')
   const key = `${buttons},${lx},${ly},${rx},${ry},${lt},${rt}`
   if (key === last && now - lastSent < 100) return
   last = key
@@ -82,6 +106,10 @@ function tick() {
 // call) until stopPads; each second also calls `second` (for the summary).
 export function startPads(helperIdentity, second) {
   stopPads()
+  native = null
+  source = ''
+  offNative = window.eris.onPadState?.(fromNative) || null
+  window.eris.padReader?.(true)
   to = helperIdentity
   onSecond = second || null
   secondAt = performance.now()
@@ -93,4 +121,10 @@ export function stopPads() {
   clearInterval(timer)
   timer = 0
   onSecond = null
+  if (offNative) {
+    offNative()
+    offNative = null
+    window.eris.padReader?.(false)
+  }
+  native = null
 }

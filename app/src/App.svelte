@@ -13,6 +13,7 @@
   import SettingsIcon from '@lucide/svelte/icons/settings'
   import SharePicker from './lib/SharePicker.svelte'
   import GameView from './lib/GameView.svelte'
+  import MemberRoles from './lib/MemberRoles.svelte'
   import { voice } from './lib/voice.svelte.js'
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
@@ -46,7 +47,15 @@
       voice.join(i.c, i.room)
     } else i.c.declineCall(i.room, i.from)
   }
-  // A call stops ringing when the caller hangs up, or after 30 seconds.
+  // A call stops ringing when we join its room's voice ourselves (not with
+  // Accept: Dev Notes #86), when the caller hangs up, or after 30 seconds.
+  $effect(() => {
+    if (incoming && voice.isIn(incoming.c, incoming.room)) {
+      stopRing?.()
+      stopRing = null
+      incoming = null
+    }
+  })
   $effect(() => {
     const t = setInterval(() => {
       if (!incoming) return
@@ -189,15 +198,22 @@
     platform.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
   })
 
-  // Away by itself after 10 minutes without keyboard, mouse or controller
+  // Away by itself after 10 minutes without keyboard, mouse, controller or
+  // your voice going out in a call (Dev Notes #83: talking is being there)
   // on this PC (never while live or playing Play Together),
   // and back when you return (only if you were Online: Busy and Invisible
   // stay as you set them).
   let autoAway = false
+  let lastSpoke = 0
+  $effect(() => {
+    if (voice.sending) lastSpoke = Date.now()
+  })
   $effect(() => {
     const t = setInterval(async () => {
       let idle = await platform.idleSeconds?.()
       if (idle == null) return
+      if (voice.sending) lastSpoke = Date.now()
+      if (lastSpoke) idle = Math.min(idle, Math.floor((Date.now() - lastSpoke) / 1000))
       if (stream.hosting || stream.playing) idle = 0 // playing together: not away
       for (const c of Object.values(conns)) {
         if (c.status !== 'online' || !c.you) continue
@@ -346,6 +362,18 @@
       await c.setAvatar(new File([png], 'me.png', { type: 'image/png' }))
       await until(() => c.you?.role === 'admin')
       console.info('auto test: made admin')
+      // Roles: the other copy gives us a coloured role; and it types.
+      await until(() => c.you?.roles?.some((id) => c.roles.find((x) => x.id === id && x.name === 'Testers')))
+      console.info(`auto test: role Testers seen (colour ${c.colorOf(c.you)})`)
+      await until(() => Object.values(c.typing[r.id] || {}).some((until) => until > Date.now()))
+      console.info('auto test: someone typing seen')
+      // A direct message closed goes off the list; opening it brings it back.
+      const dm = c.dms[0]
+      c.closeDM(dm.id)
+      await until(() => !c.dms.some((x) => x.id === dm.id))
+      c.openDM(c.members.find((m) => m.name === a.social).id)
+      await until(() => c.dms.some((x) => x.id === dm.id))
+      console.info('auto test: DM closed and opened again')
     }
     if (a.expectSocial) {
       // ...and the receiving side.
@@ -367,6 +395,14 @@
       const pic = await new Promise((r) => Object.assign(new Image(), { onload: () => r(200), onerror: () => r(0), src: c.avatarUrl(p) }))
       console.info(`auto test: profile seen (busy, picture ${pic})`)
       c.setRole(p.id, 'admin')
+      // Roles (Dev Notes #81): a coloured role for the other copy; then type.
+      c.saveRole({ id: 0, name: 'Testers', color: '#3fa7d6', perms: 0 })
+      await until(() => c.roles.some((x) => x.name === 'Testers'))
+      c.setMemberRoles(p.id, [c.roles.find((x) => x.name === 'Testers').id])
+      for (let i = 0; i < 6; i++) {
+        c.sendTyping(r.id)
+        await new Promise((res) => setTimeout(res, 3100))
+      }
     }
     // For screenshots: a message to post, a private room to make.
     if (a.post) {
@@ -407,6 +443,8 @@
           if (v.face && !v.up && !v.hand) leaks++
         }
       })
+      // The host (the server's owner) puts a table in the room first (Dev Notes #78).
+      if (a.table === 'host' && !r.table) c.send({ type: 'table-add', room_id: r.id })
       await until(() => document.querySelector('.tablebtn'))
       if (!document.querySelector('.tablebtn.on')) document.querySelector('.tablebtn').click()
       if (a.table === 'host') {
@@ -499,6 +537,7 @@
     log: () => platform.hostLog(),
     action: (what) => platform.hostAction(what),
     start: () => platform.hostStart(),
+    setPublic: (name) => platform.hostPublic(name),
   }
 
   // A server the member owns, wherever it runs (with their member token).
@@ -538,6 +577,23 @@
     const { address, pin } = parseLink(ownLink(st))
     return servers.find((s) => s.address === address || (pin && s.pin === pin)) || null
   }
+
+  // A join link clicked in chat (Dev Notes #92): a server already on the
+  // list is shown; another opens Add a server with the link filled in.
+  $effect(() => {
+    const h = (e) => {
+      const { address } = parseLink(e.detail)
+      const known = servers.find((s) => s.address === address)
+      if (known) {
+        selected = known.address
+        return
+      }
+      addInitial = { address: e.detail }
+      adding = true
+    }
+    window.addEventListener('eris-join-link', h)
+    return () => window.removeEventListener('eris-join-link', h)
+  })
 
   function joinOwn(st) {
     const listed = ownListed(st)
@@ -683,6 +739,7 @@
 </div>
 
 {#if !isBrowser}<SharePicker />{/if}
+<MemberRoles />
 {#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 
 {#if settings}

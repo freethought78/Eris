@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -475,8 +476,49 @@ func (t *Table) views(viewer int64) []View {
 // --- Store: one row per room's table ---
 
 func (s *Store) initTables() error {
-	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS tables (room_id INTEGER PRIMARY KEY, state TEXT NOT NULL, updated INTEGER NOT NULL)`)
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS tables (room_id INTEGER PRIMARY KEY, state TEXT NOT NULL, updated INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	// A room has a table only once its owner puts one in (Dev Notes #78).
+	// Rooms whose table was already used keep it.
+	if _, err := s.db.Exec(`ALTER TABLE rooms ADD COLUMN has_table INTEGER NOT NULL DEFAULT 0`); err != nil {
+		if !strings.Contains(err.Error(), "duplicate column") {
+			return err
+		}
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id IN (SELECT room_id FROM tables)`)
 	return err
+}
+
+func (s *Store) hasTable(room int64) bool {
+	var n int
+	_ = s.db.QueryRow(`SELECT has_table FROM rooms WHERE id = ?`, room).Scan(&n)
+	return n == 1
+}
+
+// tableAddRemove puts a table in a room, or takes it away (and what was on
+// it: putting one back gives a fresh table). The room's owner, the server's
+// owner and admins only.
+func (h *Hub) tableAddRemove(c *client, in inMsg) {
+	fail := func(err error) { c.send <- encode(map[string]any{"type": "error", "error": err.Error()}) }
+	room := in.RoomID
+	if !h.store.roomExists(room) || !(h.store.canChangeRoom(c.who(), room) || h.store.can(c.who(), PermManageTables)) {
+		fail(errors.New("only the room's owner, or someone who manages tables, adds or removes its table"))
+		return
+	}
+	if in.Type == "table-add" {
+		h.store.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id = ?`, room)
+	} else {
+		h.tb.mu.Lock()
+		for o := range h.tb.at[room] {
+			o.send <- encode(map[string]any{"type": "table-removed", "room_id": room})
+		}
+		h.tb.mu.Unlock()
+		h.dropTable(room)
+		h.store.db.Exec(`UPDATE rooms SET has_table = 0 WHERE id = ?`, room)
+	}
+	h.sendRooms()
 }
 
 func (s *Store) loadTable(room int64) *Table {
@@ -552,6 +594,10 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 	defer h.tb.mu.Unlock()
 	switch in.Type {
 	case "table-open":
+		if !h.store.hasTable(room) {
+			fail(errors.New("this room has no table"))
+			return
+		}
 		t := h.tableAt(room)
 		if h.tb.at[room] == nil {
 			h.tb.at[room] = map[*client]bool{}
@@ -586,7 +632,7 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 			return
 		}
 		t := h.tableAt(room)
-		changed, removed, say, err := t.apply(m, op, h.players(room), h.store.canChangeRoom(m, room))
+		changed, removed, say, err := t.apply(m, op, h.players(room), h.store.canChangeRoom(m, room) || h.store.can(m, PermManageTables))
 		if err != nil {
 			fail(err)
 			return

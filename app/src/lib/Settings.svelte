@@ -8,6 +8,7 @@
   import { onMount, onDestroy } from 'svelte'
   import DeviceSettings from './DeviceSettings.svelte'
   import ServerPanel from './ServerPanel.svelte'
+  import RolesPanel from './RolesPanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
   import { playMode, setPlayMode } from './stream.svelte.js'
@@ -27,6 +28,7 @@
     ...(!isBrowser ? [['stream', 'Streaming']] : []),
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner && !isBrowser ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
+    ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
     ['about', 'About Eris'],
   ])
 
@@ -44,10 +46,13 @@
       <button class:sel={current === id} onclick={() => (current = id)}>{label}</button>
     {/each}
   </nav>
+  <!-- Outside the scrolling page, so it stays in view on every page (Dev Notes #103). -->
+  <button class="close" title="Close (Esc)" onclick={onclose}>✕</button>
   <main>
-    <button class="close" title="Close (Esc)" onclick={onclose}>✕</button>
     {#if current === 'voice'}
       <DeviceSettings />
+    {:else if current === 'roles' && conn}
+      <RolesPanel {conn} />
     {:else if current === 'stream'}
       <div class="pane">
         <h2>Streaming</h2>
@@ -105,7 +110,7 @@
      section's own buttons (Dev Notes #65: on "Start server"). */
   main { flex: 1; position: relative; display: flex; min-width: 0; padding: 24px 64px 24px 28px; overflow-y: auto; }
   main :global(.panel) { padding: 0; }
-  .close { position: absolute; top: 16px; right: 18px; border-radius: 50%; width: 36px; height: 36px; padding: 0; z-index: 1; }
+  .close { position: absolute; top: 16px; right: 28px; border-radius: 50%; width: 36px; height: 36px; padding: 0; z-index: 1; }
   .pane { display: grid; gap: 12px; align-content: start; flex: 1; }
   .pane h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .pane p { margin: 0; }

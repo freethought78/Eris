@@ -17,8 +17,29 @@
 
   let { conn, selected, onselect, onedit, oncreate, onsettings, canHost = false } = $props()
 
-  let staff = $derived(conn.you?.role === 'owner' || conn.you?.role === 'admin')
+  let staff = $derived(conn.can('rooms'))
   let volumeFor = $state(null) // member id whose volume slider is open
+
+  // Closing a conversation: off the list until a new message (the server
+  // keeps it); if it was shown, the first room instead.
+  function closeDM(r) {
+    conn.closeDM(r.id)
+    if (selected === r.id) {
+      const next = conn.roomList[0]
+      if (next) onselect(next.id)
+    }
+  }
+
+  // The slider closes when anything else is clicked (Dev Notes #90).
+  function outside(e) {
+    if (volumeFor !== null && !e.target.closest?.('.volume, .who')) volumeFor = null
+  }
+
+  // Clicking someone's share icon offers to tune in (Dev Notes #80).
+  function tuneIn(m) {
+    if (voice.watching === String(m.id)) return
+    if (confirm(`Watch ${m.name}'s screen?`)) voice.watch(String(m.id))
+  }
 
   function inVoice(roomId) {
     return Object.entries(conn.voice)
@@ -42,10 +63,12 @@
   }
 </script>
 
+<svelte:window onpointerdown={outside} />
+
 <div class="rooms">
   <div class="head">
     <span>Rooms</span>
-    <button class="add" title={staff ? 'Add a room' : 'Add a room of your own (it goes when everyone has left)'} onclick={oncreate}>+</button>
+    {#if staff || conn.can('createrooms')}<button class="add" title={staff ? 'Add a room' : 'Add a room of your own (it goes when everyone has left)'} onclick={oncreate}>+</button>{/if}
   </div>
   {#each ordered as r, i (r.id)}
     {#if r.private === 'dm' && ordered[i - 1]?.private !== 'dm'}
@@ -54,7 +77,7 @@
       <div class="head sep"><span>Private</span></div>
     {/if}
     <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} role="listitem"
-      oncontextmenu={(e) => r.private === 'dm' && conn.member(r.with) && menu.open(e, memberActions(conn, conn.member(r.with)))}>
+      oncontextmenu={(e) => r.private === 'dm' && menu.open(e, [{ label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : [])])}>
       <button
         class="name"
         onclick={() => onselect(r.id)}
@@ -82,7 +105,10 @@
         {/if}
         {#if l?.muted}<span class="icon" title="Muted"><MicOff size={13} /></span>{/if}
         {#if l?.camera}<span class="icon" title="Camera on"><Video size={13} /></span>{/if}
-        {#if l?.sharing}<span class="icon" title="Sharing their screen"><MonitorUp size={13} /></span>{/if}
+        {#if l?.sharing}
+          {#if l.local}<span class="icon" title="You're sharing your screen"><MonitorUp size={13} /></span>
+          {:else}<button class="icon tune" title="Sharing their screen: click to watch" onclick={() => tuneIn(m)}><MonitorUp size={13} /></button>{/if}
+        {/if}
       </div>
       {#if volumeFor === m.id && l}
         <label class="volume">
@@ -131,4 +157,6 @@
   .volume { display: flex; align-items: center; gap: 6px; padding: 2px 8px 6px 44px; font-size: 11px; color: var(--muted); }
   .volume input { width: 110px; padding: 0; }
   .spacer { flex: 1; }
+  .tune { background: none; border: none; padding: 0; cursor: pointer; color: var(--good); }
+  .tune:hover { color: var(--text); }
 </style>
