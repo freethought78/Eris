@@ -114,6 +114,11 @@ class Voice {
     if (this.#keyed()) platform.pushToTalk?.(this.pttKey)
   }
 
+  // micOpen: whether our microphone goes into the call now (tests).
+  micOpen() {
+    return !!this.#room?.localParticipant.isMicrophoneEnabled
+  }
+
   isIn(conn, roomId) {
     return this.conn === conn && this.roomId === roomId && !!this.state
   }
@@ -207,6 +212,19 @@ class Voice {
     if (this.deafened && !this.muted) this.deafened = false
     await this.#applyMic()
     this.#applyDeafen()
+  }
+
+  // The mic queue (a room whose call takes turns, Dev Notes #60): while it
+  // isn't your turn, your microphone stays closed, whatever your mute says.
+  // App.svelte sets it. It's applied only once the call is connected, the
+  // way the mute button is, and never while joining (so it can't get in the
+  // way of a call connecting).
+  held = $state(false)
+  async setHeld(on) {
+    if (this.held === on) return
+    this.held = on
+    if (on) this.sending = false // the light goes off at once, not at the next level check
+    if (this.state === 'connected') await this.#applyMic()
   }
 
   async toggleDeafen() {
@@ -647,7 +665,7 @@ class Voice {
       const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
       if (!p || p.name !== 'eris-mic') return
       this.micLevel = Math.round(p.level)
-      this.sending = p.open && !this.muted && !this.deafened
+      this.sending = p.open && !this.muted && !this.deafened && !this.held
     }, 100)
   }
 
@@ -748,7 +766,7 @@ class Voice {
 
   async #applyMic() {
     try {
-      await this.#room?.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
+      await this.#room?.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened && !this.held)
       await this.#applyNoise()
     } catch (err) {
       this.error = `Your microphone couldn't be used (${err.message || err}).`

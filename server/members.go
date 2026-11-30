@@ -37,6 +37,12 @@ func (s *Store) initMembers() error {
 	if err := s.initRoles(); err != nil {
 		return err
 	}
+	if err := s.initRoomPerms(); err != nil {
+		return err
+	}
+	if err := s.initMicQueue(); err != nil {
+		return err
+	}
 	if err := s.initTables(); err != nil {
 		return err
 	}

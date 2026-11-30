@@ -27,7 +27,7 @@
   // message box stays, to talk while playing.
   let showTable = $state(tableOpen.get(conn.entry.address + '#' + room.id) || false)
   // Tables are put in by the room's owner (Dev Notes #78); one taken away closes.
-  let canChangeRoom = $derived(conn.can('rooms') || conn.can('tables') || room.owner === conn.you?.id)
+  let canChangeRoom = $derived(conn.can('rooms') || conn.canIn('tables', room) || room.owner === conn.you?.id)
   $effect(() => {
     if (!room.table && showTable) {
       showTable = false
@@ -201,7 +201,7 @@
 
   let chat = $derived(conn.chat[room.id])
   let messages = $derived(chat?.messages || [])
-  let staff = $derived(conn.can('messages'))
+  let staff = $derived(conn.canIn('messages', room))
   let uploading = $derived(pending.some((p) => !p.info && !p.error))
 
   // Load the room when it's shown (and after a reconnect cleared it).
@@ -209,25 +209,52 @@
     if (room.access && !conn.chat[room.id]) conn.loadMore(room.id).then(() => toBottom())
   })
 
-  // Stay at the bottom as messages arrive, if we were there.
-  let atBottom = true
-  $effect.pre(() => {
-    messages.length
-    if (list) atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40
-  })
+  // Staying at the bottom (Dev Notes #124): whether you are there is kept
+  // as you scroll, and while you are, anything that changes the chat's
+  // height (a new message, a picture, video or YouTube card loading, a
+  // reaction, the videos or the typing line resizing it) keeps you
+  // there. Scrolled up, a "Newest" button takes you back down.
+  let atBottom = $state(true)
+  let pinning = 0
+  function pin() {
+    if (!list || pinning) return
+    pinning = requestAnimationFrame(() => {
+      pinning = 0
+      if (list && atBottom) list.scrollTop = list.scrollHeight
+    })
+  }
   $effect(() => {
     messages.length
     if (atBottom) toBottom()
     if (document.hasFocus()) conn.markRead(room.id)
   })
+  $effect(() => {
+    if (!list) return
+    const el = list
+    const again = () => atBottom && pin()
+    const ro = new ResizeObserver(again)
+    ro.observe(el)
+    const mo = new MutationObserver(again)
+    mo.observe(el, { childList: true, subtree: true }) // messages and their parts coming and going
+    el.addEventListener('load', again, true) // pictures (load doesn't bubble: caught on the way down)
+    el.addEventListener('loadedmetadata', again, true) // videos and audio players
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      el.removeEventListener('load', again, true)
+      el.removeEventListener('loadedmetadata', again, true)
+    }
+  })
 
   async function toBottom() {
     await tick()
+    atBottom = true
     if (list) list.scrollTop = list.scrollHeight
     conn.markRead(room.id)
   }
 
   async function scrolled() {
+    if (list) atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40
     if (!list || list.scrollTop > 60 || chat?.done || chat?.loading) return
     const before = list.scrollHeight
     await conn.loadMore(room.id)
@@ -708,7 +735,7 @@
               <iframe class="yt" src={`https://www.youtube-nocookie.com/embed/${y.id}?autoplay=1${y.start ? '&start=' + y.start : ''}`} title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
             {:else}
               <button class="ytcard" title="Play it here" onclick={() => (playing[m.id + y.id] = true)}>
-                <img src={`https://i.ytimg.com/vi/${y.id}/hqdefault.jpg`} alt="" loading="lazy" onload={() => atBottom && toBottom()} />
+                <img src={`https://i.ytimg.com/vi/${y.id}/hqdefault.jpg`} alt="" loading="lazy" />
                 <span class="ytplay">▶</span>
               </button>
             {/if}
@@ -716,7 +743,7 @@
           {#each m.files as f (f.id)}
             {#if isImage(f)}
               <button class="pic" onclick={() => (preview = conn.fileUrl(f.id))} title={f.name}>
-                <img src={conn.fileUrl(f.id)} alt={f.name} loading="lazy" onload={() => atBottom && toBottom()} />
+                <img src={conn.fileUrl(f.id)} alt={f.name} loading="lazy" />
               </button>
             {:else if isAudio(f)}
               <div class="file media">
@@ -757,6 +784,7 @@
           {/if}
         </div>
       {/each}
+      {#if !atBottom}<button class="jump" title="Back to the newest messages" onclick={() => toBottom()}>↓ Newest</button>{/if}
     </div>
     {/if}
 
@@ -787,7 +815,7 @@
       <div class="row">
         <button class="attach" title={`Attach files (up to ${conn.maxFileMB} MB each)`} onclick={() => picker.click()}>+</button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
-        <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} placeholder={`Message ${title}`}></textarea>
+        <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
@@ -860,6 +888,7 @@
   header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
+  .jump { position: sticky; bottom: 8px; display: block; margin: 6px 0 0 auto; padding: 4px 12px; border-radius: 14px; background: var(--accent); border: 1px solid var(--border); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); z-index: 2; }
   .start { text-align: center; margin: 12px 0; }
   .msg { position: relative; padding: 2px 60px 2px 0; border-radius: var(--radius); }
   .msg.first { margin-top: 12px; }

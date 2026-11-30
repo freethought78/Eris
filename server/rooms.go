@@ -22,6 +22,9 @@ type RoomSettings struct {
 	Password  string  `json:"password"`  // a new password; empty keeps the old one
 	Allowed   []int64 `json:"allowed"`   // for "list"
 	Temporary bool    `json:"temporary"` // the room vanishes when everyone has left
+	MicQueue  bool    `json:"mic_queue"` // its call takes turns (queue.go)
+	// Perms replaces its per-room permissions (perms.go); nil keeps them.
+	Perms *[]RoomPerm `json:"perms"`
 }
 
 var errPrivate = errors.New(`a room is open to everyone (""), by "password" or by "list"`)
@@ -59,6 +62,9 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 	if s.isAdmin(m) && private != "dm" { // direct messages are only their two members'
 		return true
 	}
+	if private != "dm" && !s.canIn(m, roomID, PermView) {
+		return false // the room hides itself from them (perms.go)
+	}
 	if private == "" {
 		return true
 	}
@@ -69,7 +75,7 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 
 // Rooms lists the rooms in order, as member m sees them.
 func (s *Store) Rooms(m Member) ([]Room, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table
+	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table, r.mic_queue
 		FROM rooms r LEFT JOIN messages x ON x.room_id = r.id
 		GROUP BY r.id ORDER BY r.position, r.id`)
 	if err != nil {
@@ -78,7 +84,7 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	all := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table, &r.MicQueue); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -89,6 +95,9 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	for _, r := range all {
 		if r.Private == "list" && !s.CanAccess(m, r.ID) {
 			continue // a members-list room isn't shown to those not on it
+		}
+		if r.Private != "dm" && !s.canIn(m, r.ID, PermView) {
+			continue // nor one that hides itself from them
 		}
 		if r.Private != "dm" {
 			out = append(out, r)
@@ -115,6 +124,10 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	for i := range out {
 		r := &out[i]
 		r.Access = s.CanAccess(m, r.ID)
+		r.MyPerms = s.roomPerms(m, r.ID)
+		if r.Private != "dm" && s.canChangeRoom(m, r.ID) {
+			r.Perms = s.RoomPerms(r.ID)
+		}
 		if !r.Access {
 			r.LastID = 0
 		}
@@ -169,7 +182,7 @@ func (s *Store) CreateRoom(by Member, rs RoomSettings) (int64, error) {
 		return 0, err
 	}
 	id, _ := r.LastInsertId()
-	if rs.Private != "" {
+	if rs.Private != "" || rs.MicQueue {
 		if err := s.UpdateRoom(id, rs); err != nil {
 			s.db.Exec(`DELETE FROM rooms WHERE id = ?`, id)
 			return 0, err
@@ -209,7 +222,7 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 		return errPrivate
 	}
 	reset := rs.Private != oldPrivate || hash != oldHash || rs.Private == "list"
-	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, id); err != nil {
+	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ?, mic_queue = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, rs.MicQueue, id); err != nil {
 		return err
 	}
 	if reset {

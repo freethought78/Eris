@@ -121,3 +121,66 @@ func do2(t *testing.T, tb *Table, by Member, op Op, players []int64) int64 {
 	}
 	return ch[0]
 }
+
+func TestGamesStep2(t *testing.T) {
+	s, owner, other := chatStore(t)
+	tb := s.loadTable(1)
+	players := []int64{owner.ID, other.ID}
+	do := func(by Member, op Op) []int64 {
+		t.Helper()
+		tb.snap(by, op)
+		ch, _, _, err := tb.apply(by, op, players, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ch
+	}
+	ids := do(owner, Op{Op: "setup", Pack: "chess"})
+	if len(ids) != 33 || tb.Objs[ids[0]].Kind != "board" || !tb.Objs[ids[0]].Locked {
+		t.Fatalf("chess: %d things", len(ids))
+	}
+	if n := len(do(owner, Op{Op: "setup", Pack: "checkers", X: 800})); n != 25 {
+		t.Fatalf("checkers: %d things", n)
+	}
+	// Moving a piece (a drag of several steps) is one move to undo.
+	p := ids[1]
+	x0 := tb.Objs[p].X
+	do(other, Op{Op: "move", IDs: []int64{p}, Pos: []float64{10, 10}, On: true})
+	do(other, Op{Op: "move", IDs: []int64{p}, Pos: []float64{20, 20}})
+	do(other, Op{Op: "move", IDs: []int64{p}, Pos: []float64{30, 30}})
+	say, err := tb.undoLast(owner)
+	if err != nil || tb.Objs[p].X != x0 || say != "Owner undid Other's move" {
+		t.Fatalf("undo: %q %v x=%v", say, err, tb.Objs[p].X)
+	}
+	// Undoing a reset brings everything back.
+	n := len(tb.Objs)
+	do(owner, Op{Op: "clear"})
+	if len(tb.Objs) != 0 {
+		t.Fatal("not cleared")
+	}
+	if _, err := tb.undoLast(owner); err != nil || len(tb.Objs) != n {
+		t.Fatalf("after undoing the reset: %d of %d", len(tb.Objs), n)
+	}
+	// A pack, saved and set out again; addresses don't get in as card faces.
+	pack := tb.export("both")
+	if len(pack.Items) != n {
+		t.Fatalf("export: %d of %d", len(pack.Items), n)
+	}
+	pack.Items = append(pack.Items, PackItem{Kind: "card", Face: "https://example.com/x.png"}, PackItem{Kind: "spaceship"},
+		PackItem{Kind: "deck", Cards: []Card{{Face: "text:Go to jail"}}})
+	added, err := tb.setPack(pack, 0, 3000)
+	if err != nil || len(added) != n+2 {
+		t.Fatalf("pack: %d, %v", len(added), err)
+	}
+	for _, id := range added {
+		if o := tb.Objs[id]; o.Kind == "card" && o.Face != "text:https://example.com/x.png" {
+			t.Fatalf("a card face from a pack: %q", o.Face)
+		}
+	}
+	for i := 0; i < 40; i++ {
+		do(owner, Op{Op: "add", Kind: "token"})
+	}
+	if len(tb.undo) != undoKeep {
+		t.Fatalf("%d moves kept to undo", len(tb.undo))
+	}
+}

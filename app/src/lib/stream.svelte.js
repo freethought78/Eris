@@ -20,6 +20,7 @@ import { platform } from './platform.js'
 import { diag } from './diag.svelte.js'
 import { voice, LIVE } from './voice.svelte.js'
 import { startPads, stopPads } from './pads.js'
+import { play } from './sounds.js'
 
 // How a player gets the host's game: 'call' (the default) watches the
 // helper's picture in the call (LiveKit) with no smoothing wait and sends
@@ -54,7 +55,12 @@ let runs = 0
 
 class Stream {
   hosting = $state(false) // our helper is streaming our screen (Go Live)
-  sharingScreen = $state(false) // our helper is sharing a screen into the call (no players)
+  sharingScreen = $state(false) // our helper is sharing a screen into the call (started with the share button)
+  // Controllers on: people can ask to play (Dev Notes #134). A screen share
+  // can have them switched on and off without stopping; Go Live (🎮) is a
+  // share that starts with them on.
+  controllers = $state(false)
+  #title = '' // what we stream, for the live card
   callSound = $state('') // once our helper is in the call: who sends the sound, 'helper' (Windows) or 'app'
 
   #shareWait = null // {resolve, reject} until the share's helper is ready
@@ -87,10 +93,12 @@ class Stream {
 
   // Go Live: stream our main monitor on conn.
   async goLive(conn, opts = {}) {
-    if (this.hosting) return
-    if (this.sharingScreen) await voice.toggleShare() // the game replaces a shared screen
+    if (this.controllers) return
+    // Already sharing (either way): controllers on, the share goes on.
+    if (this.sharingScreen || this.hosting) return this.controllersOn()
     this.hostConn = conn
     this.hosting = true
+    this.controllers = true
     this.notice = 'Starting the stream...'
     // The internet address players reach us at. The server sees ours: when
     // it's a private one we're on the server's PC or network, and share its
@@ -106,15 +114,45 @@ class Stream {
 
   stopLive() {
     if (!this.hosting) return
-    for (const r of this.requests) r.conn.signal(r.id, { kind: 'refused', error: 'stopped streaming' })
-    for (const p of this.players) if (p.lk) p.conn.signal(p.id, { kind: 'ended' })
-    this.requests = []
-    this.players = []
-    this.hostConn?.setLive(false)
+    this.#dropPlayers('stopped streaming')
     platform.stopHelper('host')
     this.hosting = false
     this.live = false
     this.notice = 'Stream stopped.'
+  }
+
+  // #helperShares: whether a member's helper shows their picture in our call
+  // (a game, or a screen shared with controllers on: Dev Notes #134), from
+  // the call's own list of shares.
+  #helperShares(id) {
+    return voice.shares.some((s) => s.id === String(id) && s.helper)
+  }
+
+  // controllersOn: people may ask to play the stream we're sharing.
+  controllersOn() {
+    const conn = this.hostConn
+    if (!conn || this.controllers || !(this.hosting || this.sharingScreen)) return
+    platform.sendHelper('host', { type: 'players', on: true })
+    this.controllers = true
+    conn.setLive(true, this.#title || '')
+    this.notice = 'Controllers are on: people in the call can ask to play.'
+  }
+
+  // controllersOff: players' controllers unplug; the stream goes on.
+  controllersOff() {
+    if (!this.controllers) return
+    platform.sendHelper('host', { type: 'players', on: false })
+    this.#dropPlayers('turned controllers off')
+    this.notice = 'Controllers are off; your stream goes on.'
+  }
+
+  #dropPlayers(why) {
+    for (const r of this.requests) r.conn.signal(r.id, { kind: 'refused', error: why })
+    for (const p of this.players) p.conn.signal(p.id, { kind: 'ended' })
+    this.requests = []
+    this.players = []
+    if (this.controllers) this.hostConn?.setLive(false)
+    this.controllers = false
   }
 
   // startShare starts the helper sharing a screen (displayId) into the call,
@@ -133,6 +171,7 @@ class Stream {
 
   stopShare() {
     if (!this.sharingScreen) return
+    this.#dropPlayers('stopped sharing')
     this.sharingScreen = false
     this.#shareWait?.reject(new Error('stopped'))
     this.#shareWait = null
@@ -141,7 +180,7 @@ class Stream {
 
   // Join hostId's stream; with testId and seconds it's a stream test.
   async join(conn, hostId, { testId = '', seconds = 0, extraArgs } = {}) {
-    if (!testId && !extraArgs && playMode() === 'call' && voice.conn === conn && voice.hasLive(hostId)) return this.#joinCall(conn, hostId)
+    if (!testId && !extraArgs && playMode() === 'call' && voice.conn === conn && this.#helperShares(hostId)) return this.#joinCall(conn, hostId)
     if (this.playing?.lk) this.leave() // from playing through the call to the direct lane (a stream test)
     if (this.playing) platform.stopHelper('player') // it still reports to its own test
     const run = ++runs
@@ -260,7 +299,7 @@ class Stream {
   #signal(conn, from, data) {
     switch (data?.kind) {
       case 'offer': // a player wants our stream
-        if (!this.hosting || conn !== this.hostConn) {
+        if (!this.controllers || conn !== this.hostConn) {
           conn.signal(from, { kind: 'refused', error: "isn't streaming right now" })
           return
         }
@@ -283,6 +322,7 @@ class Stream {
           const name = conn.member(from)?.name || 'Someone'
           this.requests = [...this.requests.filter((r) => r.id !== from), { conn, id: from, name, sdp: data.sdp, lk: !!data.lk }]
           this.notice = `${name} wants to play.`
+          play('ask')
         }
         break
       case 'cancel': // they stopped asking
@@ -297,18 +337,23 @@ class Stream {
       case 'ended': // the host took our controller back
         if (this.playing && this.playing.hostId === from) {
           this.notice = `${conn.member(from)?.name || 'The host'} took the controller back.`
+          play('play', false)
           this.leave()
         }
         break
       case 'answer': // the host's helper answered ours
         if (this.playing?.lk && this.playing.hostId === from) {
           this.notice = "You're in: your controller plays."
+          play('play', true)
           this.#startCallPlay(this.playing)
           break
         }
         if (this.playing && this.playing.hostId === from) {
           platform.sendHelper('player', { type: 'answer', sdp: data.sdp, width: data.width, height: data.height, fps: data.fps })
-          if (this.playing.state === 'asking') this.notice = "You're in: your controller plays."
+          if (this.playing.state === 'asking') {
+            this.notice = "You're in: your controller plays."
+            play('play', true)
+          }
           this.playing.state = 'connecting'
         }
         break
@@ -333,19 +378,28 @@ class Stream {
     }
     if (run !== this.hostRun) return // an earlier run, already replaced
     if (msg.type === 'livekit-on') this.callSound = msg.sound || 'app'
+    // Someone started or stopped watching our picture in the call.
+    if (msg.type === 'watcher') play(msg.on ? 'watch' : 'unwatch')
     if (this.sharingScreen) {
-      // A shared screen: no players, nothing to say about being live.
+      // A shared screen: players only once controllers are switched on.
       if (msg.type === 'ready') {
+        this.#title = `${msg.width}x${msg.height} at ${msg.fps} fps`
         this.#shareWait?.resolve()
         this.#shareWait = null
-      } else if (msg.type === 'error' || msg.type === 'exit' || msg.type === 'livekit-error') {
+        return
+      }
+      if (msg.type === 'error' || msg.type === 'exit' || msg.type === 'livekit-error') {
         const why = msg.error || `the helper exited with ${msg.code}`
         this.#shareWait?.reject(new Error(why))
         this.#shareWait = null
-        if (msg.type !== 'livekit-error') this.sharingScreen = false
+        if (msg.type !== 'livekit-error') {
+          this.#dropPlayers('stopped sharing')
+          this.sharingScreen = false
+        }
         voice.helperStopped(why)
+        return
       }
-      return
+      if (!this.controllers) return
     }
     switch (msg.type) {
       case 'livekit-error': // the game couldn't go to the call (players can still join directly)
@@ -353,7 +407,8 @@ class Stream {
         voice.helperStopped(msg.error)
         break
       case 'ready':
-        conn?.setLive(true, `${msg.width}x${msg.height} at ${msg.fps} fps`)
+        this.#title = `${msg.width}x${msg.height} at ${msg.fps} fps`
+        if (this.controllers) conn?.setLive(true, this.#title)
         this.live = true
         this.notice = 'You are live.'
         break
@@ -376,10 +431,9 @@ class Stream {
         break
       case 'exit':
         if (this.hosting) {
-          this.hostConn?.setLive(false)
+          this.#dropPlayers('stopped streaming')
           this.hosting = false
           this.live = false
-          this.players = []
           this.notice = `The stream stopped (helper exited with ${msg.code}; its log: ${msg.log}).`
         }
         break

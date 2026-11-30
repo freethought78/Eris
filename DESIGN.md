@@ -131,7 +131,36 @@ an "everyone" role every member has, plus named, coloured roles with permission 
 share; remove, ban, roles; Administrator). The owner and the older "admin" role count as
 Administrator. Permissions are checked on the server (messages, rooms, tables, emoji,
 moderation, and LiveKit tokens' `canPublishSources`). Nobody grants what they lack;
-Administrator is the owner's. Per-room overrides are the next layer.
+Administrator is the owner's.
+
+*Per-room permissions (2026-11-29):* a room can allow or deny permissions for everyone and
+for each role (table `room_perms`, server/perms.go `roomPerms`): first everyone's settings,
+then the member's roles' together (an allow wins over a deny between roles, as on
+Discord); Administrators aren't affected. The room-level permissions are View (a new bit
+everyone has unless a room takes it away; it hides the room), messages, files,
+reactions, @everyone, managing messages and the table, and the call (join, speak, camera,
+share, Move members). Checked on the server for messages, reactions, deleting, tables and
+the LiveKit token's sources; a token already given keeps its sources until its holder
+joins the call again. The room's owner and those who manage rooms set them, never
+allowing what they lack. *Move members* (Dev Notes #102): the server asks the member's app
+to join the other room's call ("voice-moved"); only the owner moves administrators.
+
+*The mic queue (Dev Notes #60, 2026-11-29):* a room's owner can make its call take turns
+(rooms.mic_queue, server/queue.go): a line per room, kept in memory; raise and lower your
+hand, the speaker (or someone who runs the room) passes on, leaving the call takes you out.
+The apps close the microphones of those not up, once the call is connected (never while
+joining); the server doesn't enforce it yet (it could by changing their LiveKit permissions).
+
+*Calls from outside the host's home (2026-11-29):* 0.7.0 (this work, first time round) left
+members outside the host's home unable to connect to calls, while the host's own PC could;
+going back to 0.6.1's code (0.7.1) fixed it, and the cause wasn't found (tests on one PC
+couldn't show it). Rebuilt for 0.7.2 with a rule: nothing new runs in the code that connects
+a call. `join()` in app/src/lib/voice.svelte.js and the call's event handlers are 0.6.1's;
+sounds come from a watcher of what the call shows (callsounds.svelte.js); the mic queue's
+hold is applied after connecting, the way the mute button is; the helper's call-joining code
+is 0.6.1's; a call's token is 0.6.1's unless the room has permissions of its own.
+`app/test-voice-outside.sh` joins a call the way an outside member does, for every change
+near calls.
 
 - **Joining:** the first time you join, you give the server password (if it has one) and a
   display name. The server answers with a random **member token**. The app stores it in
@@ -616,6 +645,14 @@ plus its pictures). Packs come from three places:
 Making a pack is done on the table itself: set the pieces out, then save the table as a
 pack (with its name, author and licence). A pack has an id and a version, so the same game
 on two servers is known to be the same.
+
+*Built so far (step 2's first part, 2026-11-29):* checkers and chess built in (boards and
+pieces: glyphs on discs, snapping to squares), undo (the server keeps the table before each
+of the last 30 moves, in memory; a drag counts once), dice that hop and tumble, and packs as
+plain JSON files (`.eris-game.json`: a name and its items) loaded from your PC and saved
+from the table by those who run it (server/games.go). Card faces in packs are the app's
+own names or words ("text:..."), so no pictures yet; a zip with pictures, the server's
+library, ids, versions and licences come next.
 
 ### 12.5 Rules modules (later, optional)
 

@@ -14,7 +14,9 @@ for streaming and controllers, and a Go dedicated server (with LiveKit, later).
   members, Go Live, Join, stream tests, and Host (starts and controls this PC's server, which runs in
   its own terminal window: app/main/host.js, server/control.go). `tools/dev.sh` runs
   this folder's code as a dev app with a dev server next to the installed Eris (see
-  app/README.md). `app/test-e2e.sh` runs all three end to end on one PC.
+  app/README.md). `app/test-e2e.sh` runs all three end to end on one PC;
+  `app/test-voice-outside.sh` joins a call as a member outside the host's home would
+  (0.7.0 broke exactly that and nothing on one PC showed it: see DESIGN.md 3.2).
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in
 git history. Its UI palette lives on in `app/src/app.css`.

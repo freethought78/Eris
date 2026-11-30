@@ -57,6 +57,30 @@
   // Open rooms, then private ones (under their own heading), then direct messages.
   let ordered = $derived([...conn.roomList.filter((r) => !r.private), ...conn.roomList.filter((r) => r.private), ...conn.dms])
 
+  // Dragging someone in a call onto another room moves them to its call
+  // (with Move members: Dev Notes #102).
+  let canMove = $derived(conn.can('move'))
+  let dragging = $state(null) // member id being dragged
+  let dropOn = $state(null) // room id under it
+  const DRAG = 'application/x-eris-member'
+  function dragStart(e, m) {
+    dragging = m.id
+    e.dataTransfer.setData(DRAG, String(m.id))
+    e.dataTransfer.effectAllowed = 'move'
+  }
+  function dragOver(e, r) {
+    if (dragging === null || r.private === 'dm' || !r.access || conn.voice[dragging] === r.id) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    dropOn = r.id
+  }
+  function drop(e, r) {
+    e.preventDefault()
+    const id = Number(e.dataTransfer.getData(DRAG)) || dragging
+    dragging = dropOn = null
+    if (id && conn.voice[id] !== r.id) conn.moveMember(id, r.id)
+  }
+
   function join(r) {
     onselect(r.id)
     if (r.access && conn.voiceOn) voice.join(conn, r.id)
@@ -76,7 +100,8 @@
     {:else if r.private && r.private !== 'dm' && (i === 0 || !ordered[i - 1]?.private)}
       <div class="head sep"><span>Private</span></div>
     {/if}
-    <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} role="listitem"
+    <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} class:drop={dropOn === r.id} role="listitem"
+      ondragover={(e) => dragOver(e, r)} ondragleave={() => dropOn === r.id && (dropOn = null)} ondrop={(e) => drop(e, r)}
       oncontextmenu={(e) => r.private === 'dm' && menu.open(e, [{ label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : [])])}>
       <button
         class="name"
@@ -84,7 +109,7 @@
         ondblclick={() => join(r)}
         title={(r.private === 'dm' ? 'Direct messages: only the two of you. ' : r.private === 'password' ? 'Private: password. ' : r.private === 'list' ? 'Private: members list. ' : '') + (conn.voiceOn ? (r.private === 'dm' ? 'Double-click to call.' : 'Double-click to join its voice.') : '')}
       >
-        <span class="mark">{r.private === 'dm' ? '@' : r.private ? (r.access ? '🔓' : '🔒') : '#'}</span>
+        <span class="mark">{r.private === 'dm' ? '@' : r.private ? (r.access ? '🔓' : '🔒') : '#'}</span>{#if r.mic_queue}<span class="mark" title="Its call takes turns">✋</span>{/if}
         <span class="text">{conn.roomName(r)}</span>
         {#if conn.mentions[r.id] && r.id !== selected}<span class="badge" title="Messages for you">{conn.mentions[r.id]}</span>
         {:else if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
@@ -96,12 +121,18 @@
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}
-      <div class="talker" class:speaking={l?.speaking} role="listitem" oncontextmenu={(e) => conn.member(m.id) && menu.open(e, memberActions(conn, conn.member(m.id)))}>
+      <div class="talker" class:speaking={l?.speaking} role="listitem" draggable={canMove} title={canMove ? 'Drag onto another room to move them to its call' : undefined}
+        ondragstart={(e) => dragStart(e, m)} ondragend={() => (dragging = dropOn = null)} oncontextmenu={(e) => conn.member(m.id) && menu.open(e, memberActions(conn, conn.member(m.id)))}>
         <span class="light"></span>
         {#if l && !l.local}
           <button class="who" title="Their volume" onclick={() => (volumeFor = volumeFor === m.id ? null : m.id)}>{m.name}</button>
         {:else}
           <span class="who">{m.name}{m.id === conn.you?.id ? ' (You)' : ''}</span>
+        {/if}
+        {#if r.mic_queue && conn.queue(r.id).includes(m.id)}
+          {@const n = conn.queue(r.id).indexOf(m.id)}
+          {#if conn.runsRoom(r)}<button class="icon hand" title={n === 0 ? 'Speaking now: click to pass the turn on' : `${n + 1} in line: click to take them out of the line`} onclick={() => (n === 0 ? conn.queueNext(r.id) : conn.queueRemove(r.id, m.id))}>✋{n === 0 ? '' : n + 1}</button>
+          {:else}<span class="icon hand" title={n === 0 ? 'Speaking now' : `${n + 1} in line`}>✋{n === 0 ? '' : n + 1}</span>{/if}
         {/if}
         {#if l?.muted}<span class="icon" title="Muted"><MicOff size={13} /></span>{/if}
         {#if l?.camera}<span class="icon" title="Camera on"><Video size={13} /></span>{/if}
@@ -145,6 +176,9 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); margin-left: auto; flex: none; }
   .hover { background: none; border: none; padding: 4px 6px; color: var(--muted); visibility: hidden; display: grid; place-items: center; }
   .room:hover .hover, .room.sel .gear { visibility: visible; }
+  .room.drop { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; }
+  .talker[draggable='true'] { cursor: grab; }
+  .hand { font-size: 11px; color: var(--warn); background: none; border: none; padding: 0; }
   .talker { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 30px; font-size: 13px; color: var(--muted); }
   .light { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
   .talker.away { opacity: 0.45; }

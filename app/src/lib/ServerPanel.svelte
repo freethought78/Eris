@@ -112,6 +112,24 @@
     if (st?.settings) st.settings.public = v
     if (st?.running && confirm('Restart the server now, so the join link uses it?')) run('restart')
   }
+
+  // Renaming (Dev Notes #122): the owner, from any PC.
+  let nameDraft = $state('')
+  let nameError = $state('')
+  let nameLoaded = false
+  $effect(() => {
+    if (st?.name && !nameLoaded) {
+      nameDraft = st.name
+      nameLoaded = true
+    }
+  })
+  async function saveName() {
+    nameError = ''
+    const r = await api.setName(nameDraft)
+    if (!r.ok) return (nameError = r.error)
+    nameDraft = r.name
+    st.name = r.name
+  }
 </script>
 
 <section class="panel">
@@ -159,7 +177,14 @@
       everything here works.{#if local}{' '}To stop it now, close its window.{/if}</p>
   {:else}
     <div class="facts">
-      <span class="muted">Name</span><b>{st.name}</b>
+      <span class="muted">Name</span>
+      {#if api.setName}
+        <b class="pubrow">
+          <input bind:value={nameDraft} maxlength="48" aria-label="Server name" />
+          <button class="mini" onclick={saveName} disabled={!nameDraft.trim() || nameDraft.trim() === st.name}>Rename</button>
+          {#if nameError}<span class="bad small">{nameError}</span>{/if}
+        </b>
+      {:else}<b>{st.name}</b>{/if}
       <span class="muted">Version</span><b>{st.version}{#if appVersion && st.version !== appVersion}<span class="muted"> (this app is {appVersion})</span>{/if}</b>
       <span class="muted">Updates</span><b>{upd}</b>
       <span class="muted">This app</span>

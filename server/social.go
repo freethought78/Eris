@@ -133,6 +133,9 @@ func (s *Store) React(m Member, id int64, emoji string, on bool) (int64, []React
 	if !s.CanAccess(m, room) {
 		return 0, nil, errLocked
 	}
+	if on && !s.canIn(m, room, PermReact) {
+		return 0, nil, errors.New("you can't add reactions here")
+	}
 	var err error
 	if on {
 		var n int

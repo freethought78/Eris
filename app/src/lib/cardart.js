@@ -96,6 +96,38 @@ function back(g) {
   g.stroke()
 }
 
+// A card with words on it (a game pack's "text:..." cards), wrapped and
+// made smaller until they fit.
+function words(g, text) {
+  rounded(g, CARD_W, CARD_H, 14)
+  g.fillStyle = '#fbfaf6'
+  g.fill()
+  g.strokeStyle = '#b9b4a8'
+  g.lineWidth = 3
+  g.stroke()
+  g.fillStyle = '#222'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  for (let size = 30; size >= 12; size -= 2) {
+    g.font = `${size}px sans-serif`
+    const lines = []
+    let line = ''
+    for (const w of text.split(/\s+/)) {
+      const next = line ? line + ' ' + w : w
+      if (g.measureText(next).width > CARD_W - 30 && line) {
+        lines.push(line)
+        line = w
+      } else line = next
+    }
+    if (line) lines.push(line)
+    const h = lines.length * size * 1.2
+    if ((h <= CARD_H - 30 && lines.every((l) => g.measureText(l).width <= CARD_W - 20)) || size === 12) {
+      lines.forEach((l, i) => g.fillText(l, CARD_W / 2, CARD_H / 2 - h / 2 + size * 0.6 + i * size * 1.2, CARD_W - 20))
+      return
+    }
+  }
+}
+
 // cardCanvas draws a card's side ("std:AS", "std:back:1"); unknown names get
 // a plain card with the name on it.
 export function cardCanvas(key) {
@@ -106,15 +138,7 @@ export function cardCanvas(key) {
   const g = c.getContext('2d')
   if (key?.startsWith('std:back')) back(g)
   else if (key?.startsWith('std:')) face(g, key.slice(4))
-  else {
-    rounded(g, CARD_W, CARD_H, 14)
-    g.fillStyle = '#e8e4da'
-    g.fill()
-    g.fillStyle = '#333'
-    g.font = '24px sans-serif'
-    g.textAlign = 'center'
-    g.fillText(key || '?', CARD_W / 2, CARD_H / 2)
-  }
+  else words(g, key?.startsWith('text:') ? key.slice(5) : key || '?')
   cache.set(key, c)
   return c
 }
