@@ -15,38 +15,13 @@
   let others = $derived(conn.members.filter((m) => m.id !== conn.you?.id))
   let staff = $derived(conn.can('rooms'))
   let temporary = $state(room ? !!room.temporary : false)
-  let micQueue = $state(!!room?.mic_queue)
-
-  // Its own permissions (Discord's channel permissions): for everyone and
-  // for each role, each one allowed, denied or as the server has it.
-  let perms = $state(Object.fromEntries((room?.perms || []).map((p) => [p.role, { allow: p.allow, deny: p.deny }])))
-  let showPerms = $state(false)
-  let roleSel = $state(conn.roles.find((r) => r.everyone)?.id ?? conn.roles[0]?.id)
-  let groups = $derived(Object.entries(Object.groupBy(conn.roomPermList, (p) => p.group)))
-  const admin = () => conn.you?.role === 'owner' || conn.you?.role === 'admin' || conn.can('admin')
-  function stateOf(bit) {
-    const p = perms[roleSel]
-    return p?.allow & bit ? 'allow' : p?.deny & bit ? 'deny' : ''
-  }
-  function setState(bit, to) {
-    const p = { ...(perms[roleSel] || { allow: 0, deny: 0 }) }
-    p.allow &= ~bit
-    p.deny &= ~bit
-    if (to === 'allow') p.allow |= bit
-    if (to === 'deny') p.deny |= bit
-    perms = { ...perms, [roleSel]: p }
-  }
-  // You can't allow what you can't do yourself (the server checks too).
-  const mayAllow = (bit) => admin() || bit === conn.roomPermList[0]?.bit || (conn.myPerms & bit) === bit
-  const changed = (id) => perms[id] && (perms[id].allow || perms[id].deny)
 
   function save(e) {
     e.preventDefault()
     error = ''
     if (!name.trim()) return (error = 'Give the room a name.')
     if (privacy === 'password' && !password && room?.private !== 'password') return (error = 'Set a password for the room.')
-    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue }
-    if (conn.roomPermList.length) settings.perms = Object.entries(perms).map(([role, p]) => ({ role: Number(role), allow: p.allow, deny: p.deny })).filter((p) => p.allow || p.deny)
+    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true }
     if (room) conn.updateRoom(room.id, settings)
     else conn.createRoom(settings)
     onclose()
@@ -95,36 +70,6 @@
     {:else}
       <p class="muted small">Rooms you make disappear when everyone has left. You can change who's allowed in, from its ⚙.</p>
     {/if}
-    {#if room?.private !== 'dm'}
-      <label class="opt" title="Raise your hand to speak; only the first in line (and whoever runs the room) can speak, and passes on with Done"><input type="checkbox" bind:checked={micQueue} /> Its call takes turns: people raise their hand to speak</label>
-    {/if}
-    {#if conn.roomPermList.length && conn.roles.length}
-      <button type="button" class="link" onclick={() => (showPerms = !showPerms)}>{showPerms ? '▾' : '▸'} Permissions in this room{Object.keys(perms).some(changed) ? ' (changed)' : ''}</button>
-      {#if showPerms}
-        <div class="perms">
-          <p class="muted small">On top of what roles may do on the whole server: ✓ allows, ✕ denies, / leaves it as the server has it. Administrators can always do everything.</p>
-          <div class="roles">
-            {#each conn.roles as r (r.id)}
-              <button type="button" class:sel={roleSel === r.id} style:color={r.color || null} onclick={() => (roleSel = r.id)}>{r.everyone ? '@everyone' : r.name}{changed(r.id) ? ' •' : ''}</button>
-            {/each}
-          </div>
-          {#each groups as [group, list] (group)}
-            <h4>{group}</h4>
-            {#each list as p (p.key)}
-              {@const st = stateOf(p.bit)}
-              <div class="perm" title={p.help}>
-                <span>{p.name}</span>
-                <span class="tri">
-                  <button type="button" class="deny" class:on={st === 'deny'} title="Deny" onclick={() => setState(p.bit, 'deny')}>✕</button>
-                  <button type="button" class:on={st === ''} title="As the server has it" onclick={() => setState(p.bit, '')}>/</button>
-                  <button type="button" class="allow" class:on={st === 'allow'} disabled={!mayAllow(p.bit)} title={mayAllow(p.bit) ? 'Allow' : "You can't allow what you can't do yourself"} onclick={() => setState(p.bit, 'allow')}>✓</button>
-                </span>
-              </div>
-            {/each}
-          {/each}
-        </div>
-      {/if}
-    {/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="row">
       {#if room}<button type="button" class="danger" onclick={remove}>Delete room</button>{/if}
@@ -137,20 +82,7 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 5; }
-  .dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: 440px; max-height: 90vh; overflow-y: auto; display: grid; gap: 12px; }
-  .link { background: none; border: none; padding: 0; text-align: left; color: var(--text); font-size: 14px; justify-self: start; }
-  .perms { display: grid; gap: 4px; }
-  .roles { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
-  .roles button { font-size: 12px; padding: 3px 8px; background: var(--surface-2); }
-  .roles button.sel { outline: 2px solid var(--accent); }
-  h4 { margin: 6px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .perm { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 2px 0; }
-  .tri { display: flex; gap: 2px; }
-  .tri button { width: 28px; height: 24px; padding: 0; background: var(--surface-2); color: var(--muted); }
-  .tri button.on { background: var(--border); color: var(--text); }
-  .tri button.deny.on { background: var(--highlight); color: #fff; }
-  .tri button.allow.on { background: var(--good); color: #102; }
-  .tri button:disabled { opacity: 0.35; }
+  .dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: 400px; display: grid; gap: 12px; }
   h3 { margin: 0 0 4px; }
   label { display: grid; gap: 4px; font-size: 13px; }
   fieldset { border: none; padding: 0; margin: 0; display: grid; gap: 6px; }

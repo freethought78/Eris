@@ -19,7 +19,7 @@ func TestRolesAndPermissions(t *testing.T) {
 	if _, err := s.SaveRole(owner, everyone); err != nil {
 		t.Fatal(err)
 	}
-	if src := s.voiceSources(other, 0); len(src) != 3 || src[0] != "camera" {
+	if src := s.voiceSources(other); len(src) != 3 || src[0] != "camera" {
 		t.Fatalf("sources without Speak: %v", src)
 	}
 	// A moderator role: manage messages and roles, given to other.
@@ -69,69 +69,5 @@ func TestRolesAndPermissions(t *testing.T) {
 	}
 	if err := s.DeleteRole(owner, helper.ID); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestRoomPermissions(t *testing.T) {
-	s, owner, other := chatStore(t)
-	third, _, _ := s.Join("Third", "", "")
-	roles, _ := s.Roles()
-	everyone := roles[0]
-	vip, _ := s.SaveRole(owner, Role{Name: "VIP"})
-	if _, err := s.SetMemberRoles(owner, third.ID, []int64{vip.ID}); err != nil {
-		t.Fatal(err)
-	}
-	third, _ = s.ByID(third.ID)
-	room, _ := s.CreateRoom(owner, RoomSettings{Name: "stage"})
-	// Everyone may not speak or write in it; VIPs may speak.
-	err := s.SetRoomPerms(owner, room, []RoomPerm{
-		{Role: everyone.ID, Deny: PermSpeak | PermSend},
-		{Role: vip.ID, Allow: PermSpeak},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.canIn(other, room, PermSpeak) || s.canIn(other, room, PermSend) || !s.canIn(other, room, PermConnect) {
-		t.Fatalf("other in the room: %b", s.roomPerms(other, room))
-	}
-	if !s.canIn(third, room, PermSpeak) || s.canIn(third, room, PermSend) {
-		t.Fatalf("VIP in the room: %b", s.roomPerms(third, room))
-	}
-	if !s.canIn(other, 1, PermSpeak) {
-		t.Fatal("another room lost Speak")
-	}
-	if src := s.voiceSources(other, room); len(src) != 3 {
-		t.Fatalf("sources in the room: %v", src)
-	}
-	if _, err := s.AddMessage(other, room, "hi", nil, 0); err != nil {
-		t.Log("(AddMessage itself doesn't check Send: the hub does)")
-	}
-	// Hidden from everyone but VIPs.
-	if err := s.SetRoomPerms(owner, room, []RoomPerm{{Role: everyone.ID, Deny: PermView}, {Role: vip.ID, Allow: PermView}}); err != nil {
-		t.Fatal(err)
-	}
-	if s.CanAccess(other, room) || !s.CanAccess(third, room) || !s.CanAccess(owner, room) {
-		t.Fatal("View doesn't hide the room")
-	}
-	list, _ := s.Rooms(other)
-	for _, r := range list {
-		if r.ID == room {
-			t.Fatal("a hidden room is listed")
-		}
-	}
-	// Only those who can change the room set its permissions, and not
-	// allowing what they lack.
-	if err := s.SetRoomPerms(other, room, nil); err == nil {
-		t.Fatal("a member changed another's room's permissions")
-	}
-	mine, _ := s.CreateRoom(other, RoomSettings{Name: "mine"})
-	if err := s.SetRoomPerms(other, mine, []RoomPerm{{Role: everyone.ID, Allow: PermManageMessages}}); err == nil {
-		t.Fatal("a member allowed what they can't do")
-	}
-	if err := s.SetRoomPerms(other, mine, []RoomPerm{{Role: everyone.ID, Deny: PermAttach}}); err != nil {
-		t.Fatal(err)
-	}
-	if s.canIn(third, mine, PermAttach) {
-		t.Fatal("a room owner's deny doesn't count")
 	}
 }

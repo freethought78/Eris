@@ -5,7 +5,7 @@
   // microphone (kept on this PC). Echo cancellation is on.
   import { onMount } from 'svelte'
   import { voice } from './voice.svelte.js'
-  import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn, EVENTS, eventOn, setEventOn, play } from './sounds.js'
+  import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn } from './sounds.js'
 
   let devices = $state(null)
 
@@ -59,8 +59,6 @@
   // Ringtone (yours: what you hear when called) and message sounds.
   let tone = $state(ringtoneChoice())
   let sounds = $state(soundsOn())
-  // Each event's sound on its own (Dev Notes #125); the master switch above them.
-  let events = $state(Object.fromEntries(EVENTS.map(([e]) => [e, eventOn(e)])))
   let toneNote = $state('')
   function tryTone() {
     const stop = ring(tone)
@@ -153,18 +151,7 @@
         </span>
         {#if toneNote}<span class="muted small hint">{toneNote}</span>{/if}
       </label>
-      <div class="group">
-        <span class="title">Sounds</span>
-        <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Play sounds for these (all of them on or off)</label>
-        <div class="events" class:off={!sounds}>
-          {#each EVENTS as [e, label] (e)}
-            <span class="event">
-              <label class="choice"><input type="checkbox" checked={events[e]} disabled={!sounds} onchange={(ev) => ((events[e] = ev.target.checked), setEventOn(e, ev.target.checked))} /> {label}</label>
-              <button class="try" title="Hear it" disabled={!sounds || !events[e]} onclick={() => play(e)}>▶</button>
-            </span>
-          {/each}
-        </div>
-      </div>
+      <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Messages to me make a sound (a whisper for private messages, a chime for mentions)</label>
       <p class="muted small">Echo cancellation is on. Changes apply straight away, also in a call.</p>
     {/if}
 </div>
@@ -194,8 +181,4 @@
   .tone button { padding: 5px 10px; font-size: 13px; }
   .ptt { display: flex; align-items: center; gap: 10px; }
   .ptt button { min-width: 140px; }
-  .events { display: grid; gap: 2px; padding-left: 22px; }
-  .events.off { opacity: 0.55; }
-  .event { display: flex; align-items: center; gap: 6px; }
-  .event .try { padding: 0 6px; font-size: 10px; line-height: 18px; }
 </style>

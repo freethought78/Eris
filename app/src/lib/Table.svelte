@@ -7,9 +7,7 @@
   // zoom, double-click a card to flip it, a deck to draw a card into your
   // hand, a die to roll it; right-click for everything else. Keys: F flip,
   // R roll, Q/E turn, Delete, WASD look around, + and - zoom. Drag a card
-  // onto a deck to put it on top, onto your hand to take it. Pieces dropped
-  // on a board land on its squares. Ctrl+Z undoes the last move (anyone's).
-  // Game packs: files of things to set out, loaded and saved here.
+  // onto a deck to put it on top, onto your hand to take it.
   import 'pixi.js/unsafe-eval' // the window's security rules don't allow code made at runtime
   import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
   import { onMount } from 'svelte'
@@ -45,7 +43,7 @@
     } catch {}
   })
   // Resetting the table: the room's owner, the server's owner and admins.
-  let canReset = $derived(conn.canIn('tables', room) || conn.can('rooms') || room.owner === conn.you?.id)
+  let canReset = $derived(conn.can('tables') || conn.can('rooms') || room.owner === conn.you?.id)
   const name = (id) => conn.member(id)?.name || '?'
   const hue = (id) => (id * 137) % 360
 
@@ -104,46 +102,11 @@
       t.position.set(0, CH / 2 + 8)
       n.addChild(badge, t)
     } else if (v.kind === 'die') {
-      // A shadow on the table, and the die above it (it hops and tumbles when rolled).
-      const shadow = new Graphics().ellipse(0, 26, 26, 8).fill({ color: 0x000000, alpha: 0.25 })
-      const body = new Container()
       const g = new Graphics().roundRect(-28, -28, 56, 56, 10).fill(v.color || '#f5f5f5').stroke({ width: 2, color: 0x333333 })
-      g.roundRect(-24, -26, 48, 10, 6).fill({ color: 0xffffff, alpha: 0.35 }) // a shine on its top edge
       const t = label(String(v.value || '?'), 26)
       const d = label('d' + v.sides, 10, 0x555555, false)
       d.position.set(0, 18)
-      body.addChild(g, t, d)
-      n.addChild(shadow, body)
-      n.die = { body, shadow, value: t }
-    } else if (v.kind === 'board') {
-      const k = v.sides || 8
-      const s = v.size || 64
-      const half = (k * s) / 2
-      const light = v.text === 'checkers' ? '#f0d9b5' : '#eeeed2'
-      const g = new Graphics().rect(-half - 14, -half - 14, k * s + 28, k * s + 28).fill('#4a2f1b')
-      g.rect(-half, -half, k * s, k * s).fill(light)
-      for (let r = 0; r < k; r++) for (let c = 0; c < k; c++) if ((r + c) % 2 === 1) g.rect(-half + c * s, -half + r * s, s, s).fill(v.color || '#769656')
-      n.addChild(g)
-      if (v.text === 'chess') {
-        // Files and ranks along the edges.
-        for (let i = 0; i < k; i++) {
-          const f = label('abcdefghijklmnopqrst'[i], 10, 0xd8c8b0, false)
-          f.position.set(-half + (i + 0.5) * s, half + 7)
-          const r = label(String(k - i), 10, 0xd8c8b0, false)
-          r.position.set(-half - 7, -half + (i + 0.5) * s)
-          n.addChild(f, r)
-        }
-      }
-    } else if (v.kind === 'piece') {
-      const lightDisc = isLight(v.color)
-      n.addChild(new Graphics().circle(0, 3, 25).fill({ color: 0x000000, alpha: 0.3 }))
-      n.addChild(new Graphics().circle(0, 0, 25).fill(v.color || '#f2efe6').stroke({ width: 2, color: lightDisc ? 0x777777 : 0x000000 }))
-      n.addChild(new Graphics().circle(0, 0, 18).stroke({ width: 2, color: lightDisc ? 0x000000 : 0xffffff, alpha: 0.18 }))
-      if (v.text) {
-        const t = new Text({ text: v.text, style: { fontFamily: 'serif', fontSize: 34, fill: lightDisc ? 0x1a1a1a : 0xf5f5f5 } })
-        t.anchor.set(0.5, 0.52)
-        n.addChild(t)
-      }
+      n.addChild(g, t, d)
     } else if (v.kind === 'token') {
       n.addChild(new Graphics().circle(0, 0, 20).fill(v.color || '#e94560').stroke({ width: 2, color: 0x000000, alpha: 0.4 }))
       if (v.text) n.addChild(label(v.text, 12, 0xffffff))
@@ -173,60 +136,24 @@
     }
   }
 
-  // A light colour (for what goes on it): by its brightness.
-  function isLight(c) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(c || '#f2efe6')
-    if (!m) return true
-    const n = parseInt(m[1], 16)
-    return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 140
-  }
-
-  function apply(v, rolled = false) {
+  function apply(v) {
     const was = objs.get(v.id)
     objs.set(v.id, v)
     if (dragging?.ids.includes(v.id)) return // ours: keep where the mouse is
     draw(v)
-    if (v.kind === 'die' && was && (rolled || was.value !== v.value)) tumble(v.id)
+    if (v.kind === 'die' && was && was.value !== v.value) spin(v.id)
   }
 
-  // A rolled die hops up, tumbles over a few times (its faces flicking past
-  // as it turns) and lands on its number.
-  function tumble(id) {
+  function spin(id) {
     const n = nodes.get(id)
-    const die = n?.die
-    const v = objs.get(id)
-    if (!die || !v) return
-    const D = 900
+    if (!n) return
     let t = 0
-    let flick = 0
-    const dir = Math.random() < 0.5 ? -1 : 1
+    const end = objs.get(id)?.r || 0
     const tick = (tk) => {
-      if (die.body.destroyed) return app?.ticker.remove(tick)
       t += tk.deltaMS
-      const k = Math.min(1, t / D)
-      const ease = 1 - Math.pow(1 - k, 3)
-      const hop = Math.abs(Math.sin(k * Math.PI * 2.5)) * Math.pow(1 - k, 1.5) * 46 // bounces, each lower
-      const turn = (1 - ease) * Math.PI * 5 // its faces turning towards us and away
-      die.body.y = -hop
-      die.body.scale.set(0.7 + 0.3 * Math.abs(Math.cos(turn)), 0.7 + 0.3 * Math.abs(Math.cos(turn * 0.8 + 0.6)))
-      die.body.skew.set(Math.sin(turn) * 0.3 * (1 - k), Math.cos(turn * 0.7) * 0.2 * (1 - k))
-      die.body.angle = dir * (1 - ease) * 540
-      die.shadow.scale.set(1 - hop / 120)
-      die.shadow.alpha = 1 - hop / 90
-      if (k < 0.8 && t - flick > 70) {
-        flick = t
-        die.value.text = String(1 + Math.floor(Math.random() * (v.sides || 6)))
-      }
-      if (k >= 1) {
-        app.ticker.remove(tick)
-        die.body.y = 0
-        die.body.scale.set(1)
-        die.body.skew.set(0, 0)
-        die.body.angle = 0
-        die.shadow.scale.set(1)
-        die.shadow.alpha = 1
-        die.value.text = String(objs.get(id)?.value ?? v.value)
-      }
+      n.angle = end + (1 - Math.min(1, t / 450)) * 540
+      n.scale.set(1 + 0.25 * Math.sin(Math.min(1, t / 450) * Math.PI))
+      if (t >= 450) app.ticker.remove(tick)
     }
     app.ticker.add(tick)
   }
@@ -249,60 +176,21 @@
       for (const v of m.objs) apply(v)
       hands = m.hands || {}
       players = m.players || []
-      if (!m.keep) fit() // an undo keeps the view
-      if (m.say) say(m.say)
+      fit()
     } else if (m.type === 'table-update') {
       for (const id of m.removed || []) remove(id)
-      for (const v of m.objs || []) apply(v, m.op === 'roll')
+      for (const v of m.objs || []) apply(v)
       hands = m.hands || {}
-      if (m.say) say(m.say)
-    } else if (m.type === 'table-pack') savePack(m.pack)
-    else if (m.type === 'table-players') players = m.players || []
+      if (m.say) {
+        toast = m.say
+        clearTimeout(toastT)
+        toastT = setTimeout(() => (toast = ''), 4000)
+      }
+    } else if (m.type === 'table-players') players = m.players || []
     else if (m.type === 'table-pointer') pointerAt(m.member, m.x, m.y)
     version++
   }
   let toastT = 0
-  function say(text) {
-    toast = text
-    clearTimeout(toastT)
-    toastT = setTimeout(() => (toast = ''), 4000)
-  }
-
-  // --- Game packs: a file of things to set out (personal packs) ---
-
-  let packInput = $state(null)
-  let packAt = null
-  function loadPack(at) {
-    packAt = at || center()
-    packInput.value = ''
-    packInput.click()
-  }
-  async function packChosen() {
-    const f = packInput.files?.[0]
-    if (!f) return
-    try {
-      if (f.size > 800 * 1024) throw new Error('that file is too big for a game pack')
-      const pack = JSON.parse(await f.text())
-      if (!Array.isArray(pack?.items)) throw new Error("it isn't an Eris game pack")
-      op({ op: 'pack', set: { name: pack.name || f.name.replace(/\.(eris-game\.)?json$/i, ''), items: pack.items }, x: Math.round(packAt.x), y: Math.round(packAt.y) })
-    } catch (err) {
-      say(`That game pack couldn't be loaded: ${err.message || err}`)
-    }
-  }
-  async function exportPack() {
-    const name = await ask('Name this game pack:', room.name)
-    if (name) op({ op: 'export', text: name })
-  }
-  function savePack(pack) {
-    const file = (pack.name || 'game').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.eris-game.json'
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ eris: 'game-pack', version: 1, ...pack }, null, 1)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = file
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10000)
-    say(`Saved ${file}`)
-  }
 
   function pointerAt(member, x, y) {
     let p = pointers.get(member)
@@ -335,7 +223,6 @@
 
   function down(e, id) {
     if (e.button === 2) return
-    if (objs.get(id)?.kind === 'board' && objs.get(id).locked && !e.shiftKey && !e.ctrlKey) return downOnTable(e) // a board in place: the table under it
     e.stopPropagation()
     host?.focus()
     const now = performance.now()
@@ -390,35 +277,6 @@
   }
   let lastPointer = 0
 
-  // The board a thing is on.
-  function boardUnder(p) {
-    for (const b of objs.values()) {
-      if (b.kind !== 'board' || b.hand) continue
-      const half = ((b.sides || 8) * (b.size || 64)) / 2
-      if (Math.abs(p.x - b.x) < half && Math.abs(p.y - b.y) < half) return b
-    }
-    return null
-  }
-
-  // Pieces dropped on a board go to the middle of the square they're over.
-  function snap(ids) {
-    const boards = [...objs.values()].filter((v) => v.kind === 'board' && !v.hand)
-    for (const id of ids) {
-      const n = nodes.get(id)
-      if (objs.get(id)?.kind !== 'piece' || !n) continue
-      for (const b of boards) {
-        const s = b.size || 64
-        const half = ((b.sides || 8) * s) / 2
-        const c = Math.floor((n.x - (b.x - half)) / s)
-        const r = Math.floor((n.y - (b.y - half)) / s)
-        if (c >= 0 && r >= 0 && c < (b.sides || 8) && r < (b.sides || 8)) {
-          n.position.set(b.x - half + (c + 0.5) * s, b.y - half + (r + 0.5) * s)
-          break
-        }
-      }
-    }
-  }
-
   function sendMove(raise) {
     const pos = dragging.ids.flatMap((id) => [Math.round(nodes.get(id).x), Math.round(nodes.get(id).y)])
     op({ op: 'move', ids: dragging.ids, pos, on: raise })
@@ -429,7 +287,6 @@
     if (!dragging) return
     const d = dragging
     if (d.moved) {
-      snap(d.ids)
       sendMove(!d.sent)
       const r = handEl?.getBoundingClientRect()
       const cards = d.ids.filter((id) => objs.get(id)?.kind === 'card')
@@ -521,12 +378,6 @@
       { label: 'Set out a deck of cards', onclick: () => op({ op: 'setup', pack: 'cards', x: c.x, y: c.y }) },
       { label: 'Set out a deck of cards with jokers', onclick: () => op({ op: 'setup', pack: 'cards-jokers', x: c.x, y: c.y }) },
       { label: 'Set out dice and tokens', onclick: () => op({ op: 'setup', pack: 'dice', x: c.x, y: c.y }) },
-      { label: 'Set out checkers', onclick: () => op({ op: 'setup', pack: 'checkers', x: c.x, y: c.y }) },
-      { label: 'Set out chess', onclick: () => op({ op: 'setup', pack: 'chess', x: c.x, y: c.y }) },
-      { label: 'Load a game pack...', onclick: () => loadPack(c) },
-      canReset ? { label: 'Save the table as a game pack...', onclick: exportPack } : null,
-      'sep',
-      { label: 'Undo the last move (Ctrl+Z)', onclick: () => op({ op: 'undo' }) },
       'sep',
       ...[6, 20, 4, 8, 10, 12].map((s) => ({ label: `Add a d${s}`, onclick: () => op({ op: 'add', kind: 'die', sides: s, x: c.x, y: c.y, color: '#f5f5f5' }) })),
       { label: 'Add a token', onclick: () => op({ op: 'add', kind: 'token', x: c.x, y: c.y, color: `hsl(${Math.floor(Math.random() * 360)} 70% 50%)` }) },
@@ -564,11 +415,6 @@
       items.push({ label: 'Roll (R)', onclick: () => op({ op: 'roll', ids: ids.filter((i) => objs.get(i)?.kind === 'die') }) })
       items.push({ label: 'Set it to...', onclick: async () => { const n = Number(await ask(`A number from 1 to ${v.sides}:`, String(v.value))); if (n) op({ op: 'set', id, n }) } })
     }
-    if (v.kind === 'piece') {
-      if (!v.text) items.push({ label: 'Crown it (a king)', onclick: () => op({ op: 'set', id, text: '♛' }) })
-      else if (v.text === '♛' && boardUnder(v)?.text !== 'chess') items.push({ label: 'Take the crown off', onclick: () => op({ op: 'set', id, text: '' }) })
-      items.push({ label: 'Mark it...', onclick: async () => { const t = await ask('What goes on it (a letter, a symbol, or nothing):', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
-    }
     if (v.kind === 'note' || v.kind === 'token') items.push({ label: v.kind === 'note' ? 'Edit...' : 'Label...', onclick: async () => { const t = await ask(v.kind === 'note' ? 'The note says:' : 'Label:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
     items.push('sep')
     items.push({ label: `Turn left ${step}° (Q)`, onclick: () => op({ op: 'rotate', ids, by: -step }) })
@@ -591,10 +437,6 @@
     if (e.target.closest?.('input, textarea')) return
     const ids = [...selected].filter((i) => objs.has(i))
     const k = e.key.toLowerCase()
-    if ((e.ctrlKey || e.metaKey) && k === 'z') {
-      e.preventDefault()
-      return op({ op: 'undo' })
-    }
     const pan = { w: [0, 40], s: [0, -40], a: [40, 0], d: [-40, 0] }[k]
     if (pan) world.position.set(world.x + pan[0], world.y + pan[1])
     else if (k === 'c' || e.key === 'Home') fit()
@@ -707,11 +549,9 @@
     <span class="who">At the table: {#each players as p, i (p)}{i ? ', ' : ''}<b>{name(p)}</b>{#if hands[p]} <span class="muted">({hands[p]} in hand)</span>{/if}{/each}</span>
     <button onclick={(e) => tableMenu(e)} title="Set out cards or dice, add pieces (or right-click the table)">+ Add</button>
     <button onclick={fit} title="Show everything on the table (C)">Centre</button>
-    <button onclick={() => op({ op: 'undo' })} title="Undo the last move, whoever made it (Ctrl+Z)">Undo</button>
-    <input type="file" accept=".json,application/json" bind:this={packInput} onchange={packChosen} hidden />
     <label class="step" title="How far Q and E (and the menu) turn things">Turn by
       <select bind:value={step}>{#each [90, 45, 30, 15, 5] as d (d)}<option value={d}>{d}°</option>{/each}</select></label>
-    <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom, C centre. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down). Pieces dropped on a board land on its squares; boards come locked in place (right-click to unlock and move one). Ctrl+Z: undo the last move. Game packs: + Add loads one from a file, and the room's owner can save the table as one.">?</span>
+    <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom, C centre. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down).">?</span>
   </div>
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if failed}<div class="toast bad">{failed}</div>{/if}

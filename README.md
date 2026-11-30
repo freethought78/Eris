@@ -141,8 +141,6 @@ link, and you join as a new member.
 - **YouTube links** show the video's picture; click ▶ to play it right in the chat.
 - Links open in your browser; a server's join link (`eris://...`) offers to add that
   server to your list instead. A dot next to a room means there's something new in it.
-- The chat stays at the newest message while you're there, even as pictures and videos
-  load; scrolled up to read, **↓ Newest** takes you back down.
 
 ## Talking, cameras and sharing your screen
 
@@ -191,16 +189,6 @@ link, and you join as a new member.
   closer to the same loudness, before each person's own volume.
 - Click someone's name under the room to change how loud they are, from silent to 300%
   (just for you; a limiter keeps loud moments from crackling).
-- **Moving people:** those allowed to (the **Move members** permission) can drag someone
-  in a call onto another room, and they go to that room's call, with a note saying who
-  moved them. Only the owner moves administrators, and nobody is moved into a room they
-  couldn't join themselves.
-- **Taking turns** (✋ next to a room's name): a room's owner can make its call take turns
-  (its ⚙, *Its call takes turns*). Press **✋ Raise** above the voice buttons to get in
-  line; only the first in line can speak (everyone else's microphone stays closed), and
-  **Done** passes the turn on. Those who run the room can always speak, press **Next** to
-  pass the turn on, and click someone's ✋ under the room to take them out of the line.
-  Leaving the call takes you out of the line.
 
 ## Settings
 
@@ -209,8 +197,6 @@ link, and you join as a new member.
 - **Sizes:** Shift+wheel (or Ctrl with +, - or 0) makes everything bigger or smaller; over
   the members list, Shift+wheel sizes just the list. The window opens again where and how
   you left it (maximized too).
-- **Side panels:** the two buttons at the top right of a server hide or show the server
-  list (left) and the members list (right); Eris remembers your choice.
 - **Closing the window** keeps Eris running (a call goes on): open it again from its tray
   icon, or by starting Eris; quit from the tray icon's menu (Settings, About Eris turns
   this off). The tray icon, and the taskbar button on Windows, show a green dot while your
@@ -219,12 +205,7 @@ link, and you join as a new member.
   size apart from Eris.
 
 - **Voice & video:** your microphone, speakers and camera, how your voice is sent, noise
-  reduction, your ringtone, and **Sounds**: a sound for each kind of event (messages and
-  mentions for you, people joining or leaving your call, someone sharing or going live,
-  someone starting or stopping watching your stream, someone asking to play, being let in
-  to play, muting, and the server connection dropping or coming back), each with its own
-  switch and a ▶ to hear it, and one switch for all of them.
-- **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
+  reduction, ringtone and sounds.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Streaming:** how you play someone's game: **through the call** (the default) or by a
   **direct link** between your PCs (see Playing together).
@@ -269,28 +250,18 @@ permissions (managing messages, rooms, tables and emoji, removing, banning, mana
 mentioning @everyone, and **Administrator**, which is everything), and give them from
 someone's menu or card (**Roles...**). A member's name takes their highest role's colour.
 Nobody gives a permission they don't have themselves, and Administrator is the owner's to
-give. **Move members** lets someone drag people from one room's call to another's.
-
-**Per-room permissions**, as Discord's channel permissions: a room's ⚙, *Permissions in
-this room*, changes what everyone, or a role, may do in that room only: ✓ allows, ✕
-denies, / leaves it as the server has it. A role's ✓ wins over another role's ✕, and
-both over everyone's. Take away *See the room* to hide it (from everyone but a role, say);
-others are seeing, messages, files, reactions, @everyone, managing messages and the table,
-and the call (joining, speaking, camera, sharing, moving people). The room's owner and
-those who manage rooms set them, and can't allow what they can't do themselves;
-Administrators can always do everything. Someone already in the room's call gets the
-changes to the call when they join it again.
+give. Per-room permissions are planned.
 
 **Members:** as owner, click someone in the members list to **Make admin** (or back to
 member; an admin is the same as an Administrator role). Those allowed can **Remove** someone
 (they can join again with the link, as a new member) or **Ban** them (they can't join again
 from their internet address); only the owner removes administrators. Administrators can
-**change someone's picture** from their card. **Settings, Bans** shows who's banned, to
-lift a ban.
+**change someone's picture** from their card. **Bans...** under the members list shows
+who's banned, to lift a ban.
 
-As owner, **Settings, Server: (name)** also renames the server and sets its **icon**, which
-everyone sees in their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
-it or makes it private, makes its call take turns, or changes its permissions.
+As owner, **Settings, Server: (name)** also sets the server's **icon**, which everyone sees in
+their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
+it or makes it private.
 
 **Rooms (everyone):** anyone can add a room with **+**; it's theirs (its ⚙ changes it and
 who's allowed in), and rooms members make disappear a minute after everyone has left its
@@ -310,7 +281,7 @@ default), the largest file allowed (100 MB) and the total space for files (10 GB
 logs (its own, LiveKit's and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 
-## The table: cards, dice and board games
+## The table: cards and dice
 
 A room can have a table for board and card games. Its owner (or anyone who manages tables)
 puts one in with **＋ Table** at the top of the room; then everyone presses **🎲 Table** to
@@ -319,19 +290,7 @@ on it, and it's kept, so a game can carry on another night. The table doesn't kn
 game's rules: you play by the rules you agree on, as at a real table.
 
 - **Setting out:** **+ Add** (or right-click the table) sets out a deck of cards (with or
-  without jokers), dice and tokens, **checkers** or **chess**, or adds a single die, a
-  token or a note.
-- **Boards and pieces:** a board comes locked in place (drag on it to look around;
-  right-click it to unlock and move it). Pieces dropped on a board land in the middle of
-  a square. Right-click a checkers piece to crown it, or any piece to mark it.
-- **Undo:** **Undo** at the top (or Ctrl+Z) takes back the last move, whoever made it,
-  and everyone sees who undid what; the last 30 moves can be undone (resetting the table
-  too), until the table is closed by everyone.
-- **Game packs:** **+ Add**, *Load a game pack...* sets out a game from a file (a
-  `.eris-game.json`). The room's owner (and those who manage tables) can save what's on
-  the table as one, with *Save the table as a game pack...*, to share with friends or set
-  out another night; it includes the decks' cards and face-down cards, but not anyone's
-  hand. Cards in a pack can be the built-in deck's or say anything in words.
+  without jokers), dice and tokens, or adds a single die, a token or a note.
 - **Moving things:** drag them; drag the table itself to look around, and use the wheel to
   zoom. Shift-click to pick several.
 - **Cards:** double-click to turn one over. Double-click a deck to draw a card into your
@@ -341,11 +300,9 @@ game's rules: you play by the rules you agree on, as at a real table.
 - **Your hand** is along the bottom: only you see those cards (the server never sends them
   to anyone else, and shuffles and dice are rolled by the server, so they're fair). Drag a
   card from your hand onto the table to play it (hold Shift to play it face down).
-- **Dice:** double-click (or R) to roll: the die tumbles and lands on its number, and
-  everyone sees who rolled what.
+- **Dice:** double-click (or R) to roll; everyone sees who rolled what.
 - **Keys:** F turn over, R roll, Q and E turn (by the **Turn by** steps at the top: 90° down
-  to 5°), Delete, WASD look around, + and - zoom, C (or **Centre**) to see everything,
-  Ctrl+Z undo.
+  to 5°), Delete, WASD look around, + and - zoom, C (or **Centre**) to see everything.
 - **Resetting the table** (right-click it) clears everything for everyone; **Remove the
   table** takes it out of the room, and adding one again gives a fresh table. The room's
   owner and those who manage tables can do both.
@@ -353,12 +310,8 @@ game's rules: you play by the rules you agree on, as at a real table.
 
 ## Playing together
 
-Press **🎮** to go live: your main screen and its sound, encoded on your graphics card at
-full frame rate, with **controllers on**, so people can ask to play. In a call, 🎮 sits
-next to the share button: if you're already sharing your whole screen, 🎮 just switches
-controllers on (or off again) and the share goes on; started with 🎮, the share button
-lights up too, and pressing it stops both. Outside a call, 🎮 is next to your name at the
-bottom, for players on the direct link.
+Press **🎮** in the panel under the rooms to go live: your main screen and its sound,
+encoded on your graphics card at full frame rate, for playing together.
 
 - **In a call (the usual way):** your game goes to the call, at 60 fps and as sharp as
   everyone's connection allows (up to 1440p): Eris lowers the bitrate, then the picture

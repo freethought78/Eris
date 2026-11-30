@@ -25,15 +25,6 @@
 
   let roomName = $derived(voice.conn?.room(voice.roomId)?.name || '')
 
-  // A call that takes turns (Dev Notes #60): your place in the line, your
-  // hand, and passing on.
-  let qRoom = $derived(voice.conn?.room(voice.roomId))
-  let turns = $derived(!!qRoom?.mic_queue && voice.state === 'connected')
-  let line = $derived(turns ? voice.conn.queue(voice.roomId) : [])
-  let place = $derived(line.indexOf(voice.conn?.you?.id)) // -1: hand down
-  let runs = $derived(turns && voice.conn.runsRoom(qRoom))
-  const nth = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th')
-
   // Your status and picture (on this server), from your name.
   function meMenu(e) {
     if (!conn?.you) return
@@ -54,18 +45,6 @@
         </span>
         <span class="room">#{roomName} · {voice.conn?.serverName || ''}</span>
       </div>
-      {#if turns}
-        <div class="turns">
-          <span class="where-q" title="This room's call takes turns: raise your hand, and speak when you're first in line">
-            {place === 0 ? "✋ You're speaking" : place > 0 ? `✋ ${nth(place + 1)} in line` : runs ? 'Taking turns (you can always speak)' : 'Taking turns'}
-            {#if line.length && place !== 0} · {voice.conn.member(line[0])?.name || '?'} speaking{/if}
-          </span>
-          {#if place === 0}<button title="Done: the next in line speaks" onclick={() => voice.conn.queueNext(voice.roomId)}>Done</button>
-          {:else if place > 0}<button title="Lower your hand" onclick={() => voice.conn.lowerHand(voice.roomId)}>Lower</button>
-          {:else}<button title="Raise your hand to speak" onclick={() => voice.conn.raiseHand(voice.roomId)}>✋ Raise</button>{/if}
-          {#if runs && line.length && place !== 0}<button title="Pass the turn on to the next in line" onclick={() => voice.conn.queueNext(voice.roomId)}>Next</button>{/if}
-        </div>
-      {/if}
       <div class="buttons">
         <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={() => voice.toggleMute()}>
           {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
@@ -78,15 +57,9 @@
         <button class:lit={voice.camera} title={voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={() => voice.toggleCamera()}>
           {#if voice.camera}<Video size={I} />{:else}<VideoOff size={I} />{/if}
         </button>
-        <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
+        <button class:lit={voice.sharing && !voice.game} title={voice.game ? 'Share a screen or window instead of your game' : voice.sharing ? 'Stop sharing your screen' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => voice.toggleShare()}>
           <MonitorUp size={I} />
         </button>
-        {#if canHost && conn}
-          <!-- Controllers (Dev Notes #134): on a share already going, just switched on or off; otherwise Go Live (a share with controllers on). -->
-          <button class:lit={stream.controllers} disabled={conn.status !== 'online'}
-            title={stream.controllers ? 'Controllers off (your share goes on)' : voice.sharing ? 'Controllers on: people can ask to play what you share' : 'Go live for Play Together: share your screen with controllers on'}
-            onclick={() => (stream.controllers ? stream.controllersOff() : stream.goLive(voice.conn || conn))}><Gamepad size={I} /></button>
-        {/if}
         <button class="leave" title="Leave the voice" onclick={() => voice.leave()}><PhoneOff size={I} /></button>
       </div>
     </div>
@@ -98,8 +71,7 @@
         <span class="name">{conn.you.name}</span>
       </button>
     {/if}
-    {#if canHost && conn && !voice.state}
-      <!-- Outside a call: Go Live for players on the direct link (in a call, it's next to Share). -->
+    {#if canHost && conn}
       {#if stream.hosting}
         <button class="lit" title="Stop Play Together" onclick={() => stream.stopLive()}><Gamepad size={I} /></button>
       {:else}
@@ -113,14 +85,11 @@
 <style>
   .bar { margin: 8px -8px 0; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
   .call { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-  .turns { display: flex; align-items: center; gap: 4px; font-size: 12px; }
-  .where-q { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .turns button { height: 24px; padding: 0 8px; width: auto; font-size: 12px; }
   .where { display: grid; font-size: 12px; min-width: 0; }
   .status { color: var(--warn); font-weight: 600; }
   .status.ok { color: var(--good); }
   .room { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+  .buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
   button { padding: 0; height: 32px; display: grid; place-items: center; background: var(--surface-2); min-width: 0; }
   button.on { background: var(--highlight); }
   button.lit { background: var(--good); }

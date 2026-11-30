@@ -206,9 +206,6 @@ func (p *lkPub) join(url, token, fp, name string) {
 	cb.ParticipantCallback.OnDataPacket = p.data
 	cb.OnParticipantDisconnected = func(rp *lksdk.RemoteParticipant) {
 		p.mu.Lock()
-		if _, was := p.reports[rp.Identity()]; was {
-			watcher(rp.Identity(), false)
-		}
 		delete(p.reports, rp.Identity())
 		delete(p.jb, rp.Identity())
 		p.mu.Unlock()
@@ -346,17 +343,6 @@ func (p *lkPub) allow(peer int64) {
 	}
 }
 
-// endAll takes every player's controller back (controllers off).
-func (p *lkPub) endAll() {
-	p.mu.Lock()
-	players := p.players
-	p.players = map[string]*lkPlayer{}
-	p.mu.Unlock()
-	for id, pl := range players {
-		p.endPlayer(id, pl)
-	}
-}
-
 // end takes a member's controller back.
 func (p *lkPub) end(peer int64) {
 	id := strconv.FormatInt(peer, 10)
@@ -396,7 +382,7 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		pl := p.players[who]
-		if pl == nil || !padsOn.Load() {
+		if pl == nil || !*usePad {
 			return // not let in (or taken back)
 		}
 		if st.Seq <= pl.lastSeq && pl.lastSeq-st.Seq < 1<<31 {
@@ -409,7 +395,7 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 			if err != nil {
 				log.Printf("virtual controller: %v", err)
 				emit(stdioMsg{Type: "notice", Error: "The player's controller can't work: " + err.Error()})
-				padsOn.Store(false)
+				*usePad = false
 				return
 			}
 			pl.pad = v
@@ -425,9 +411,6 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 		}
 		s.at = time.Now()
 		p.mu.Lock()
-		if _, was := p.reports[who]; !was {
-			watcher(who, true)
-		}
 		p.reports[who] = s
 		p.mu.Unlock()
 	}
@@ -546,11 +529,6 @@ func (p *lkPub) control(ctx context.Context) {
 		var worst string
 		trouble := false
 		for who, s := range p.reports {
-			if now.Sub(s.at) > 6*time.Second { // stopped watching (or gone quiet)
-				delete(p.reports, who)
-				watcher(who, false)
-				continue
-			}
 			if now.Sub(s.at) > 3*time.Second {
 				continue
 			}
@@ -661,11 +639,4 @@ func median(v []float64) float64 {
 	c := append([]float64(nil), v...)
 	sort.Float64s(c)
 	return c[len(c)/2]
-}
-
-// watcher tells the app someone started (on) or stopped watching our
-// picture in the call, for its sound (Dev Notes #123).
-func watcher(who string, on bool) {
-	peer, _ := strconv.ParseInt(who, 10, 64)
-	emit(stdioMsg{Type: "watcher", Peer: peer, On: on})
 }

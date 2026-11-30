@@ -86,8 +86,7 @@ type Hub struct {
 
 	voice map[int64]int64 // member id -> the room whose voice they're in
 	lk    *liveKit
-	tb    tables    // the rooms' tables (table.go)
-	mq    micQueues // the rooms' mic queues (queue.go)
+	tb    tables // the rooms' tables (table.go)
 }
 
 func newHub(s *Store) *Hub {
@@ -179,7 +178,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	emoji, _ := h.store.Emojis()
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "rooms": rooms, "voice": voice, "emoji": emoji,
-		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
+		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you),
 		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash}}), nil
 }
 
@@ -257,7 +256,6 @@ func (h *Hub) remove(c *client) {
 	}
 	h.mu.Unlock()
 	if voiceRoom != 0 {
-		h.queueDrop(voiceRoom, c.who().ID)
 		h.toRoom(voiceRoom, encode(map[string]any{"type": "voice", "member_id": c.who().ID, "room_id": 0}))
 	}
 	if last {
@@ -308,55 +306,11 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	}
 	h.mu.Unlock()
 	if old != 0 && old != roomID {
-		h.queueDrop(old, m.ID)
 		h.toRoom(old, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": 0}))
 	}
 	if roomID != 0 && old != roomID {
 		h.toRoom(roomID, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": roomID}))
 	}
-}
-
-// moveVoice asks a member's app to move to another room's call: for those
-// with Move members, never someone who outranks them, and only into a room
-// the member may go in.
-func (h *Hub) moveVoice(by Member, id, roomID int64) error {
-	if !h.store.can(by, PermMove) {
-		return errors.New("you can't move people between calls here")
-	}
-	m, ok := h.store.ByID(id)
-	if !ok {
-		return errNotFound
-	}
-	if id != by.ID && (m.Role == "owner" || (h.store.isAdmin(m) && by.Role != "owner")) {
-		return errors.New("only the owner moves administrators")
-	}
-	h.mu.Lock()
-	from := h.voice[id]
-	conns := make([]*client, 0, len(h.clients[id]))
-	for c := range h.clients[id] {
-		conns = append(conns, c)
-	}
-	h.mu.Unlock()
-	if from == 0 {
-		return errors.New(m.Name + " isn't in a call")
-	}
-	if from == roomID {
-		return nil
-	}
-	if !h.store.roomExists(roomID) || !h.store.CanAccess(by, roomID) {
-		return errors.New("you can't go in that room yourself")
-	}
-	if !h.store.CanAccess(m, roomID) || !h.store.canIn(m, roomID, PermConnect) {
-		return errors.New(m.Name + " can't go in that room")
-	}
-	for _, c := range conns {
-		select {
-		case c.send <- encode(map[string]any{"type": "voice-moved", "room_id": roomID, "by": by.Name}):
-		default:
-		}
-	}
-	log.Printf("%s moved %s to room %d's call", by.Name, m.Name, roomID)
-	return nil
 }
 
 // toRoom sends msg to every connected member who can go in the room.
@@ -407,13 +361,13 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		switch me := c.who(); {
-		case !h.store.canIn(me, in.RoomID, PermSend):
+		case !h.store.can(me, PermSend):
 			fail(errors.New("you can't send messages here"))
 			return
-		case len(in.Files) > 0 && !h.store.canIn(me, in.RoomID, PermAttach):
+		case len(in.Files) > 0 && !h.store.can(me, PermAttach):
 			fail(errors.New("you can't attach files here"))
 			return
-		case strings.Contains(strings.ToLower(in.Text), "@everyone") && !h.store.canIn(me, in.RoomID, PermMentionEveryone):
+		case strings.Contains(strings.ToLower(in.Text), "@everyone") && !h.store.can(me, PermMentionEveryone):
 			fail(errors.New("you can't mention @everyone here"))
 			return
 		}
@@ -451,6 +405,10 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-delete", "id": m.ID, "room_id": m.RoomID}))
 	case "react":
+		if in.On && !h.store.can(c.who(), PermReact) {
+			fail(errors.New("you can't add reactions here"))
+			return
+		}
 		room, rs, err := h.store.React(c.who(), in.ID, in.Emoji, in.On)
 		if err != nil {
 			fail(err)
@@ -486,27 +444,20 @@ func (h *Hub) chat(c *client, in inMsg) {
 			in.Room.Temporary = true // others' rooms vanish when empty
 		}
 		var err error
-		id := in.ID
 		switch in.Type {
 		case "room-create":
+			var id int64
 			id, err = h.store.CreateRoom(c.who(), in.Room)
 			if err == nil {
 				c.send <- encode(map[string]any{"type": "room-created", "id": id})
 			}
 		case "room-update":
 			err = h.store.UpdateRoom(in.ID, in.Room)
-			if err == nil && !in.Room.MicQueue {
-				h.queueClear(in.ID)
-			}
 		default:
 			err = h.store.DeleteRoom(in.ID)
 			if err == nil {
 				h.dropTable(in.ID)
-				h.queueClear(in.ID)
 			}
-		}
-		if err == nil && in.Room.Perms != nil && in.Type != "room-delete" {
-			err = h.store.SetRoomPerms(c.who(), id, *in.Room.Perms)
 		}
 		if err != nil {
 			fail(err)
@@ -537,14 +488,6 @@ func (h *Hub) handle(c *client, in inMsg) {
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
 		h.setVoice(c.who(), in.RoomID)
-	case "queue-raise", "queue-lower", "queue-next", "queue-remove": // the mic queue (queue.go)
-		if err := h.queueMsg(c, in); err != nil {
-			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
-		}
-	case "voice-move": // move someone to another room's call (Dev Notes #102)
-		if err := h.moveVoice(c.who(), in.ID, in.RoomID); err != nil {
-			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
-		}
 	case "status":
 		if err := h.store.SetStatus(c.who().ID, in.Text); err != nil {
 			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
@@ -581,7 +524,8 @@ func (h *Hub) moderate(c *client, in inMsg) {
 			return
 		}
 		log.Printf("%s made %s %s", c.who().Name, m.Name, in.Text)
-		h.rolesChanged([]int64{m.ID}) // what they may do now, and their rooms (admins see every room)
+		h.memberChanged(m.ID)
+		h.sendRoomsTo(m.ID) // admins see every room
 	case "member-remove":
 		m, err := h.store.Remove(c.who(), in.ID, in.On)
 		if err != nil {

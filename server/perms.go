@@ -34,12 +34,8 @@ const (
 	PermBan
 	PermManageRoles
 	PermAdmin
-	// Added later: always after the ones before, so saved roles keep their
-	// meaning (a role's permissions are stored as these bits).
-	PermMove // move people between rooms' calls (Dev Notes #102)
-	PermView // see a room and go in: everyone has it, unless a room takes it away
 
-	permAll = PermView<<1 - 1
+	permAll = PermAdmin<<1 - 1
 )
 
 // The permissions as the app shows them, in groups.
@@ -63,7 +59,6 @@ var permList = []struct {
 	{PermSpeak, "speak", "Voice and video", "Speak", "Without it, they listen only."},
 	{PermVideo, "video", "Voice and video", "Camera", ""},
 	{PermShare, "share", "Voice and video", "Share screens and go live", "Screen shares and Play Together."},
-	{PermMove, "move", "Voice and video", "Move members", "Drag people from one room's call to another's."},
 	{PermRemove, "remove", "Members", "Remove members", "They can join again with the link."},
 	{PermBan, "ban", "Members", "Ban members", "Their internet address can't join again."},
 	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
@@ -139,7 +134,7 @@ func (s *Store) perms(m Member) Perm {
 	if Perm(p)&PermAdmin != 0 {
 		return permAll
 	}
-	return Perm(p) | PermView // seeing rooms is everyone's, unless a room says otherwise
+	return Perm(p)
 }
 
 // can says whether m may do something.
@@ -293,8 +288,8 @@ func (s *Store) SetMemberRoles(by Member, id int64, roles []int64) (Member, erro
 }
 
 // voiceGrants: what a member may send in a call (LiveKit's sources).
-func (s *Store) voiceSources(m Member, room int64) []string {
-	p := s.roomPerms(m, room)
+func (s *Store) voiceSources(m Member) []string {
+	p := s.perms(m)
 	out := []string{}
 	if p&PermSpeak != 0 {
 		out = append(out, "microphone")
@@ -306,126 +301,4 @@ func (s *Store) voiceSources(m Member, room int64) []string {
 		out = append(out, "screen_share", "screen_share_audio")
 	}
 	return out
-}
-
-// --- Per-room permissions (Discord's channel overrides) ---
-//
-// A room can allow or deny permissions for the everyone role and for each
-// role, on top of the server-wide ones: first everyone's settings, then the
-// member's roles' together (an allow wins over a deny between roles, as on
-// Discord). Administrators aren't affected. The room-level permissions are
-// the ones that make sense for one room: seeing it, messages, files,
-// reactions, @everyone, managing its messages and table, and its call.
-const roomPermsMask = PermView | PermSend | PermAttach | PermReact | PermMentionEveryone | PermManageMessages |
-	PermManageTables | PermConnect | PermSpeak | PermVideo | PermShare | PermMove
-
-// roomPermList: the permissions a room can change, for its settings.
-func roomPermList() []any {
-	out := []any{map[string]any{"bit": PermView, "key": "view", "group": "Room", "name": "See the room",
-		"help": "Without it, the room is hidden from them."}}
-	for _, p := range permList {
-		if p.Bit&roomPermsMask != 0 {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// RoomPerm is one role's settings in one room.
-type RoomPerm struct {
-	Role  int64 `json:"role"`
-	Allow Perm  `json:"allow"`
-	Deny  Perm  `json:"deny"`
-}
-
-func (s *Store) initRoomPerms() error {
-	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS room_perms (room_id INTEGER NOT NULL, role_id INTEGER NOT NULL,
-		allow INTEGER NOT NULL, deny INTEGER NOT NULL, PRIMARY KEY (room_id, role_id))`)
-	return err
-}
-
-// RoomPerms lists a room's settings.
-func (s *Store) RoomPerms(roomID int64) []RoomPerm {
-	rows, err := s.db.Query(`SELECT role_id, allow, deny FROM room_perms WHERE room_id = ?`, roomID)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	out := []RoomPerm{}
-	for rows.Next() {
-		var r RoomPerm
-		var a, d int64
-		if rows.Scan(&r.Role, &a, &d) == nil {
-			r.Allow, r.Deny = Perm(a), Perm(d)
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// roomPerms: what m may do in a room.
-func (s *Store) roomPerms(m Member, roomID int64) Perm {
-	p := s.perms(m)
-	if p&PermAdmin != 0 || roomID == 0 {
-		return p
-	}
-	over := s.RoomPerms(roomID)
-	if len(over) == 0 {
-		return p
-	}
-	var everyone int64
-	_ = s.db.QueryRow(`SELECT id FROM roles WHERE everyone = 1`).Scan(&everyone)
-	mine := map[int64]bool{}
-	for _, id := range s.rolesOf(m.ID) {
-		mine[id] = true
-	}
-	var allow, deny Perm
-	for _, o := range over {
-		if o.Role == everyone {
-			p = (p &^ o.Deny) | o.Allow
-		} else if mine[o.Role] {
-			allow |= o.Allow
-			deny |= o.Deny
-		}
-	}
-	return (p &^ deny) | allow
-}
-
-// canIn says whether m may do something in a room.
-func (s *Store) canIn(m Member, roomID int64, p Perm) bool { return s.roomPerms(m, roomID)&p == p }
-
-// SetRoomPerms replaces a room's settings. Those who can change the room may
-// set them, but not allow what they can't do themselves (administrators
-// excepted).
-func (s *Store) SetRoomPerms(by Member, roomID int64, list []RoomPerm) error {
-	if !s.roomExists(roomID) || !s.canChangeRoom(by, roomID) {
-		return errors.New("only those who can change this room set its permissions")
-	}
-	mine := s.perms(by)
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM room_perms WHERE room_id = ?`, roomID); err != nil {
-		return err
-	}
-	for _, r := range list {
-		r.Allow &= roomPermsMask
-		r.Deny &= roomPermsMask &^ r.Allow
-		if r.Allow&^mine != 0 && mine&PermAdmin == 0 {
-			return errors.New("you can't allow what you can't do yourself")
-		}
-		var n int
-		if tx.QueryRow(`SELECT COUNT(*) FROM roles WHERE id = ?`, r.Role).Scan(&n) != nil || n == 0 {
-			continue
-		}
-		if r.Allow == 0 && r.Deny == 0 {
-			continue
-		}
-		if _, err := tx.Exec(`INSERT INTO room_perms (room_id, role_id, allow, deny) VALUES (?, ?, ?, ?)`, roomID, r.Role, int64(r.Allow), int64(r.Deny)); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
 }

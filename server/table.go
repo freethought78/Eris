@@ -30,21 +30,20 @@ type Card struct {
 // Obj is one thing on the table, or in a hand.
 type Obj struct {
 	ID     int64   `json:"id"`
-	Kind   string  `json:"kind"` // card, deck, die, token, note, board, piece (games.go)
+	Kind   string  `json:"kind"` // card, deck, die, token, note
 	X      float64 `json:"x"`
 	Y      float64 `json:"y"`
 	R      float64 `json:"r"` // degrees
 	Z      int64   `json:"z"`
 	Locked bool    `json:"locked,omitempty"`
 	Card
-	Up    bool    `json:"up,omitempty"`    // a card face up
-	Owner int64   `json:"owner,omitempty"` // a card in this member's hand
-	Cards []Card  `json:"cards,omitempty"` // a deck's cards, the top last
-	Sides int     `json:"sides,omitempty"` // a die; a board's squares a side
-	Value int     `json:"value,omitempty"` // a die's number
-	Size  float64 `json:"size,omitempty"`  // a board's squares' size
-	Color string  `json:"color,omitempty"` // a token or die
-	Text  string  `json:"text,omitempty"`  // a note, or a deck's name
+	Up    bool   `json:"up,omitempty"`    // a card face up
+	Owner int64  `json:"owner,omitempty"` // a card in this member's hand
+	Cards []Card `json:"cards,omitempty"` // a deck's cards, the top last
+	Sides int    `json:"sides,omitempty"` // a die
+	Value int    `json:"value,omitempty"` // a die's number
+	Color string `json:"color,omitempty"` // a token or die
+	Text  string `json:"text,omitempty"`  // a note, or a deck's name
 }
 
 // Table is a room's table.
@@ -53,7 +52,6 @@ type Table struct {
 	Objs   map[int64]*Obj `json:"objs"`
 	NextID int64          `json:"next_id"`
 	NextZ  int64          `json:"next_z"`
-	undo   []snapshot     // moves to undo (games.go), not saved
 }
 
 // View is how one object looks to one player (no hidden faces, no deck
@@ -73,7 +71,6 @@ type View struct {
 	Count  int     `json:"count,omitempty"` // a deck's cards
 	Sides  int     `json:"sides,omitempty"`
 	Value  int     `json:"value,omitempty"`
-	Size   float64 `json:"size,omitempty"`
 	Color  string  `json:"color,omitempty"`
 	Text   string  `json:"text,omitempty"`
 }
@@ -83,7 +80,7 @@ func (o *Obj) view(viewer int64) (View, bool) {
 		return View{}, false // someone else's hand
 	}
 	v := View{ID: o.ID, Kind: o.Kind, X: o.X, Y: o.Y, R: o.R, Z: o.Z, Locked: o.Locked, Back: o.Back, Up: o.Up,
-		Hand: o.Owner == viewer && viewer != 0, Sides: o.Sides, Value: o.Value, Size: o.Size, Color: o.Color, Text: o.Text}
+		Hand: o.Owner == viewer && viewer != 0, Sides: o.Sides, Value: o.Value, Color: o.Color, Text: o.Text}
 	if o.Kind == "card" && (o.Up || v.Hand) {
 		v.Face = o.Face
 	}
@@ -136,7 +133,6 @@ type Op struct {
 	Text   string    `json:"text,omitempty"`
 	Pack   string    `json:"pack,omitempty"`
 	Bottom bool      `json:"bottom,omitempty"`
-	Set    *Pack     `json:"set,omitempty"` // a game pack to set out (games.go)
 }
 
 // apply makes a player's move. players are those at the table (for
@@ -219,7 +215,7 @@ func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed
 			if o.Kind == "die" && op.N >= 1 && op.N <= o.Sides {
 				o.Value = op.N
 			}
-			if o.Kind == "note" || o.Kind == "deck" || o.Kind == "token" || o.Kind == "piece" {
+			if o.Kind == "note" || o.Kind == "deck" || o.Kind == "token" {
 				o.Text = trimRunes(op.Text, 200)
 			}
 			changed = append(changed, o.ID)
@@ -366,16 +362,6 @@ func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed
 		}
 		changed = added
 		say = by.Name + " set out " + packNames[op.Pack]
-	case "pack": // a game pack from a file, at x, y
-		if op.Set == nil {
-			return nil, nil, "", errors.New("no game pack")
-		}
-		added, err := t.setPack(*op.Set, op.X, op.Y)
-		if err != nil {
-			return nil, nil, "", err
-		}
-		changed = added
-		say = by.Name + " set out " + trimRunes(cmpOr(strings.TrimSpace(op.Set.Name), "a game pack"), 60)
 	case "clear":
 		if !canClear {
 			return nil, nil, "", errors.New("only the room's owner, the server's owner and admins clear the table")
@@ -430,15 +416,7 @@ func (t *Table) dice(ids []int64) string {
 	return out
 }
 
-var packNames = map[string]string{"cards": "a deck of cards", "cards-jokers": "a deck of cards with jokers", "dice": "dice and tokens",
-	"checkers": "checkers", "chess": "chess"}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
-}
+var packNames = map[string]string{"cards": "a deck of cards", "cards-jokers": "a deck of cards with jokers", "dice": "dice and tokens"}
 
 // setup lays out a built-in set (the app draws these; no pictures needed).
 func (t *Table) setup(pack string, x, y float64) ([]int64, error) {
@@ -456,10 +434,6 @@ func (t *Table) setup(pack string, x, y float64) ([]int64, error) {
 		}
 		shuffleCards(cs)
 		ids = append(ids, t.add(&Obj{Kind: "deck", X: x, Y: y, Cards: cs, Text: "the deck"}).ID)
-	case "checkers":
-		ids = t.checkers(x, y)
-	case "chess":
-		ids = t.chess(x, y)
 	case "dice":
 		for i, s := range []int{4, 6, 6, 8, 10, 12, 20} {
 			o := &Obj{Kind: "die", Sides: s, X: x + float64(i)*70, Y: y, Color: "#f5f5f5"}
@@ -529,7 +503,7 @@ func (s *Store) hasTable(room int64) bool {
 func (h *Hub) tableAddRemove(c *client, in inMsg) {
 	fail := func(err error) { c.send <- encode(map[string]any{"type": "error", "error": err.Error()}) }
 	room := in.RoomID
-	if !h.store.roomExists(room) || !(h.store.canChangeRoom(c.who(), room) || h.store.canIn(c.who(), room, PermManageTables)) {
+	if !h.store.roomExists(room) || !(h.store.canChangeRoom(c.who(), room) || h.store.can(c.who(), PermManageTables)) {
 		fail(errors.New("only the room's owner, or someone who manages tables, adds or removes its table"))
 		return
 	}
@@ -658,64 +632,22 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 			return
 		}
 		t := h.tableAt(room)
-		runs := h.store.canChangeRoom(m, room) || h.store.canIn(m, room, PermManageTables)
-		switch op.Op {
-		case "export": // the table as a game pack, for whoever runs it (it shows face-down cards and decks' order)
-			if !runs {
-				fail(errors.New("only the room's owner, or someone who manages tables, saves the table as a game pack"))
-				return
-			}
-			c.send <- encode(map[string]any{"type": "table-pack", "room_id": room, "pack": t.export(op.Text)})
-			return
-		case "undo":
-			say, err := t.undoLast(m)
-			if err != nil {
-				fail(err)
-				return
-			}
-			h.tableAll(room, t, say)
-			h.tableDirty(room)
+		changed, removed, say, err := t.apply(m, op, h.players(room), h.store.canChangeRoom(m, room) || h.store.can(m, PermManageTables))
+		if err != nil {
+			fail(err)
 			return
 		}
-		noted := t.snap(m, op)
-		changed, removed, say, err := t.apply(m, op, h.players(room), runs)
-		if err != nil || len(changed)+len(removed) == 0 {
-			if noted {
-				t.unsnap()
-			}
-			if err != nil {
-				fail(err)
-			}
-			return
-		}
-		h.tableUpdate(room, t, changed, removed, say, op.Op)
-		h.tableDirty(room)
-	}
-}
-
-// tableDirty: the room's table changed; it's saved a little later.
-func (h *Hub) tableDirty(room int64) {
-	h.tb.dirty[room] = true
-	if !h.tb.saving {
-		h.tb.saving = true
-		time.AfterFunc(2*time.Second, h.saveTables)
-	}
-}
-
-// tableAll sends everyone at the table all of it again (after an undo).
-func (h *Hub) tableAll(room int64, t *Table, say string) {
-	hands := t.hands()
-	for c := range h.tb.at[room] {
-		msg := encode(map[string]any{"type": "table", "room_id": room, "objs": t.views(c.who().ID), "hands": hands, "players": h.players(room), "say": say, "keep": true})
-		select {
-		case c.send <- msg:
-		default:
+		h.tableUpdate(room, t, changed, removed, say)
+		h.tb.dirty[room] = true
+		if !h.tb.saving {
+			h.tb.saving = true
+			time.AfterFunc(2*time.Second, h.saveTables)
 		}
 	}
 }
 
 // tableUpdate sends everyone at the table what changed, as they may see it.
-func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say, op string) {
+func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say string) {
 	hands := t.hands()
 	for c := range h.tb.at[room] {
 		viewer := c.who().ID
@@ -733,7 +665,7 @@ func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say, o
 				gone = append(gone, id) // went into someone else's hand
 			}
 		}
-		msg := encode(map[string]any{"type": "table-update", "room_id": room, "objs": views, "removed": gone, "hands": hands, "say": say, "op": op})
+		msg := encode(map[string]any{"type": "table-update", "room_id": room, "objs": views, "removed": gone, "hands": hands, "say": say})
 		select {
 		case c.send <- msg:
 		default:

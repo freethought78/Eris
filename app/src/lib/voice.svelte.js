@@ -14,7 +14,6 @@ import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTr
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream } from './stream.svelte.js'
-import { play } from './sounds.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -146,18 +145,12 @@ class Voice {
     })
     this.#room = room
     room
-      .on(RoomEvent.TrackPublished, (pub, p) => {
-        this.#policy(pub)
-        // Someone starting to share or going live (their helper's picture
-        // counts as them); not their sound, which comes beside it.
-        if (pub.source === Track.Source.ScreenShare && baseOf(p.identity) !== room.localParticipant.identity) play('live')
-        this.#refresh()
-      })
+      .on(RoomEvent.TrackPublished, (pub) => (this.#policy(pub), this.#refresh()))
       .on(RoomEvent.TrackUnpublished, () => this.#refresh())
       .on(RoomEvent.TrackSubscribed, (track, pub, p) => this.#subscribed(track, pub, p))
       .on(RoomEvent.TrackUnsubscribed, (track) => this.#unsubscribed(track))
-      .on(RoomEvent.ParticipantConnected, (p) => (p.identity.endsWith(LIVE) || play('join'), this.#refresh()))
-      .on(RoomEvent.ParticipantDisconnected, (p) => (p.identity.endsWith(LIVE) || play('leave'), this.#refresh()))
+      .on(RoomEvent.ParticipantConnected, () => this.#refresh())
+      .on(RoomEvent.ParticipantDisconnected, () => this.#refresh())
       .on(RoomEvent.TrackMuted, () => this.#refresh())
       .on(RoomEvent.TrackUnmuted, () => (this.#meterMic(), this.#refresh()))
       .on(RoomEvent.LocalTrackPublished, () => (this.#meterMic(), this.#refresh()))
@@ -186,7 +179,7 @@ class Voice {
     conn.send({ type: 'voice', room_id: roomId })
     console.info(`voice: joined room ${roomId} on ${conn.entry.address}`)
     try {
-      await room.localParticipant.setMicrophoneEnabled(this.#micOn())
+      await room.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
       await this.#applyNoise()
     } catch (err) {
       this.error = `Your microphone couldn't be used (${err.message || err}); you can still listen.`
@@ -210,23 +203,10 @@ class Voice {
 
   async toggleMute() {
     this.muted = !this.muted
-    if (this.state) play('mute', !this.muted)
     store.set('muted', this.muted)
     if (this.deafened && !this.muted) this.deafened = false
     await this.#applyMic()
     this.#applyDeafen()
-  }
-
-  // The mic queue (a room whose call takes turns): while it isn't your turn
-  // your microphone stays closed, whatever your mute says (App.svelte sets it).
-  held = $state(false)
-  #micOn() {
-    return !this.muted && !this.deafened && !this.held
-  }
-  async setHeld(on) {
-    if (this.held === on) return
-    this.held = on
-    if (this.state && this.state !== 'connecting') await this.#applyMic()
   }
 
   async toggleDeafen() {
@@ -452,11 +432,10 @@ class Voice {
     }
   }
 
-  // hasLive: whether a member's helper shows their picture in this call.
-  // (A shared screen with controllers on counts too: Dev Notes #134.)
+  // hasLive: whether a member's helper shows their game in this call.
   hasLive(id) {
     const p = this.#room?.remoteParticipants.get(String(id) + LIVE)
-    return !!p?.getTrackPublication(Track.Source.ScreenShare)
+    return p?.getTrackPublication(Track.Source.ScreenShare)?.trackName === 'game'
   }
 
   // helperStopped: our helper can't publish any more (it stopped, or
@@ -668,7 +647,7 @@ class Voice {
       const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
       if (!p || p.name !== 'eris-mic') return
       this.micLevel = Math.round(p.level)
-      this.sending = p.open && this.#micOn()
+      this.sending = p.open && !this.muted && !this.deafened
     }, 100)
   }
 
@@ -769,7 +748,7 @@ class Voice {
 
   async #applyMic() {
     try {
-      await this.#room?.localParticipant.setMicrophoneEnabled(this.#micOn())
+      await this.#room?.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
       await this.#applyNoise()
     } catch (err) {
       this.error = `Your microphone couldn't be used (${err.message || err}).`

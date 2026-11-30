@@ -40,16 +40,13 @@ type Room struct {
 	// Private is "" (everyone), "password" (anyone who gives the password;
 	// the server remembers who did) or "list" (only the members the owner
 	// picked). The owner and admins can always go in.
-	Private   string     `json:"private"`
-	Access    bool       `json:"access"`              // whether the member this view is for can go in
-	Allowed   []int64    `json:"allowed,omitempty"`   // a list room's members, for the owner and admins
-	With      int64      `json:"with,omitempty"`      // a direct message room: the other member
-	Owner     int64      `json:"owner,omitempty"`     // who made it (they can change it)
-	Temporary bool       `json:"temporary,omitempty"` // it vanishes when everyone has left
-	Table     bool       `json:"table,omitempty"`     // its owner put a table in it
-	MicQueue  bool       `json:"mic_queue,omitempty"` // its call takes turns (queue.go)
-	MyPerms   Perm       `json:"my_perms"`            // what the member this view is for may do in it (perms.go)
-	Perms     []RoomPerm `json:"perms,omitempty"`     // its own permissions, for those who can change it
+	Private   string  `json:"private"`
+	Access    bool    `json:"access"`              // whether the member this view is for can go in
+	Allowed   []int64 `json:"allowed,omitempty"`   // a list room's members, for the owner and admins
+	With      int64   `json:"with,omitempty"`      // a direct message room: the other member
+	Owner     int64   `json:"owner,omitempty"`     // who made it (they can change it)
+	Temporary bool    `json:"temporary,omitempty"` // it vanishes when everyone has left
+	Table     bool    `json:"table,omitempty"`     // its owner put a table in it
 }
 
 // FileInfo is an uploaded file.
@@ -236,7 +233,7 @@ func (s *Store) DeleteMessage(m Member, id int64) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	if msg.MemberID != m.ID && !s.canIn(m, msg.RoomID, PermManageMessages) {
+	if msg.MemberID != m.ID && !s.can(m, PermManageMessages) {
 		return Message{}, errNotYours
 	}
 	files, err := s.fileIDs(`SELECT id FROM files WHERE message_id = ?`, id)

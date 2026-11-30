@@ -118,71 +118,7 @@ export function ring(choice = ringtoneChoice()) {
   return () => stop()
 }
 
-// --- Sounds for events (Dev Notes #123, #125) ---
-// Each can be switched off on its own (Settings, Voice & video), and the
-// master switch (soundsOn) silences them all. Kept on this PC.
-export const EVENTS = [
-  ['dm', 'A private message to you'],
-  ['mention', 'A mention of you'],
-  ['join', 'Someone joins the call you are in'],
-  ['leave', 'Someone leaves the call you are in'],
-  ['live', 'Someone in your call starts sharing their screen or goes live'],
-  ['watch', 'Someone starts watching your stream'],
-  ['unwatch', 'Someone stops watching your stream'],
-  ['ask', 'Someone asks to play your game'],
-  ['play', "You're let in to play, or your controller is taken back"],
-  ['mute', 'You mute or unmute yourself'],
-  ['connection', 'The connection to a server drops, or comes back'],
-]
-
-let quiet = false // automated tests: never a sound
-export function setQuiet(q) {
-  quiet = q
-}
-
-export const eventOn = (e) => localStorage.getItem('eris-sound-' + e) !== 'off'
-export function setEventOn(e, on) {
-  try {
-    localStorage.setItem('eris-sound-' + e, on ? 'on' : 'off')
-  } catch {}
-}
-
-// play makes an event's sound (up: the good way round, such as joining
-// or unmuting; down: leaving, muting, dropping).
-export function play(e, up = true) {
-  if (quiet || !soundsOn() || !eventOn(e)) return
-  try {
-    switch (e) {
-      case 'dm':
-        return whisper()
-      case 'mention':
-        return chime()
-      case 'join':
-      case 'watch':
-        tone(660, 0, 0.12, 'sine', 0.1)
-        return tone(990, 0.08, 0.18, 'sine', 0.09)
-      case 'leave':
-      case 'unwatch':
-        tone(990, 0, 0.12, 'sine', 0.09)
-        return tone(660, 0.08, 0.2, 'sine', 0.08)
-      case 'live':
-        ;[523, 659, 784].forEach((f, i) => tone(f, i * 0.07, 0.2, 'triangle', 0.08))
-        return
-      case 'ask':
-        tone(784, 0, 0.15, 'triangle', 0.11)
-        tone(784, 0.2, 0.15, 'triangle', 0.11)
-        return tone(1047, 0.4, 0.3, 'triangle', 0.1)
-      case 'play':
-        return up ? [523, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.25, 'triangle', 0.09)) : [784, 523].forEach((f, i) => tone(f, i * 0.12, 0.25, 'triangle', 0.08))
-      case 'mute':
-        return up ? tone(880, 0, 0.08, 'sine', 0.07) : tone(440, 0, 0.08, 'sine', 0.07)
-      case 'connection':
-        return up ? [440, 660].forEach((f, i) => tone(f, i * 0.12, 0.2, 'sine', 0.08)) : [440, 330].forEach((f, i) => tone(f, i * 0.15, 0.25, 'square', 0.04))
-    }
-  } catch {}
-}
-
-// soundsOn: the master switch for all of these (kept on this PC).
+// soundsOn: whether messages to you make a sound (kept on this PC).
 export const soundsOn = () => localStorage.getItem('eris-sounds') !== 'off'
 export function setSoundsOn(on) {
   try {

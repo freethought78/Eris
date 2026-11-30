@@ -27,7 +27,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/freethought78/eris/helper/internal/avenc"
@@ -80,18 +79,8 @@ var (
 
 var width, height, offX, offY int
 
-// padsOn and playersMax: whether players' controllers work, and how many
-// players may join; set from the flags, and switched while streaming when
-// the host turns controllers on or off ("players").
-var (
-	padsOn     atomic.Bool
-	playersMax atomic.Int32
-)
-
 func main() {
 	flag.Parse()
-	padsOn.Store(*usePad)
-	playersMax.Store(int32(*maxPlayers))
 	if _, err := fmt.Sscanf(strings.NewReplacer("x", " ", "+", " ").Replace(*region), "%d %d %d %d",
 		&width, &height, &offX, &offY); err != nil {
 		log.Fatalf("bad -region %q: want WxH+X+Y", *region)
@@ -179,7 +168,6 @@ type stdioMsg struct {
 	FP    string `json:"fp,omitempty"`
 	Name  string `json:"name,omitempty"`  // the track: "game" or "screen"
 	Sound string `json:"sound,omitempty"` // "livekit-on": who sends the game's sound to the call, "helper" or "app"
-	On    bool   `json:"on,omitempty"`    // "watcher": started (true) or stopped watching
 }
 
 var stdoutMu sync.Mutex
@@ -218,19 +206,14 @@ func (h *host) serveStdio() {
 				h.endPlayer(m.Peer)
 			}
 			h.mu.Lock()
-			full := len(h.players) >= int(playersMax.Load())
+			full := len(h.players) >= *maxPlayers
 			if !full {
 				h.players[m.Peer] = nil // place kept while the session starts
 			}
 			h.mu.Unlock()
 			if full {
-				if playersMax.Load() == 0 {
-					log.Printf("refused player %d: controllers are off", m.Peer)
-					emit(stdioMsg{Type: "refused", Peer: m.Peer, Error: "hasn't turned controllers on"})
-					continue
-				}
-				log.Printf("refused player %d: all %d places are taken", m.Peer, playersMax.Load())
-				emit(stdioMsg{Type: "refused", Peer: m.Peer, Error: fmt.Sprintf("has all %d player places taken", playersMax.Load())})
+				log.Printf("refused player %d: all %d places are taken", m.Peer, *maxPlayers)
+				emit(stdioMsg{Type: "refused", Peer: m.Peer, Error: fmt.Sprintf("has all %d player places taken", *maxPlayers)})
 				continue
 			}
 			peer, testID := m.Peer, m.TestID
@@ -253,18 +236,6 @@ func (h *host) serveStdio() {
 			go lk.join(m.URL, m.Token, m.FP, m.Name)
 		case "livekit-off":
 			go lk.leave()
-		case "players": // controllers on or off while the stream goes on (Dev Notes #134)
-			if m.On {
-				playersMax.Store(int32(max(*maxPlayers, 3)))
-				padsOn.Store(true)
-				log.Printf("controllers on: players may join")
-			} else {
-				playersMax.Store(0)
-				padsOn.Store(false)
-				log.Printf("controllers off: players' sessions end")
-				lk.endAll()
-				h.endAll()
-			}
 		case "allow": // a player in the call may use a controller
 			lk.allow(m.Peer)
 		case "stop":
@@ -691,14 +662,14 @@ func (s *session) input(b []byte) {
 	s.inputs++
 	s.inputLat.AddNs(now - st.SentNs)
 	s.inputAll.AddNs(now - st.SentNs)
-	if !padsOn.Load() {
+	if !*usePad {
 		return
 	}
 	if s.pad == nil {
 		p, err := newPad("Eris Pad")
 		if err != nil {
 			log.Printf("virtual controller: %v", err)
-			padsOn.Store(false)
+			*usePad = false
 			if *signal == "stdio" { // the host sees why the player's controller does nothing
 				emit(stdioMsg{Type: "notice", Error: "The player's controller can't work: " + err.Error()})
 			}
