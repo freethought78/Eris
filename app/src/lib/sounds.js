@@ -133,6 +133,8 @@ export const EVENTS = [
   ['play', "You're let in to play, or your controller is taken back"],
   ['mute', 'You mute or unmute yourself'],
   ['connection', 'The connection to a server drops, or comes back'],
+  ['turn', "At a table: it's your turn"],
+  ['nudge', 'At a table: someone nudges you to take your turn'],
 ]
 
 let quiet = false // automated tests: never a sound
@@ -176,6 +178,11 @@ export function play(e, up = true) {
         return up ? [523, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.25, 'triangle', 0.09)) : [784, 523].forEach((f, i) => tone(f, i * 0.12, 0.25, 'triangle', 0.08))
       case 'mute':
         return up ? tone(880, 0, 0.08, 'sine', 0.07) : tone(440, 0, 0.08, 'sine', 0.07)
+      case 'turn':
+        return [659, 880].forEach((f, i) => tone(f, i * 0.1, 0.18, 'triangle', 0.09))
+      case 'nudge':
+        tone(587, 0, 0.1, 'square', 0.05)
+        return tone(587, 0.16, 0.1, 'square', 0.05)
       case 'connection':
         return up ? [440, 660].forEach((f, i) => tone(f, i * 0.12, 0.2, 'sine', 0.08)) : [440, 330].forEach((f, i) => tone(f, i * 0.15, 0.25, 'square', 0.04))
     }

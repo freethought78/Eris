@@ -35,6 +35,9 @@ type Settings struct {
 	// The server's icon (icon.go): its picture type and a short hash.
 	IconType string `json:"icon_type,omitempty"`
 	IconHash string `json:"icon_hash,omitempty"`
+
+	// How the server-wide chip wallets refill (chips.go); missing: the defaults.
+	Wallet *WalletRules `json:"wallet,omitempty"`
 }
 
 func orDefault(p *int, d int) int {

@@ -309,9 +309,13 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	h.mu.Unlock()
 	if old != 0 && old != roomID {
 		h.queueDrop(old, m.ID)
+		h.mq.forget(old, m.ID)
 		h.toRoom(old, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": 0}))
 	}
 	if roomID != 0 && old != roomID {
+		if h.store.micQueue(roomID) {
+			h.enforceQueue(roomID) // in a call that takes turns: their microphone only when they're up
+		}
 		h.toRoom(roomID, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": roomID}))
 	}
 }
@@ -498,6 +502,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 			if err == nil && !in.Room.MicQueue {
 				h.queueClear(in.ID)
 			}
+			if err == nil {
+				h.enforceQueue(in.ID) // taking turns switched on or off
+			}
 		default:
 			err = h.store.DeleteRoom(in.ID)
 			if err == nil {
@@ -537,6 +544,8 @@ func (h *Hub) handle(c *client, in inMsg) {
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
 		h.setVoice(c.who(), in.RoomID)
+	case "wallet-get", "wallet-reset", "wallet-ask", "wallet-refill", "wallet-asks", "wallet-rules": // chips (chips.go)
+		h.walletMsg(c, in)
 	case "queue-raise", "queue-lower", "queue-next", "queue-remove": // the mic queue (queue.go)
 		if err := h.queueMsg(c, in); err != nil {
 			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})

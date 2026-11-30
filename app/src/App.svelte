@@ -169,8 +169,9 @@
         // Someone with Move members moved us to another room's call (Dev
         // Notes #102): we join it the ordinary way, as a double-click would.
         if (voice.conn !== c || !voice.state) return // this window isn't in the call
+        const shared = voice.sharing
         voice.join(c, m.room_id)
-        callNote = `${m.by} moved you to #${c.room(m.room_id)?.name || '?'}.`
+        callNote = `${m.by} moved you to #${c.room(m.room_id)?.name || '?'}.` + (shared ? ' Your share ended with the move: start it again here.' : '')
       } else if (m.type === 'call-declined') callNote = `${c.member(m.from)?.name || 'They'} declined the call.`
     })
     // A direct message opened (from a member's menu): show it.
@@ -470,6 +471,45 @@
       const r = c.rooms.find((r) => r.name.startsWith('Call:'))
       console.info(`auto test: in the call "${r.name}" (private: ${r.private}, vanishes: ${!!r.temporary})`)
     }
+    if (a.shots && platform.testShot) {
+      // Screenshots of the table's games and panels (for checking by eye).
+      const r = c.roomList[0]
+      roomSel[c.entry.address] = r.id
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms))
+      if (!r.table) c.send({ type: 'table-add', room_id: r.id })
+      await until(() => document.querySelector('.tablebtn'))
+      if (!document.querySelector('.tablebtn.on')) document.querySelector('.tablebtn').click()
+      await wait(2000)
+      const centre = () => document.querySelector('.pixi')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
+      for (const g of a.shots) {
+        c.tableOp(r.id, { op: 'clear' })
+        await wait(600)
+        c.tableOp(r.id, { op: 'setup', pack: g, x: 0, y: 0, color: g === 'poker' ? 'red' : '' })
+        await wait(g === 'poker' ? 400 : 1500)
+        if (g === 'poker') {
+          c.tableOp(r.id, { op: 'sit', n: 0 })
+          await wait(1500)
+        }
+        centre()
+        await wait(1200)
+        await platform.testShot('table-' + g)
+      }
+      document.querySelector('button[title^="The rules"]')?.click()
+      await wait(800)
+      await platform.testShot('rules')
+      document.querySelector('.rules .x')?.click()
+      document.querySelector('button[title^="Set out cards or dice"]')?.click()
+      await wait(500)
+      ;[...document.querySelectorAll('.menu button, [role=menuitem]')].find((b) => b.textContent.includes('Set out a game'))?.click()
+      await wait(1500)
+      await platform.testShot('picker')
+      console.info('auto test: shots taken')
+    }
+    if (a.arcade && platform.openArcade) {
+      const r = await platform.openArcade()
+      console.info(`auto test: arcade: ${r?.ok ? `opened ("${r.title}")` : `not opened (${r?.error})`}`)
+      await platform.closeArcade?.()
+    }
     if (a.table) {
       // The room's table, two players: the host sets out cards, deals 5 each
       // and rolls a die; the other checks its hand, the host's count and the
@@ -478,7 +518,10 @@
       roomSel[c.entry.address] = r.id
       let say = '', rolled = '', hands = {}, players = [], deck = 0, die = 0, leaks = 0, board = 0
       const pieces = new Map()
+      let seatsNow = [], turnNow = 0, chipsNow = null
       c.on('table', (m) => {
+        if (m.seats) (seatsNow = m.seats), (turnNow = m.turn || 0)
+        if ('chips' in m) chipsNow = m.chips
         if (m.say) say = m.say
         if (m.say?.includes('rolled')) rolled = m.say
         if (m.hands) hands = m.hands
@@ -504,6 +547,13 @@
         await until(() => die)
         c.tableOp(r.id, { op: 'roll', ids: [die] })
         console.info('auto test: table set out, dealt and rolled')
+        // The table in a window of its own, and back.
+        document.querySelector('button[title^="Open the table in a window"]').click()
+        await until(() => document.querySelector('.tableaway'))
+        await new Promise((r) => setTimeout(r, 4000))
+        ;[...document.querySelectorAll('.tableaway button')].find((b) => b.textContent.includes('Bring it back')).click()
+        await until(() => !document.querySelector('.tableaway') && document.querySelector('.table'))
+        console.info('auto test: table popped out and brought back')
         // Games step 2: chess set out, a piece moved and the move undone, a
         // game pack (as from a file) set out.
         c.tableOp(r.id, { op: 'setup', pack: 'chess', x: 0, y: 700 })
@@ -518,10 +568,41 @@
         c.tableOp(r.id, { op: 'pack', set: { name: 'Test pack', items: [{ kind: 'card', face: 'text:Go to jail', up: true }, { kind: 'note', x: 160, text: 'hi' }] }, x: 0, y: -400 })
         await until(() => say.includes('Test pack'))
         console.info(`auto test: games: chess set out (${pieces.size} pieces), a move undone ("${undid === 'Host undid their move'}"), a game pack set out`)
+        // Seats and turns: we sit in seat 1, wait for the player, make turns
+        // strict, move a piece and end our turn.
+        c.tableOp(r.id, { op: 'sit', n: 0 })
+        await until(() => seatsNow.filter((st) => st.member).length >= 2)
+        c.tableOp(r.id, { op: 'turns-lock', on: true })
+        await until(() => seatsNow.length && seatsNow[turnNow]?.member === c.you.id)
+        const q = [...pieces.values()].find((v) => v.text === '♟')
+        c.tableOp(r.id, { op: 'move', ids: [q.id], pos: [q.x, q.y - 64], on: true })
+        await new Promise((res) => setTimeout(res, 500))
+        c.tableOp(r.id, { op: 'turn-end' })
+        await until(() => seatsNow[turnNow]?.member && seatsNow[turnNow].member !== c.you.id)
+        console.info('auto test: turns: sat, moved with strict turns, ended my turn')
+        // Chips: 500 each at this table; the player bets 50; we put the bets
+        // in the pot and pay it to the player.
+        c.tableOp(r.id, { op: 'chips', text: 'table', n: 500 })
+        await until(() => chipsNow?.bets?.[seatsNow.find((st) => st.member && st.member !== c.you.id)?.member])
+        c.tableOp(r.id, { op: 'collect' })
+        await until(() => chipsNow?.pot === 50)
+        c.tableOp(r.id, { op: 'win', to: seatsNow.find((st) => st.member && st.member !== c.you.id).member })
+        await until(() => chipsNow?.pot === 0)
+        console.info('auto test: chips: bets collected and the pot paid')
       } else {
         const host = () => c.members.find((m) => m.name !== c.you.name)?.id
         await until(() => document.querySelectorAll('.hand img').length === 5 && hands[host()] === 5 && rolled)
         console.info(`auto test: table: 5 cards in my hand, the other holds ${hands[host()]}; "${rolled}"; faces seen that shouldn't be: ${leaks}`)
+        // Seats and turns: once the host sits, we sit too, and wait for our turn.
+        await until(() => seatsNow.some((st) => st.member === host()))
+        c.tableOp(r.id, { op: 'sit', n: -1 })
+        await until(() => seatsNow[turnNow]?.member === c.you.id)
+        console.info('auto test: turns: my turn came')
+        await until(() => chipsNow?.balances?.[c.you.id] === 500)
+        c.tableOp(r.id, { op: 'bet', n: 50 })
+        await until(() => chipsNow?.balances?.[c.you.id] === 450)
+        await until(() => chipsNow?.balances?.[c.you.id] === 500 && chipsNow.pot === 0) // the pot of 50 came back to us
+        console.info('auto test: chips: bet 50 and won the pot of 50')
       }
     }
     if (a.voice) {
@@ -554,9 +635,10 @@
       } else if (a.queue === 'player') {
         await until(() => c.room(qr.id)?.mic_queue && c.you.role === 'member' && voice.held)
         await until(() => !voice.micOpen()) // the hold closes the microphone itself, not just the light
-        const held = voice.held && !voice.sending && !voice.micOpen()
+        await until(() => !voice.micAllowed()) // and the server takes it away too
+        const held = voice.held && !voice.sending && !voice.micOpen() && !voice.micAllowed()
         c.raiseHand(qr.id)
-        await until(() => c.queue(qr.id)[0] === c.you.id && !voice.held)
+        await until(() => c.queue(qr.id)[0] === c.you.id && !voice.held && voice.micAllowed() && voice.micOpen())
         console.info(`auto test: mic queue: closed while waiting: ${held}, open when up: ${!voice.held}`)
         c.queueNext(qr.id)
       }

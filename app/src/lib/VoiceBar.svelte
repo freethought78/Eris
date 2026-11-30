@@ -13,6 +13,8 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up'
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
+  import Joystick from '@lucide/svelte/icons/joystick'
+  import { platform } from './platform.js'
   import Settings from '@lucide/svelte/icons/settings'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
@@ -97,6 +99,10 @@
         <Avatar {conn} member={{ ...conn.you, online: conn.status === 'online' && conn.you.status !== 'invisible' }} size={26} />
         <span class="name">{conn.you.name}</span>
       </button>
+    {/if}
+    {#if platform.openArcade}
+      <!-- The Arcade (DESIGN.md 13): games you own and browser games, in a window of its own; go live with it to play together. -->
+      <button title="The Arcade: old console games you own, and browser games. Go live with its window to play together." onclick={() => platform.openArcade()}><Joystick size={I} /></button>
     {/if}
     {#if canHost && conn && !voice.state}
       <!-- Outside a call: Go Live for players on the direct link (in a call, it's next to Share). -->

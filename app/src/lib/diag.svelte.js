@@ -33,6 +33,7 @@ class Diag {
     window.addEventListener('error', (e) => this.add({ kind: 'error', text: String(e.message), where: `${e.filename}:${e.lineno}` }))
     window.addEventListener('unhandledrejection', (e) => this.add({ kind: 'error', text: String(e.reason?.stack || e.reason) }))
     setInterval(() => this.#voiceStats(), 10000)
+    setInterval(() => this.#connecting(), 4000)
     setInterval(() => this.flush(), 10000)
   }
 
@@ -82,6 +83,25 @@ class Diag {
         this.#buf.set(conn, [...entries, ...(this.#buf.get(conn) || [])].slice(-1000))
       }
     }
+  }
+
+  // A call that hasn't connected after a few seconds: what it tried, and
+  // why it gave up (the error the voice shows), once.
+  #since = 0
+  #failed = ''
+  async #connecting() {
+    if (!this.enabled) return
+    if (voice.error && voice.error !== this.#failed && voice.error.startsWith("Couldn't connect to the voice")) {
+      this.#failed = voice.error
+      this.add({ kind: 'voice-failed', error: voice.error })
+    }
+    if (voice.state !== 'connecting' || !voice.conn) return (this.#since = 0)
+    this.#since ||= Date.now()
+    if (Date.now() - this.#since < 4000) return
+    try {
+      const s = await voice.connecting()
+      if (s) this.add({ kind: 'voice-connecting', room: voice.roomId, for_ms: Date.now() - this.#since, pcs: s }, voice.conn)
+    } catch {}
   }
 
   async #voiceStats() {

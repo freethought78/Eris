@@ -137,6 +137,7 @@ func main() {
 	lk := startLiveKit(dir, *media, pub)
 	hub.lk = lk
 	voiceRoutes(mux, store, lk)
+	packRoutes(mux, store, hub)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	plain := &http.Server{Handler: plainHandler(infoHandler(store)), ReadHeaderTimeout: 10 * time.Second}
 	st := store.Settings()

@@ -161,6 +161,24 @@ func TestGamesStep2(t *testing.T) {
 	if _, err := tb.undoLast(owner); err != nil || len(tb.Objs) != n {
 		t.Fatalf("after undoing the reset: %d of %d", len(tb.Objs), n)
 	}
+	// Redo makes the reset again; undo once more brings it all back; and it
+	// all survives being saved and loaded (the server restarting).
+	if say, err := tb.redoLast(other); err != nil || len(tb.Objs) != 0 || say != "Other redid Owner's reset" {
+		t.Fatalf("redo: %q %v (%d things)", say, err, len(tb.Objs))
+	}
+	if _, err := tb.undoLast(owner); err != nil || len(tb.Objs) != n {
+		t.Fatal("undo after redo")
+	}
+	if err := s.saveTable(tb); err != nil {
+		t.Fatal(err)
+	}
+	back := s.loadTable(1)
+	if len(back.Undo) != len(tb.Undo) || len(back.Redo) != len(tb.Redo) || len(back.Undo) == 0 {
+		t.Fatalf("after loading: %d to undo (was %d), %d to redo (was %d)", len(back.Undo), len(tb.Undo), len(back.Redo), len(tb.Redo))
+	}
+	if _, err := back.undoLast(owner); err != nil {
+		t.Fatalf("undo after a restart: %v", err)
+	}
 	// A pack, saved and set out again; addresses don't get in as card faces.
 	pack := tb.export("both")
 	if len(pack.Items) != n {
@@ -180,7 +198,177 @@ func TestGamesStep2(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		do(owner, Op{Op: "add", Kind: "token"})
 	}
-	if len(tb.undo) != undoKeep {
-		t.Fatalf("%d moves kept to undo", len(tb.undo))
+	if len(tb.Undo) != undoKeep {
+		t.Fatalf("%d moves kept to undo", len(tb.Undo))
+	}
+}
+
+func TestTablesOffOnce(t *testing.T) {
+	s, owner, _ := chatStore(t)
+	// A table added after the one-time clean-up stays, and so does what's on it.
+	h := newHub(s)
+	_ = h
+	if _, err := s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	tb := s.loadTable(1)
+	tb.apply(owner, Op{Op: "setup", Pack: "chess"}, nil, true)
+	s.saveTable(tb)
+	if err := s.tablesOffOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if !s.hasTable(1) || len(s.loadTable(1).Objs) == 0 {
+		t.Fatal("the clean-up ran again and took a newer table")
+	}
+}
+
+func TestSeatsAndTurns(t *testing.T) {
+	s, owner, other := chatStore(t)
+	third, _, _ := s.Join("Third", "", "")
+	tb := s.loadTable(1)
+	name := func(id int64) string { m, _ := s.ByID(id); return m.Name }
+	do := func(m Member, op Op, runs bool) string {
+		t.Helper()
+		say, err := tb.seatOp(m, op, runs, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return say
+	}
+	tb.apply(owner, Op{Op: "setup", Pack: "chess"}, nil, true)
+	tb.suggestSeats(seatsFor["chess"])
+	if len(tb.Seats) != 2 {
+		t.Fatalf("chess suggests %d seats", len(tb.Seats))
+	}
+	do(other, Op{Op: "sit", N: 1}, false)
+	do(third, Op{Op: "sit", N: -1}, false) // the first free one
+	if tb.seatOf(other.ID) != 1 || tb.seatOf(third.ID) != 0 {
+		t.Fatalf("seats: %+v", tb.Seats)
+	}
+	do(owner, Op{Op: "sit", N: -1}, false) // a third person: a seat is added
+	if len(tb.Seats) != 3 || tb.seatOf(owner.ID) != 2 {
+		t.Fatalf("an extra seat: %+v", tb.Seats)
+	}
+	// Turns: third (seat 0) starts; ending passes to other (seat 1).
+	if tb.whoseTurn() != third.ID {
+		t.Fatal("seat 0 doesn't start")
+	}
+	if _, err := tb.seatOp(other, Op{Op: "turn-end"}, false, name); err == nil {
+		t.Fatal("ended someone else's turn")
+	}
+	if say := do(third, Op{Op: "turn-end"}, false); say != "Other's turn" || tb.whoseTurn() != other.ID {
+		t.Fatalf("after ending: %q", say)
+	}
+	// Strict: only the player whose turn it is moves things (and those who run the table).
+	do(other, Op{Op: "turns-lock", On: true}, false)
+	if tb.mayMove(third, false) == nil || tb.mayMove(other, false) != nil || tb.mayMove(third, true) != nil {
+		t.Fatal("strict turns don't hold")
+	}
+	// Standing up on your turn passes it on.
+	do(other, Op{Op: "stand"}, false)
+	if tb.whoseTurn() != owner.ID {
+		t.Fatalf("after standing up it's %d's turn", tb.whoseTurn())
+	}
+	// Saved and loaded, it's all still there.
+	s.saveTable(tb)
+	back := s.loadTable(1)
+	if len(back.Seats) != 3 || !back.TurnLock || back.whoseTurn() != owner.ID {
+		t.Fatalf("after loading: %+v", back.tableState())
+	}
+}
+
+func TestBuiltInGames(t *testing.T) {
+	s, owner, other := chatStore(t)
+	tb := s.loadTable(1)
+	for key, g := range gameSets {
+		before := len(tb.Objs)
+		ids, err := tb.setup(key, 0, 0)
+		if err != nil || len(ids) < 1 || len(tb.Objs)-before != len(ids) {
+			t.Fatalf("%s: %d things, %v", key, len(ids), err)
+		}
+		b := tb.Objs[ids[0]]
+		if b.Kind == "deck" && len(b.Cards) > 0 && g.seats >= 2 {
+			continue // card and tile games: a deck (the wall, the boneyard) and no board
+		}
+		if b.Kind != "board" || b.Board == nil || (len(b.Board.Snaps) == 0 && key != "mancala") || g.seats < 2 { // Mancala's seeds lie loose in its pits
+			t.Fatalf("%s: its board or seats", key)
+		}
+	}
+	if len(tb.Games) != len(gameSets) {
+		t.Fatalf("games noted: %d of %d", len(tb.Games), len(gameSets))
+	}
+	// Bags give pieces (and count them), take them back; discs flip.
+	var bag *Obj
+	for _, o := range tb.Objs {
+		if o.Kind == "bag" && o.Left > 0 {
+			bag = o
+			break
+		}
+	}
+	left := bag.Left
+	ch, _, _, err := tb.apply(other, Op{Op: "take", ID: bag.ID, X: 5, Y: 6}, nil, false)
+	if err != nil || bag.Left != left-1 {
+		t.Fatal("take", err)
+	}
+	p := tb.Objs[ch[0]]
+	if p.Kind != "piece" || p.X != 5 {
+		t.Fatalf("the piece taken: %+v", p)
+	}
+	if p.Alt != "" {
+		c := p.Color
+		tb.apply(other, Op{Op: "flip", IDs: []int64{p.ID}}, nil, false)
+		if p.Color == c {
+			t.Fatal("a two-sided piece didn't flip")
+		}
+	}
+	if _, _, _, err := tb.apply(owner, Op{Op: "tobag", IDs: []int64{p.ID}, To: bag.ID}, nil, false); err != nil || bag.Left != left || tb.Objs[p.ID] != nil {
+		t.Fatal("back into the bag", err)
+	}
+	// Rolling several dice gives the total.
+	var dice []int64
+	for id, o := range tb.Objs {
+		if o.Kind == "die" && len(dice) < 2 {
+			dice = append(dice, id)
+		}
+	}
+	_, _, say, _ := tb.apply(owner, Op{Op: "roll", IDs: dice}, nil, false)
+	if !strings.Contains(say, "in all") {
+		t.Fatalf("no total: %q", say)
+	}
+}
+
+func TestStarCorners(t *testing.T) {
+	b, corners := starBoard()
+	if len(b.Snaps) != 121 {
+		t.Fatalf("%d holes", len(b.Snaps))
+	}
+	for i, c := range corners {
+		if len(c) != 10 {
+			t.Fatalf("corner %d has %d holes", i, len(c))
+		}
+	}
+}
+
+func TestDecksAndTiles(t *testing.T) {
+	s, owner, _ := chatStore(t)
+	tb := s.loadTable(1)
+	sizes := map[string]int{"cards-euchre": 24, "cards-piquet": 32, "pinochle": 48, "canasta": 108, "dominoes6": 28, "dominoes9": 55, "mahjong": 144}
+	for k, n := range sizes {
+		ids, _ := tb.setup(k, 0, 0)
+		if got := len(tb.Objs[ids[0]].Cards); got != n {
+			t.Fatalf("%s: %d of %d", k, got, n)
+		}
+	}
+	// Red and blue decks together, then sorted back out by their backs.
+	tb.backNext = "red"
+	r, _ := tb.setup("cards", 0, 0)
+	tb.backNext = ""
+	b, _ := tb.setup("cards", 200, 0)
+	if _, _, err := tb.merge(owner, []int64{r[0]}, b[0]); err != nil || len(tb.Objs[b[0]].Cards) != 104 || tb.Objs[r[0]] != nil {
+		t.Fatal("merge", err)
+	}
+	ch, err := tb.splitBacks(b[0])
+	if err != nil || len(ch) != 2 || len(tb.Objs[ch[0]].Cards) != 52 || len(tb.Objs[ch[1]].Cards) != 52 {
+		t.Fatal("split by backs", err)
 	}
 }

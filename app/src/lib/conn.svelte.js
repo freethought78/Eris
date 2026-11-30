@@ -70,7 +70,8 @@ export class Conn {
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
   emoji = $state([]) // the server's own emoji: [{name, file, by}]
   roomPermList = $state([]) // the permissions a room can change (none: a server from before)
-  queues = $state({}) // room id -> member ids waiting to speak, the speaker first (rooms whose call takes turns)
+  queues = $state({})
+  wallet = $state(null) // your server-wide chips: {chips, resets, rules, asks (admins)} // room id -> member ids waiting to speak, the speaker first (rooms whose call takes turns)
 
   constructor(entry) {
     this.entry = entry // {address, token, name, pin}
@@ -539,6 +540,13 @@ export class Conn {
       case 'rooms':
         this.#setRooms(m.rooms)
         for (const r of m.rooms) if (!r.access) delete this.chat[r.id]
+        break
+      case 'wallet':
+        this.wallet = m
+        break
+      case 'wallet-asked': // someone asked for a refill (admins)
+      case 'wallet-refilled':
+        this.send({ type: 'wallet-get' })
         break
       case 'queue':
         this.queues[m.room_id] = m.queue || []

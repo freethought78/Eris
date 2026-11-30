@@ -36,10 +36,11 @@ const (
 	PermAdmin
 	// Added later: always after the ones before, so saved roles keep their
 	// meaning (a role's permissions are stored as these bits).
-	PermMove // move people between rooms' calls (Dev Notes #102)
-	PermView // see a room and go in: everyone has it, unless a room takes it away
+	PermMove     // move people between rooms' calls (Dev Notes #102)
+	PermView     // see a room and go in: everyone has it, unless a room takes it away
+	PermAddPacks // add game packs to the server's library (packs.go)
 
-	permAll = PermView<<1 - 1
+	permAll = PermAddPacks<<1 - 1
 )
 
 // The permissions as the app shows them, in groups.
@@ -64,6 +65,7 @@ var permList = []struct {
 	{PermVideo, "video", "Voice and video", "Camera", ""},
 	{PermShare, "share", "Voice and video", "Share screens and go live", "Screen shares and Play Together."},
 	{PermMove, "move", "Voice and video", "Move members", "Drag people from one room's call to another's."},
+	{PermAddPacks, "packs", "Rooms", "Add game packs", "Add games to the server's library for everyone's tables."},
 	{PermRemove, "remove", "Members", "Remove members", "They can join again with the link."},
 	{PermBan, "ban", "Members", "Ban members", "Their internet address can't join again."},
 	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
@@ -71,7 +73,7 @@ var permList = []struct {
 }
 
 // What everyone may do on a new server.
-const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | PermConnect | PermSpeak | PermVideo | PermShare
+const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | PermConnect | PermSpeak | PermVideo | PermShare | PermAddPacks
 
 // Role is a named set of permissions.
 type Role struct {

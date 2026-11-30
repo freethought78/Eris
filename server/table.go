@@ -14,7 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,37 +47,65 @@ type Obj struct {
 	Size  float64 `json:"size,omitempty"`  // a board's squares' size
 	Color string  `json:"color,omitempty"` // a token or die
 	Text  string  `json:"text,omitempty"`  // a note, or a deck's name
+	// Boards and pieces (boards.go, gamesets.go): a board's drawing, a
+	// piece's other side (it flips: Reversi), its writing's colour, and a
+	// bag's piece and how many are left (-1: as many as you like).
+	Board *BoardSpec `json:"board,omitempty"`
+	Alt   string     `json:"alt,omitempty"`
+	Ink   string     `json:"ink,omitempty"`
+	Holds *Obj       `json:"holds,omitempty"`
+	Left  int        `json:"left,omitempty"`
+	// Counters (Value), score sheets (member id -> points) and chess clocks.
+	Scores map[string]int `json:"scores,omitempty"`
+	Clock  *Clock         `json:"clock,omitempty"`
 }
 
 // Table is a room's table.
 type Table struct {
-	Room   int64          `json:"room"`
-	Objs   map[int64]*Obj `json:"objs"`
-	NextID int64          `json:"next_id"`
-	NextZ  int64          `json:"next_z"`
-	undo   []snapshot     // moves to undo (games.go), not saved
+	Room      int64             `json:"room"`
+	Objs      map[int64]*Obj    `json:"objs"`
+	NextID    int64             `json:"next_id"`
+	NextZ     int64             `json:"next_z"`
+	Undo      []snapshot        `json:"undo,omitempty"` // moves to undo, and undone moves to redo (games.go)
+	Redo      []snapshot        `json:"redo,omitempty"`
+	redoSaved []snapshot        // the redo list a move just ended, back if the move fails
+	Seats     []Seat            `json:"seats,omitempty"` // seats and turns (seats.go)
+	Turn      int               `json:"turn"`
+	TurnLock  bool              `json:"turn_lock,omitempty"` // Strict: only the player whose turn it is moves things
+	Games     []string          `json:"games,omitempty"`     // the built-in games set out (their rules: the Rules panel)
+	Chips     *Chips            `json:"chips,omitempty"`     // play money at this table (chips.go)
+	backNext  string            // the back colour for decks being set out
+	chipsSeen map[string]any    // the chips as sent (chips.go chipsView), set before each send
+	PackRules map[string]string `json:"pack_rules,omitempty"` // game packs' rules, by the pack's name (the Rules panel)
 }
 
 // View is how one object looks to one player (no hidden faces, no deck
 // contents).
 type View struct {
-	ID     int64   `json:"id"`
-	Kind   string  `json:"kind"`
-	X      float64 `json:"x"`
-	Y      float64 `json:"y"`
-	R      float64 `json:"r"`
-	Z      int64   `json:"z"`
-	Locked bool    `json:"locked,omitempty"`
-	Face   string  `json:"face,omitempty"` // only when they may see it
-	Back   string  `json:"back,omitempty"`
-	Up     bool    `json:"up,omitempty"`
-	Hand   bool    `json:"hand,omitempty"`  // in their own hand
-	Count  int     `json:"count,omitempty"` // a deck's cards
-	Sides  int     `json:"sides,omitempty"`
-	Value  int     `json:"value,omitempty"`
-	Size   float64 `json:"size,omitempty"`
-	Color  string  `json:"color,omitempty"`
-	Text   string  `json:"text,omitempty"`
+	ID     int64          `json:"id"`
+	Kind   string         `json:"kind"`
+	X      float64        `json:"x"`
+	Y      float64        `json:"y"`
+	R      float64        `json:"r"`
+	Z      int64          `json:"z"`
+	Locked bool           `json:"locked,omitempty"`
+	Face   string         `json:"face,omitempty"` // only when they may see it
+	Back   string         `json:"back,omitempty"`
+	Up     bool           `json:"up,omitempty"`
+	Hand   bool           `json:"hand,omitempty"`  // in their own hand
+	Count  int            `json:"count,omitempty"` // a deck's cards
+	Sides  int            `json:"sides,omitempty"`
+	Value  int            `json:"value,omitempty"`
+	Size   float64        `json:"size,omitempty"`
+	Color  string         `json:"color,omitempty"`
+	Text   string         `json:"text,omitempty"`
+	Board  *BoardSpec     `json:"board,omitempty"`
+	Alt    string         `json:"alt,omitempty"`
+	Ink    string         `json:"ink,omitempty"`
+	Holds  *Obj           `json:"holds,omitempty"`
+	Left   int            `json:"left,omitempty"`
+	Scores map[string]int `json:"scores,omitempty"`
+	Clock  *Clock         `json:"clock,omitempty"`
 }
 
 func (o *Obj) view(viewer int64) (View, bool) {
@@ -83,7 +113,8 @@ func (o *Obj) view(viewer int64) (View, bool) {
 		return View{}, false // someone else's hand
 	}
 	v := View{ID: o.ID, Kind: o.Kind, X: o.X, Y: o.Y, R: o.R, Z: o.Z, Locked: o.Locked, Back: o.Back, Up: o.Up,
-		Hand: o.Owner == viewer && viewer != 0, Sides: o.Sides, Value: o.Value, Size: o.Size, Color: o.Color, Text: o.Text}
+		Hand: o.Owner == viewer && viewer != 0, Sides: o.Sides, Value: o.Value, Size: o.Size, Color: o.Color, Text: o.Text,
+		Board: o.Board, Alt: o.Alt, Ink: o.Ink, Holds: o.Holds, Left: o.Left, Scores: o.Scores, Clock: o.Clock}
 	if o.Kind == "card" && (o.Up || v.Hand) {
 		v.Face = o.Face
 	}
@@ -175,13 +206,84 @@ func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed
 			}
 			changed = append(changed, id)
 		}
-	case "flip":
+	case "flip": // a card over, or a two-sided piece (Reversi)
 		for _, id := range ids {
 			if o, err := get(id); err == nil && o.Kind == "card" && o.Owner == 0 {
 				o.Up = !o.Up
 				changed = append(changed, id)
+			} else if err == nil && o.Kind == "piece" && o.Alt != "" {
+				o.Color, o.Alt = o.Alt, o.Color
+				changed = append(changed, id)
 			}
 		}
+	case "merge": // decks into one (To)
+		ch, rm, err := t.merge(by, ids, op.To)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		changed, removed = ch, rm
+		say = by.Name + " put the decks together and shuffled them"
+	case "split": // a deck sorted out by its cards' backs
+		ch, err := t.splitBacks(op.ID)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		changed = ch
+		say = by.Name + " sorted the cards out by their backs"
+	case "count": // a counter up or down by N
+		if o, err := get(op.ID); err == nil && o.Kind == "counter" {
+			o.Value += op.N
+			changed = append(changed, o.ID)
+		}
+	case "score": // N points to a member (To) on a score sheet
+		if o, err := get(op.ID); err == nil && o.Kind == "scores" {
+			if o.Scores == nil {
+				o.Scores = map[string]int{}
+			}
+			o.Scores[strconv.FormatInt(op.To, 10)] += op.N
+			changed = append(changed, o.ID)
+		}
+	case "clock": // start seat N's time (N < 0: pause), or reset to N minutes (On)
+		if o, err := get(op.ID); err == nil && o.Kind == "clock" && o.Clock != nil {
+			if op.On {
+				for i := range o.Clock.Left {
+					o.Clock.Left[i] = int64(max(op.N, 1)) * 60000
+				}
+				o.Clock.Running = -1
+			} else {
+				o.Clock.run(op.N, len(t.Seats))
+			}
+			changed = append(changed, o.ID)
+		}
+	case "take": // a piece out of a bag, at x, y
+		bag, err := get(op.ID)
+		if err != nil || bag.Kind != "bag" || bag.Holds == nil {
+			return nil, nil, "", errors.New("that isn't a bag")
+		}
+		if bag.Left == 0 {
+			return nil, nil, "", errors.New(deckName(bag) + " is empty")
+		}
+		if bag.Left > 0 {
+			bag.Left--
+		}
+		p := *bag.Holds
+		p.X, p.Y = clampXY(op.X, op.Y)
+		changed = append(changed, t.add(&p).ID, bag.ID)
+	case "tobag": // pieces back into a bag
+		bag, err := get(op.To)
+		if err != nil || bag.Kind != "bag" {
+			return nil, nil, "", errors.New("that isn't a bag")
+		}
+		for _, id := range ids {
+			if o, err := get(id); err == nil && o.Kind == "piece" {
+				delete(t.Objs, id)
+				removed = append(removed, id)
+				if bag.Left >= 0 {
+					bag.Left++
+				}
+			}
+		}
+		changed = append(changed, bag.ID)
 	case "rotate":
 		for _, id := range ids {
 			if o, err := get(id); err == nil && !o.Locked {
@@ -353,19 +455,33 @@ func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed
 				o.Sides = 6
 			}
 			o.Value = 1 + rnd(o.Sides)
-		case "token", "note":
+		case "token", "note", "counter":
 			o.Text = trimRunes(op.Text, 200)
+		case "scores":
+			o.Scores = map[string]int{}
+		case "clock": // a chess clock: so many minutes for each seat
+			mins := op.N
+			if mins <= 0 || mins > 600 {
+				mins = 10
+			}
+			o.Clock = &Clock{Left: make([]int64, max(len(t.Seats), 2)), Running: -1}
+			for i := range o.Clock.Left {
+				o.Clock.Left[i] = int64(mins) * 60000
+			}
 		default:
-			return nil, nil, "", errors.New("you can add a die, a token or a note")
+			return nil, nil, "", errors.New("you can add a die, a token, a note, a counter, a score sheet or a clock")
 		}
 		changed = append(changed, t.add(o).ID)
-	case "setup": // a built-in set at x, y
+	case "setup": // a built-in set at x, y (decks with the back colour in Color)
+		t.backNext = op.Color
 		added, err := t.setup(op.Pack, op.X, op.Y)
+		t.backNext = ""
 		if err != nil {
 			return nil, nil, "", err
 		}
 		changed = added
 		say = by.Name + " set out " + packNames[op.Pack]
+		t.suggestSeats(seatsFor[op.Pack]) // its seats, if the table has fewer
 	case "pack": // a game pack from a file, at x, y
 		if op.Set == nil {
 			return nil, nil, "", errors.New("no game pack")
@@ -384,6 +500,7 @@ func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed
 			removed = append(removed, id)
 		}
 		t.Objs = map[int64]*Obj{}
+		t.Games = nil
 		say = by.Name + " cleared the table"
 	default:
 		return nil, nil, "", fmt.Errorf("unknown move %q", op.Op)
@@ -420,12 +537,21 @@ func deckName(d *Obj) string {
 
 func (t *Table) dice(ids []int64) string {
 	out := ""
+	total := 0
 	for i, id := range ids {
 		if i > 0 {
 			out += ", "
 		}
 		o := t.Objs[id]
-		out += fmt.Sprintf("%d (d%d)", o.Value, o.Sides)
+		v := o.Value
+		if o.Text == "0/1" { // a two-sided die marked 0 and 1 (Ur, Senet)
+			v--
+		}
+		total += v
+		out += fmt.Sprintf("%d (d%d)", v, o.Sides)
+	}
+	if len(ids) > 1 {
+		out += fmt.Sprintf(": %d in all", total)
 	}
 	return out
 }
@@ -445,16 +571,11 @@ func (t *Table) setup(pack string, x, y float64) ([]int64, error) {
 	var ids []int64
 	switch pack {
 	case "cards", "cards-jokers":
-		var cs []Card
-		for _, s := range []string{"S", "H", "D", "C"} {
-			for _, r := range []string{"A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"} {
-				cs = append(cs, Card{Face: "std:" + r + s, Back: "std:back:1"})
-			}
-		}
+		jokers := 0
 		if pack == "cards-jokers" {
-			cs = append(cs, Card{Face: "std:JK1", Back: "std:back:1"}, Card{Face: "std:JK2", Back: "std:back:1"})
+			jokers = 2
 		}
-		shuffleCards(cs)
+		cs := deckOf(allRanks, 1, jokers, backFor(t.backNext))
 		ids = append(ids, t.add(&Obj{Kind: "deck", X: x, Y: y, Cards: cs, Text: "the deck"}).ID)
 	case "checkers":
 		ids = t.checkers(x, y)
@@ -472,7 +593,14 @@ func (t *Table) setup(pack string, x, y float64) ([]int64, error) {
 			}
 		}
 	default:
-		return nil, fmt.Errorf("unknown set %q", pack)
+		g, ok := gameSets[pack]
+		if !ok {
+			return nil, fmt.Errorf("unknown set %q", pack)
+		}
+		ids = g.set(t, x, y)
+	}
+	if !slices.Contains(t.Games, pack) {
+		t.Games = append(t.Games, pack)
 	}
 	return ids, nil
 }
@@ -513,8 +641,49 @@ func (s *Store) initTables() error {
 		}
 		return nil
 	}
-	_, err := s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id IN (SELECT room_id FROM tables)`)
-	return err
+	if _, err := s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id IN (SELECT room_id FROM tables)`); err != nil {
+		return err
+	}
+	return s.tablesOffOnce()
+}
+
+// tablesOffOnce: tables are something a room has added, not part of every
+// room. Once (the owner's decision, 2026-11-29), the tables on the rooms
+// there were are taken off and what was on them deleted; tables added later
+// are never touched by this.
+func (s *Store) tablesOffOnce() error {
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS done_once (name TEXT PRIMARY KEY, at INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	const name = "tables-off-2026-11-29"
+	var n int
+	if s.db.QueryRow(`SELECT COUNT(*) FROM done_once WHERE name = ?`, name).Scan(&n) == nil && n > 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var removed int64
+	if r, err := tx.Exec(`UPDATE rooms SET has_table = 0 WHERE has_table = 1`); err == nil {
+		removed, _ = r.RowsAffected()
+	} else {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM tables`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO done_once (name, at) VALUES (?, ?)`, name, time.Now().Unix()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if removed > 0 {
+		log.Printf("tables: took the tables off %d rooms (rooms get a table only when one is added)", removed)
+	}
+	return nil
 }
 
 func (s *Store) hasTable(room int64) bool {
@@ -566,6 +735,17 @@ func (s *Store) saveTable(t *Table) error {
 	b, err := json.Marshal(t)
 	if err != nil {
 		return err
+	}
+	// A very big table keeps fewer moves to undo, so saving stays quick.
+	for len(b) > 4<<20 && len(t.Undo)+len(t.Redo) > 0 {
+		if len(t.Redo) > 0 {
+			t.Redo = t.Redo[1:]
+		} else {
+			t.Undo = t.Undo[1:]
+		}
+		if b, err = json.Marshal(t); err != nil {
+			return err
+		}
 	}
 	_, err = s.db.Exec(`INSERT OR REPLACE INTO tables (room_id, state, updated) VALUES (?, ?, ?)`, t.Room, string(b), time.Now().Unix())
 	return err
@@ -629,7 +809,8 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 			h.tb.at[room] = map[*client]bool{}
 		}
 		h.tb.at[room][c] = true
-		c.send <- encode(map[string]any{"type": "table", "room_id": room, "objs": t.views(m.ID), "hands": t.hands(), "players": h.players(room)})
+		t.chipsSeen = h.chipsView(t)
+		c.send <- encode(withState(t, map[string]any{"type": "table", "room_id": room, "objs": t.views(m.ID), "hands": t.hands(), "players": h.players(room)}))
 		h.tablePlayers(room)
 	case "table-close":
 		h.leaveTable(c, room)
@@ -667,8 +848,63 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 			}
 			c.send <- encode(map[string]any{"type": "table-pack", "room_id": room, "pack": t.export(op.Text)})
 			return
-		case "undo":
-			say, err := t.undoLast(m)
+		case "nudge": // remind the player whose turn it is
+			who := t.whoseTurn()
+			if who == 0 || who == m.ID {
+				return
+			}
+			msg := encode(map[string]any{"type": "table-nudge", "room_id": room, "by": m.ID})
+			for o := range h.tb.at[room] {
+				if o.who().ID == who {
+					select {
+					case o.send <- msg:
+					default:
+					}
+				}
+			}
+			return
+		}
+		if seatOps[op.Op] {
+			name := func(id int64) string {
+				if mm, ok := h.store.ByID(id); ok {
+					return mm.Name
+				}
+				return "?"
+			}
+			say, err := t.seatOp(m, op, runs, name)
+			if err != nil {
+				fail(err)
+				return
+			}
+			var clocks []int64
+			if op.Op == "turn-end" || op.Op == "turn-set" {
+				clocks = t.clocksFollow()
+			}
+			h.tableUpdate(room, t, clocks, nil, say, op.Op, m.ID)
+			h.tableDirty(room)
+			return
+		}
+		if chipOps[op.Op] {
+			say, err := h.chipsOp(t, m, op, runs)
+			if err != nil {
+				fail(err)
+				return
+			}
+			h.tableUpdate(room, t, nil, nil, say, op.Op, m.ID)
+			h.tableDirty(room)
+			return
+		}
+		if err := t.mayMove(m, runs); err != nil {
+			fail(err)
+			return
+		}
+		switch op.Op {
+		case "undo", "redo":
+			undo := t.undoLast
+			if op.Op == "redo" {
+				undo = t.redoLast
+			}
+			say, err := undo(m)
 			if err != nil {
 				fail(err)
 				return
@@ -688,7 +924,7 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 			}
 			return
 		}
-		h.tableUpdate(room, t, changed, removed, say, op.Op)
+		h.tableUpdate(room, t, changed, removed, say, op.Op, m.ID)
 		h.tableDirty(room)
 	}
 }
@@ -704,9 +940,10 @@ func (h *Hub) tableDirty(room int64) {
 
 // tableAll sends everyone at the table all of it again (after an undo).
 func (h *Hub) tableAll(room int64, t *Table, say string) {
+	t.chipsSeen = h.chipsView(t)
 	hands := t.hands()
 	for c := range h.tb.at[room] {
-		msg := encode(map[string]any{"type": "table", "room_id": room, "objs": t.views(c.who().ID), "hands": hands, "players": h.players(room), "say": say, "keep": true})
+		msg := encode(withState(t, map[string]any{"type": "table", "room_id": room, "objs": t.views(c.who().ID), "hands": hands, "players": h.players(room), "say": say, "keep": true}))
 		select {
 		case c.send <- msg:
 		default:
@@ -715,7 +952,8 @@ func (h *Hub) tableAll(room int64, t *Table, say string) {
 }
 
 // tableUpdate sends everyone at the table what changed, as they may see it.
-func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say, op string) {
+func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say, op string, by int64) {
+	t.chipsSeen = h.chipsView(t)
 	hands := t.hands()
 	for c := range h.tb.at[room] {
 		viewer := c.who().ID
@@ -733,7 +971,7 @@ func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say, o
 				gone = append(gone, id) // went into someone else's hand
 			}
 		}
-		msg := encode(map[string]any{"type": "table-update", "room_id": room, "objs": views, "removed": gone, "hands": hands, "say": say, "op": op})
+		msg := encode(withState(t, map[string]any{"type": "table-update", "room_id": room, "objs": views, "removed": gone, "hands": hands, "say": say, "op": op, "by": by}))
 		select {
 		case c.send <- msg:
 		default:

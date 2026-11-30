@@ -43,6 +43,12 @@ func (s *Store) initMembers() error {
 	if err := s.initMicQueue(); err != nil {
 		return err
 	}
+	if err := s.initWallets(); err != nil {
+		return err
+	}
+	if err := s.initPacks(); err != nil {
+		return err
+	}
 	if err := s.initTables(); err != nil {
 		return err
 	}

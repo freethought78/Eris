@@ -267,8 +267,37 @@ function createWindow() {
         overrideBrowserWindowOptions: { width: 960, height: 560, backgroundColor: '#000000', autoHideMenuBar: true, icon: path.join(__dirname, '..', 'build', 'icon.png') },
       }
     }
+    // The room's table in a window of its own (Table.svelte, TableWindow.svelte):
+    // this same app, showing only that table.
+    const own = win.webContents.getURL().split('#')[0]
+    if (frameName.startsWith('eris-table-') && url.split('#')[0] === own && url.includes('#table?')) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 1280, height: 860, backgroundColor: '#1e5a3c', autoHideMenuBar: true, title: 'Table - Eris',
+          icon: path.join(__dirname, '..', 'build', 'icon.png'),
+          webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+        },
+      }
+    }
     if (/^https?:\/\//.test(url)) shell.openExternal(url)
     return { action: 'deny' }
+  })
+  // Windows Eris opens itself go nowhere else, and open links in the browser.
+  win.webContents.on('did-create-window', (child) => {
+    child.setMenuBarVisibility(false)
+    child.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//.test(url)) shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    child.webContents.on('will-navigate', (e, url) => {
+      if (!url.startsWith('file://')) {
+        e.preventDefault()
+        if (/^https?:\/\//.test(url)) shell.openExternal(url)
+      }
+    })
+    child.webContents.on('console-message', (e) => appLog.write(`[${e.level}] (table window) ${e.message}\n`))
+    child.webContents.on('render-process-gone', (e, d) => appLog.write(`[main] window's page gone: ${d.reason}\n`))
   })
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('file://')) {
@@ -412,6 +441,17 @@ ipcMain.handle('upload', async (_e, { url, token, type, data }) => {
 })
 
 // Saving a file from a message: asks where (the usual save dialog).
+require('./arcade').setup()
+
+// Screenshots for automated checks only (ERIS_SHOTS: the folder they go in).
+ipcMain.handle('test-shot', async (_e, name) => {
+  const dir = process.env.ERIS_SHOTS
+  if (!dir || !process.env.ERIS_FAKE_MEDIA || !win || !/^[a-z0-9-]+$/.test(String(name))) return false
+  const img = await win.webContents.capturePage()
+  fs.writeFileSync(path.join(dir, name + '.png'), img.toPNG())
+  return true
+})
+
 ipcMain.handle('download', (_e, url) => {
   if (win && !win.isDestroyed() && /^https:\/\//.test(url)) win.webContents.downloadURL(url)
 })

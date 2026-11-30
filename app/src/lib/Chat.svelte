@@ -1,6 +1,8 @@
 <script module>
   const drafts = new Map() // server#room -> unsent text
   const tableOpen = new Map() // server#room -> the table is shown (while the app runs)
+  const tableWindows = new Map() // server#room -> when its own window last said it's open
+  const tableChannel = new BroadcastChannel('eris-tables')
 </script>
 
 <script>
@@ -18,6 +20,7 @@
   import Avatar from './Avatar.svelte'
   import Table from './Table.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
+  import { keepPack } from './packstore.js'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
 
@@ -38,6 +41,61 @@
     showTable = !showTable
     tableOpen.set(conn.entry.address + '#' + room.id, showTable)
   }
+  // A game pack attached to a message, kept in your own games (packstore.js).
+  async function keepGame(f) {
+    try {
+      const pack = await (await fetch(conn.fileUrl(f.id))).json()
+      if (!Array.isArray(pack?.items)) throw new Error("it isn't an Eris game pack")
+      pack.name ||= f.name.replace(/\.eris-game\.json$/i, '')
+      await keepPack(pack)
+      alert(`${pack.name} is in your own games now (a table's + Add, Set out a game).`)
+    } catch (err) {
+      alert(`That game pack couldn't be kept: ${err.message || err}`)
+    }
+  }
+
+  // The table in a window of its own (TableWindow.svelte): as big as you like.
+  // While it's open the room says so; closing it brings the table back here.
+  let tableKey = $derived(conn.entry.address + '#' + room.id)
+  let poppedTable = $state(false)
+  // The window is a separate page (opened without a link back), so the two
+  // talk over a channel: it says it's open every second, and when it closes;
+  // we can ask it to show itself or close.
+  const winName = () => 'eris-table-' + tableKey.replace(/[^a-z0-9]/gi, '-')
+  function popTable() {
+    if (tableWindows.get(tableKey) > Date.now() - 2500) return tableChannel.postMessage({ to: tableKey, do: 'focus' })
+    const url = location.href.split('#')[0] + '#table?' + new URLSearchParams({ a: conn.entry.address, r: String(room.id) })
+    window.open(url, winName(), 'noopener')
+    tableWindows.set(tableKey, Date.now())
+    poppedTable = true
+    showTable = true
+    tableOpen.set(tableKey, true)
+  }
+  function tableBack() {
+    tableChannel.postMessage({ to: tableKey, do: 'close' })
+    tableWindows.delete(tableKey)
+    poppedTable = false
+  }
+  $effect(() => {
+    const key = tableKey
+    const hear = (e) => {
+      if (e.data?.from !== key) return
+      if (e.data.open) tableWindows.set(key, Date.now())
+      else tableWindows.delete(key)
+      poppedTable = tableWindows.has(key)
+    }
+    tableChannel.addEventListener('message', hear)
+    // Gone quiet (closed, or it crashed): the table comes back here.
+    const t = setInterval(() => {
+      if (tableWindows.has(key) && tableWindows.get(key) < Date.now() - 6000) tableWindows.delete(key)
+      poppedTable = tableWindows.has(key)
+    }, 1000)
+    poppedTable = tableWindows.has(key)
+    return () => {
+      tableChannel.removeEventListener('message', hear)
+      clearInterval(t)
+    }
+  })
   let title = $derived(dm ? '@' + conn.roomName(room) : '#' + room.name)
 
   let text = $state('')
@@ -627,6 +685,7 @@
     {#if dm}<span class="muted">direct messages: only the two of you</span>{:else if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
     <span class="grow"></span>
     {#if room.access && room.table}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>
+      <button class="tablebtn" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>
     {:else if room.access && !dm && canChangeRoom}<button class="addtable" onclick={() => conn.send({ type: 'table-add', room_id: room.id })} title="Put a table in this room: cards, dice and tokens to play with together (you can take it away again)">＋ Table</button>{/if}
     {#if conn.voiceOn && room.access}
       {#if voice.isIn(conn, room.id)}
@@ -698,7 +757,13 @@
       {/if}
     </div>
   {:else}
-    {#if showTable}
+    {#if showTable && poppedTable}
+      <div class="tableaway">
+        <p>The table is open in its own window.</p>
+        <button onclick={() => tableChannel.postMessage({ to: tableKey, do: 'focus' })}>Show that window</button>
+        <button onclick={tableBack}>Bring it back here</button>
+      </div>
+    {:else if showTable}
       <Table {conn} {room} />
     {:else}
     <div class="messages" bind:this={list} onscroll={scrolled}>
@@ -763,6 +828,11 @@
               <div class="file">
                 <span class="icon">📄</span>
                 <div><div class="fname">{f.name}</div><div class="muted small">{size(f.size)}</div></div>
+                {#if /\.eris-game\.json$/i.test(f.name)}
+                  <!-- A game pack: set out on this room's table, or kept in your own games (Table.svelte). -->
+                  {#if room.table && room.access}<button title="Set it out on this room's table" onclick={() => { showTable = true; tableOpen.set(tableKey, true); setTimeout(() => window.dispatchEvent(new CustomEvent('eris-table-pack', { detail: { room: room.id, url: conn.fileUrl(f.id) } })), 600) }}>Set out on the table</button>{/if}
+                  <button title="Keep it in your own games, for any table" onclick={() => keepGame(f)}>Add to my games</button>
+                {/if}
                 <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button>
               </div>
             {/if}
@@ -842,6 +912,7 @@
   .invoice { color: var(--good); font-size: 12px; font-weight: 600; }
   .joinvoice { padding: 4px 12px; font-size: 13px; }
   .tablebtn { padding: 4px 12px; font-size: 13px; }
+  .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .tablebtn.on { border-color: var(--focus); }
   .cards { display: grid; gap: 6px; padding: 10px 18px 0; }
   .card { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }

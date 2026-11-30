@@ -10,6 +10,7 @@
   import ServerPanel from './ServerPanel.svelte'
   import RolesPanel from './RolesPanel.svelte'
   import BansPanel from './BansPanel.svelte'
+  import WalletPanel from './WalletPanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
   import { playMode, setPlayMode } from './stream.svelte.js'
@@ -31,6 +32,7 @@
     ...(owner && !isBrowser ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
     ...(conn?.can('ban') ? [['bans', 'Bans']] : []),
+    ...(conn ? [['chips', 'Chips']] : []),
     ['about', 'About Eris'],
   ])
 
@@ -55,6 +57,8 @@
       <DeviceSettings />
     {:else if current === 'bans' && conn}
       <BansPanel {conn} />
+    {:else if current === 'chips' && conn}
+      <WalletPanel {conn} />
     {:else if current === 'roles' && conn}
       <RolesPanel {conn} />
     {:else if current === 'stream'}

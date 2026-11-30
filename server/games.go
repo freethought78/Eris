@@ -85,20 +85,23 @@ type Pack struct {
 }
 
 type PackItem struct {
-	Kind   string  `json:"kind"`
-	X      float64 `json:"x"`
-	Y      float64 `json:"y"`
-	R      float64 `json:"r,omitempty"`
-	Locked bool    `json:"locked,omitempty"`
-	Face   string  `json:"face,omitempty"`
-	Back   string  `json:"back,omitempty"`
-	Up     bool    `json:"up,omitempty"`
-	Cards  []Card  `json:"cards,omitempty"`
-	Sides  int     `json:"sides,omitempty"`
-	Value  int     `json:"value,omitempty"`
-	Size   float64 `json:"size,omitempty"`
-	Color  string  `json:"color,omitempty"`
-	Text   string  `json:"text,omitempty"`
+	Kind   string     `json:"kind"`
+	X      float64    `json:"x"`
+	Y      float64    `json:"y"`
+	R      float64    `json:"r,omitempty"`
+	Locked bool       `json:"locked,omitempty"`
+	Face   string     `json:"face,omitempty"`
+	Back   string     `json:"back,omitempty"`
+	Up     bool       `json:"up,omitempty"`
+	Cards  []Card     `json:"cards,omitempty"`
+	Sides  int        `json:"sides,omitempty"`
+	Value  int        `json:"value,omitempty"`
+	Size   float64    `json:"size,omitempty"`
+	Color  string     `json:"color,omitempty"`
+	Text   string     `json:"text,omitempty"`
+	Board  *BoardSpec `json:"board,omitempty"` // a board of the pack's own (with its picture, if any)
+	Alt    string     `json:"alt,omitempty"`
+	Ink    string     `json:"ink,omitempty"`
 }
 
 const maxPackItems, maxPackCards = 400, 1000
@@ -106,7 +109,7 @@ const maxPackItems, maxPackCards = 400, 1000
 // cardName keeps a card's side to what the app draws itself (no addresses).
 func cardName(s string) string {
 	s = trimRunes(strings.TrimSpace(s), 300)
-	if s == "" || strings.HasPrefix(s, "std:") || strings.HasPrefix(s, "text:") {
+	if s == "" || strings.HasPrefix(s, "std:") || strings.HasPrefix(s, "text:") || strings.HasPrefix(s, "dom:") || strings.HasPrefix(s, "mj:") || strings.HasPrefix(s, "pp:") || imgRef.MatchString(s) {
 		return s
 	}
 	return "text:" + s
@@ -164,9 +167,19 @@ func (t *Table) setPack(p Pack, x, y float64) ([]int64, error) {
 				o.Value = 1 + rnd(o.Sides)
 			}
 		case "board":
-			o.Sides = min(max(it.Sides, 2), 20)
-			o.Size = min(max(it.Size, 20), 200)
-		case "token", "note", "piece":
+			if it.Board != nil {
+				o.Board = cleanBoard(it.Board)
+			} else {
+				o.Sides = min(max(it.Sides, 2), 20)
+				o.Size = min(max(it.Size, 20), 200)
+			}
+		case "piece":
+			o.Size = min(max(it.Size, 0), 200)
+			o.Alt, o.Ink = colorOf(it.Alt), colorOf(it.Ink)
+			if imgRef.MatchString(it.Text) {
+				o.Text = it.Text
+			}
+		case "token", "note":
 		default:
 			continue // something this version doesn't know
 		}
@@ -197,8 +210,12 @@ func (t *Table) export(name string) Pack {
 		if o.Owner != 0 {
 			continue
 		}
-		p.Items = append(p.Items, PackItem{Kind: o.Kind, X: o.X - cx, Y: o.Y - cy, R: o.R, Locked: o.Locked, Face: o.Face, Back: o.Back, Up: o.Up,
-			Cards: o.Cards, Sides: o.Sides, Value: o.Value, Size: o.Size, Color: o.Color, Text: o.Text})
+		it := PackItem{Kind: o.Kind, X: o.X - cx, Y: o.Y - cy, R: o.R, Locked: o.Locked, Face: o.Face, Back: o.Back, Up: o.Up,
+			Cards: o.Cards, Sides: o.Sides, Value: o.Value, Size: o.Size, Color: o.Color, Text: o.Text, Board: o.Board, Alt: o.Alt, Ink: o.Ink}
+		if o.Kind == "bag" && o.Holds != nil { // a bag: set out as its piece
+			it = PackItem{Kind: "piece", X: o.X - cx, Y: o.Y - cy, Size: o.Holds.Size, Color: o.Holds.Color, Text: o.Holds.Text, Alt: o.Holds.Alt, Ink: o.Holds.Ink}
+		}
+		p.Items = append(p.Items, it)
 	}
 	return p
 }
@@ -217,20 +234,21 @@ func (t *Table) sorted() []*Obj {
 	return out
 }
 
-// --- Undo ---
+// --- Undo and redo ---
 
-// A snapshot is the table before a move, kept (not saved) so the move can
-// be undone; the last 30 are kept. A drag is one move however many steps it
-// sends.
+// A snapshot is the table before a move, so the move can be undone (and,
+// once undone, redone). The last 30 are kept, saved with the table, so they
+// survive the server restarting and everyone leaving the table. A drag is
+// one move however many steps it sends. A new move ends what could be redone.
 type snapshot struct {
-	objs   []byte
-	nextID int64
-	nextZ  int64
-	by     int64
-	name   string
-	what   string
-	ids    string
-	at     time.Time
+	Objs   json.RawMessage `json:"objs"`
+	NextID int64           `json:"next_id"`
+	NextZ  int64           `json:"next_z"`
+	By     int64           `json:"by"`
+	Name   string          `json:"name"`
+	What   string          `json:"what"`
+	IDs    string          `json:"ids"`
+	At     time.Time       `json:"at"`
 }
 
 const undoKeep = 30
@@ -240,52 +258,117 @@ var undoNames = map[string]string{"move": "move", "flip": "flip", "rotate": "tur
 	"hand": "card into their hand", "play": "card played", "gather": "gather", "add": "addition", "setup": "set out", "pack": "game pack",
 	"clear": "reset"}
 
+// now: the table as a snapshot (who and what are filled in by the caller).
+func (t *Table) now() (snapshot, error) {
+	b, err := json.Marshal(t.Objs)
+	return snapshot{Objs: b, NextID: t.NextID, NextZ: t.NextZ, At: time.Now()}, err
+}
+
+func (t *Table) restore(s snapshot) error {
+	objs := map[int64]*Obj{}
+	if err := json.Unmarshal(s.Objs, &objs); err != nil {
+		return err
+	}
+	t.Objs, t.NextID, t.NextZ = objs, max(t.NextID, s.NextID), max(t.NextZ, s.NextZ)
+	return nil
+}
+
+func keepLast(l []snapshot) []snapshot {
+	if len(l) > undoKeep {
+		return l[len(l)-undoKeep:]
+	}
+	return l
+}
+
 // snap notes the table before op, unless it's the same drag as the last
 // one; it says whether it noted it.
 func (t *Table) snap(by Member, op Op) bool {
 	ids := fmt.Sprint(op.IDs, op.ID)
-	if n := len(t.undo); n > 0 && op.Op == "move" {
-		last := t.undo[n-1]
-		if last.what == "move" && last.by == by.ID && last.ids == ids && time.Since(last.at) < 3*time.Second && !op.On {
-			t.undo[n-1].at = time.Now()
+	if n := len(t.Undo); n > 0 && op.Op == "move" {
+		last := t.Undo[n-1]
+		if last.What == "move" && last.By == by.ID && last.IDs == ids && time.Since(last.At) < 3*time.Second && !op.On {
+			t.Undo[n-1].At = time.Now()
 			return false
 		}
 	}
-	b, err := json.Marshal(t.Objs)
+	s, err := t.now()
 	if err != nil {
 		return false
 	}
-	t.undo = append(t.undo, snapshot{objs: b, nextID: t.NextID, nextZ: t.NextZ, by: by.ID, name: by.Name, what: op.Op, ids: ids, at: time.Now()})
-	if len(t.undo) > undoKeep {
-		t.undo = t.undo[len(t.undo)-undoKeep:]
-	}
+	s.By, s.Name, s.What, s.IDs = by.ID, by.Name, op.Op, ids
+	t.Undo = keepLast(append(t.Undo, s))
+	t.redoSaved = t.Redo
+	t.Redo = nil // a new move: nothing to redo
 	return true
 }
 
 // unsnap forgets the last snapshot (the move failed, or changed nothing).
 func (t *Table) unsnap() {
-	if n := len(t.undo); n > 0 {
-		t.undo = t.undo[:n-1]
+	if n := len(t.Undo); n > 0 {
+		t.Undo = t.Undo[:n-1]
+		t.Redo, t.redoSaved = t.redoSaved, nil
 	}
 }
 
-// undoLast puts the table back as it was before the last move. It says what
-// was undone.
+// undoLast puts the table back as it was before the last move, keeping the
+// present for redo. It says what was undone.
 func (t *Table) undoLast(by Member) (string, error) {
-	n := len(t.undo)
+	n := len(t.Undo)
 	if n == 0 {
 		return "", errors.New("nothing to undo")
 	}
-	s := t.undo[n-1]
-	objs := map[int64]*Obj{}
-	if err := json.Unmarshal(s.objs, &objs); err != nil {
+	s := t.Undo[n-1]
+	cur, err := t.now()
+	if err != nil {
 		return "", err
 	}
-	t.undo = t.undo[:n-1]
-	t.Objs, t.NextID, t.NextZ = objs, s.nextID, max(t.NextZ, s.nextZ)
-	whose := s.name + "'s"
-	if s.by == by.ID {
+	if err := t.restore(s); err != nil {
+		return "", err
+	}
+	cur.By, cur.Name, cur.What, cur.IDs = s.By, s.Name, s.What, s.IDs
+	t.Undo = t.Undo[:n-1]
+	t.Redo = keepLast(append(t.Redo, cur))
+	whose := s.Name + "'s"
+	if s.By == by.ID {
 		whose = "their"
 	}
-	return fmt.Sprintf("%s undid %s %s", by.Name, whose, undoNames[s.what]), nil
+	return fmt.Sprintf("%s undid %s %s", by.Name, whose, undoNames[s.What]), nil
+}
+
+// redoLast makes the last undone move again.
+func (t *Table) redoLast(by Member) (string, error) {
+	n := len(t.Redo)
+	if n == 0 {
+		return "", errors.New("nothing to redo")
+	}
+	s := t.Redo[n-1]
+	cur, err := t.now()
+	if err != nil {
+		return "", err
+	}
+	if err := t.restore(s); err != nil {
+		return "", err
+	}
+	cur.By, cur.Name, cur.What, cur.IDs = s.By, s.Name, s.What, s.IDs
+	t.Redo = t.Redo[:n-1]
+	t.Undo = keepLast(append(t.Undo, cur))
+	whose := s.Name + "'s"
+	if s.By == by.ID {
+		whose = "their"
+	}
+	return fmt.Sprintf("%s redid %s %s", by.Name, whose, undoNames[s.What]), nil
+}
+
+// cleanBoard keeps a pack's board to sensible sizes and its own pictures.
+func cleanBoard(b *BoardSpec) *BoardSpec {
+	c := *b
+	c.W, c.H = min(max(c.W, 40), 4000), min(max(c.H, 40), 4000)
+	c.Fill, c.Frame = colorOf(c.Fill), colorOf(c.Frame)
+	if c.Img != "" && !imgRef.MatchString(c.Img) {
+		c.Img = ""
+	}
+	if len(c.Cells)+len(c.Lines)+len(c.Spots)+len(c.Labels) > 5000 || len(c.Snaps) > 5000 {
+		return &BoardSpec{W: c.W, H: c.H, Fill: c.Fill, Img: c.Img}
+	}
+	return &c
 }

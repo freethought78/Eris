@@ -542,6 +542,32 @@ class Voice {
     return out
   }
 
+  // connecting: while a call is still connecting, what its connections have
+  // tried (diag.svelte.js, read from a timer, never from the join itself):
+  // each route's state, the checks sent and answered, and the public
+  // addresses involved (home-network and hidden ones left out).
+  async connecting() {
+    const pcm = this.#room?.engine?.pcManager
+    if (!pcm) return null
+    const pub = (c) => {
+      const a = c?.address || c?.ip || ''
+      if (!a || a.endsWith('.local') || /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|fc|fd|fe80|::1)/i.test(a)) return `${c?.candidateType || '?'}/${c?.protocol || '?'}`
+      return `${c.candidateType}/${c.protocol} ${a}:${c.port}`
+    }
+    const read = async (name, t) => {
+      const rep = await t?.getStats?.()
+      if (!rep) return null
+      const out = { pc: name, pairs: [] }
+      rep.forEach((s) => {
+        if (s.type === 'transport') Object.assign(out, { ice: s.iceState, dtls: s.dtlsState })
+        if (s.type === 'candidate-pair') out.pairs.push({ state: s.state, sent: s.requestsSent, answered: s.responsesReceived, local: pub(rep.get(s.localCandidateId)), remote: pub(rep.get(s.remoteCandidateId)) })
+      })
+      out.pairs = out.pairs.slice(0, 12)
+      return out
+    }
+    return (await Promise.all([read('publisher', pcm.publisher), read('subscriber', pcm.subscriber)])).filter(Boolean)
+  }
+
   // #levelOf: a voice's loudness. The engine's own figures stay at 0 here
   // (our voices play through our audio engine, not the browser's), so the
   // speaking light's measure is used: now, and the loudest since last time.
@@ -765,13 +791,33 @@ class Voice {
   }
 
   async #applyMic() {
-    try {
-      await this.#room?.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened && !this.held)
-      await this.#applyNoise()
-    } catch (err) {
-      this.error = `Your microphone couldn't be used (${err.message || err}).`
+    const want = () => !this.muted && !this.deafened && !this.held
+    // When a call that takes turns gives you the floor, the server hands
+    // your microphone back at the same moment: if it hasn't yet, try again
+    // for a few seconds before saying anything.
+    for (let tries = 0; ; tries++) {
+      try {
+        await this.#room?.localParticipant.setMicrophoneEnabled(want())
+        await this.#applyNoise()
+        break
+      } catch (err) {
+        if (want() && tries < 8 && /permission/i.test(String(err?.message || err))) {
+          await new Promise((r) => setTimeout(r, 500))
+          continue
+        }
+        this.error = `Your microphone couldn't be used (${err.message || err}).`
+        break
+      }
     }
     this.#refresh()
+  }
+
+  // micAllowed: whether the server lets us send our microphone in this call
+  // (a call that takes turns takes it away until we're up). For tests.
+  micAllowed() {
+    const p = this.#room?.localParticipant.permissions
+    if (!p) return true
+    return p.canPublish !== false && (!p.canPublishSources?.length || p.canPublishSources.includes(2)) // 2: the microphone
   }
 
   #applyDeafen() {

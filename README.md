@@ -192,12 +192,13 @@ link, and you join as a new member.
 - Click someone's name under the room to change how loud they are, from silent to 300%
   (just for you; a limiter keeps loud moments from crackling).
 - **Moving people:** those allowed to (the **Move members** permission) can drag someone
-  in a call onto another room, and they go to that room's call, with a note saying who
-  moved them. Only the owner moves administrators, and nobody is moved into a room they
-  couldn't join themselves.
+  in a call onto another room, or right-click them, *Move to...*: they go to that room's
+  call, with a note saying who moved them (a share they had going ends). Only the owner
+  moves administrators, and nobody is moved into a room they couldn't join themselves.
 - **Taking turns** (✋ next to a room's name): a room's owner can make its call take turns
   (its ⚙, *Its call takes turns*). Press **✋ Raise** above the voice buttons to get in
-  line; only the first in line can speak (everyone else's microphone stays closed), and
+  line; only the first in line can speak (everyone else's microphone stays closed, by the
+  server as well as the app), and
   **Done** passes the turn on. Those who run the room can always speak, press **Next** to
   pass the turn on, and click someone's ✋ under the room to take them out of the line.
   Leaving the call takes you out of the line.
@@ -233,7 +234,9 @@ link, and you join as a new member.
   updates*, *Restart* and *Stop*.
 - **About Eris:** your version and updates, and **diagnostics**: Eris sends the owner of each
   server you're on what helps them fix problems (this app's log, connection stats while in
-  voice, Play Together sessions' logs; never your messages), kept for 3 days. You can turn
+  voice and, when a call won't connect, the routes it tried and the public addresses
+  involved, never home-network ones; Play Together sessions' logs; never your messages),
+  kept for 3 days. You can turn
   it off there.
 
 ## Hosting your own server
@@ -310,46 +313,95 @@ default), the largest file allowed (100 MB) and the total space for files (10 GB
 logs (its own, LiveKit's and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 
-## The table: cards, dice and board games
+## The table: board games, cards and tiles
 
-A room can have a table for board and card games. Its owner (or anyone who manages tables)
-puts one in with **＋ Table** at the top of the room; then everyone presses **🎲 Table** to
-see it (the message box stays below it, to talk while playing). Everyone in the room can play
-on it, and it's kept, so a game can carry on another night. The table doesn't know any
-game's rules: you play by the rules you agree on, as at a real table.
+A room can have a table for board, card and tile games. Its owner (or anyone who manages
+tables) puts one in with **＋ Table** at the top of the room; then everyone presses
+**🎲 Table** to see it (the message box stays below it, to talk while playing), or **⧉** to
+open it in a window of its own, as big as you like (closing that window brings it back).
+Rooms have no table until one is added. Everyone in the room can play on it, and it's kept,
+so a game can carry on another night. The table doesn't enforce any game's rules: you play
+by the rules, as at a real table.
 
-- **Setting out:** **+ Add** (or right-click the table) sets out a deck of cards (with or
-  without jokers), dice and tokens, **checkers** or **chess**, or adds a single die, a
-  token or a note.
-- **Boards and pieces:** a board comes locked in place (drag on it to look around;
-  right-click it to unlock and move it). Pieces dropped on a board land in the middle of
-  a square. Right-click a checkers piece to crown it, or any piece to mark it.
-- **Undo:** **Undo** at the top (or Ctrl+Z) takes back the last move, whoever made it,
-  and everyone sees who undid what; the last 30 moves can be undone (resetting the table
-  too), until the table is closed by everyone.
-- **Game packs:** **+ Add**, *Load a game pack...* sets out a game from a file (a
-  `.eris-game.json`). The room's owner (and those who manage tables) can save what's on
-  the table as one, with *Save the table as a game pack...*, to share with friends or set
-  out another night; it includes the decks' cards and face-down cards, but not anyone's
-  hand. Cards in a pack can be the built-in deck's or say anything in words.
+- **Setting out a game:** **+ Add** (or right-click the table), *Set out a game...*:
+  - **Classics:** Go (9, 13 or 19 lines), Reversi, Backgammon, Nine and Twelve Men's
+    Morris, Mancala.
+  - **Race games:** Chinese Checkers (2, or up to 6), Ludo, Snakes and Ladders.
+  - **The chess family:** Chess, Shogi, Xiangqi, and the Viking games Hnefatafl and Tablut.
+  - **Quick games:** Four in a Row, Gomoku, Tic-tac-toe, Checkers, and International,
+    Russian, Italian and Turkish draughts.
+  - **Cards and tiles:** a deck (with or without jokers; pick its back's colour), Poker,
+    the Euchre, 32-card, Pinochle and Canasta decks, Dominoes (double six or nine),
+    Mahjong, and the piecepack (a public-domain set for 100+ games).
+- **Rules:** **📖 Rules** shows the rules of the games on the table (written for Eris:
+  short for simple games, fuller where a game needs it). For card games, the deck's menu
+  and the Rules panel link to pagat.com, with the rules of hundreds of card games.
+- **Seats and turns:** a game suggests a number of seats; sit in any free one (**Sit
+  here**, or **+** for another seat), and the table turns so your seat is at the bottom.
+  Turns go round the seats: **End my turn** passes it on (it glows once you've moved), a
+  sound tells you when it's your turn, and others can **Nudge** you. **Turns: free / strict**
+  at the top: strict means only the player whose turn it is moves things.
+- **Boards and pieces:** boards come locked in place (drag on them to look around;
+  right-click one to unlock and move it, or for the table's own menu). Pieces dropped on a
+  board land on its squares or points. Pieces come out of **bags**: drag one out of the
+  bag, or double-click it; drop pieces on a bag to put them back. Reversi's discs flip
+  (double-click or F). Mancala's pits count their seeds. Right-click a piece to crown or
+  mark it.
+- **Counters, scores, a clock:** *+ Add* has a counter (double-click: +1; right-click for
+  more), a score sheet for the people sitting at the table, and a chess clock (minutes
+  each; it follows the turns, or double-click it to pass).
+- **Chips (play money):** *+ Add*, *Chips...*: the table's own chips (a starting stack for
+  everyone, gone with the table; whether players may go back to it is the table's choice),
+  or everyone's server-wide **wallet**. Bet, put the bets in the pot, pay the pot to the
+  winner, give chips. Chips are never bought and never cashed out. Wallets: Settings,
+  **Chips** shows yours; the server's owner chooses how they refill (a daily top-up, a
+  refill when empty, asking an admin, or resetting your own).
+- **Undo and redo:** **Undo** and **Redo** at the top (Ctrl+Z, Ctrl+Y), whoever made the
+  move; everyone sees who undid what. The last 30 moves are kept, even when the server
+  restarts.
+- **Game packs:** games made by players: pictures, rules, the author and licence.
+  - *Set out a game...* lists the server's games (anyone may add one, unless the owner took
+    *Add game packs* away from a role) and your own (kept in your app, for any server).
+  - *Load a game pack from a file* sets out a `.eris-game.json`; one sent in chat has
+    **Set out on the table** and **Add to my games**.
+  - *Save the table as a game pack...* (the room's owner, and those who manage tables): its
+    name, who made it, its licence and rules, then save it as a file, keep it in your games,
+    or add it to the server's. Everything on the table goes in, with its pictures (not
+    anyone's hand).
 - **Moving things:** drag them; drag the table itself to look around, and use the wheel to
   zoom. Shift-click to pick several.
-- **Cards:** double-click to turn one over. Double-click a deck to draw a card into your
-  hand; right-click it to draw onto the table, deal to everyone at the table, shuffle, or
-  gather every card back in. Drag a card onto a deck to put it on top, or onto your hand to
-  take it.
-- **Your hand** is along the bottom: only you see those cards (the server never sends them
-  to anyone else, and shuffles and dice are rolled by the server, so they're fair). Drag a
-  card from your hand onto the table to play it (hold Shift to play it face down).
-- **Dice:** double-click (or R) to roll: the die tumbles and lands on its number, and
-  everyone sees who rolled what.
-- **Keys:** F turn over, R roll, Q and E turn (by the **Turn by** steps at the top: 90° down
-  to 5°), Delete, WASD look around, + and - zoom, C (or **Centre**) to see everything,
-  Ctrl+Z undo.
+- **Cards and tiles:** double-click to turn one over. Double-click a deck (the Mahjong wall,
+  the dominoes boneyard) to draw into your hand; right-click it to draw onto the table,
+  deal, shuffle, gather everything back, put another deck into it, or sort mixed decks out
+  by their backs. Drag a card onto a deck to put it on top, or onto your hand to take it.
+- **Your hand** (your rack) is along the bottom: only you see those cards and tiles (the
+  server never sends them to anyone else, and shuffles and dice are rolled by the server, so
+  they're fair); others see how many you hold. Drag one from your hand onto the table to play
+  it (hold Shift to play it face down).
+- **Dice:** double-click (or R) to roll: the die tumbles and lands on its number; roll
+  several at once for their total.
+- **Keys:** F turn over or flip, R roll, Q and E turn (by the **Turn by** steps), Delete,
+  WASD look around, + and - zoom, C (or **Centre**) to see everything, Ctrl+Z undo, Ctrl+Y
+  redo.
 - **Resetting the table** (right-click it) clears everything for everyone; **Remove the
-  table** takes it out of the room, and adding one again gives a fresh table. The room's
-  owner and those who manage tables can do both.
+  table** takes it out of the room. The room's owner and those who manage tables can do both.
 - You see everyone's pointer moving on the table.
+
+## The Arcade: old console games and browser games
+
+The 🕹 button at the bottom of the rooms list opens the **Arcade**, a window of its own:
+
+- **Games you own:** pick a game file from your PC (NES, SNES, Game Boy, Game Boy Advance,
+  Genesis, Master System, Game Gear, N64, PC Engine, Atari 2600). It plays in EmulatorJS
+  (open source, fetched from its own site). Only load games you own: Eris doesn't provide,
+  download or share games; the file stays on your PC, and others see only the stream.
+  Free homebrew games are a link away (itch.io).
+- **Browser games:** CrazyGames, Poki and itch.io, with many two-player games, open in the
+  same window.
+- **Together:** go live with the Arcade's window; players' controllers come through as
+  controllers (up to 4). For games that only read the keyboard, tick *Controllers press
+  keys*: player 1 is WASD, Space and E; player 2 the arrows, Enter and Shift; players 3 and
+  4 IJKL and the number pad.
 
 ## Playing together
 

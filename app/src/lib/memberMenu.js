@@ -32,6 +32,11 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
     me ? null : { label: 'Mention', onclick: () => window.dispatchEvent(new CustomEvent('eris-mention', { detail: m.name })) },
     { label: 'Copy name', onclick: () => navigator.clipboard.writeText(m.name) },
     canRole || canRemove || canBan || canRoles || canPicture ? 'sep' : null,
+    // Move members (Dev Notes #102): to another room's call, as dragging does.
+    ...(conn.voice[m.id] && conn.can('move')
+      ? conn.roomList.filter((r) => r.access && r.id !== conn.voice[m.id]).slice(0, 10)
+          .map((r) => ({ label: `Move to #${r.name}'s call`, onclick: () => conn.moveMember(m.id, r.id) }))
+      : []),
     canRoles ? { label: 'Roles...', onclick: () => rolesFor(conn, m) } : null,
     canRole && m.role !== 'admin' ? { label: 'Make admin', onclick: () => conn.setRole(m.id, 'admin') } : null,
     canRole && m.role === 'admin' ? { label: 'Make member (not admin)', onclick: () => conn.setRole(m.id, 'member') } : null,

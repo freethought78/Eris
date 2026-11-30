@@ -678,3 +678,194 @@ game can be played without one.
    chess built in, undo, 3D dice.
 3. **Rules modules.**
 4. **The 3D table.**
+
+### 12.8 Planned next (feature requests, discussed 2026-11-29)
+
+Not built yet; some need more talk before they're done. The aim: as much as is reasonable,
+erring on the side of generosity, without burying people in options nobody recognises.
+
+**The table itself**
+
+- **Redo** beside undo (an undone move kept until a new move is made).
+- **Turns:** whose turn it is, **End my turn**, a turn order, passing the turn. The table still
+  doesn't enforce rules; this is a marker everyone sees.
+- **Seats:** each player picks a seat and colour; the table turns to face your seat.
+- **New objects:** private areas on the table (a rack only you see: Mahjong), bags (draw a
+  random tile or piece: the Mahjong wall, the dominoes boneyard), two-sided pieces that flip
+  (Reversi), counters showing a number (Mancala seeds, life totals), a shared score sheet,
+  a whiteboard (drawing games), a chess clock / timer.
+- **Cards:** several decks with different-coloured backs, combined into one and sorted back
+  out by colour (Canasta, Pinochle, Spit); sorting and fanning a hand; looking through a
+  deck when the others allow it; a link to pagat.com's card game rules from a deck's menu
+  and the Rules panel (a link only: its text is its author's).
+- **Dice:** roll several at once, with the total shown.
+- **Games:** save a game under a name to go on another night; reset to this game's start;
+  a history of moves; lock the table to its players (spectators watch, can't move things).
+
+**Chips (play money)**
+
+A ledger kept by the server, per table or room: each player's stack at their seat, bets into
+a pot everyone sees, the winner takes it (or it's split), giving chips; every movement in the
+table's history. The room's owner sets the starting stack and whether players may rebuy to
+it (rebuys shown: "rebought 2x"); admins reset everyone. The same ledger is game money for
+games that use it. Chips are never bought and never cashed out or exchanged for anything (no
+paying to play, no prize: outside gambling laws; no purchases, ever).
+
+**Game packs, version 2**
+
+- One `.erisgame` file (a zip): a description (name, author, licence, version, players), the
+  setup, its pictures (cards, backs, boards, pieces; cleaned up on the server like profile
+  pictures), and its rules (the manual). Data only, no code, until rules modules (12.5).
+- **Where they live:** built in (public domain, or open licences that allow changes and any
+  use: no NC or ND), the server's library (anyone adds; the room's owner or Manage tables
+  removes), your own library on your PC.
+- **Sharing:** a pack attached in chat gets *Set out on the table* and *Add to my games*;
+  the server's library shows in **+ Add**.
+- **Making them:** *Save the table as a game pack* gets name, rules and licence fields;
+  pictures dropped in become cards or boards; a grid tool for board squares or points.
+- **Manuals:** the table remembers which pack set out what; **Rules** at the top shows those
+  games' rules in a side panel (searchable). We write the built-in games' rules ourselves.
+
+**New kinds of board** (pieces snap to them): lines meeting at points (Go, Xiangqi, Janggi),
+lines and points (Nine/Twelve Men's Morris, Alquerque, Fanorona), a cross (Fox and Geese,
+Peg Solitaire), a star of hexagons (Chinese Checkers), a hexagon grid (Hex), tracks of
+spaces (Backgammon and its relatives, Royal Game of Ur, Senet, Ludo/Pachisi, Snakes and
+Ladders, Game of the Goose, The Landlord's Game), pits with seeds (Mancala family).
+
+**Built-in games (traditional or public domain; traditional names, not trademarks)**
+
+- *Square boards:* draughts variants (International, Russian, Italian, Turkish), Shogi, old
+  chess variants (Shatranj), Hnefatafl/Tablut/Brandubh, Halma, Hasami shogi, Reversi (not
+  "Othello"), Tic-tac-toe, Four in a Row (not "Connect Four"), Gomoku/Five in a Row, Nim.
+- *New boards:* Go (9, 13, 19), Xiangqi, Janggi, Nine Men's Morris, Fox and Geese, Peg
+  Solitaire, Chinese Checkers, Hex, Backgammon, Royal Game of Ur, Senet, Ludo, Snakes and
+  Ladders, Mancala (Oware; "Mancala", not "Kalah"), The Landlord's Game (1904, patent long
+  expired).
+- *Cards (standard deck or part of it, as packs with rules):* Poker (Hold'em, Omaha, draw,
+  stud; dealer button, blinds, community cards, chips), Hearts, Spades, Whist, Euchre, Bridge,
+  Rummy, Gin, Crazy Eights, Go Fish, War, Blackjack, President, Durak, Cribbage (with its
+  board), Pinochle, Canasta, Cassino, Spit, Tien Len, Big Two, Klondike, FreeCell;
+  Hanafuda/Koi-koi with our own drawings.
+- *Tiles and dice:* Mahjong (Hong Kong, Riichi, Chinese Official; tiles drawn from Unicode;
+  wall, racks, discards, melds. American Mahjong only with the players' own NMJL card, which
+  is copyrighted), Dominoes (double-six, double-nine), Okey, tile Rummy (not "Rummikub"),
+  Yacht (not "Yahtzee"), Farkle, Liar's Dice, Ship Captain and Crew, Pig, Shut the Box, Bingo.
+- *Pencil and paper:* Sea Battle (not "Battleship"), Bulls and Cows (not "Mastermind"),
+  Hangman, Dots and Boxes, Sprouts, Anagrams, Ghost.
+- *Open print-and-play:* the piecepack (a public-domain system; 100+ games, many CC0 or
+  CC BY-SA): one built-in set, and its open games as packs. The Decktet (CC BY-NC-SA) and
+  Cheapass Games' free games (partly CC BY-NC-ND) as user packs only; Looney Pyramids and
+  publishers' free print-and-play games not at all (not open licences).
+
+First batch, when this starts: the table basics above, then Go, Reversi, Backgammon, Nine
+Men's Morris, Mancala, Chinese Checkers, Ludo, Snakes and Ladders, Shogi, Xiangqi,
+Hnefatafl, Four in a Row, Dominoes, Yacht, Poker, Mahjong, and card packs (Hearts, Spades,
+Euchre, Crazy Eights).
+
+## 13. The Arcade: old console games with Play Together (planned, 2026-11-29)
+
+Not built yet; more to discuss. Single player and multiplayer, through the streaming and
+controller sharing Eris already has, with no new load on the server beyond a stream's.
+
+- **A web emulator in Eris, on the host's PC:** EmulatorJS (GPL-3.0; libretro cores compiled
+  for the browser: NES, SNES, Game Boy, Genesis and more). *Open the Arcade* opens it in a
+  window, goes live with it, and gives players 2 to 4 the emulator's controller ports
+  (players' controllers already arrive as virtual pads, which the emulator sees as normal
+  ones). Single player is the same without players. The picture goes out the way streams do
+  now (the direct link, or the call).
+- **Playing games you own:** the host picks ROM files from their own PC, such as copies of
+  their own cartridges and discs, and plays them alone or with friends' controllers. Before
+  the first one, Eris says plainly: *"Only load games you own. Eris doesn't provide, download
+  or share games: the file stays on your PC, and others see only the stream."* Eris never
+  uploads, stores or passes the file on; players get the picture, as with any stream.
+- **Free games:** a shelf of free
+  homebrew whose authors allow sharing (GB Studio games, the gbadev catalogue, MIT/CC0
+  homebrew on itch.io, the FSF's free ROM list), each licence checked; multiplayer ones
+  first. itch.io (since 2013, new games daily, many free without an account) is the main
+  place to find more.
+- **Browser game sites (play in the browser, nothing downloaded or shared):** a launcher
+  that opens a game site in a window on the host's PC and goes live with it, for single
+  player or with players' controllers. Built-in picks are sites whose games are licensed:
+  CrazyGames (since 2013, 4,500+ games) and Poki (1,500+), both free and without an account,
+  with many two-player games; itch.io's browser games. Many such games read keyboards, not
+  controllers, so players' controllers can be mapped to keys (player 1 WASD, player 2 the
+  arrows, and so on).
+- **Not built in:** sites that run commercial console ROMs in the browser without the
+  publishers' permission (a notice about owning the game doesn't fix that: the copy those
+  sites send isn't the one you own). Playing in the browser still sends the game to each browser, so
+  they're unlicensed too, and they tend to be taken down. Eris doesn't list, link or fetch
+  them; a host can still go live with any window of their own, as now.
+- **To check before building:** each emulator core's own licence (some may forbid
+  commercial use: include only those that allow any use); per-game controller layouts and
+  which player gets which port; whether EmulatorJS's licence fits alongside Eris's.
+
+## 14. The next pass (decided with the owner, 2026-11-29)
+
+One big pass, pulling in as much as possible, then one release (tested with
+`app/test-voice-outside.sh` first; nothing new in the code that connects a call). In order
+of building, each part ready before the next:
+
+1. **Tidy-up after 0.7.2:** check the new screens (screenshots of the app run hidden);
+   when a call fails, the diagnostics record which public addresses and routes it tried (no
+   home-network addresses); the server enforces the mic queue too; undo survives server
+   restarts; *Move to...* in someone's right-click menu, and a note when moving ends their
+   share; right-clicking a board also offers the table's menu.
+2. **Tables only where added:** new rooms have no table until one is added (as now); the
+   tables on existing rooms are taken off and what's on them deleted (the owner agreed).
+3. **The table in its own window:** pop out the whole table to a window of its own, for
+   full size; inside the app works as before.
+4. **Seats and turns:** a game suggests a number of seats (2 for chess, 4 for Ludo); people
+   sit in any free seat, and more can be added; the table turns your seat to the bottom.
+   Turns go round the seats, with **End my turn**. A per-table switch: *Off* (anyone moves
+   anything) or *Strict* (only the player whose turn it is moves things; others look, point
+   and talk). Reminders: the End my turn button glows after you've moved; a sound when it
+   becomes your turn (switchable); others can **Nudge** the current player. Redo beside undo.
+5. **Boards and board games:** racks (others see how many, not which), bags, two-sided
+   pieces, counters, a score sheet, a chess clock, rolling several dice with the total; the
+   new kinds of board (12.8); all four groups of the first batch: Go (9, 13, 19), Reversi,
+   Backgammon, Nine Men's Morris, Mancala; Chinese Checkers, Ludo, Snakes and Ladders; Shogi,
+   Xiangqi, Hnefatafl; Four in a Row, Gomoku, Tic-tac-toe, draughts variants. Each with
+   rules in a **Rules** panel, written for Eris: short and practical by default, fuller where
+   a game's variants or depth call for it (judged game by game).
+6. **Cards, chips, Poker, Mahjong** (12.8): coloured deck backs and combining decks, the
+   pagat.com link, card packs, Dominoes, Mahjong, Poker. **Chips:** the table's creator picks
+   per table: its own chips (gone with the table), or the server-wide wallets (bets come out
+   of and go into each person's wallet). Wallets are kept per member on the server; the
+   server's owner picks how they refill, from: a daily top-up to a set amount, a refill when
+   empty, asking an admin, and resetting your own whenever you like (resets shown). Never
+   bought, never cashed out.
+7. **Game packs version 2** (12.8), with a new *Add game packs* permission everyone has by
+   default; the piecepack.
+8. **The Arcade** (13): up to 4 players.
+
+Whatever doesn't fit stays for the pass after.
+
+### 14.1 Built (2026-11-30)
+
+All eight parts are on `next`, unreleased:
+
+1. Tidy-up: call-failure diagnostics (diag.svelte.js `voice-connecting`/`voice-failed`,
+   read from a timer; public addresses only); the server enforces the mic queue through
+   LiveKit's UpdateParticipant (queue.go `enforceQueue`; never a token, never while
+   joining; the app retries the microphone for 4 s when the turn comes); undo and redo saved
+   with the table (games.go); *Move to...* in member menus; a board's menu has the table's.
+2. Tables only where added: a one-time clean-up (`done_once` "tables-off-2026-11-29").
+3. The table's own window: TableWindow.svelte (`#table?a=&r=`), opened with `noopener`
+   and spoken to over a BroadcastChannel (Electron hung opening a same-process window, and
+   a second `contextMenu.setup` broke window creation altogether).
+4. Seats and turns: seats.go (free/strict, nudge, clocks follow turns).
+5. Boards: the server describes them (boards.go BoardSpec), the app draws any; 26
+   built-in games (gamesets.go) with rules (app/src/lib/rules.js); bags, two-sided pieces,
+   counters, score sheets, chess clocks, dice totals.
+6. Cards and tiles (cards.go): coloured backs, merging and sorting decks, deck variants,
+   dominoes, Mahjong, Poker, the piecepack; chips (chips.go): per table or server-wide
+   wallets with the owner's refill rules, never bought or cashed out.
+7. Game packs v2 (packs.go): pictures stored by hash (redrawn like profile pictures),
+   rules, author and licence; the server's library over HTTP (packs can exceed the live
+   connection's 1 MB), your own in IndexedDB (packstore.js); packs from chat.
+8. The Arcade (app/main/arcade.js, app/arcade/): EmulatorJS from its own site for games
+   the host owns, CrazyGames/Poki/itch.io, controllers to keys (sendInputEvent), its own
+   session and no Eris bridge.
+
+Not done: a grid tool for making pack boards, the server enforcing game rules (12.5),
+a licence-checked homebrew shelf (a link to itch.io for now).
