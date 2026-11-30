@@ -372,3 +372,23 @@ func TestDecksAndTiles(t *testing.T) {
 		t.Fatal("split by backs", err)
 	}
 }
+
+func TestRemoveSeat(t *testing.T) {
+	s, owner, other := chatStore(t)
+	tb := s.loadTable(1)
+	name := func(id int64) string { m, _ := s.ByID(id); return m.Name }
+	tb.suggestSeats(3)
+	tb.seatOp(owner, Op{Op: "sit", N: 0}, true, name)
+	tb.seatOp(other, Op{Op: "sit", N: 2}, false, name)
+	tb.Turn = 2
+	if _, err := tb.seatOp(other, Op{Op: "seat-remove", N: 1}, false, name); err == nil {
+		t.Fatal("a player removed a seat")
+	}
+	if _, err := tb.seatOp(owner, Op{Op: "seat-remove", N: 1}, true, name); err != nil || len(tb.Seats) != 2 || tb.whoseTurn() != other.ID {
+		t.Fatalf("after removing the empty seat: %d seats, turn %d, %v", len(tb.Seats), tb.whoseTurn(), err)
+	}
+	say, _ := tb.seatOp(owner, Op{Op: "seat-remove", N: 1}, true, name)
+	if say != "Owner took away Other's seat" || len(tb.Seats) != 1 || tb.seatOf(other.ID) >= 0 {
+		t.Fatalf("removing a taken seat: %q", say)
+	}
+}

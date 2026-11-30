@@ -5,6 +5,9 @@
   const tableChannel = new BroadcastChannel('eris-tables')
 </script>
 
+<!-- Plain text with its links, join links, @mentions and server emoji. -->
+{#snippet seg(t)}{#each parts(t) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{/snippet}
+
 <script>
   import { isBrowser, platform } from './platform.js'
   // A room's text chat (DESIGN.md 4.3): history that loads as you scroll up,
@@ -12,7 +15,7 @@
   // and drop or paste (pictures show in place, others as a download card),
   // and editing or deleting your own messages. A private room you can't go
   // in asks for its password, or says it's for listed members.
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
@@ -21,6 +24,10 @@
   import Table from './Table.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
   import { keepPack } from './packstore.js'
+  import { blocks, inline, plainText } from './format.js'
+  import { go } from './goto.js'
+  import PollCard from './PollCard.svelte'
+  import LinkPreview from './LinkPreview.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
 
@@ -103,7 +110,7 @@
   let editing = $state(null) // message id
   let editText = $state('')
   let replying = $state(null) // the message being answered
-  let suggest = $state({ list: [], at: -1, i: 0 }) // @name suggestions while typing
+  let suggest = $state({ list: [], at: -1, i: 0 }) // @name and :emoji suggestions while typing: {key, label, img?, put}
   let emojiAt = $state(null) // {at: {x, y}, onpick}: the emoji picker open
   let password = $state('')
   let dragging = $state(false)
@@ -262,6 +269,19 @@
   let staff = $derived(conn.canIn('messages', room))
   let uploading = $derived(pending.some((p) => !p.info && !p.error))
 
+  // Entering a room (Dev Notes #147, #148): it opens at the newest message
+  // (no remembered scroll position), and messages after the last one you
+  // had read get a "New" line above them, until you type, click in the chat
+  // or leave.
+  let newFrom = $state(0) // the last message read before coming in (0: no line)
+  // For the first moments in a room, while pictures and cards load and
+  // change its height, it stays at the newest message (and doesn't load
+  // older ones), unless you scroll yourself.
+  let settleUntil = 0
+  const settling = () => Date.now() < settleUntil
+  const yours = () => (settleUntil = 0) // you scrolled, clicked or pressed a key in the list
+  const seenNew = () => (newFrom = 0)
+
   // Load the room when it's shown (and after a reconnect cleared it).
   $effect(() => {
     if (room.access && !conn.chat[room.id]) conn.loadMore(room.id).then(() => toBottom())
@@ -274,6 +294,14 @@
   // there. Scrolled up, a "Newest" button takes you back down.
   let atBottom = $state(true)
   let pinning = 0
+  // Coming into a room (each room has its own chat: App keys it by room).
+  $effect.pre(() => {
+    room.id
+    newFrom = untrack(() => conn.read[room.id] || 0)
+    atBottom = true
+    settleUntil = Date.now() + 2000
+    untrack(() => toBottom())
+  })
   function pin() {
     if (!list || pinning) return
     pinning = requestAnimationFrame(() => {
@@ -289,7 +317,10 @@
   $effect(() => {
     if (!list) return
     const el = list
-    const again = () => atBottom && pin()
+    const again = () => {
+      if (settling()) atBottom = true
+      if (atBottom) pin()
+    }
     const ro = new ResizeObserver(again)
     ro.observe(el)
     const mo = new MutationObserver(again)
@@ -312,6 +343,7 @@
   }
 
   async function scrolled() {
+    if (settling()) return pin()
     if (list) atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40
     if (!list || list.scrollTop > 60 || chat?.done || chat?.loading) return
     const before = list.scrollHeight
@@ -342,7 +374,7 @@
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
         e.preventDefault()
-        mention(suggest.list[suggest.i])
+        choose(suggest.list[suggest.i])
         return
       }
       if (e.key === 'Escape') {
@@ -447,8 +479,10 @@
   // @mentions: typing @ and the start of a name offers the members it fits;
   // Enter, Tab or a click puts the name in.
   function typed() {
+    seenNew()
     if (text.trim()) conn.sendTyping(room.id)
     const caret = input?.selectionStart ?? text.length
+    if (/(^|\s):[a-z0-9_+-]{2,32}$/i.test(text.slice(0, caret))) return void emojiSuggest(caret)
     // After @: the start of a name, spaces included (names can have them).
     const m = /(^|\s)@([^@\n]{0,32})$/u.exec(text.slice(0, caret))
     if (!m || (m[2].includes(' ') && !conn.members.some((x) => x.name.toLowerCase().startsWith(m[2].toLowerCase())))) {
@@ -457,15 +491,39 @@
     }
     const q = m[2].toLowerCase()
     const list = [...conn.members.filter((x) => x.id !== conn.you?.id && x.name.toLowerCase().startsWith(q)).map((x) => x.name), ...('everyone'.startsWith(q) && !dm ? ['everyone'] : [])].slice(0, 6)
-    suggest = { list, at: caret - m[2].length - 1, i: 0 }
+    suggest = { list: list.map((n) => ({ key: n, label: '@' + n, put: '@' + n + ' ' })), at: caret - m[2].length - 1, i: 0 }
   }
 
-  function mention(name) {
+  // Emoji by name: ":" and two or more letters offer the emoji they fit
+  // (the server's own first); a pick puts the emoji in.
+  let emojiNames = null
+  const ALIAS = { smile: '😄', heart: '❤️', '+1': '👍', thumbsup: '👍', '-1': '👎', thumbsdown: '👎', joy: '😂', lol: '😂', laughing: '😆', rofl: '🤣', fire: '🔥', ok: '👌', cry: '😢', sob: '😭', thinking: '🤔', eyes: '👀', tada: '🎉', wave: '👋', pray: '🙏', clap: '👏', skull: '💀', shrug: '🤷', wink: '😉', sweat_smile: '😅', heart_eyes: '😍', sunglasses: '😎', poop: '💩', check: '✅', x: '❌', rocket: '🚀', party: '🥳', hug: '🤗', facepalm: '🤦' }
+  async function emojiSuggest(caret) {
+    const m = /(^|\s):([a-z0-9_+-]{2,32})$/i.exec(text.slice(0, caret))
+    if (!m) return false
+    if (!emojiNames) {
+      const data = (await import('unicode-emoji-json/data-by-emoji.json')).default
+      emojiNames = [...Object.entries(ALIAS).map(([slug, e]) => ({ e, slug })), ...Object.entries(data).map(([e, v]) => ({ e, slug: v.slug }))]
+    }
+    const q = m[2].toLowerCase()
+    const custom = conn.emoji.filter((x) => x.name.includes(q)).sort((a, b) => b.name.startsWith(q) - a.name.startsWith(q))
+    const starts = emojiNames.filter((x) => x.slug.startsWith(q))
+    const has = emojiNames.filter((x) => !x.slug.startsWith(q) && x.slug.includes(q))
+    const seen = new Set()
+    const std = [...starts, ...has].filter((x) => !seen.has(x.e) && seen.add(x.e))
+    const list = [...custom.map((x) => ({ key: 'c:' + x.name, label: `:${x.name}:`, img: conn.emojiUrl(x.name), put: `:${x.name}: ` })), ...std.map((x) => ({ key: x.e, label: `${x.e}  :${x.slug}:`, put: x.e + ' ' }))].slice(0, 8)
+    // Still the same text? (the data loads the first time)
+    if (text.slice(0, input?.selectionStart ?? text.length) !== text.slice(0, caret)) return true
+    suggest = { list, at: caret - m[2].length - 1, i: 0 }
+    return true
+  }
+
+  function choose(item) {
     const caret = input?.selectionStart ?? text.length
     const at = suggest.at >= 0 ? suggest.at : caret
-    text = text.slice(0, at) + '@' + name + ' ' + text.slice(caret)
+    text = text.slice(0, at) + item.put + text.slice(caret)
     suggest = { list: [], at: -1, i: 0 }
-    const pos = at + name.length + 2
+    const pos = at + item.put.length
     requestAnimationFrame(() => (input?.focus(), input?.setSelectionRange(pos, pos)))
   }
 
@@ -489,6 +547,65 @@
     conn.react(m.id, emoji, !mine)
   }
 
+  // Going to a message (a link, a search result, a pin, a reply): older
+  // messages load until it's there.
+  async function goto(id) {
+    settleUntil = 0
+    for (let n = 0; n < 60 && !document.getElementById('msg-' + id); n++) {
+      const c = conn.chat[room.id]
+      if (c?.loading) {
+        await new Promise((r) => setTimeout(r, 100))
+        continue
+      }
+      if (c?.done) break
+      await conn.loadMore(room.id)
+      await tick()
+    }
+    if (!document.getElementById('msg-' + id)) return (conn.error = "That message isn't there any more.")
+    atBottom = false
+    jump(id)
+  }
+  function takeGo() {
+    if (go.msg && go.room === room.id) {
+      const id = go.msg
+      go.msg = 0
+      goto(id)
+    }
+  }
+  $effect(() => {
+    untrack(takeGo)
+    window.addEventListener('eris-goto', takeGo)
+    return () => window.removeEventListener('eris-goto', takeGo)
+  })
+
+  // Search and pins: a panel beside the messages.
+  let finder = $state(null) // {kind: 'search' | 'pins', q, all, list, busy, done}
+  async function find() {
+    const f = finder
+    if (!f) return
+    if (f.kind === 'search' && !f.q.trim()) return (f.list = [], (f.done = false))
+    f.busy = true
+    const list = f.kind === 'pins' ? await conn.pins(room.id) : await conn.search(f.q, f.all ? 0 : room.id)
+    if (finder !== f) return
+    f.list = list
+    f.busy = false
+    f.done = true
+  }
+  function openFinder(kind) {
+    if (finder?.kind === kind) return (finder = null)
+    finder = { kind, q: '', all: false, list: [], busy: false, done: false }
+    if (kind === 'pins') find()
+  }
+  $effect(() => {
+    conn.pinsChanged
+    if (untrack(() => finder?.kind === 'pins')) untrack(find)
+  })
+  function openResult(r) {
+    if (r.room_id === room.id) goto(r.id)
+    else window.dispatchEvent(new CustomEvent('eris-join-link', { detail: conn.messageLink(r.room_id, r.id) }))
+  }
+  let canPin = $derived(dm || conn.canIn('messages', room) || canChangeRoom)
+
   function jump(id) {
     const el = document.getElementById('msg-' + id)
     if (!el) return
@@ -508,6 +625,8 @@
       sel ? { label: 'Copy selection', onclick: () => navigator.clipboard.writeText(sel) } : null,
       m.text ? { label: 'Copy text', onclick: () => navigator.clipboard.writeText(m.text) } : null,
       mine ? { label: 'Edit', onclick: () => startEdit(m) } : null,
+      { label: 'Copy message link', onclick: () => navigator.clipboard.writeText(conn.messageLink(room.id, m.id)) },
+      canPin ? { label: m.pinned ? 'Unpin' : 'Pin to the room', onclick: () => conn.pin(m.id, !m.pinned) } : null,
       mine || staff ? 'sep' : null,
       mine || staff ? { label: 'Delete message...', danger: true, onclick: () => remove(m) } : null,
     ])
@@ -532,6 +651,14 @@
   }
 
   const who = (ids) => ids.map((id) => conn.member(id)?.name || '?').join(', ')
+
+  // The edit box gets the cursor, at the end (Dev Notes #150).
+  function focusEnd(el) {
+    requestAnimationFrame(() => {
+      el.focus()
+      el.selectionStart = el.selectionEnd = el.value.length
+    })
+  }
 
   function startEdit(m) {
     editing = m.id
@@ -594,12 +721,21 @@
   // shown three times as big; emoji among words stay the text's size.
   const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[\u200D\uFE0F\u20E3]|[#*0-9]\uFE0F?\u20E3|\s)+$/u
   const HAS_EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u
+  // With formatting (format.js): code blocks and quotes are blocks of their
+  // own; nl says a line break goes before a line.
   function lines(t) {
-    return t.split('\n').map((text) => {
-      const own = text.replace(/:([a-z0-9_]{2,32}):/g, (m, n) => (conn.emoji.some((x) => x.name === n) ? '\u{1F600}' : m)) // the server's own emoji count too
-      return { text, big: !!text.trim() && EMOJI_ONLY.test(own) && HAS_EMOJI.test(own) }
+    const bs = blocks(t)
+    const block = (b) => b && (b.code !== undefined || b.quote)
+    return bs.map((b, i) => {
+      if (b.code !== undefined) return b
+      const own = b.text.replace(/:([a-z0-9_]{2,32}):/g, (m, n) => (conn.emoji.some((x) => x.name === n) ? '\u{1F600}' : m)) // the server's own emoji count too
+      const big = !b.quote && !!b.text.trim() && EMOJI_ONLY.test(own) && HAS_EMOJI.test(own)
+      const gap = !b.quote && !b.text && (block(bs[i - 1]) || block(bs[i + 1]))
+      return { ...b, big, gap, nl: i > 0 && !b.quote && !block(bs[i - 1]) }
     })
   }
+  // A spoiler shows what it hides when clicked.
+  const reveal = (e) => e.currentTarget.classList.contains('sp') && e.currentTarget.classList.add('shown')
 
   // YouTube links: a preview (its picture and ▶) that plays in the chat
   // when clicked (YouTube's privacy-enhanced player).
@@ -612,6 +748,39 @@
     return out.slice(0, 3)
   }
   let playing = $state({}) // message id + video id -> playing
+
+  // Link previews (not YouTube's: those play here), up to two a message,
+  // unless switched off in Settings, Appearance. A link in <angle brackets>
+  // gets none, as on Discord.
+  const showPreviews = (() => {
+    try {
+      return localStorage.getItem('eris-previews') !== 'off'
+    } catch {
+      return true
+    }
+  })()
+  function previewLinks(t) {
+    if (!showPreviews || !t) return []
+    const out = []
+    const bare = blocks(t).filter((b) => b.code === undefined).map((b) => b.text.replace(/`[^`\n]+`|\|\|.+?\|\|/g, '')).join('\n')
+    for (const m of bare.matchAll(/(<)?(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])(>)?/g)) {
+      if (m[1] && m[3]) continue
+      if (/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//.test(m[2])) continue
+      if (!out.includes(m[2])) out.push(m[2])
+    }
+    return out.slice(0, 2)
+  }
+
+  // Making a poll: the 📊 button beside the message box.
+  let pollDraft = $state(null) // {question, options, multi}
+  function sendPoll() {
+    const p = pollDraft
+    const options = p.options.map((o) => o.trim()).filter(Boolean)
+    if (!p.question.trim() || options.length < 2) return (conn.error = 'A poll needs a question and at least two answers.')
+    conn.sendPoll(room.id, { question: p.question.trim(), options, multi: p.multi })
+    pollDraft = null
+    atBottom = true
+  }
 
   const isImage = (f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type)
   const isAudio = (f) => /^audio\/(mpeg|mp3|ogg|wav|x-wav|wave|mp4|x-m4a|aac|flac|x-flac|webm|opus)$/.test(f.type)
@@ -694,10 +863,15 @@
     <span class="mark">{dm ? '@' : room.private ? (room.access ? '🔓' : '🔒') : '#'}</span>
     <h2>{dm ? conn.roomName(room) : room.name}</h2>
     {#if dm}<span class="muted">direct messages: only the two of you</span>{:else if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
+    {#if room.topic && !dm}<span class="topic muted" title={room.topic}>{#each parts(room.topic) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}{p.join}{:else if p.mention}{p.mention}{:else if p.emoji}:{p.emoji}:{:else}{p.text}{/if}{/each}</span>{/if}
     <span class="grow"></span>
     {#if room.access && room.table}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>
       <button class="tablebtn" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>
     {:else if room.access && !dm && canChangeRoom}<button class="addtable" onclick={() => conn.send({ type: 'table-add', room_id: room.id })} title="Put a table in this room: cards, dice and tokens to play with together (you can take it away again)">＋ Table</button>{/if}
+    {#if room.access}
+      <button class="hbtn" class:on={finder?.kind === 'pins'} onclick={() => openFinder('pins')} title="Pinned messages">📌</button>
+      <button class="hbtn" class:on={finder?.kind === 'search'} onclick={() => openFinder('search')} title="Search messages">🔍</button>
+    {/if}
     {#if conn.voiceOn && room.access}
       {#if voice.isIn(conn, room.id)}
         <span class="invoice">In this room's voice</span>
@@ -706,6 +880,31 @@
       {/if}
     {/if}
   </header>
+  {#if finder}
+    <div class="finder" role="dialog" aria-label={finder.kind === 'pins' ? 'Pinned messages' : 'Search'}>
+      <div class="fhead">
+        {#if finder.kind === 'pins'}<b>📌 Pinned in {dm ? 'this conversation' : '#' + room.name}</b>
+        {:else}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input placeholder="Words, from:name, before:2026-11-30, on:..." bind:value={finder.q} autofocus onkeydown={(e) => (e.key === 'Enter' && find(), e.key === 'Escape' && (finder = null))} />
+          <button onclick={find}>Search</button>
+        {/if}
+        <button class="x" title="Close" onclick={() => (finder = null)}>×</button>
+      </div>
+      {#if finder.kind === 'search'}<label class="muted small"><input type="checkbox" bind:checked={finder.all} onchange={find} /> Every room I can read</label>{/if}
+      <div class="flist">
+        {#if finder.busy}<p class="muted">Looking...</p>
+        {:else if finder.done && !finder.list.length}<p class="muted">{finder.kind === 'pins' ? (canPin ? 'Nothing pinned yet. Right-click a message, Pin to the room.' : 'Nothing pinned yet.') : 'Nothing found.'}</p>{/if}
+        {#each finder.list as r (r.id)}
+          <div class="fitem" role="button" tabindex="0" onclick={() => openResult(r)} onkeydown={(e) => e.key === 'Enter' && openResult(r)}>
+            <div class="muted small"><b style={conn.nameStyle(conn.member(r.member_id))}>{r.member}</b>{#if r.room_id !== room.id} in {conn.room(r.room_id) ? (conn.room(r.room_id).private === 'dm' ? '@' : '#') + conn.roomName(conn.room(r.room_id)) : '?'}{/if} · {new Date(r.at).toLocaleString()}</div>
+            <div class="ftext">{plainText(r.text || '').slice(0, 300) || (r.files?.length ? '📎 ' + r.files.map((f) => f.name).join(', ') : '')}</div>
+            {#if finder.kind === 'pins' && canPin}<button class="unpin" title="Take the pin off" onclick={(e) => (e.stopPropagation(), conn.pin(r.id, false))}>Unpin</button>{/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
   <div class="body">
   <div class="main">
   {#if voice.isIn(conn, room.id) && (voice.shares.length || liveHere.length)}
@@ -777,19 +976,22 @@
     {:else if showTable}
       <Table {conn} {room} />
     {:else}
-    <div class="messages" bind:this={list} onscroll={scrolled}>
+    <div class="messages" role="log" bind:this={list} onscroll={scrolled} onpointerdown={() => (seenNew(), yours())} onwheel={yours} onkeydown={yours}>
       {#if chat?.done}
         <p class="start muted">This is the start of {title}.</p>
       {:else if chat?.loading}
         <p class="start muted">Loading...</p>
       {/if}
       {#each messages as m, i (m.id || i)}
-        <div class="msg" class:first={starts(i)} class:forme={conn.forYou(m)} id={m.id ? 'msg-' + m.id : undefined} oncontextmenu={(e) => msgMenu(e, m)} role="article">
+        {#if newFrom && m.id > newFrom && (i === 0 || messages[i - 1].id <= newFrom) && m.member_id !== conn.you?.id}
+          <div class="newline" role="separator"><span>New</span></div>
+        {/if}
+        <div class="msg" class:first={starts(i)} class:forme={conn.forYou(m)} class:pinned={m.pinned} title={m.pinned ? 'Pinned' : undefined} id={m.id ? 'msg-' + m.id : undefined} oncontextmenu={(e) => msgMenu(e, m)} role="article">
           {#if starts(i)}
-            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b style:color={conn.colorOf(conn.member(m.member_id)) || null}>{m.member}</b> <span class="muted">{when(m.at)}</span></div>
+            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b style={conn.nameStyle(conn.member(m.member_id))}>{m.member}</b>{#if conn.roleIcon(conn.member(m.member_id))}<span class="ricon" title={conn.roleIconTitle(conn.member(m.member_id))}>{conn.roleIcon(conn.member(m.member_id))}</span>{/if} <span class="muted">{when(m.at)}</span></div>
           {/if}
           {#if m.reply}
-            <button class="quote" onclick={() => jump(m.reply.id)} title="Go to the message">↪ <b>{m.reply.member}</b> {m.reply.text || (m.reply.files ? '(a file)' : '')}</button>
+            <button class="quote" onclick={() => goto(m.reply.id)} title="Go to the message">↪ <b>{m.reply.member}</b> {plainText(m.reply.text || '') || (m.reply.files ? '(a file)' : '')}</button>
           {:else if m.reply_to}
             <div class="quote muted">↪ a message that's gone</div>
           {/if}
@@ -798,14 +1000,17 @@
               class="edit"
               bind:value={editText}
               onkeydown={(e) => (e.key === 'Enter' && !e.shiftKey ? (e.preventDefault(), saveEdit(m)) : e.key === 'Escape' && (editing = null))}
-              autofocus
+              use:focusEnd
             ></textarea>
             <div class="muted small">Enter to save, Escape to cancel</div>
+          {:else if m.poll}
+            <PollCard {conn} {m} />
           {:else if m.text}
             <div class="text">
-              {#each lines(m.text) as l, i}{#if i}{'\n'}{/if}<span class:bigemoji={l.big}>{#each parts(l.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}</span>{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
+              {#each lines(m.text) as l}{#if l.nl}{'\n'}{/if}{#if l.code !== undefined}<pre class="codeblock">{l.code}</pre>{:else}<span class:bigemoji={l.big} class:bq={l.quote} class:gap={l.gap}>{#each inline(l.text) as r}{#if r.code}<code class="icode" class:sp={r.sp} onclick={reveal}>{r.text}</code>{:else}<span class:fb={r.b} class:fi={r.i} class:fu={r.u} class:fs={r.s} class:sp={r.sp} onclick={r.sp ? reveal : undefined}>{@render seg(r.text)}</span>{/if}{/each}</span>{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
             </div>
           {/if}
+          {#if !m.poll}{#each previewLinks(m.text) as u (u)}<LinkPreview {conn} url={u} />{/each}{/if}
           {#each youtube(m.text) as y (y.id)}
             {#if playing[m.id + y.id]}
               <iframe class="yt" src={`https://www.youtube-nocookie.com/embed/${y.id}?autoplay=1${y.start ? '&start=' + y.start : ''}`} title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
@@ -873,13 +1078,13 @@
       <div class="typing muted small">{#if typers.length}{typers.length === 1 ? `${typers[0]} is typing...` : typers.length === 2 ? `${typers[0]} and ${typers[1]} are typing...` : 'Several people are typing...'}{/if}</div>
       {#if suggest.list.length}
         <div class="suggest" role="listbox">
-          {#each suggest.list as name, i (name)}
-            <button role="option" aria-selected={i === suggest.i} class:sel={i === suggest.i} onmousedown={(e) => (e.preventDefault(), mention(name))}>@{name}</button>
+          {#each suggest.list as it, i (it.key)}
+            <button role="option" aria-selected={i === suggest.i} class:sel={i === suggest.i} onmousedown={(e) => (e.preventDefault(), choose(it))}>{#if it.img}<img class="cemoji" src={it.img} alt="" /> {/if}{it.label}</button>
           {/each}
         </div>
       {/if}
       {#if replying}
-        <div class="replying">↪ Replying to <b>{replying.member}</b> <span class="muted">{(replying.text || '(a file)').slice(0, 80)}</span>
+        <div class="replying">↪ Replying to <b>{replying.member}</b> <span class="muted">{(plainText(replying.text || '') || '(a file)').slice(0, 80)}</span>
           <button title="Cancel (Escape)" onclick={() => (replying = null)}>×</button></div>
       {/if}
       {#if pending.length}
@@ -893,11 +1098,24 @@
           {/each}
         </div>
       {/if}
+      {#if pollDraft}
+        <div class="polldraft">
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="pq" placeholder="Ask a question" maxlength="300" bind:value={pollDraft.question} autofocus />
+          {#each pollDraft.options as _, i (i)}
+            <div class="po"><input placeholder={`Answer ${i + 1}`} maxlength="100" bind:value={pollDraft.options[i]} oninput={() => i === pollDraft.options.length - 1 && pollDraft.options.length < 10 && pollDraft.options[i].trim() && pollDraft.options.push('')} />
+              {#if pollDraft.options.length > 2}<button title="Take this answer away" onclick={() => pollDraft.options.splice(i, 1)}>×</button>{/if}</div>
+          {/each}
+          <div class="pa"><label><input type="checkbox" bind:checked={pollDraft.multi} /> People can choose more than one</label>
+            <span class="grow"></span><button onclick={() => (pollDraft = null)}>Cancel</button><button class="primary" onclick={sendPoll}>Post poll</button></div>
+        </div>
+      {/if}
       <div class="row">
         <button class="attach" title={`Attach files (up to ${conn.maxFileMB} MB each)`} onclick={() => picker.click()}>+</button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
+        {#if conn.canIn('send', room)}<button class="emojibtn" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false })}>📊</button>{/if}
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
@@ -925,6 +1143,8 @@
   .tablebtn { padding: 4px 12px; font-size: 13px; }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .tablebtn.on { border-color: var(--focus); }
+  .hbtn { padding: 4px 8px; font-size: 13px; }
+  .hbtn.on { border-color: var(--focus); }
   .cards { display: grid; gap: 6px; padding: 10px 18px 0; }
   .card { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
   .card button { padding: 4px 12px; font-size: 13px; }
@@ -950,7 +1170,7 @@
   .stage .screen { flex: 1; min-height: 0; position: relative; }
   .stage .screen :global(video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   .stage:fullscreen { height: 100vh !important; }
-  .stagebar { display: flex; gap: 6px; align-items: center; padding: 4px 8px; background: rgba(255, 255, 255, 0.06); font-size: 13px; }
+  .stagebar { display: flex; gap: 6px; align-items: center; padding: 4px 8px; background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 13px; }
   .stagebar button { padding: 3px 8px; font-size: 12px; display: inline-grid; place-items: center; }
   .resize { height: 8px; margin: -3px 0; cursor: ns-resize; border-radius: 4px; background: linear-gradient(var(--border), var(--border)) center / 40px 3px no-repeat; }
   .resize:hover { background-color: var(--surface-2); }
@@ -967,6 +1187,8 @@
   .tfull { position: absolute; right: 4px; top: 4px; padding: 3px; display: none; place-items: center; background: rgba(0, 0, 0, 0.6); border: none; }
   .tile:hover .tfull { display: grid; }
   .tpop { right: 32px !important; font-size: 13px; line-height: 1; }
+  header .topic { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; border-left: 1px solid var(--border); padding-left: 8px; }
+  header .topic a { color: var(--focus); }
   header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
@@ -974,11 +1196,45 @@
   .start { text-align: center; margin: 12px 0; }
   .msg { position: relative; padding: 2px 60px 2px 0; border-radius: var(--radius); }
   .msg.first { margin-top: 12px; }
-  .msg:hover { background: rgba(255, 255, 255, 0.03); }
+  .msg:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
   .who { margin-bottom: 2px; display: flex; align-items: center; gap: 7px; }
   .who .muted { font-size: 12px; margin-left: 6px; }
   .text { white-space: pre-wrap; word-wrap: break-word; line-height: 1.4; user-select: text; }
-  .text a { color: #6cb4ff; }
+  .text a { color: var(--focus); }
+  .polldraft { display: grid; gap: 6px; max-width: 480px; padding: 10px; margin-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .polldraft .pq { font-weight: 600; }
+  .po { display: flex; gap: 6px; }
+  .po input { flex: 1; }
+  .pa { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .ricon { font-size: 14px; line-height: 1; margin-left: -3px; }
+  .msg.pinned { box-shadow: inset 3px 0 0 var(--warn); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  header button { white-space: nowrap; }
+  .finder label { display: flex; align-items: center; gap: 6px; }
+  .finder label input { width: auto; flex: none; margin: 0; }
+  .finder { position: absolute; z-index: 20; right: 12px; top: 50px; width: min(400px, calc(100% - 24px)); max-height: min(560px, calc(100% - 70px)); display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+  .fhead { display: flex; gap: 6px; align-items: center; }
+  .fhead input { flex: 1; min-width: 0; }
+  .fhead b { flex: 1; }
+  .fhead .x { background: none; border: none; font-size: 18px; padding: 0 4px; }
+  .flist { overflow-y: auto; display: grid; gap: 4px; }
+  .flist p { margin: 6px 2px; }
+  .fitem { position: relative; padding: 6px 8px; border-radius: 4px; background: var(--surface-2); cursor: pointer; }
+  .fitem:hover { outline: 1px solid var(--focus); }
+  .ftext { white-space: pre-wrap; word-wrap: break-word; font-size: 13px; max-height: 5.6em; overflow: hidden; }
+  .unpin { position: absolute; right: 6px; top: 4px; font-size: 11px; padding: 1px 6px; }
+  .fb { font-weight: 700; }
+  .fi { font-style: italic; }
+  .fu { text-decoration: underline; }
+  .fs { text-decoration: line-through; }
+  .fu.fs { text-decoration: underline line-through; }
+  .icode { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 0.9em; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+  .codeblock { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 13px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 4px 0; white-space: pre-wrap; overflow-x: auto; max-width: 100%; user-select: text; }
+  .bq { display: block; border-left: 3px solid var(--muted); padding-left: 10px; }
+  .gap { display: block; height: 0.7em; }
+  .sp { background: var(--muted); color: transparent; border-radius: 3px; cursor: pointer; }
+  .sp :global(*) { visibility: hidden; }
+  .sp.shown { background: color-mix(in srgb, var(--text) 10%, transparent); color: inherit; cursor: auto; }
+  .sp.shown :global(*) { visibility: visible; }
   .small { font-size: 11px; }
   .tools { position: absolute; right: 4px; top: 0; display: none; gap: 2px; }
   .msg:hover .tools { display: flex; }
@@ -994,6 +1250,9 @@
   .ytplay { position: absolute; inset: 0; margin: auto; width: 64px; height: 44px; border-radius: 12px; background: rgba(230, 30, 30, 0.9); color: #fff; font-size: 22px; display: grid; place-items: center; }
   .ytcard:hover .ytplay { background: #f00; }
   .yt { display: block; width: min(560px, 100%); aspect-ratio: 16 / 9; border: none; border-radius: 8px; margin-top: 4px; background: #000; }
+  .newline { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--highlight); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+  .newline::before, .newline::after { content: ''; flex: 1; height: 1px; background: var(--highlight); opacity: 0.6; }
+  .newline::before { flex: 0 0 12px; }
   .cemoji { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; }
   .bigemoji { font-size: 3em; line-height: 1.2; }
   .bigemoji .cemoji { width: 66px; height: 66px; vertical-align: middle; }

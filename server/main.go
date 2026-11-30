@@ -294,6 +294,9 @@ func infoHandler(store *Store) http.HandlerFunc {
 func routes(store *Store, hub *Hub) *http.ServeMux {
 	mux := http.NewServeMux()
 	chatRoutes(mux, store, hub)
+	findRoutes(mux, store)
+	profileRoutes(mux, store, hub)
+	previewRoutes(mux, store, newPreviews())
 	memberRoutes(mux, store, hub)
 	emojiRoutes(mux, store, hub)
 	mux.HandleFunc("GET /api/info", infoHandler(store))

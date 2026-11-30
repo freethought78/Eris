@@ -85,6 +85,22 @@
     onselect(r.id)
     if (r.access && conn.voiceOn) voice.join(conn, r.id)
   }
+
+  // Right-click a room: when it tells you about new messages (Mute), and
+  // a direct message's own actions.
+  function roomMenu(e, r) {
+    const lv = conn.level(r.id)
+    const opt = (v, label) => ({ label: (lv === v ? '✓ ' : '\u2003') + label, onclick: () => conn.setLevel(r.id, v) })
+    const items = [
+      { label: 'Tell me about', disabled: true },
+      opt('all', 'Every message'),
+      opt('mentions', r.private === 'dm' ? 'Every message (as usual)' : 'Only @mentions (as usual)'),
+      opt('none', 'Nothing (mute)'),
+    ]
+    if (r.private === 'dm') items.push('sep', { label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : []))
+    else if (r.access && (staff || r.owner === conn.you?.id)) items.push('sep', { label: 'Room settings...', onclick: () => onedit(r) })
+    menu.open(e, items)
+  }
 </script>
 
 <svelte:window onpointerdown={outside} />
@@ -102,7 +118,7 @@
     {/if}
     <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} class:drop={dropOn === r.id} role="listitem"
       ondragover={(e) => dragOver(e, r)} ondragleave={() => dropOn === r.id && (dropOn = null)} ondrop={(e) => drop(e, r)}
-      oncontextmenu={(e) => r.private === 'dm' && menu.open(e, [{ label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : [])])}>
+      oncontextmenu={(e) => roomMenu(e, r)}>
       <button
         class="name"
         onclick={() => onselect(r.id)}
@@ -110,7 +126,7 @@
         title={(r.private === 'dm' ? 'Direct messages: only the two of you. ' : r.private === 'password' ? 'Private: password. ' : r.private === 'list' ? 'Private: members list. ' : '') + (conn.voiceOn ? (r.private === 'dm' ? 'Double-click to call.' : 'Double-click to join its voice.') : '')}
       >
         <span class="mark">{r.private === 'dm' ? '@' : r.private ? (r.access ? '🔓' : '🔒') : '#'}</span>{#if r.mic_queue}<span class="mark" title="Its call takes turns">✋</span>{/if}
-        <span class="text">{conn.roomName(r)}</span>
+        <span class="text">{conn.roomName(r)}</span>{#if conn.level(r.id) === 'none'}<span class="mark muted" title="Muted: no notifications">🔕</span>{/if}
         {#if conn.mentions[r.id] && r.id !== selected}<span class="badge" title="Messages for you">{conn.mentions[r.id]}</span>
         {:else if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
       </button>

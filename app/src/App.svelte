@@ -5,6 +5,7 @@
   import { stream } from './lib/stream.svelte.js'
   import { update } from './lib/update.svelte.js'
   import AddServer from './lib/AddServer.svelte'
+  import { DEV_SERVER } from './lib/defaults.js'
   import Rooms from './lib/Rooms.svelte'
   import Chat from './lib/Chat.svelte'
   import Members from './lib/Members.svelte'
@@ -21,10 +22,13 @@
   import ContextMenu from './lib/ContextMenu.svelte'
   import AskBox from './lib/AskBox.svelte'
   import PictureCrop from './lib/PictureCrop.svelte'
-  import { ring, play, setQuiet } from './lib/sounds.js'
+  import { ring, play, setQuiet, setDnd } from './lib/sounds.js'
   import { watchCallSounds } from './lib/callsounds.svelte.js'
   import { diag } from './lib/diag.svelte.js'
   import { httpBase } from './lib/conn.svelte.js'
+  import { plainText } from './lib/format.js'
+  import { goToMessage } from './lib/goto.js'
+  import { savePalette } from './lib/palette.js'
   import logo from '../build/icon.svg'
 
   let servers = $state([]) // saved: {address, token, name, role}
@@ -74,6 +78,12 @@
     }
   })
 
+  // Do Not Disturb on any server: no notification sounds (Dev Notes #151);
+  // they come back when it ends.
+  $effect(() => {
+    setDnd(Object.values(conns).some((c) => c.you?.status === 'dnd'))
+  })
+
   // A call stops ringing when we join its room's voice ourselves (not with
   // Accept: Dev Notes #86), when the caller hangs up, or after 30 seconds.
   $effect(() => {
@@ -105,6 +115,65 @@
   let hostInfo = $state(null) // this PC's server (main/host.js status)
 
   // This PC's server: is it running, and which saved server is it?
+  // Screenshots of this update's screens (test only: ERIS_SHOTS).
+  async function moreShots(c) {
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms))
+    const until = (f) => new Promise((res) => { const t = setInterval(() => { if (f()) { clearInterval(t); res() } }, 200) })
+    const r0 = c.roomList[0]
+    c.sendMessage(r0.id, '**Bold**, *italic*, ~~struck~~, `code` and ||a spoiler||\n> a quote from someone\n```\nlet board = setup("go")\n```', [])
+    c.sendPoll(r0.id, { question: 'Game night: what do we play?', options: ['Chess', 'Go', 'Backgammon'], multi: false })
+    c.setProfile({ about: 'Plays board games on Fridays.', accent: '#4ecca3', name_color: '#ff7a59', name_color2: '#b48cff' })
+    const cv = Object.assign(document.createElement('canvas'), { width: 680, height: 240 })
+    const g = cv.getContext('2d')
+    const gr = g.createLinearGradient(0, 0, 680, 240)
+    gr.addColorStop(0, '#0f3460')
+    gr.addColorStop(1, '#4ecca3')
+    g.fillStyle = gr
+    g.fillRect(0, 0, 680, 240)
+    await c.setBanner(new File([await new Promise((r) => cv.toBlob(r, 'image/png'))], 'b.png', { type: 'image/png' }))
+    c.saveRole({ id: 0, name: 'Mods', color: '#3fa7d6', icon: '🛡️', perms: 0 })
+    await until(() => c.roles.some((x) => x.name === 'Mods'))
+    c.setMemberRoles(c.you.id, [c.roles.find((x) => x.name === 'Mods').id])
+    c.updateRoom(r0.id, { name: r0.name, private: '', password: '', allowed: [], temporary: !!r0.temporary, mic_queue: !!r0.mic_queue, topic: 'Board games, card games and the odd chat' })
+    await until(() => c.chat[r0.id]?.messages.some((m) => m.poll))
+    const pm = c.chat[r0.id].messages.find((m) => m.poll)
+    c.vote(pm.id, 1, true)
+    c.pin(pm.id, true)
+    await wait(2500)
+    await platform.testShot('chat2')
+    document.querySelector('.hbtn[title="Search messages"]')?.click()
+    await wait(300)
+    const inp = document.querySelector('.finder input')
+    inp.value = 'went'
+    inp.dispatchEvent(new Event('input', { bubbles: true }))
+    document.querySelector('.finder .fhead button')?.click()
+    await wait(1200)
+    await platform.testShot('search')
+    document.querySelector('.finder .x')?.click()
+    document.querySelector('.members .m')?.click()
+    await wait(1200)
+    await platform.testShot('card')
+    document.querySelector('.shade')?.click()
+    savePalette({ preset: 'light' })
+    await wait(800)
+    await platform.testShot('light')
+    savePalette({ preset: 'nord' })
+    await wait(800)
+    await platform.testShot('nord')
+    savePalette({ preset: 'classic' })
+    await wait(500)
+    document.querySelector('.mebtn')?.click()
+    await wait(300)
+    ;[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Edit profile'))?.click()
+    await wait(1000)
+    await platform.testShot('profile')
+    document.querySelector('.dialog .acts button')?.click()
+    settings = 'look'
+    await wait(1000)
+    await platform.testShot('appearance')
+    settings = null
+  }
+
   async function checkHost() {
     try {
       hostInfo = await platform.hostStatus()
@@ -180,10 +249,10 @@
     // unless it's in the room you're looking at now.
     c.on('notify', (m) => {
       const here = document.hasFocus() && selected === entry.address && room?.id === m.room_id
-      if (here) return
+      if (here || c.you?.status === 'dnd') return // Do Not Disturb: no sound, no pop-up (the count still shows)
       const r = c.room(m.room_id)
       const where = r?.private === 'dm' ? '' : ` in #${r?.name || '?'}`
-      const body = m.text || (m.files?.length ? '(a file)' : '')
+      const body = plainText(m.text || '') || (m.files?.length ? '(a file)' : '')
       play(r?.private === 'dm' ? 'dm' : 'mention')
       if (info?.test) {
         testNotes++
@@ -279,6 +348,11 @@
     servers = await platform.loadServers()
     for (const s of servers) connect(s)
     selected = servers[0]?.address || null
+    // A fresh install: the development server, ready to join with a name.
+    if (!servers.length && !info.test && !info.auto) {
+      addInitial = { address: DEV_SERVER }
+      adding = true
+    }
     if (info.auto) runAuto(info.auto).catch((e) => console.error('auto test:', e))
   })
 
@@ -419,6 +493,13 @@
       c.openDM(c.members.find((m) => m.name === a.social).id)
       await until(() => c.dms.some((x) => x.id === dm.id))
       console.info('auto test: DM closed and opened again')
+      // This update's chat (DESIGN.md 15): formatting, a poll, profile extras;
+      // the other copy votes and pins the poll.
+      c.sendMessage(r.id, '**bold** and ||a secret|| `code`', [])
+      c.sendPoll(r.id, { question: 'Tonight?', options: ['Chess', 'Go'], multi: false })
+      c.setProfile({ about: 'Testing Eris', accent: '#4ecca3', name_color: '#ff0000', name_color2: '#00ff00' })
+      await until(() => c.chat[r.id]?.messages.some((m) => m.poll?.question === 'Tonight?' && m.pinned && m.poll.options[0].votes.length === 1))
+      console.info('auto test: poll voted and pinned')
     }
     if (a.expectSocial) {
       // ...and the receiving side.
@@ -448,6 +529,21 @@
         c.sendTyping(r.id)
         await new Promise((res) => setTimeout(res, 3100))
       }
+      // This update's chat: vote in and pin the other copy's poll, see the
+      // formatting drawn, search, and see its profile extras.
+      await until(() => c.chat[r.id]?.messages.some((m) => m.poll?.question === 'Tonight?'))
+      const pid = c.chat[r.id].messages.find((m) => m.poll?.question === 'Tonight?').id
+      c.vote(pid, 0, true)
+      c.pin(pid, true)
+      await until(() => c.chat[r.id].messages.find((m) => m.id === pid)?.pinned)
+      await until(() => document.querySelector('.text .fb') && document.querySelector('.text .sp') && document.querySelector('.text .icode') && document.querySelector('.poll'))
+      console.info('auto test: formatting and poll shown')
+      const found = await c.search('secret')
+      const byName = await c.search('from:player tonight')
+      const pins = await c.pins(r.id)
+      console.info(`auto test: search found ${found.length} and ${byName.length}, pins ${pins.length}`)
+      await until(() => c.members.some((m) => m.name === 'Player' && m.profile?.about === 'Testing Eris' && c.nameStyle(m).includes('gradient')))
+      console.info('auto test: profile extras seen')
     }
     // For screenshots: a message to post, a private room to make.
     if (a.post) {
@@ -456,6 +552,7 @@
       if (a.shotChat && platform.testShot) {
         await new Promise((res) => setTimeout(res, 2500))
         await platform.testShot('chat')
+        if (a.shotMore) await moreShots(c)
         console.info('auto test: shots taken')
       }
     }
@@ -620,6 +717,21 @@
         await until(() => voice.tiles.some((t) => !t.local))
         console.info(`auto test: seeing ${voice.tiles.filter((t) => !t.local).map((t) => t.name).join(', ')}`)
       }
+      // Invisible (Dev Notes #151): still shown in the call they're in.
+      // The player goes invisible; the host sees it still in the call and
+      // says so in the chat; the player is back online after that.
+      if (a.queue === 'player') {
+        c.setStatus('invisible')
+        await until(() => c.chat[c.rooms[0].id]?.messages.some((m) => m.text === 'seen you invisible in the call'))
+        c.setStatus('online')
+      }
+      if (a.queue === 'host') {
+        const p = c.members.find((m) => m.id !== c.you.id)
+        await until(() => c.members.find((m) => m.id === p.id)?.online === false && c.voice[p.id] === c.rooms[0].id)
+        console.info('auto test: invisible, still in the call')
+        c.sendMessage(c.rooms[0].id, 'seen you invisible in the call', [])
+        await until(() => c.members.find((m) => m.id === p.id)?.online)
+      }
       // The mic queue (Dev Notes #60): the host (the owner) makes the call
       // take turns; the player's microphone closes until its hand is up
       // and it's first in line, then it passes on.
@@ -770,10 +882,15 @@
   // list is shown; another opens Add a server with the link filled in.
   $effect(() => {
     const h = (e) => {
-      const { address } = parseLink(e.detail)
-      const known = servers.find((s) => s.address === address)
+      const { address, pin, room: r, msg } = parseLink(e.detail)
+      const known = servers.find((s) => s.address === address || (pin && s.pin === pin))
       if (known) {
         selected = known.address
+        if (r) {
+          // A message's link: its room, at the message.
+          roomSel[known.address] = r
+          goToMessage(r, msg)
+        }
         return
       }
       addInitial = { address: e.detail }
@@ -837,7 +954,8 @@
       <img src={logo} alt="" width="96" height="96" />
       <h1>Eris</h1>
       <p class="muted">Add a server to start: paste the join link its owner gave you, and your name.</p>
-      <button class="primary" onclick={() => (adding = true)}>Add a server</button>
+      <button class="primary" onclick={() => ((addInitial = { address: DEV_SERVER }), (adding = true))}>Join the Eris development server</button>
+      <button onclick={() => ((addInitial = {}), (adding = true))}>Add another server</button>
       {#if hostInfo?.canHost}
         <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
       {/if}

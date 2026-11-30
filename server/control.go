@@ -150,6 +150,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			"name": st.Name, "version": version, "started": c.started.UnixMilli(),
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
 			"join_link": c.joinLink, "router": c.router.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
+			"vpn": vpnGuess(),
 		})
 	}))
 	mux.HandleFunc("GET /api/admin/log", guard(func(w http.ResponseWriter, r *http.Request) {

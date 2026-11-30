@@ -291,6 +291,9 @@ type inMsg struct {
 	Emoji    string       `json:"emoji"`
 	RoleData Role         `json:"role_data"` // role-save
 	RoleIDs  []int64      `json:"roles"`     // member-roles
+	Poll     *PollSpec    `json:"poll"`      // a message that's a poll
+	Option   int          `json:"option"`    // poll-vote
+	Profile  *Profile     `json:"profile"`   // profile
 }
 
 // setVoice notes that m is in a room's voice (roomID 0: in none), and tells
@@ -421,10 +424,25 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(errors.New("you can't mention @everyone here"))
 			return
 		}
+		if in.Poll != nil {
+			if err := in.Poll.clean(); err != nil {
+				fail(err)
+				return
+			}
+			in.Text = in.Poll.Question // what search finds, and what older apps show
+		}
 		m, err := h.store.AddMessage(c.who(), in.RoomID, in.Text, in.Files, in.ReplyTo)
 		if err != nil {
 			fail(err)
 			return
+		}
+		if in.Poll != nil {
+			if err := h.store.AddPoll(m.ID, *in.Poll); err != nil {
+				h.store.DeleteMessage(c.who(), m.ID)
+				fail(err)
+				return
+			}
+			m.Poll, _ = h.store.poll(m.ID)
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message", "message": m}))
 		for _, id := range h.store.reopenDM(m.RoomID) { // a closed conversation comes back
@@ -454,6 +472,27 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-delete", "id": m.ID, "room_id": m.RoomID}))
+	case "poll-vote", "poll-end":
+		var room int64
+		var p *Poll
+		var err error
+		if in.Type == "poll-vote" {
+			room, p, err = h.store.Vote(c.who(), in.ID, in.Option, in.On)
+		} else {
+			room, p, err = h.store.EndPoll(c.who(), in.ID)
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.toRoom(room, encode(map[string]any{"type": "poll", "id": in.ID, "room_id": room, "poll": p}))
+	case "pin":
+		m, err := h.store.Pin(c.who(), in.ID, in.On)
+		if err != nil {
+			fail(err)
+			return
+		}
+		h.toRoom(m.RoomID, encode(map[string]any{"type": "pin", "id": m.ID, "room_id": m.RoomID, "pinned": m.Pinned, "by": c.who().Name}))
 	case "react":
 		room, rs, err := h.store.React(c.who(), in.ID, in.Emoji, in.On)
 		if err != nil {
@@ -514,6 +553,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		if err == nil && in.Room.Perms != nil && in.Type != "room-delete" {
 			err = h.store.SetRoomPerms(c.who(), id, *in.Room.Perms)
+			if err == nil {
+				h.applyCall(id, true) // the room's call follows its new permissions
+			}
 		}
 		if err != nil {
 			fail(err)
@@ -560,6 +602,21 @@ func (h *Hub) handle(c *client, in inMsg) {
 			return
 		}
 		h.memberChanged(c.who().ID)
+	case "profile":
+		if in.Profile == nil {
+			in.Profile = &Profile{}
+		}
+		if err := h.store.SetProfile(c.who().ID, *in.Profile); err != nil {
+			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
+			return
+		}
+		h.memberChanged(c.who().ID)
+	case "status-text": // a status message (Dev Notes #152)
+		if err := h.store.SetNote(c.who().ID, in.Text); err != nil {
+			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
+			return
+		}
+		h.memberChanged(c.who().ID)
 	case "call", "call-decline", "whisper":
 		h.calls(c, in)
 	case "emoji-delete":
@@ -574,7 +631,7 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.tableAddRemove(c, in)
 	case "table-open", "table-close", "table-op", "table-pointer":
 		h.tableMsg(c, in)
-	case "message", "edit", "delete", "react", "dm-open", "dm-close", "typing", "room-unlock", "room-create", "room-update", "room-delete":
+	case "message", "edit", "delete", "react", "pin", "poll-vote", "poll-end", "dm-open", "dm-close", "typing", "room-unlock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
 	}
 }
@@ -673,6 +730,23 @@ func (h *Hub) rolesChanged(members []int64) {
 		}
 	}
 	h.sendRooms()
+	h.refreshCalls()
+}
+
+// refreshCalls gives everyone in a call what their permissions now let
+// them send (speak, camera, share), without leaving and joining again.
+func (h *Hub) refreshCalls() {
+	h.mu.Lock()
+	rooms := map[int64]bool{}
+	for _, r := range h.voice {
+		if r != 0 {
+			rooms[r] = true
+		}
+	}
+	h.mu.Unlock()
+	for r := range rooms {
+		h.applyCall(r, true)
+	}
 }
 
 // serveWS is the /api/ws endpoint.

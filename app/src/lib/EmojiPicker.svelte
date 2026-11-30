@@ -6,6 +6,7 @@
   import { onMount } from 'svelte'
   import { ask } from './ask.svelte.js'
   import { menu } from './menu.svelte.js'
+  import { myEmoji, keep, keepFromServer, forget, use } from './myemoji.js'
 
   let { conn, at, onpick, onclose } = $props() // at: {x, y} of the bottom-right corner to open above
 
@@ -14,6 +15,10 @@
   let q = $state('')
   let err = $state('')
   let search = $state(null)
+
+  let mine = $state([]) // your own emoji (myemoji.js): [{name, url}]
+  const loadMine = async () => (mine = await myEmoji())
+  onMount(loadMine)
 
   onMount(async () => {
     const data = (await import('unicode-emoji-json/data-by-group.json')).default
@@ -28,8 +33,9 @@
     const s = q.trim().toLowerCase()
     if (!s) return null
     const custom = conn.emoji.filter((x) => x.name.includes(s)).map((x) => ({ c: x.name }))
+    const own = mine.filter((x) => x.name.includes(s) && !conn.emoji.some((c) => c.name === x.name)).map((x) => ({ my: x }))
     const std = groups.flatMap((g) => g.emojis).filter((x) => x.n.includes(s)).slice(0, 160)
-    return [...custom, ...std]
+    return [...custom, ...own, ...std]
   })
 
   function pick(v) {
@@ -57,9 +63,41 @@
   }
 
   function customMenu(e, x) {
-    const mine = x.by === conn.you?.id || conn.can('emoji')
-    if (!mine) return
-    menu.open(e, [{ label: `Remove :${x.name}:`, danger: true, onclick: () => confirm(`Remove :${x.name}: from this server's emoji?`) && conn.removeEmoji(x.name) }])
+    const may = x.by === conn.you?.id || conn.can('emoji')
+    menu.open(e, [
+      { label: 'Keep it (use it on any server)', onclick: () => keepFromServer(conn, x).then(loadMine, (er) => (err = er.message)) },
+      may ? { label: `Remove :${x.name}: from this server`, danger: true, onclick: () => confirm(`Remove :${x.name}: from this server's emoji?`) && conn.removeEmoji(x.name) } : null,
+    ])
+  }
+
+  // One of your own: on this server it's :name: (added here first if it
+  // isn't here yet).
+  async function pickMine(x) {
+    err = ''
+    try {
+      pick(`:${await use(conn, x.name)}:`)
+    } catch (e) {
+      err = e.message
+    }
+  }
+  function mineMenu(e, x) {
+    menu.open(e, [{ label: `Forget :${x.name}: (from this PC)`, danger: true, onclick: () => forget(x.name).then(loadMine) }])
+  }
+  async function addMine() {
+    err = ''
+    const file = await new Promise((resolve) => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' })
+      input.onchange = () => resolve(input.files[0] || null)
+      input.oncancel = () => resolve(null)
+      input.click()
+    })
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) return (err = 'That picture is over 10 MB.')
+    const base = file.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32)
+    const name = await ask('Name it (letters, digits and _; used as :name:):', base.length >= 2 ? base : '')
+    if (!name) return
+    await keep(name, file)
+    loadMine()
   }
 </script>
 
@@ -70,6 +108,7 @@
   {#if !found}
     <div class="tabs">
       <button class:sel={tab === 'custom'} title="This server's own" onclick={() => (tab = 'custom')}>★</button>
+      <button class:sel={tab === 'mine'} title="Your own, for any server (kept on this PC)" onclick={() => (tab = 'mine')}>♥</button>
       {#each groups as g (g.slug)}<button class:sel={tab === g.slug} title={g.name} onclick={() => (tab = g.slug)}>{icon[g.slug] || '•'}</button>{/each}
     </div>
   {/if}
@@ -77,6 +116,7 @@
     {#if found}
       {#each found as x (x.c || x.e)}
         {#if x.c}<button title=":{x.c}:" onclick={() => pick(`:${x.c}:`)}><img src={conn.emojiUrl(x.c)} alt=":{x.c}:" /></button>
+        {:else if x.my}<button title=":{x.my.name}: (yours)" onclick={() => pickMine(x.my)}><img src={x.my.url} alt=":{x.my.name}:" /></button>
         {:else}<button title={x.n} onclick={() => pick(x.e)}>{x.e}</button>{/if}
       {/each}
       {#if !found.length}<p class="muted small">Nothing by that name.</p>{/if}
@@ -86,6 +126,12 @@
       {/each}
       <button class="add" title="Add a picture as this server's own emoji" onclick={add}>+ Add</button>
       {#if !conn.emoji.length}<p class="muted small">This server's own emoji go here. Anyone can add one, any picture, moving GIFs too.</p>{/if}
+    {:else if tab === 'mine'}
+      {#each mine as x (x.name)}
+        <button title=":{x.name}:" onclick={() => pickMine(x)} oncontextmenu={(e) => mineMenu(e, x)}><img src={x.url} alt=":{x.name}:" /></button>
+      {/each}
+      <button class="add" title="Add a picture to your own emoji" onclick={addMine}>+ Add</button>
+      {#if !mine.length}<p class="muted small">Your own emoji, for every server: right-click a server's emoji and Keep it, or add a picture. Using one on a server that hasn't got it adds it there.</p>{/if}
     {:else}
       {#each groups.find((g) => g.slug === tab)?.emojis || [] as x (x.e)}<button title={x.n} onclick={() => pick(x.e)}>{x.e}</button>{/each}
     {/if}

@@ -48,6 +48,7 @@ type Room struct {
 	Temporary bool       `json:"temporary,omitempty"` // it vanishes when everyone has left
 	Table     bool       `json:"table,omitempty"`     // its owner put a table in it
 	MicQueue  bool       `json:"mic_queue,omitempty"` // its call takes turns (queue.go)
+	Topic     string     `json:"topic,omitempty"`     // a line under its name
 	MyPerms   Perm       `json:"my_perms"`            // what the member this view is for may do in it (perms.go)
 	Perms     []RoomPerm `json:"perms,omitempty"`     // its own permissions, for those who can change it
 }
@@ -73,6 +74,8 @@ type Message struct {
 	ReplyTo   int64      `json:"reply_to,omitempty"` // the message this answers
 	Reply     *Reply     `json:"reply,omitempty"`    // ...quoted
 	Reactions []Reaction `json:"reactions"`
+	Pinned    int64      `json:"pinned,omitempty"` // unix ms when pinned (find.go)
+	Poll      *Poll      `json:"poll,omitempty"`   // polls.go
 }
 
 var (
@@ -141,8 +144,10 @@ func (s *Store) DeleteRoom(id int64) error {
 	}
 	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
 		DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
+		DELETE FROM polls WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
+		DELETE FROM poll_votes WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
 		DELETE FROM messages WHERE room_id = ?; DELETE FROM room_access WHERE room_id = ?;
-		DELETE FROM rooms WHERE id = ?`, id, id, id, id, id); err != nil {
+		DELETE FROM rooms WHERE id = ?`, id, id, id, id, id, id, id); err != nil {
 		return err
 	}
 	s.removeFiles(files)
@@ -243,7 +248,7 @@ func (s *Store) DeleteMessage(m Member, id int64) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM reactions WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, id, id, id); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM reactions WHERE message_id = ?; DELETE FROM polls WHERE message_id = ?; DELETE FROM poll_votes WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, id, id, id, id, id); err != nil {
 		return Message{}, err
 	}
 	s.removeFiles(files)
@@ -275,7 +280,7 @@ func (s *Store) History(roomID, before int64, limit int) ([]Message, error) {
 }
 
 func (s *Store) messages(where string, args ...any) ([]Message, error) {
-	rows, err := s.db.Query(`SELECT m.id, m.room_id, m.member_id, COALESCE(p.name, '?'), m.text, m.at, m.edited, m.reply_to
+	rows, err := s.db.Query(`SELECT m.id, m.room_id, m.member_id, COALESCE(p.name, '?'), m.text, m.at, m.edited, m.reply_to, m.pinned
 		FROM messages m LEFT JOIN members p ON p.id = m.member_id `+where, args...)
 	if err != nil {
 		return nil, err
@@ -283,7 +288,7 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 	out := []Message{}
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(&m.ID, &m.RoomID, &m.MemberID, &m.Member, &m.Text, &m.At, &m.Edited, &m.ReplyTo); err != nil {
+		if err := rows.Scan(&m.ID, &m.RoomID, &m.MemberID, &m.Member, &m.Text, &m.At, &m.Edited, &m.ReplyTo, &m.Pinned); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -391,7 +396,7 @@ func (s *Store) Cleanup(now time.Time) ([]Message, error) {
 		}
 		for _, m := range old {
 			files, _ := s.fileIDs(`SELECT id FROM files WHERE message_id = ?`, m.ID)
-			if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM reactions WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, m.ID, m.ID, m.ID); err != nil {
+			if _, err := s.db.Exec(`DELETE FROM files WHERE message_id = ?; DELETE FROM reactions WHERE message_id = ?; DELETE FROM polls WHERE message_id = ?; DELETE FROM poll_votes WHERE message_id = ?; DELETE FROM messages WHERE id = ?`, m.ID, m.ID, m.ID, m.ID, m.ID); err != nil {
 				return gone, err
 			}
 			s.removeFiles(files)

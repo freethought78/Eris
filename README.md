@@ -93,13 +93,20 @@ you say so.
 
 The first time you open a private room, Eris asks for its password; you only give it once.
 
+While Eris is in development, a fresh install offers to join the Eris development server
+straight away (or add another).
+
 **Removing a server:** right-click its icon on the left and choose **Remove server**. It
 comes off your list and this PC forgets your membership: to come back you need its join
 link, and you join as a new member.
 
 ## Chatting
 
-- **Enter** sends, **Shift+Enter** starts a new line, **Up** edits your last message.
+- **Enter** sends, **Shift+Enter** starts a new line, **Up** edits your last message (the
+  cursor goes to its end).
+- **Formatting**, as on Discord: `**bold**`, `*italic*`, `__underline__`, `~~struck~~`,
+  `` `code` ``, a block of code between ` ``` ` lines, `> ` at the start of a line for a
+  quote, and `||spoiler||` (hidden until clicked).
 - Attach files with the **+** button, by dragging them in, or by pasting (Ctrl+V, or
   right-click and **Paste**): pictures, and files copied in your file manager. They wait
   above the box (pictures with a small preview) until you press **Enter** or **Send**, so
@@ -112,12 +119,19 @@ link, and you join as a new member.
 - **Replies and reactions:** point at a message for ↩ (reply) and ☺ (react; *More
   reactions* for the rest), or right-click it for those, copying, editing and deleting. A reply shows what it answers; click that to
   jump to it. Click a reaction to add yours, or take it back.
+- **Opening a room** shows its newest messages, with a **New** line above the ones that came
+  since you last looked there (it goes when you type, click in the chat or leave).
 - **@mentions:** type **@** and the start of a name, then Enter or Tab to pick it.
   `@everyone` reaches the whole room. Names with spaces work too. Messages for you are highlighted, the room shows a
   red count, and you get a desktop notification unless you're looking at that room.
 - **You:** click your name at the bottom left for your status (**Online**, **Away**, **Busy**,
-  or **Invisible**, which shows you offline to others) and your picture: any picture, any
-  size, moving GIFs too; drag and zoom it to choose what shows in the circle. After 10
+  **Do not disturb**: no calls, no pop-ups and no notification sounds until you change it,
+  or **Invisible**, which shows you offline to others, though you still show in a call
+  you're in), a **status message** (shown under your name), your picture (any picture, any
+  size, moving GIFs too; drag and zoom it to choose what shows in the circle) and **Edit
+  profile...**: an **About me**, a **banner** picture and a colour for your card, and a
+  colour for your name (or two, fading from one to the other). Everyone on that server sees
+  them on your card. After 10
   minutes away from the keyboard, mouse and game controllers you show as Away (never while
   playing Play Together), and Online again when you come back.
 - **Others:** click someone in the members list for their card (message, mention); right-click
@@ -137,8 +151,27 @@ link, and you join as a new member.
 - **Emoji:** 😀 beside **Send** opens them all, with search. The ★ tab is the server's own
   emoji: anyone can add a picture (any size, moving GIFs too) and use it as `:name:` in
   messages and as a reaction. Right-click yours to remove it (the owner and admins can
-  remove any).
-- **YouTube links** show the video's picture; click ▶ to play it right in the chat.
+  remove any). Typing **:** and two letters offers the emoji that fit, the server's own
+  first. **Your own emoji** (the ♥ tab) go with you to every server: right-click a
+  server's emoji and **Keep it**, or **+ Add** a picture; using one on a server that hasn't
+  got it adds it there.
+- **YouTube links** show the video's picture; click ▶ to play it right in the chat. Other
+  links show a **preview** (the page's title, a few words and its picture). The server
+  reads the page, so the site never sees your address; put a link in `<angle brackets>`
+  for no preview, or switch previews off in Settings, Appearance.
+- **Polls:** 📊 beside the message box: a question, 2 to 10 answers, one choice or several.
+  Click an answer to vote (again to take it back); hover a bar to see who chose it. Whoever
+  made it (or someone who manages messages) can **End poll**.
+- **Pins:** right-click a message, **Pin to the room** (the room's owner, those who manage
+  messages, and both people in a direct message). 📌 at the top of the room lists them.
+- **Search:** 🔍 at the top of a room: words, `from:name`, `before:2026-11-30`,
+  `after:...` or `on:...`, in that room or every room you can read. Click a result to go
+  to it.
+- **Message links:** right-click a message, **Copy message link**; clicking it in Eris goes
+  to that message.
+- **Room topics:** a line under the room's name, set in the room's settings.
+- **Notifications per room:** right-click a room: **Every message**, **Only @mentions**
+  (as usual) or **Nothing** (muted: 🔕, no dot, no count).
 - Links open in your browser; a server's join link (`eris://...`) offers to add that
   server to your list instead. A dot next to a room means there's something new in it.
 - The chat stays at the newest message while you're there, even as pictures and videos
@@ -210,6 +243,9 @@ link, and you join as a new member.
 - **Sizes:** Shift+wheel (or Ctrl with +, - or 0) makes everything bigger or smaller; over
   the members list, Shift+wheel sizes just the list. The window opens again where and how
   you left it (maximized too).
+- **Appearance:** the colour palette on this PC: Classic, Slate (darker), Light, Midnight,
+  Forest, Plum, Ember, Nord, Dracula, Solarized (dark and light) and Gruvbox, or start from
+  one and change any of its colours; and whether links show previews.
 - **Side panels:** the two buttons at the top right of a server hide or show the server
   list (left) and the members list (right); Eris remembers your choice.
 - **Closing the window** keeps Eris running (a call goes on): open it again from its tray
@@ -263,14 +299,17 @@ The server comes with the app, on Linux and Windows.
    when your address changes.
 4. **Turn your VPN off while you host.** A VPN blocks the connections your friends make to
    your PC, so with it on nobody can join your server or your Play Together stream.
-   (Joining other people's servers, talking and watching work with a VPN on.)
+   (Joining other people's servers, talking and watching work with a VPN on.) The Host
+   page warns you when this PC's internet goes through a VPN.
 
 **Roles** (Settings, **Roles**), as on Discord: what members may do. Every member has the
 **everyone** role (sending messages, files, reactions, making rooms, joining calls,
 speaking, cameras and sharing, to start with); make more roles with a name, a colour and
 permissions (managing messages, rooms, tables and emoji, removing, banning, managing roles,
 mentioning @everyone, and **Administrator**, which is everything), and give them from
-someone's menu or card (**Roles...**). A member's name takes their highest role's colour.
+someone's menu or card (**Roles...**). A member's name takes their highest role's colour
+(unless they chose their own), and a role can have an **icon** (an emoji shown beside its
+members' names). Changing permissions reaches people already in a call straight away.
 Nobody gives a permission they don't have themselves, and Administrator is the owner's to
 give. **Move members** lets someone drag people from one room's call to another's.
 
@@ -340,7 +379,8 @@ by the rules, as at a real table.
   here**, or **+** for another seat), and the table turns so your seat is at the bottom.
   Turns go round the seats: **End my turn** passes it on (it glows once you've moved), a
   sound tells you when it's your turn, and others can **Nudge** you. **Turns: free / strict**
-  at the top: strict means only the player whose turn it is moves things.
+  at the top: strict means only the player whose turn it is moves things. Whoever runs the
+  table can take a seat away (**×** on it).
 - **Boards and pieces:** boards come locked in place (drag on them to look around;
   right-click one to unlock and move it, or for the table's own menu). Pieces dropped on a
   board land on its squares or points. Pieces come out of **bags**: drag one out of the

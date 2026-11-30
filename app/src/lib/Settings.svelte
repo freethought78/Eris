@@ -11,6 +11,7 @@
   import RolesPanel from './RolesPanel.svelte'
   import BansPanel from './BansPanel.svelte'
   import WalletPanel from './WalletPanel.svelte'
+  import AppearancePanel from './AppearancePanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
   import { playMode, setPlayMode } from './stream.svelte.js'
@@ -33,6 +34,7 @@
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
     ...(conn?.can('ban') ? [['bans', 'Bans']] : []),
     ...(conn ? [['chips', 'Chips']] : []),
+    ['look', 'Appearance'],
     ['about', 'About Eris'],
   ])
 
@@ -57,6 +59,8 @@
       <DeviceSettings />
     {:else if current === 'bans' && conn}
       <BansPanel {conn} />
+    {:else if current === 'look'}
+      <AppearancePanel />
     {:else if current === 'chips' && conn}
       <WalletPanel {conn} />
     {:else if current === 'roles' && conn}

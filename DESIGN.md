@@ -878,3 +878,60 @@ call stops the stream.
 
 Not done: a grid tool for making pack boards, the server enforcing game rules (12.5),
 a licence-checked homebrew shelf (a link to itch.io for now).
+
+## 15. The next update (decided with the owner, 2026-11-30)
+
+- **Dev Notes #145-#152:** colour palettes (presets: the current one, Slate, Light, a few
+  colours and popular themes; your own); the table's owner removes seats; always open a chat
+  at the newest message; a "New" divider for messages since you last looked (cleared on
+  typing, leaving, or clicking in the chat); the owner's server added to fresh installs
+  during development; Up to edit puts the cursor in the message; Do Not Disturb (no calls,
+  whisper notifications or sounds until it ends) and invisible members shown in the calls
+  they're in; status messages.
+- **Chat:** message search (a room or the whole server, by words, person or date); pinned
+  messages; muting a room (all messages, mentions only, or nothing); link previews (a card
+  with a page's title, picture and summary).
+- **Hosting:** a VPN check: the server notices when a VPN keeps people from reaching it and
+  tells the host what to do (DESIGN.md's VPN notes: turn it off while hosting, or exclude
+  Eris).
+- **Smoothing:** the rough edges listed after 0.7.2 and 0.8.0.
+- **Chat extras:** text formatting (bold, italic, strikethrough, code and code blocks,
+  quotes, spoilers); emoji by typing ":" and a few letters (the server's own too); room
+  topics; copying a message's link (it jumps to the message); polls.
+- **Free in Eris, Nitro on Discord** (the owner's picks, 2026-11-30): profile extras (About
+  me, a banner, the card's accent colour), name styles (your own colour or a two-colour
+  gradient) and role icons, and your own emoji on any server. Already free before this:
+  4000-character messages, host-set upload sizes, moving GIF avatars and emoji, a separate
+  name and picture per server, any number of servers, themes, HD Go Live. Not now: stickers,
+  super reactions, a soundboard and entrance sounds, camera backgrounds, sharper call
+  screen share (the last two touch the call's sending code).
+
+### 15.1 What was built (where)
+
+- Palettes: app/src/lib/palette.js (presets, applied before the first draw in main.js),
+  AppearancePanel.svelte (Settings, Appearance). Hovers, scroll bars and links follow the
+  palette.
+- Chat: format.js (blocks and inline styles, never inside links), emoji by ":" (Chat.svelte,
+  unicode-emoji-json slugs and a few common names), New line and settling at the newest
+  message, room topics (rooms.topic, RoomSettings.Topic: nil keeps it).
+- Find: server/find.go (messages.pinned; GET /api/search with from:, before:, after:, on:;
+  GET /api/rooms/{id}/pins; "pin" over the connection), goto.js (message links
+  eris://host:port/m/room/message#fingerprint, older messages load until it's there).
+- Per-room notifications: conn.levels, kept on each PC (all, mentions, none).
+- Link previews: server/preview.go: the server fetches, refusing loopback, private,
+  link-local and shared (CGNAT) addresses at connect time; 512 KB of a page, 3 MB of a
+  picture (no SVG), kept in memory 6 hours (64 MB of pictures); pictures served at
+  /api/preview/img/{random key}. LinkPreview.svelte; up to two a message.
+- Polls: server/polls.go (polls, poll_votes; "poll-vote", "poll-end"), PollCard.svelte.
+- Profiles: server/profile.go (members.profile JSON, members.banner, roles.icon; "profile",
+  POST /api/banner), ProfileDialog.svelte; conn.nameStyle, conn.roleIcon.
+- Your own emoji: app/src/lib/myemoji.js (IndexedDB on each PC; remembers which name and
+  picture each server has it under).
+- Hosting: server/vpn.go (the PC's way out to the internet is a VPN-like adapter: name or
+  point-to-point), shown in the Host view.
+- Smoothing: permissions now reach people already in a call (Hub.refreshCalls, applyCall
+  with force, through LiveKit's UpdateParticipant as the mic queue does); the call's
+  connection code is untouched. Not done: the pack board grid tool.
+- Tests: server unit tests for each part (find, polls, preview, profile, vpn, the hub);
+  test-e2e.sh checks formatting, a poll voted in and pinned, search, profile extras, and
+  an invisible member still shown in the call.

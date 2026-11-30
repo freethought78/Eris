@@ -210,6 +210,10 @@
       {/if}
       <span class="muted">Join link</span>
       <b class="link">{st.join_link} <button class="mini" onclick={() => copy(st.join_link)}>{copied ? 'Copied' : 'Copy'}</button></b>
+      {#if st.vpn}
+        <span class="muted">VPN</span>
+        <b class="bad">This PC's internet goes through a VPN ({st.vpn}): friends outside your home can't reach your server while it's on. Turn the VPN off while you host (or, if your VPN can, leave eris-server out of it: split tunnelling).</b>
+      {/if}
       {#if st.router}
         <span class="muted">Router</span>
         <b>

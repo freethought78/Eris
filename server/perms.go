@@ -79,7 +79,8 @@ const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | Pe
 type Role struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
-	Color    string `json:"color"` // "#rrggbb" or ""
+	Color    string `json:"color"`          // "#rrggbb" or ""
+	Icon     string `json:"icon,omitempty"` // an emoji beside its members' names
 	Position int    `json:"position"`
 	Perms    Perm   `json:"perms"`
 	Everyone bool   `json:"everyone,omitempty"` // the role everyone has
@@ -103,7 +104,7 @@ func (s *Store) initRoles() error {
 
 // Roles lists the roles, everyone's first, then by position.
 func (s *Store) Roles() ([]Role, error) {
-	rows, err := s.db.Query(`SELECT id, name, color, position, perms, everyone FROM roles ORDER BY everyone DESC, position, id`)
+	rows, err := s.db.Query(`SELECT id, name, color, position, perms, everyone, icon FROM roles ORDER BY everyone DESC, position, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +113,7 @@ func (s *Store) Roles() ([]Role, error) {
 	for rows.Next() {
 		var r Role
 		var p int64
-		if err := rows.Scan(&r.ID, &r.Name, &r.Color, &r.Position, &p, &r.Everyone); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Color, &r.Position, &p, &r.Everyone, &r.Icon); err != nil {
 			return nil, err
 		}
 		r.Perms = Perm(p)
@@ -183,6 +184,10 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if r.Color != "" && (len(r.Color) != 7 || r.Color[0] != '#') {
 		return Role{}, errors.New("a colour is like #3fa7d6")
 	}
+	var err error
+	if r.Icon, err = cleanIcon(r.Icon); err != nil {
+		return Role{}, err
+	}
 	r.Perms &= permAll
 	mine := s.perms(by)
 	var old Perm
@@ -207,7 +212,7 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if r.ID == 0 {
 		var pos int
 		_ = s.db.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1 FROM roles`).Scan(&pos)
-		res, err := s.db.Exec(`INSERT INTO roles (name, color, position, perms) VALUES (?, ?, ?, ?)`, r.Name, r.Color, pos, int64(r.Perms))
+		res, err := s.db.Exec(`INSERT INTO roles (name, color, position, perms, icon) VALUES (?, ?, ?, ?, ?)`, r.Name, r.Color, pos, int64(r.Perms), r.Icon)
 		if err != nil {
 			return Role{}, err
 		}
@@ -218,7 +223,7 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if everyone {
 		r.Name = "everyone" // its name stays
 	}
-	_, err := s.db.Exec(`UPDATE roles SET name = ?, color = ?, perms = ? WHERE id = ?`, r.Name, r.Color, int64(r.Perms), r.ID)
+	_, err = s.db.Exec(`UPDATE roles SET name = ?, color = ?, perms = ?, icon = ? WHERE id = ?`, r.Name, r.Color, int64(r.Perms), r.Icon, r.ID)
 	r.Everyone = everyone
 	return r, err
 }

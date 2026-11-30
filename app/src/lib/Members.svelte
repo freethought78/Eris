@@ -33,7 +33,7 @@
   }
 
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
-  const statusText = (m) => (!m.online ? 'Offline' : m.status === 'away' ? 'Away' : m.status === 'busy' ? 'Busy' : 'Online')
+  const statusText = (m) => (!m.online ? 'Offline' : m.status === 'away' ? 'Away' : m.status === 'busy' ? 'Busy' : m.status === 'dnd' ? 'Do not disturb' : 'Online')
 
   const actions = (m) => memberActions(conn, m, { onclose: () => (card = null) })
 
@@ -56,7 +56,7 @@
           onkeydown={(e) => e.key === 'Enter' && open(e, m)}
           oncontextmenu={(e) => menu.open(e, actions(m))}>
           <Avatar {conn} member={m} size={Math.round(28 * scale)} />
-          <span class="name" style:color={conn.colorOf(m) || null}>{m.name}{m.id === you?.id ? ' (You)' : ''}</span>
+          <span class="name" style={conn.nameStyle(m)}>{m.name}{m.id === you?.id ? ' (You)' : ''}{#if m.status_text}<span class="note" title={m.status_text}>{m.status_text}</span>{/if}</span>{#if conn.roleIcon(m)}<span class="ricon" title={conn.roleIconTitle(m)}>{conn.roleIcon(m)}</span>{/if}
           {#if m.role !== 'member'}<span class="role">{cap(m.role)}</span>{/if}
         </div>
         {#if !isBrowser && conn.live[m.id] && m.id !== you?.id}
@@ -77,18 +77,21 @@
 
 {#if cardMember}
   <div class="shade" role="presentation" onclick={() => (card = null)}></div>
-  <div class="card" style="top: {Math.max(8, card.y)}px">
+  <div class="card" class:banner={!!(cardMember.banner || cardMember.profile?.accent)} style="top: {Math.max(8, card.y)}px" style:border-color={cardMember.profile?.accent || null}>
+    {#if cardMember.banner}<img class="bannerimg" src={conn.bannerUrl(cardMember)} alt="" />{:else if cardMember.profile?.accent}<div class="bannerimg" style:background={cardMember.profile.accent}></div>{/if}
     <div class="top">
       <Avatar {conn} member={cardMember} size={64} />
       <div class="who">
-        <b style:color={conn.colorOf(cardMember) || null}>{cardMember.name}</b>
+        <b style={conn.nameStyle(cardMember)}>{cardMember.name}</b>
         <span class="muted small">{cap(cardMember.role)} · {statusText(cardMember)}</span>
+        {#if cardMember.status_text}<span class="small">{cardMember.status_text}</span>{/if}
         <span class="muted small">Joined {new Date(cardMember.joined * 1000).toLocaleDateString()}</span>
       </div>
     </div>
+    {#if cardMember.profile?.about}<div class="about">{cardMember.profile.about}</div>{/if}
     {#if cardMember.roles?.length}
       <div class="roles">
-        {#each conn.roles.filter((r) => cardMember.roles.includes(r.id)) as r (r.id)}<span class="role"><span class="rdot" style="background: {r.color || 'var(--muted)'}"></span>{r.name}</span>{/each}
+        {#each conn.roles.filter((r) => cardMember.roles.includes(r.id)) as r (r.id)}<span class="role"><span class="rdot" style="background: {r.color || 'var(--muted)'}"></span>{r.icon ? r.icon + ' ' : ''}{r.name}</span>{/each}
       </div>
     {/if}
     <div class="acts">
@@ -114,11 +117,16 @@
   .shade { position: fixed; inset: 0; z-index: 15; }
   .card { position: fixed; right: 232px; z-index: 16; width: 270px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); display: grid; gap: 12px; }
   .top { display: flex; gap: 12px; align-items: center; }
+  .card.banner { padding-top: 0; overflow: hidden; }
+  .bannerimg { display: block; margin: 0 -14px; width: calc(100% + 28px); aspect-ratio: 17 / 6; object-fit: cover; }
+  .about { white-space: pre-wrap; word-wrap: break-word; font-size: 13px; max-height: 9em; overflow-y: auto; user-select: text; }
+  .ricon { margin-left: 4px; flex: none; }
   .who { display: grid; gap: 2px; min-width: 0; }
-  .who b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
+  .who b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; justify-self: start; max-width: 100%; }
   .acts { display: grid; gap: 6px; }
   .acts button { text-align: left; padding: 6px 10px; }
   .roles { display: flex; flex-wrap: wrap; gap: 4px; }
   .role { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; background: var(--surface-2); border-radius: 10px; padding: 2px 8px; }
   .rdot { width: 8px; height: 8px; border-radius: 50%; }
+  .name .note { display: block; font-size: 11px; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

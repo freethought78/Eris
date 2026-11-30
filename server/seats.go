@@ -153,6 +153,21 @@ func (t *Table) seatOp(m Member, op Op, runs bool, name func(int64) string) (say
 			return fmt.Sprintf("%s's turn", name(who)), nil
 		}
 		return "", nil
+	case "seat-remove": // a seat taken away (whoever runs the table)
+		if !runs {
+			return "", errors.New("only those who run the table remove seats")
+		}
+		who := int64(0)
+		if op.N >= 0 && op.N < len(t.Seats) {
+			who = t.Seats[op.N].Member
+		}
+		if err := t.removeSeat(op.N); err != nil {
+			return "", err
+		}
+		if who != 0 {
+			return fmt.Sprintf("%s took away %s's seat", m.Name, name(who)), nil
+		}
+		return m.Name + " took away a seat", nil
 	case "turns-lock": // Strict (on) or Off
 		if !runs && t.seatOf(m.ID) < 0 {
 			return "", errors.New("sit at the table (or run it) to change how turns work")
@@ -166,7 +181,7 @@ func (t *Table) seatOp(m Member, op Op, runs bool, name func(int64) string) (say
 	return "", fmt.Errorf("unknown move %q", op.Op)
 }
 
-var seatOps = map[string]bool{"sit": true, "stand": true, "seats": true, "turn-end": true, "turn-set": true, "turns-lock": true}
+var seatOps = map[string]bool{"sit": true, "stand": true, "seats": true, "seat-remove": true, "turn-end": true, "turn-set": true, "turns-lock": true}
 
 // tableState is what everyone sees about seats and turns.
 func (t *Table) tableState() map[string]any {
@@ -218,4 +233,22 @@ func (t *Table) clocksFollow() []int64 {
 		}
 	}
 	return ids
+}
+
+// removeSeat takes a seat away (whoever runs the table: Dev Notes #146);
+// whoever sat there stands up, and turns go on round the seats left.
+func (t *Table) removeSeat(n int) error {
+	if n < 0 || n >= len(t.Seats) {
+		return errors.New("no such seat")
+	}
+	t.Seats = append(t.Seats[:n], t.Seats[n+1:]...)
+	switch {
+	case len(t.Seats) == 0:
+		t.Turn = 0
+	case t.Turn > n:
+		t.Turn--
+	case t.Turn == n:
+		t.Turn %= len(t.Seats)
+	}
+	return nil
 }

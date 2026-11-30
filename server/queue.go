@@ -28,6 +28,11 @@ func (s *Store) initMicQueue() error {
 		!strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
+	// A room's topic, under its name (shown to everyone who can see the room).
+	if _, err := s.db.Exec(`ALTER TABLE rooms ADD COLUMN topic TEXT NOT NULL DEFAULT ''`); err != nil &&
+		!strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
 	return nil
 }
 
@@ -148,7 +153,12 @@ func (h *Hub) queueMsg(c *client, in inMsg) error {
 
 // enforceQueue sets who in a room's call may send their microphone: when
 // the room takes turns, the first in line and those who run the room.
-func (h *Hub) enforceQueue(room int64) {
+func (h *Hub) enforceQueue(room int64) { h.applyCall(room, false) }
+
+// applyCall gives those in a room's call what they may send now. force:
+// permissions changed, so LiveKit hears it even for someone not seen
+// before (their call's token may say otherwise).
+func (h *Hub) applyCall(room int64, force bool) {
 	if h.lk == nil {
 		return
 	}
@@ -175,7 +185,7 @@ func (h *Hub) enforceQueue(room int64) {
 		if !up {
 			sources = slices.DeleteFunc(sources, func(s string) bool { return s == "microphone" })
 		}
-		if h.mq.setSources(room, id, sources) {
+		if h.mq.setSources(room, id, sources, force) {
 			go func(id int64, sources []string) {
 				if err := h.lk.setSources(room, strconv.FormatInt(id, 10), sources); err != nil {
 					log.Printf("turns: couldn't set member %d's microphone in room %d: %v", id, room, err)
@@ -187,7 +197,7 @@ func (h *Hub) enforceQueue(room int64) {
 
 // setSources notes what a member was last allowed to send in a room's
 // call; it says whether that changed (only changes go to LiveKit).
-func (q *micQueues) setSources(room, id int64, sources []string) bool {
+func (q *micQueues) setSources(room, id int64, sources []string, force bool) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.sent == nil {
@@ -198,7 +208,7 @@ func (q *micQueues) setSources(room, id int64, sources []string) bool {
 	if old, ok := q.sent[k]; ok && old == v {
 		return false
 	}
-	if _, ok := q.sent[k]; !ok && !lacksMic(sources) {
+	if _, ok := q.sent[k]; !ok && !lacksMic(sources) && !force {
 		// First time we see them: only tell LiveKit when something is taken away.
 		q.sent[k] = v
 		return false

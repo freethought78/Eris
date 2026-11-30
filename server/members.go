@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var statuses = map[string]bool{"online": true, "away": true, "busy": true, "invisible": true}
+var statuses = map[string]bool{"online": true, "away": true, "busy": true, "dnd": true, "invisible": true}
 
 func (s *Store) initMembers() error {
 	for _, col := range []string{
@@ -29,6 +29,7 @@ func (s *Store) initMembers() error {
 		`ALTER TABLE members ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE members ADD COLUMN removed INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE members ADD COLUMN last_ip TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE members ADD COLUMN status_text TEXT NOT NULL DEFAULT ''`,
 	} {
 		if _, err := s.db.Exec(col); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
@@ -37,7 +38,16 @@ func (s *Store) initMembers() error {
 	if err := s.initRoles(); err != nil {
 		return err
 	}
+	if err := s.initProfiles(); err != nil {
+		return err
+	}
 	if err := s.initRoomPerms(); err != nil {
+		return err
+	}
+	if err := s.initPolls(); err != nil {
+		return err
+	}
+	if err := s.initPins(); err != nil {
 		return err
 	}
 	if err := s.initMicQueue(); err != nil {
@@ -63,10 +73,16 @@ func (s *Store) initMembers() error {
 	return os.MkdirAll(filepath.Join(s.dir, "avatars"), 0o700)
 }
 
+// SetNote sets a member's status message (up to 120 letters; empty clears it).
+func (s *Store) SetNote(id int64, text string) error {
+	_, err := s.db.Exec(`UPDATE members SET status_text = ? WHERE id = ?`, trimRunes(strings.Join(strings.Fields(text), " "), 120), id)
+	return err
+}
+
 // SetStatus changes a member's status.
 func (s *Store) SetStatus(id int64, status string) error {
 	if !statuses[status] {
-		return errors.New("a status is online, away, busy or invisible")
+		return errors.New("a status is online, away, busy, dnd or invisible")
 	}
 	_, err := s.db.Exec(`UPDATE members SET status = ? WHERE id = ?`, status, id)
 	return err

@@ -151,8 +151,14 @@ export function setEventOn(e, on) {
 
 // play makes an event's sound (up: the good way round, such as joining
 // or unmuting; down: leaving, muting, dropping).
+// Do Not Disturb (Dev Notes #151): no notification sounds while it's on.
+let dnd = false
+export function setDnd(on) {
+  dnd = on
+}
+
 export function play(e, up = true) {
-  if (quiet || !soundsOn() || !eventOn(e)) return
+  if (quiet || dnd || !soundsOn() || !eventOn(e)) return
   try {
     switch (e) {
       case 'dm':

@@ -11,7 +11,7 @@
     failed = false
   })
   const hue = (s) => [...(s || '?')].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7)
-  let state = $derived(!member?.online ? 'offline' : member.status === 'away' || member.status === 'busy' ? member.status : 'online')
+  let state = $derived(!member?.online ? 'offline' : ['away', 'busy', 'dnd'].includes(member.status) ? member.status : 'online')
 </script>
 
 <span class="av" style="width: {size}px; height: {size}px; font-size: {Math.round(size * 0.42)}px; --h: {hue(member?.name)}">
@@ -20,7 +20,7 @@
   {:else}
     {(member?.name || '?').slice(0, 1).toUpperCase()}
   {/if}
-  {#if dot}<span class="dot {state}" title={state === 'offline' ? 'Offline' : state[0].toUpperCase() + state.slice(1)}></span>{/if}
+  {#if dot}<span class="dot {state}" title={state === 'offline' ? 'Offline' : state === 'dnd' ? 'Do not disturb' : state[0].toUpperCase() + state.slice(1)}></span>{/if}
 </span>
 
 <style>
@@ -31,4 +31,5 @@
   .dot.away { background: var(--warn); }
   .dot.busy { background: var(--highlight); }
   .dot.offline { background: #6b7280; }
+  .dot.dnd { background: #e53935; box-shadow: inset 0 0 0 2px #e53935, inset 0 -1px 0 4px #fff3; }
 </style>

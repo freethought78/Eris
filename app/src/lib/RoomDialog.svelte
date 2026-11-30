@@ -6,6 +6,7 @@
   let { conn, room = null, onclose } = $props()
 
   let name = $state(room?.name || '')
+  let topic = $state(room?.topic || '')
   let privacy = $state(room?.private || '')
   let password = $state('')
   let allowed = $state(new Set(room?.allowed || []))
@@ -45,7 +46,7 @@
     error = ''
     if (!name.trim()) return (error = 'Give the room a name.')
     if (privacy === 'password' && !password && room?.private !== 'password') return (error = 'Set a password for the room.')
-    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue }
+    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue, topic: topic.trim() }
     if (conn.roomPermList.length) settings.perms = Object.entries(perms).map(([role, p]) => ({ role: Number(role), allow: p.allow, deny: p.deny })).filter((p) => p.allow || p.deny)
     if (room) conn.updateRoom(room.id, settings)
     else conn.createRoom(settings)
@@ -70,6 +71,7 @@
   <form class="dialog" onsubmit={save}>
     <h3>{room ? `Room settings: #${room.name}` : 'Add a room'}</h3>
     <label>Name <input bind:value={name} maxlength="32" autofocus /></label>
+    <label>Topic <input bind:value={topic} maxlength="300" placeholder="What this room is for (shown under its name)" /></label>
     <fieldset>
       <label class="opt"><input type="radio" bind:group={privacy} value="" /> Open to everyone on the server</label>
       <label class="opt"><input type="radio" bind:group={privacy} value="password" /> Private, with a password</label>

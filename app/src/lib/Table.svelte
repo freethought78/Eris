@@ -1146,6 +1146,7 @@
         {#each seats as st, i (i)}
           <span class="seat" class:now={i === turn} style:--c={st.color} title={i === turn ? 'Their turn' : ''}>
             <span class="sdot"></span>{#if st.member}<b>{name(st.member)}</b>{#if hands[st.member]} <span class="muted">({hands[st.member]})</span>{/if}{:else}<button class="link" onclick={() => op({ op: 'sit', n: i })}>Sit here</button>{/if}
+            {#if canReset}<button class="seatx" title={st.member ? `Take away ${name(st.member)}'s seat (they stand up)` : 'Take this seat away'} onclick={() => (!st.member || confirm(`Take away ${name(st.member)}'s seat?`)) && op({ op: 'seat-remove', n: i })}>×</button>{/if}
           </span>
         {/each}
         <button class="link" title="Add a seat" onclick={() => op({ op: 'seats', n: seats.length + 1 })}>+</button>
@@ -1310,6 +1311,8 @@
   .who { background: rgba(0, 0, 0, 0.45); padding: 4px 10px; border-radius: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; flex: 0 1 auto; max-width: 100%; }
   .seat { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; border-radius: 8px; white-space: nowrap; }
   .seat.now { background: color-mix(in srgb, var(--c) 35%, transparent); outline: 1px solid var(--c); }
+  .seatx { background: none !important; border: none; padding: 0 2px; color: var(--muted); font-size: 13px; line-height: 1; }
+  .seatx:hover { color: var(--highlight); }
   .sdot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
   .link { background: none !important; border: none; padding: 0; color: #a9bcff; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .top button.on { border-color: var(--focus); }
@@ -1351,7 +1354,7 @@
   .rtext { font-size: 13.5px; line-height: 1.45; overflow-y: auto; }
   .rtext p, .rtext ul { margin: 0 0 8px; }
   .rtext ul { padding-left: 18px; }
-  .hand { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px; min-height: 118px; background: rgba(0, 0, 0, 0.35); border-top: 1px solid rgba(255, 255, 255, 0.12); overflow-x: auto; }
+  .hand { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px; min-height: 118px; background: rgba(0, 0, 0, 0.35); border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); overflow-x: auto; }
   .hand img { width: 70px; height: 98px; border-radius: 5px; cursor: grab; transition: transform 0.1s; user-select: none; flex: none; }
   .hand img:hover { transform: translateY(-8px); }
   .hand img.carried { opacity: 0.3; }

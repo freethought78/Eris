@@ -2,6 +2,7 @@
   // The panel under the rooms, like Discord's: while in a room's voice, the
   // call's controls (mute, deafen, camera, share your screen, leave); always,
   // who you are, Go Live (Play Together, on Linux) and ⚙ for settings.
+  import ProfileDialog from './ProfileDialog.svelte'
   import { voice } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import Mic from '@lucide/svelte/icons/mic'
@@ -15,6 +16,7 @@
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
   import Settings from '@lucide/svelte/icons/settings'
   import { menu } from './menu.svelte.js'
+  import { ask } from './ask.svelte.js'
   import Avatar from './Avatar.svelte'
   import { setPicture } from './picture.svelte.js'
 
@@ -34,16 +36,22 @@
   let runs = $derived(turns && voice.conn.runsRoom(qRoom))
   const nth = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th')
 
+  let editProfile = $state(false)
+
   // Your status and picture (on this server), from your name.
   function meMenu(e) {
     if (!conn?.you) return
-    const pick = (s) => ({ label: (conn.you.status === s ? '● ' : '') + s[0].toUpperCase() + s.slice(1) + (s === 'invisible' ? ' (look offline)' : ''), onclick: () => conn.setStatus(s) })
-    menu.open(e, [pick('online'), pick('away'), pick('busy'), pick('invisible'), 'sep',
+    const names = { dnd: 'Do not disturb (no calls, no notification sounds)', invisible: 'Invisible (look offline)' }
+    const pick = (s) => ({ label: (conn.you.status === s ? '● ' : '') + (names[s] || s[0].toUpperCase() + s.slice(1)), onclick: () => conn.setStatus(s) })
+    menu.open(e, [pick('online'), pick('away'), pick('busy'), pick('dnd'), pick('invisible'), 'sep',
+      { label: conn.you.status_text ? `Status message: ${conn.you.status_text}...` : 'Set a status message...', onclick: async () => { const t = await ask('Your status message (empty clears it):', conn.you.status_text || ''); if (t != null) conn.send({ type: 'status-text', text: t }) } },
+      { label: 'Edit profile...', onclick: () => (editProfile = true) },
       { label: 'Change picture...', onclick: async () => (voice.error = await setPicture(conn)) },
       conn.you.avatar ? { label: 'Remove picture', onclick: () => conn.setAvatar(null).catch((err) => (voice.error = err.message)) } : null])
   }
 </script>
 
+{#if editProfile && conn?.you}<ProfileDialog {conn} onclose={() => (editProfile = false)} />{/if}
 <div class="bar">
   {#if voice.error}<p class="err" title={voice.error}>{voice.error} <button onclick={() => (voice.error = '')}>×</button></p>{/if}
   {#if voice.state}

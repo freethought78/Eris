@@ -89,6 +89,9 @@ func (s *Store) fill(msgs []Message) error {
 			return err
 		}
 		m.Reactions = rs
+		if m.Poll, err = s.poll(m.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -241,6 +244,10 @@ func (h *Hub) calls(c *client, in inMsg) {
 		h.mu.Unlock()
 		if !online {
 			fail(errors.New(other.Name + " isn't online"))
+			return
+		}
+		if other.Status == "dnd" { // Do Not Disturb (Dev Notes #151): no calls until it ends
+			fail(errors.New(other.Name + " doesn't want to be disturbed right now: send them a message instead"))
 			return
 		}
 		name := trimRunes("Call: "+me.Name+" & "+other.Name, 32)

@@ -14,10 +14,20 @@ export function httpBase(entry) {
 }
 
 // parseLink splits a join link (eris://host:port#fingerprint, or just
-// host[:port]) into the address and the certificate's fingerprint.
+// host[:port]) into the address and the certificate's fingerprint. A
+// message's link (eris://host:port/m/room/message#fingerprint) has its room
+// and message too.
 export function parseLink(text) {
   let t = String(text || '').trim().replace(/^\w+:\/\//, '')
-  let pin = ''
+  let pin = '',
+    room = 0,
+    msg = 0
+  const ml = /\/m\/(\d+)\/(\d+)\/?(?=#|$)/.exec(t)
+  if (ml) {
+    room = Number(ml[1])
+    msg = Number(ml[2])
+    t = t.slice(0, ml.index) + t.slice(ml.index + ml[0].length)
+  }
   const hash = t.indexOf('#')
   if (hash >= 0) {
     pin = t.slice(hash + 1).trim()
@@ -25,7 +35,7 @@ export function parseLink(text) {
   }
   t = t.replace(/\/+$/, '')
   if (t && !/:\d+$/.test(t)) t += ':7300'
-  return { address: t, pin }
+  return room ? { address: t, pin, room, msg } : { address: t, pin }
 }
 
 export function wsUrl(entry) {
@@ -61,6 +71,8 @@ export class Conn {
   voice = $state({}) // member id -> the room whose voice they're in
   voiceOn = $state(false) // the server runs voice
   icon = $state('') // the server's icon hash ('' = none)
+  pinsChanged = $state(0) // goes up when a message is pinned or unpinned
+  levels = $state({}) // room id -> 'all', 'mentions' or 'none': when to tell you (kept on this PC; 'mentions' if not set)
 
   #ws = null
   #retry = null
@@ -77,6 +89,7 @@ export class Conn {
     this.entry = entry // {address, token, name, pin}
     try {
       this.read = JSON.parse(localStorage.getItem('eris-read:' + entry.address) || '{}')
+      this.levels = JSON.parse(localStorage.getItem('eris-notify:' + entry.address) || '{}')
     } catch {}
     this.connect()
   }
@@ -184,7 +197,76 @@ export class Conn {
   }
 
   unread(room) {
-    return room.access && room.last_id > (this.read[room.id] || 0)
+    return room.access && room.last_id > (this.read[room.id] || 0) && this.level(room.id) !== 'none'
+  }
+
+  // When a room tells you about new messages: 'all', 'mentions' (@you and
+  // @everyone; every message in direct messages) or 'none' (muted).
+  level(id) {
+    return this.levels[id] || 'mentions'
+  }
+
+  setLevel(id, lvl) {
+    if (lvl === 'mentions') delete this.levels[id]
+    else this.levels[id] = lvl
+    if (lvl === 'none') delete this.mentions[id]
+    try {
+      localStorage.setItem('eris-notify:' + this.entry.address, JSON.stringify(this.levels))
+    } catch {}
+  }
+
+  // Pins and search (server/find.go).
+  pin(id, on) {
+    this.send({ type: 'pin', id, on })
+  }
+
+  async pins(roomId) {
+    return this.#getList(`/api/rooms/${roomId}/pins`)
+  }
+
+  async search(q, roomId = 0) {
+    return this.#getList(`/api/search?q=${encodeURIComponent(q)}&room=${roomId || 0}`)
+  }
+
+  async #getList(path) {
+    const r = await platform.api({ method: 'GET', url: httpBase(this.entry) + path, token: this.entry.token })
+    if (r.status === 200 && Array.isArray(r.json)) return r.json
+    this.error = r.json?.error || `Couldn't ask the server (${r.status}).`
+    return []
+  }
+
+  // A link's preview, which the server reads (server/preview.go): null for
+  // none. Asked once per link.
+  #previews = new Map()
+  preview(url) {
+    if (!this.#previews.has(url)) {
+      this.#previews.set(
+        url,
+        platform
+          .api({ method: 'GET', url: `${httpBase(this.entry)}/api/preview?u=${encodeURIComponent(url)}`, token: this.entry.token })
+          .then((r) => (r.status === 200 && r.json?.url ? { ...r.json, image: r.json.image ? httpBase(this.entry) + r.json.image : '' } : null))
+          .catch(() => null),
+      )
+    }
+    return this.#previews.get(url)
+  }
+
+  // Polls (server/polls.go).
+  sendPoll(roomId, poll) {
+    this.send({ type: 'message', room_id: roomId, text: poll.question, poll, files: [] })
+  }
+
+  vote(id, option, on) {
+    this.send({ type: 'poll-vote', id, option, on })
+  }
+
+  endPoll(id) {
+    this.send({ type: 'poll-end', id })
+  }
+
+  // A link to a message: clicking it in Eris goes to it.
+  messageLink(roomId, id) {
+    return `eris://${this.entry.address}/m/${roomId}/${id}${this.entry.pin ? '#' + this.entry.pin : ''}`
   }
 
   markRead(id) {
@@ -262,6 +344,26 @@ export class Conn {
     if (!m?.roles?.length) return ''
     const mine = this.roles.filter((r) => r.color && m.roles.includes(r.id)).sort((a, b) => b.position - a.position)
     return mine[0]?.color || ''
+  }
+
+  // How a member's name looks: their own colour or gradient (Settings of
+  // their profile), else their highest coloured role's.
+  nameStyle(m) {
+    const p = m?.profile
+    if (p?.name_color && p?.name_color2) return `background: linear-gradient(90deg, ${p.name_color}, ${p.name_color2}); -webkit-background-clip: text; background-clip: text; color: transparent`
+    const c = p?.name_color || this.colorOf(m)
+    return c ? `color: ${c}` : ''
+  }
+
+  // The icon of a member's highest role that has one ('' for none).
+  roleIcon(m) {
+    if (!m?.roles?.length) return ''
+    const r = this.roles.filter((r) => r.icon && m.roles.includes(r.id)).sort((a, b) => b.position - a.position)[0]
+    return r ? r.icon : ''
+  }
+  roleIconTitle(m) {
+    const r = this.roles.filter((r) => r.icon && m?.roles?.includes(r.id)).sort((a, b) => b.position - a.position)[0]
+    return r?.name || ''
   }
 
   saveRole(role) {
@@ -359,6 +461,28 @@ export class Conn {
 
   avatarUrl(m) {
     return m?.avatar ? `${httpBase(this.entry)}/api/avatar/${m.id}?v=${m.avatar}` : ''
+  }
+
+  bannerUrl(m) {
+    return m?.banner ? `${httpBase(this.entry)}/api/banner/${m.id}?v=${m.banner}` : ''
+  }
+
+  // Your About me and colours (server/profile.go).
+  setProfile(profile) {
+    this.send({ type: 'profile', profile })
+  }
+
+  // setBanner sends your banner picture (the server cuts it to shape), or
+  // removes it (null).
+  async setBanner(file) {
+    if (file && file.size > 100 * 1024 * 1024) throw new Error('That picture is over 100 MB.')
+    const r = await platform.upload({
+      url: `${httpBase(this.entry)}/api/banner`,
+      token: this.entry.token,
+      type: file?.type || '',
+      data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
+    })
+    if (r.status !== 200) throw new Error(r.json?.error || `Couldn't change your banner (${r.status}).`)
   }
 
   // setAvatar sends a picture (a File) with the square to keep ({x, y, side}
@@ -568,8 +692,10 @@ export class Conn {
         if (r && m.message.id > r.last_id) r.last_id = m.message.id
         const c = this.chat[m.message.room_id]
         if (c) c.messages.push(m.message)
-        if (this.forYou(m.message)) {
-          this.mentions[m.message.room_id] = (this.mentions[m.message.room_id] || 0) + 1
+        const lvl = this.level(m.message.room_id)
+        const forYou = this.forYou(m.message)
+        if (lvl !== 'none' && forYou) this.mentions[m.message.room_id] = (this.mentions[m.message.room_id] || 0) + 1
+        if (lvl !== 'none' && (forYou || (lvl === 'all' && m.message.member_id !== this.you?.id))) {
           for (const fn of this.#handlers.notify) fn(m.message)
         }
         break
@@ -599,6 +725,17 @@ export class Conn {
       case 'dm-opened':
         for (const fn of this.#handlers.dm) fn(m.room_id)
         break
+      case 'poll': {
+        const msg = this.chat[m.room_id]?.messages.find((x) => x.id === m.id)
+        if (msg) msg.poll = m.poll
+        break
+      }
+      case 'pin': {
+        const msg = this.chat[m.room_id]?.messages.find((x) => x.id === m.id)
+        if (msg) msg.pinned = m.pinned
+        this.pinsChanged++
+        break
+      }
       case 'message-edit': {
         const c = this.chat[m.message.room_id]
         const i = c ? c.messages.findIndex((x) => x.id === m.message.id) : -1
