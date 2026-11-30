@@ -387,30 +387,14 @@ by the rules, as at a real table.
   table** takes it out of the room. The room's owner and those who manage tables can do both.
 - You see everyone's pointer moving on the table.
 
-## The Arcade: old console games and browser games
-
-The 🕹 button at the bottom of the rooms list opens the **Arcade**, a window of its own:
-
-- **Games you own:** pick a game file from your PC (NES, SNES, Game Boy, Game Boy Advance,
-  Genesis, Master System, Game Gear, N64, PC Engine, Atari 2600). It plays in EmulatorJS
-  (open source, fetched from its own site). Only load games you own: Eris doesn't provide,
-  download or share games; the file stays on your PC, and others see only the stream.
-  Free homebrew games are a link away (itch.io).
-- **Browser games:** CrazyGames, Poki and itch.io, with many two-player games, open in the
-  same window.
-- **Together:** go live with the Arcade's window; players' controllers come through as
-  controllers (up to 4). For games that only read the keyboard, tick *Controllers press
-  keys*: player 1 is WASD, Space and E; player 2 the arrows, Enter and Shift; players 3 and
-  4 IJKL and the number pad.
-
 ## Playing together
 
-Press **🎮** to go live: your main screen and its sound, encoded on your graphics card at
-full frame rate, with **controllers on**, so people can ask to play. In a call, 🎮 sits
-next to the share button: if you're already sharing your whole screen, 🎮 just switches
-controllers on (or off again) and the share goes on; started with 🎮, the share button
-lights up too, and pressing it stops both. Outside a call, 🎮 is next to your name at the
-bottom, for players on the direct link.
+In a call, share your whole screen (the share button; a whole screen is encoded on your
+graphics card at full frame rate, with its sound). While you share it, **🎮** appears next
+to the share button: press it to switch **controllers on**, so people in the call can ask to
+play, and again to switch them off; the share goes on either way. Stopping the share, or
+leaving the call, stops it all. (A shared window can't take controllers: share the whole
+screen.)
 
 - **In a call (the usual way):** your game goes to the call, at 60 fps and as sharp as
   everyone's connection allows (up to 1440p): Eris lowers the bitrate, then the picture

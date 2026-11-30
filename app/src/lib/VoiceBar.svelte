@@ -13,8 +13,6 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up'
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
-  import Joystick from '@lucide/svelte/icons/joystick'
-  import { platform } from './platform.js'
   import Settings from '@lucide/svelte/icons/settings'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
@@ -83,13 +81,13 @@
         <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
           <MonitorUp size={I} />
         </button>
-        {#if canHost && conn}
-          <!-- Controllers (Dev Notes #134): on a share already going, just switched on or off; otherwise Go Live (a share with controllers on). -->
+        {#if canHost && conn && (stream.sharingScreen || stream.hosting)}
+          <!-- Controllers (Dev Notes #134): only while you share your whole screen, switching controllers on or off for it. -->
           <button class:lit={stream.controllers} disabled={conn.status !== 'online'}
-            title={stream.controllers ? 'Controllers off (your share goes on)' : voice.sharing ? 'Controllers on: people can ask to play what you share' : 'Go live for Play Together: share your screen with controllers on'}
-            onclick={() => (stream.controllers ? stream.controllersOff() : stream.goLive(voice.conn || conn))}><Gamepad size={I} /></button>
+            title={stream.controllers ? 'Controllers off (your share goes on)' : 'Controllers on: people in the call can ask to play what you share'}
+            onclick={() => (stream.controllers ? stream.controllersOff() : stream.controllersOn())}><Gamepad size={I} /></button>
         {/if}
-        <button class="leave" title="Leave the voice" onclick={() => voice.leave()}><PhoneOff size={I} /></button>
+        <button class="leave" title="Leave the voice (your share and stream end too)" onclick={() => (stream.hosting && stream.stopLive(), voice.leave())}><PhoneOff size={I} /></button>
       </div>
     </div>
   {/if}
@@ -99,18 +97,6 @@
         <Avatar {conn} member={{ ...conn.you, online: conn.status === 'online' && conn.you.status !== 'invisible' }} size={26} />
         <span class="name">{conn.you.name}</span>
       </button>
-    {/if}
-    {#if platform.openArcade}
-      <!-- The Arcade (DESIGN.md 13): games you own and browser games, in a window of its own; go live with it to play together. -->
-      <button title="The Arcade: old console games you own, and browser games. Go live with its window to play together." onclick={() => platform.openArcade()}><Joystick size={I} /></button>
-    {/if}
-    {#if canHost && conn && !voice.state}
-      <!-- Outside a call: Go Live for players on the direct link (in a call, it's next to Share). -->
-      {#if stream.hosting}
-        <button class="lit" title="Stop Play Together" onclick={() => stream.stopLive()}><Gamepad size={I} /></button>
-      {:else}
-        <button title="Go live for Play Together: low-latency game streaming; players join with their controllers" disabled={conn.status !== 'online'} onclick={() => stream.goLive(conn)}><Gamepad size={I} /></button>
-      {/if}
     {/if}
     <button title="Settings: voice & video, your server, this server" onclick={onsettings}><Settings size={I} /></button>
   </div>

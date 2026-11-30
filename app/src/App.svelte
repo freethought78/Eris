@@ -453,6 +453,11 @@
     if (a.post) {
       await until(() => c.roomList.length > 0)
       c.sendMessage(c.roomList[0].id, a.post)
+      if (a.shotChat && platform.testShot) {
+        await new Promise((res) => setTimeout(res, 2500))
+        await platform.testShot('chat')
+        console.info('auto test: shots taken')
+      }
     }
     if (a.privateRoom) c.createRoom({ name: a.privateRoom, private: 'list', allowed: [], temporary: false })
     if (a.answerCalls || a.call) {
@@ -504,11 +509,6 @@
       await wait(1500)
       await platform.testShot('picker')
       console.info('auto test: shots taken')
-    }
-    if (a.arcade && platform.openArcade) {
-      const r = await platform.openArcade()
-      console.info(`auto test: arcade: ${r?.ok ? `opened ("${r.title}")` : `not opened (${r?.error})`}`)
-      await platform.closeArcade?.()
     }
     if (a.table) {
       // The room's table, two players: the host sets out cards, deals 5 each

@@ -762,7 +762,13 @@ Men's Morris, Mancala, Chinese Checkers, Ludo, Snakes and Ladders, Shogi, Xiangq
 Hnefatafl, Four in a Row, Dominoes, Yacht, Poker, Mahjong, and card packs (Hearts, Spades,
 Euchre, Crazy Eights).
 
-## 13. The Arcade: old console games with Play Together (planned, 2026-11-29)
+## 13. The Arcade (built in 0.8.0, removed 2026-11-30)
+
+Built in 0.8.0 and taken out again at the owner's request: it didn't land (its own window
+without browser controls, a close button that didn't respond). It may come back later; the
+notes below are what was planned.
+
+### 13.0 The plan as it was (2026-11-29)
 
 Not built yet; more to discuss. Single player and multiplayer, through the streaming and
 controller sharing Eris already has, with no new load on the server beyond a stream's.
@@ -863,9 +869,12 @@ All eight parts are on `next`, unreleased:
 7. Game packs v2 (packs.go): pictures stored by hash (redrawn like profile pictures),
    rules, author and licence; the server's library over HTTP (packs can exceed the live
    connection's 1 MB), your own in IndexedDB (packstore.js); packs from chat.
-8. The Arcade (app/main/arcade.js, app/arcade/): EmulatorJS from its own site for games
-   the host owns, CrazyGames/Poki/itch.io, controllers to keys (sendInputEvent), its own
-   session and no Eris bridge.
+8. The Arcade: released in 0.8.0, removed afterwards (section 13).
+
+*Controllers (2026-11-30):* the 🎮 button shows only in a call, next to Share, while the
+whole screen is shared (the helper's share), and switches controllers on or off for it; the
+older Go Live button outside calls (players on the direct link) is gone, and leaving the
+call stops the stream.
 
 Not done: a grid tool for making pack boards, the server enforcing game rules (12.5),
 a licence-checked homebrew shelf (a link to itch.io for now).

@@ -441,8 +441,6 @@ ipcMain.handle('upload', async (_e, { url, token, type, data }) => {
 })
 
 // Saving a file from a message: asks where (the usual save dialog).
-require('./arcade').setup()
-
 // Screenshots for automated checks only (ERIS_SHOTS: the folder they go in).
 ipcMain.handle('test-shot', async (_e, name) => {
   const dir = process.env.ERIS_SHOTS

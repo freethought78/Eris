@@ -41,7 +41,6 @@
     },
     "files": [
       "main/**",
-      "arcade/**",
       "dist/**",
       "build/icon.png",
       "build/icon.svg",

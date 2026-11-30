@@ -590,6 +590,17 @@
     return out
   }
 
+  // A message line by line: a line of nothing but emoji (and spaces) is
+  // shown three times as big; emoji among words stay the text's size.
+  const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[\u200D\uFE0F\u20E3]|[#*0-9]\uFE0F?\u20E3|\s)+$/u
+  const HAS_EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u
+  function lines(t) {
+    return t.split('\n').map((text) => {
+      const own = text.replace(/:([a-z0-9_]{2,32}):/g, (m, n) => (conn.emoji.some((x) => x.name === n) ? '\u{1F600}' : m)) // the server's own emoji count too
+      return { text, big: !!text.trim() && EMOJI_ONLY.test(own) && HAS_EMOJI.test(own) }
+    })
+  }
+
   // YouTube links: a preview (its picture and ▶) that plays in the chat
   // when clicked (YouTube's privacy-enhanced player).
   function youtube(t) {
@@ -792,7 +803,7 @@
             <div class="muted small">Enter to save, Escape to cancel</div>
           {:else if m.text}
             <div class="text">
-              {#each parts(m.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
+              {#each lines(m.text) as l, i}{#if i}{'\n'}{/if}<span class:bigemoji={l.big}>{#each parts(l.text) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}</span>{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
             </div>
           {/if}
           {#each youtube(m.text) as y (y.id)}
@@ -984,6 +995,8 @@
   .ytcard:hover .ytplay { background: #f00; }
   .yt { display: block; width: min(560px, 100%); aspect-ratio: 16 / 9; border: none; border-radius: 8px; margin-top: 4px; background: #000; }
   .cemoji { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; }
+  .bigemoji { font-size: 3em; line-height: 1.2; }
+  .bigemoji .cemoji { width: 66px; height: 66px; vertical-align: middle; }
   .remoji { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; }
   .emojibtn { padding: 4px 6px; font-size: 18px; line-height: 1; background: none; border: none; filter: grayscale(0.4); }
   .emojibtn:hover { filter: none; background: var(--surface-2); }

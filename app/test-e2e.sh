@@ -64,7 +64,7 @@ sleep 1
 DISPLAY=:97 $R/helper/bin/ptclock -busy -pattern shapes -noise 128 -w 2560 -h 1440 >/dev/null 2>&1 & pids+=($!)
 cd $R/app
 ERIS_FAKE_MEDIA=1 ERIS_AUTO_SHARE=1 ERIS_PROFILE=e2e-host DISPLAY=:97 npx electron . --no-sandbox --disable-gpu \
-  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"say\":\"hello from Host\",\"expect\":\"hello from Player\",\"voice\":true,\"camera\":true,\"share\":$SHARE,\"live\":true,\"draft\":true,\"expectSocial\":true,\"stageSide\":true,\"table\":\"host\",\"queue\":\"host\",\"arcade\":true,\"testWith\":\"Player\",\"seconds\":$SECS$HOSTX}" \
+  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"say\":\"hello from Host\",\"expect\":\"hello from Player\",\"voice\":true,\"camera\":true,\"share\":$SHARE,\"live\":true,\"draft\":true,\"expectSocial\":true,\"stageSide\":true,\"table\":\"host\",\"queue\":\"host\",\"testWith\":\"Player\",\"seconds\":$SECS$HOSTX}" \
   > $T/app-host.log 2>&1 & pids+=($!)
 sleep 2
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-player DISPLAY=:98 npx electron . --no-sandbox --disable-gpu \
@@ -137,8 +137,6 @@ popped=$( (grep -c "auto test: table popped out and brought back" $T/logs-host/a
 echo "== the table in its own window, and back: $popped of 2"
 turns=$( (grep -c "auto test: turns: sat, moved with strict turns, ended my turn" $T/logs-host/app.log; grep -c "auto test: turns: my turn came" $T/logs-player/app.log) 2>/dev/null | awk '{s+=($1>0)} END {print s+0}')
 echo "== seats and turns: $turns of 2"
-arcade=$(grep -c 'auto test: arcade: opened ("Arcade - Eris")' $T/logs-host/app.log 2>/dev/null)
-echo "== the Arcade's window opened: $arcade of 1"
 chipsok=$( (grep -c "auto test: chips: bets collected and the pot paid" $T/logs-host/app.log; grep -c "auto test: chips: bet 50 and won the pot of 50" $T/logs-player/app.log) 2>/dev/null | awk '{s+=($1>0)} END {print s+0}')
 echo "== chips (a bet, the pot, paid out): $chipsok of 2"
 games=$(grep -c 'auto test: games: chess set out (32 pieces), a move undone ("true"), a game pack set out' $T/logs-host/app.log 2>/dev/null)
@@ -146,7 +144,7 @@ queue=$(grep -c "auto test: mic queue: closed while waiting: true, open when up:
 echo "== games (chess, undo, a pack): $games of 1; mic queue: $queue of 1"
 streamvol=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: stream sound control: shown, volume 200%")
 echo "== stream sound control: $streamvol of 1"
-if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ] && [ "$popped" -ge 2 ] && [ "$turns" -ge 2 ] && [ "$chipsok" -ge 2 ] && [ "$arcade" -ge 1 ]; then
+if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ] && [ "$popped" -ge 2 ] && [ "$turns" -ge 2 ] && [ "$chipsok" -ge 2 ]; then
   echo "PASS"
   [ -n "${KEEP:-}" ] || rm -rf "$T" # the logs are only kept when it fails (or with KEEP=1)
 else
