@@ -20,6 +20,7 @@ import { platform } from './platform.js'
 import { diag } from './diag.svelte.js'
 import { voice, LIVE } from './voice.svelte.js'
 import { startPads, stopPads } from './pads.js'
+import { watcher } from './peer.svelte.js'
 import { play } from './sounds.js'
 
 // How a player gets the host's game: through the call (LiveKit), watching
@@ -57,6 +58,14 @@ export function sendQuality() {
   platform.sendHelper?.('host', { type: 'quality', height: quality.height, kbps: quality.kbps, fps: quality.fps })?.catch?.(() => {})
 }
 
+// stunFor: the Eris server's own STUN answer (server/stun.go), at its
+// address on UDP, for hole punching between two PCs.
+export function stunFor(conn) {
+  const hp = conn.entry.address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
+  const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(hp)
+  return m ? `stun:${m[1]}:${m[2] || 7300}` : ''
+}
+
 // A helper's session goes to the server's diagnostics: its summary, and the
 // end of its log.
 async function sendSession(conn, side, msg) {
@@ -84,7 +93,7 @@ class Stream {
   // share that starts with them on.
   controllers = $state(false)
   #title = '' // what we stream, for the live card
-  callSound = $state('') // once our helper is in the call: who sends the sound, 'helper' (Windows) or 'app'
+  encoder = $state(null) // our helper's encoder: {name, gpu}
 
   #shareWait = null // {resolve, reject} until the share's helper is ready
   #playSamples = [] // the call's picture as it arrived, while playing through the call
@@ -107,6 +116,8 @@ class Stream {
   // A connection's signals and invitations come here.
   attach(conn) {
     conn.on('signal', (from, data) => this.#signal(conn, from, data))
+    // A share we watch ended: stop watching it (nothing went wrong).
+    conn.on('shareOff', (id) => voice.conn === conn && voice.watching === String(id) && voice.unwatch())
     conn.on('invite', (from, testId, seconds) => {
       const who = conn.member(from)?.name || 'someone'
       this.notice = `${who} started a ${seconds} s stream test with you.`
@@ -137,6 +148,7 @@ class Stream {
 
   stopLive() {
     if (!this.hosting) return
+    this.encoder = null
     this.#dropPlayers('stopped streaming')
     platform.stopHelper('host')
     this.hosting = false
@@ -180,7 +192,7 @@ class Stream {
 
   // startShare starts the helper sharing a screen (displayId) into the call,
   // without players; it resolves once the helper is ready (voice.svelte.js).
-  startShare(conn, displayId) {
+  startShare(conn, { displayId, windowId, noSound } = {}) {
     if (this.hosting) return Promise.reject(new Error('you are live already'))
     this.hostConn = conn
     this.sharingScreen = true
@@ -188,12 +200,13 @@ class Stream {
     const run = this.hostRun
     return new Promise((resolve, reject) => {
       this.#shareWait = { resolve, reject }
-      platform.startHelper('host', { displayId, shareOnly: true, run })
+      platform.startHelper('host', { displayId, windowId, noSound, shareOnly: true, run })
     })
   }
 
   stopShare() {
     if (!this.sharingScreen) return
+    this.encoder = null
     this.#dropPlayers('stopped sharing')
     this.sharingScreen = false
     this.#shareWait?.reject(new Error('stopped'))
@@ -239,13 +252,17 @@ class Stream {
     this.notice = `Asking ${conn.member(hostId)?.name || 'the host'} to let you play...`
   }
 
+  // #startCallPlay: we're let in. The picture is their share, watched peer
+  // to peer (straight from their helper); our controller, reports and pings
+  // go back the same way.
   #startCallPlay(p) {
     p.state = 'playing'
     p.since = performance.now()
     this.#playSamples = []
-    voice.watch(String(p.hostId))
-    startPads(String(p.hostId) + LIVE, () => {
-      if (voice.playStats) this.#playSamples.push(voice.playStats)
+    if (voice.watching !== String(p.hostId)) voice.watch(String(p.hostId))
+    watcher.playing = true
+    startPads(() => {
+      if (watcher.stats) this.#playSamples.push(watcher.stats)
     })
   }
 
@@ -265,11 +282,11 @@ class Stream {
     }
     const last = xs[xs.length - 1]
     const summary = {
-      mode: 'call', seconds: Math.round((performance.now() - (p.since || 0)) / 100) / 10,
+      mode: 'p2p', seconds: Math.round((performance.now() - (p.since || 0)) / 100) / 10,
       shown_fps: med('fps'), video_mbps: Math.round(med('kbps') / 100) / 10, lost_pct: [med('lost'), p95('lost')],
       round_trip: [med('rtt'), p95('rtt')], input_to_screen: [med('rt'), p95('rt')], ping: [med('ping'), p95('ping')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
       decode: [med('decode'), p95('decode')], freezes: xs.reduce((a, x) => a + (x.freeze || 0), 0),
-      picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw,
+      picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw, route: watcher.route,
     }
     sendSession(p.conn, 'player', { type: 'summary', summary })
     this.lastSummary = { side: 'player', summary }
@@ -278,6 +295,7 @@ class Stream {
   leave() {
     const p = this.playing
     if (p?.lk) {
+      watcher.playing = false
       if (p.state === 'asking') p.conn.signal(p.hostId, { kind: 'cancel' })
       else {
         p.conn.signal(p.hostId, { kind: 'left' })
@@ -355,6 +373,16 @@ class Stream {
           play('ask')
         }
         break
+      case 'watch-offer': // someone in our call wants to watch our share (peer to peer)
+        if (conn === voice.conn) voice.shareOffer(from, data.sdp)
+        else conn.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
+        break
+      case 'watch-answer': // the sharer answered our watch offer
+        if (conn === voice.conn) voice.peerAnswer(from, data.sdp, data.error)
+        break
+      case 'watch-end': // they stopped watching ours
+        if (conn === voice.conn) voice.shareEnded(from)
+        break
       case 'cancel': // they stopped asking
         this.requests = this.requests.filter((r) => !(r.conn === conn && r.id === from))
         break
@@ -407,7 +435,19 @@ class Stream {
       return
     }
     if (run !== this.hostRun) return // an earlier run, already replaced
-    if (msg.type === 'livekit-on') this.callSound = msg.sound || 'app'
+    // Our helper's answer to a watcher (or to our own preview), peer to peer.
+    if (msg.type === 'direct-answer') {
+      const c = voice.conn
+      if (msg.peer === c?.you?.id) voice.peerAnswer(msg.peer, msg.sdp, msg.error)
+      else c?.signal(msg.peer, { kind: 'watch-answer', sdp: msg.sdp, error: msg.error })
+      return
+    }
+    if (msg.type === 'encoder') {
+      this.encoder = { name: msg.name, gpu: !!msg.on }
+      console.info(`stream encoder: ${msg.name} (${msg.on ? 'graphics card' : 'processor'})`)
+      return
+    }
+    if (msg.type === 'p2p-on') return
     // Someone started or stopped watching our picture in the call.
     if (msg.type === 'watcher') play(msg.on ? 'watch' : 'unwatch')
     if (this.sharingScreen) {

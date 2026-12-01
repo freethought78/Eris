@@ -123,8 +123,10 @@
   // The room's videos: cameras, the share we watch, and our own share's
   // preview. One can be big (clicked, or the share just watched); the rest
   // are tiles. The big one's height is dragged and kept on this PC.
+  let playingStage = $derived(stream.playing?.state === 'playing' && String(stream.playing.hostId) === voice.stage?.id)
   let videos = $derived([
-    ...(voice.stage ? [{ key: 'share:' + voice.stage.id, kind: 'share', label: `${voice.stage.name}'s ${voice.stage.game ? 'game' : 'screen'}`, track: voice.stage.track }] : []),
+    // (Not while we play it: the game view shows it, and drawing it twice costs time.)
+    ...(voice.stage && !playingStage ? [{ key: 'share:' + voice.stage.id, kind: 'share', label: `${voice.stage.name}'s ${voice.stage.game ? 'game' : 'screen'}`, track: voice.stage.track }] : []),
     ...(voice.myShare ? [{ key: 'share:me', kind: 'share', local: true, label: voice.game ? 'Your game (what spectators see)' : 'Your screen (what others see)', track: voice.myShare.track }] : []),
     ...voice.tiles.map((t) => ({ key: 'cam:' + t.id + (t.local ? ':me' : ''), kind: 'cam', label: t.local ? `${t.name} (You)` : t.name, track: t.track, mirror: t.local })),
   ])
@@ -192,7 +194,7 @@
     video.muted = true // the sound keeps playing in Eris
     video.playsInline = true
     video.style.cssText = `width:100%;height:100%;object-fit:contain;display:block${v.mirror ? ';transform:scaleX(-1)' : ''}`
-    video.srcObject = new MediaStream([v.track.mediaStreamTrack])
+    video.srcObject = new MediaStream([v.track.mediaStreamTrack ?? v.track])
     video.ondblclick = () => (d.fullscreenElement ? d.exitFullscreen() : video.requestFullscreen())
     d.body.appendChild(video)
     popped.set(v.key, w)
@@ -218,6 +220,9 @@
     window.addEventListener('click', close)
     return () => window.removeEventListener('click', close)
   })
+
+  // Which encoder our share uses, by its everyday name.
+  const encName = (n) => ({ h264_nvenc: 'NVENC', h264_vaapi: 'VA-API', h264_amf: 'AMD AMF', h264_qsv: 'Intel Quick Sync', h264_mf: 'Media Foundation' })[n] || n
 
   // Media info on a video (right-click it): live figures, once a second.
   let info = $state(null) // {key, lines}
@@ -913,7 +918,10 @@
           {#if s.game}
             <span>🎮 <b>{s.local ? 'You are' : `${s.name} is`}</b> sharing {s.local ? 'your' : 'their'} game {#if s.local}<span class="muted">for anyone who wants to watch</span>{/if}</span>
           {:else}
-            <span>📺 <b>{s.local ? 'You are' : `${s.name} is`}</b> sharing {s.local ? 'your' : 'their'} screen</span>
+            <span>📺 <b>{s.local ? 'You are' : `${s.name} is`}</b> sharing {s.kind === 'window' ? 'a window' : s.local ? 'your screen' : 'their screen'}</span>
+          {/if}
+          {#if s.local && stream.encoder}
+            <span class="encoder" class:soft={!stream.encoder.gpu} title="What encodes your share's picture">{stream.encoder.gpu ? `encoded with ${encName(stream.encoder.name)} (graphics card)` : `encoded on the processor (${stream.encoder.name}): no graphics card encoder worked`}</span>
           {/if}
           {#if s.local && s.game}
             <button onclick={() => voice.stopGame()} title="Stop showing your game in the call (Play Together goes on)">Stop sharing</button>
@@ -1138,6 +1146,8 @@
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
   .tablebtn { padding: 4px 12px; font-size: 13px; }
+  .encoder { font-size: 12px; color: var(--muted); }
+  .encoder.soft { color: var(--warn); }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .tablebtn.on { border-color: var(--focus); }
   .hbtn { padding: 4px 8px; font-size: 13px; }

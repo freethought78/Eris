@@ -4,8 +4,11 @@
 
 // mediaInfo reads one video's figures; pass the previous result back in
 // to get rates (bitrate, loss) over the time between.
+import { statsFor } from './peer.svelte.js'
+
 export async function mediaInfo(track, prev) {
-  const rep = await track?.getRTCStatsReport?.()
+  // A call's track, or a share's (peer to peer).
+  const rep = await (track?.getRTCStatsReport?.() ?? statsFor(track))
   if (!rep) return null
   let v = null
   let rtt = null

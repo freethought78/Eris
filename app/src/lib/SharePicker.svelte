@@ -5,9 +5,10 @@
   import { voice } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
 
-  // A whole screen goes through the streaming helper (graphics card, full
-  // frame rate, with this PC's sound) when this PC can run it and isn't live
-  // already; a window is shared by the app itself.
+  // A whole screen or one window goes through the streaming helper (the
+  // graphics card, full frame rate, with this PC's sound when asked), which
+  // sends it peer to peer to each watcher (DESIGN.md 15.6). Only a PC that
+  // can't run the helper shares from the app itself.
   let canHelper = $state(false)
   window.eris.info().then((i) => (canHelper = !!i.canHost))
 
@@ -23,10 +24,13 @@
 
   function answer(id) {
     const src = ask.sources.find((s) => s.id === id)
-    if (src?.screen && canHelper && !stream.hosting) {
+    const win = /^window:(\d+)/.exec(src?.id || '')?.[1]
+    if (src && canHelper && !stream.hosting && (src.screen || win)) {
+      const sound = audio
       window.eris.sharePicked(ask.n, '', false) // not the app's own capture
       ask = null
-      voice.shareScreen(src.display)
+      if (src.screen) voice.shareScreen(src.display)
+      else voice.shareWindow(win, sound)
       return
     }
     window.eris.sharePicked(ask.n, id, ask.canAudio && audio)
@@ -57,7 +61,7 @@
       <p class="muted small">Only people in the room who press <b>Watch</b> receive it.</p>
       <div class="row">
         {#if canHelper && !stream.hosting && ask.sources.find((s) => s.id === picked)?.screen}<span class="muted small">A whole screen goes at full frame rate, with this PC's sound (not the call's voices).</span>
-        {:else if ask.canAudio}<label class="opt"><input type="checkbox" bind:checked={audio} /> Share sound too</label>{/if}
+        {:else}<label class="opt"><input type="checkbox" bind:checked={audio} /> Share this PC's sound too (not the call's voices)</label>{/if}
         <span class="grow"></span>
         <button onclick={() => answer('')}>Cancel</button>
         <button class="primary" disabled={!picked} onclick={() => answer(picked)}>Share</button>

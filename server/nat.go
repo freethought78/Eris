@@ -166,13 +166,16 @@ func openPorts(find func(context.Context) (portMapper, error), tcpPort, udpPort 
 	}{"tcp", tcpPort}, struct {
 		proto string
 		port  int
-	}{"udp", udpPort})
+	}{"udp", udpPort}, struct {
+		proto string
+		port  int
+	}{"udp", tcpPort}) // STUN, for Play Together's direct road (stun.go)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	m, err := find(ctx)
 	if err != nil {
 		r.err = err.Error()
-		log.Printf("router: %v; friends need the ports forwarded by hand (TCP %d, UDP %d)", err, tcpPort, udpPort)
+		log.Printf("router: %v; friends need the ports forwarded by hand (TCP %d, UDP %d and %d)", err, tcpPort, udpPort, tcpPort)
 		return r
 	}
 	r.m = m

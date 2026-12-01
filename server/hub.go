@@ -20,6 +20,7 @@ import (
 // The app's first message is {"type":"auth","token":...}. Then, from the app:
 //
 //	{"type":"live","on":true,"title":"..."}          start or stop streaming
+//	{"type":"share","on":true,"kind":"screen","room_id":ID} sharing in a call (the picture goes peer to peer)
 //	{"type":"signal","to":ID,"data":...}             to another member's app
 //	{"type":"test-invite","to":ID,"test_id":"...","seconds":N}
 //	{"type":"message","room_id":ID,"text":"...","files":["id",...]}
@@ -34,6 +35,7 @@ import (
 //	{"type":"hello","you":{...},"members":[...],"live":[...],"server":{...}}
 //	{"type":"presence","member":{...},"online":true}
 //	{"type":"live","member_id":ID,"on":true,"title":"..."}
+//	{"type":"share","member_id":ID,"on":true,"kind":"window","room_id":ID}
 //	{"type":"signal","from":ID,"data":...}
 //	{"type":"test-invite","from":ID,"test_id":"...","seconds":N}
 //	{"type":"test-result","result":{...}}
@@ -67,6 +69,16 @@ func (c *client) set(m Member) {
 	c.mu.Unlock()
 }
 
+// shareInfo is someone sharing their screen, a window or their game in a
+// call's room (DESIGN.md 15.6): only who and what. The picture goes
+// straight from their PC to each watcher; the server never carries it.
+type shareInfo struct {
+	MemberID int64  `json:"member_id"`
+	Kind     string `json:"kind"` // "screen", "window", "game" (the helper's) or "app" (the browser client's own)
+	RoomID   int64  `json:"room_id"`
+	Title    string `json:"title,omitempty"`
+}
+
 type liveInfo struct {
 	MemberID int64  `json:"member_id"`
 	Title    string `json:"title"`
@@ -80,6 +92,7 @@ type Hub struct {
 	mu      sync.Mutex
 	clients map[int64]map[*client]bool
 	live    map[int64]liveInfo
+	shares  map[int64]shareInfo
 
 	done     chan struct{} // closed when the server stops
 	doneOnce sync.Once
@@ -91,7 +104,7 @@ type Hub struct {
 }
 
 func newHub(s *Store) *Hub {
-	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, done: make(chan struct{}),
+	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, done: make(chan struct{}),
 		voice: map[int64]int64{}}
 }
 
@@ -99,7 +112,7 @@ func newHub(s *Store) *Hub {
 func (h *Hub) liveCount() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.live)
+	return len(h.live) + len(h.shares)
 }
 
 // closeAll tells every connected app the server is stopping (they reconnect
@@ -161,6 +174,12 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	for _, l := range h.live {
 		live = append(live, l)
 	}
+	shares := make([]shareInfo, 0, len(h.shares))
+	for _, sh := range h.shares {
+		if h.store.CanAccess(you, sh.RoomID) {
+			shares = append(shares, sh)
+		}
+	}
 	st := h.store.Settings()
 	rooms, err := h.store.Rooms(you)
 	if err != nil {
@@ -178,7 +197,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	}
 	emoji, _ := h.store.Emojis()
 	roles, _ := h.store.Roles()
-	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "rooms": rooms, "voice": voice, "emoji": emoji,
+	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
 		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash}}), nil
 }
@@ -248,10 +267,12 @@ func (h *Hub) remove(c *client) {
 	delete(h.clients[c.who().ID], c)
 	last := len(h.clients[c.who().ID]) == 0
 	_, wasLive := h.live[c.who().ID]
+	share, wasSharing := h.shares[c.who().ID]
 	voiceRoom := int64(0)
 	if last {
 		delete(h.clients, c.who().ID)
 		delete(h.live, c.who().ID)
+		delete(h.shares, c.who().ID)
 		voiceRoom = h.voice[c.who().ID]
 		delete(h.voice, c.who().ID)
 	}
@@ -264,6 +285,9 @@ func (h *Hub) remove(c *client) {
 		if wasLive {
 			h.broadcast(encode(map[string]any{"type": "live", "member_id": c.who().ID, "on": false}))
 		}
+		if wasSharing {
+			h.toRoom(share.RoomID, encode(map[string]any{"type": "share", "member_id": c.who().ID, "on": false, "room_id": share.RoomID}))
+		}
 		if m, ok := h.store.ByID(c.who().ID); ok {
 			h.broadcast(encode(map[string]any{"type": "presence", "member": m, "online": false}))
 		}
@@ -275,6 +299,7 @@ type inMsg struct {
 	Token   string          `json:"token"`
 	On      bool            `json:"on"`
 	Title   string          `json:"title"`
+	Kind    string          `json:"kind"` // share
 	To      int64           `json:"to"`
 	Data    json.RawMessage `json:"data"`
 	TestID  string          `json:"test_id"`
@@ -309,7 +334,14 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	} else {
 		h.voice[m.ID] = roomID
 	}
+	sh, sharing := h.shares[m.ID]
+	if sharing && sh.RoomID != roomID {
+		delete(h.shares, m.ID) // a share ends with leaving its call
+	}
 	h.mu.Unlock()
+	if sharing && sh.RoomID != roomID {
+		h.toRoom(sh.RoomID, encode(map[string]any{"type": "share", "member_id": m.ID, "on": false, "room_id": sh.RoomID}))
+	}
 	if old != 0 && old != roomID {
 		h.queueDrop(old, m.ID)
 		h.mq.forget(old, m.ID)
@@ -576,6 +608,8 @@ func (h *Hub) handle(c *client, in inMsg) {
 		}
 		h.mu.Unlock()
 		h.broadcast(encode(map[string]any{"type": "live", "member_id": c.who().ID, "on": in.On, "title": in.Title}))
+	case "share": // sharing in a call's room, or not (the picture goes peer to peer)
+		h.share(c, in)
 	case "signal":
 		if !h.toMember(in.To, encode(map[string]any{"type": "signal", "from": c.who().ID, "data": in.Data})) {
 			c.send <- encode(map[string]any{"type": "error", "error": "that member isn't connected"})
@@ -633,6 +667,28 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.tableMsg(c, in)
 	case "message", "edit", "delete", "react", "pin", "poll-vote", "poll-end", "dm-open", "dm-close", "typing", "room-unlock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
+	}
+}
+
+// share notes what a member shares in their call's room, and tells those
+// who can see that room. Only in the room whose voice they're in.
+func (h *Hub) share(c *client, in inMsg) {
+	id := c.who().ID
+	h.mu.Lock()
+	old, had := h.shares[id]
+	on := in.On && (in.Kind == "screen" || in.Kind == "window" || in.Kind == "game" || in.Kind == "app") && in.RoomID != 0 && h.voice[id] == in.RoomID
+	sh := shareInfo{MemberID: id, Kind: in.Kind, RoomID: in.RoomID, Title: in.Title}
+	if on {
+		h.shares[id] = sh
+	} else {
+		delete(h.shares, id)
+	}
+	h.mu.Unlock()
+	if had && (!on || old.RoomID != sh.RoomID) {
+		h.toRoom(old.RoomID, encode(map[string]any{"type": "share", "member_id": id, "on": false, "room_id": old.RoomID}))
+	}
+	if on {
+		h.toRoom(sh.RoomID, encode(map[string]any{"type": "share", "member_id": id, "on": true, "kind": sh.Kind, "room_id": sh.RoomID, "title": sh.Title}))
 	}
 }
 

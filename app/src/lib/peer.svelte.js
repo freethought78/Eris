@@ -1,0 +1,267 @@
+// Sharing peer to peer (DESIGN.md 15.6): every share goes straight from the
+// sharer's PC to each watcher, never through the call's server, which only
+// introduces them (signals) and says who shares what. Voices and cameras
+// stay on the call.
+//
+// Peer is one watcher's connection to a sharer: their streaming helper
+// (a whole screen, a window or their game, encoded on the graphics card),
+// or, from the browser client, their app itself (AppShare). It receives the
+// picture and sound, and sends back over its data channels what the helper
+// uses: the player's controller (eris-pad), how the picture arrives
+// (eris-stats, once a second, which sets the quality) and pings (eris-ping,
+// for the round trip). There's no other way round: when it can't connect,
+// or drops, it says so.
+import { measure, parsePong, pingBytes } from './playstats.js'
+
+const OPEN = { ordered: false, maxRetransmits: 0 } // a newer packet replaces a lost one
+const mine = new WeakMap() // MediaStreamTrack -> its RTCPeerConnection (for Media info)
+
+// statsFor: a peer-to-peer track's figures (mediainfo.js).
+export function statsFor(track) {
+  const pc = mine.get(track)
+  return pc ? pc.getStats(track) : null
+}
+
+export class Peer {
+  state = $state('') // '', 'connecting', 'on', 'failed'
+  track = $state(null) // the picture, while on
+  stats = $state(null) // how it arrives (as the game bar shows it)
+  route = $state('') // how it connects, for the bar and the diagnostics
+  error = $state('')
+
+  #pc = null
+  #dc = {}
+  #audio = null
+  #video = null
+  #timer = 0
+  #last = null
+  #pong = null
+  #onState = null
+  #reports = false
+  #volume = 1
+
+  // start offers a connection; signal(sdp) delivers the offer (through the
+  // server to the sharer's app, or straight to our own helper). onState
+  // hears 'on' and 'off' (dropped). reports: send eris-stats and pings (a
+  // helper's picture).
+  async start(signal, { stun = [], volume = 1, reports = true, sound = true, onState = null } = {}) {
+    this.stop()
+    this.#onState = onState
+    this.#volume = volume
+    this.#reports = reports
+    this.state = 'connecting'
+    this.error = ''
+    const pc = new RTCPeerConnection({ iceServers: stun.length ? [{ urls: stun }] : [] })
+    this.#pc = pc
+    pc.addTransceiver('video', { direction: 'recvonly' })
+    if (sound) pc.addTransceiver('audio', { direction: 'recvonly' })
+    for (const topic of ['eris-pad', 'eris-stats', 'eris-ping']) this.#dc[topic] = pc.createDataChannel(topic, OPEN)
+    this.#dc['eris-ping'].onmessage = (e) => (this.#pong = parsePong(e.data) || this.#pong)
+    pc.ontrack = (e) => {
+      // No smoothing wait beyond what arrival needs: it's live.
+      if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0
+      if (e.track.kind === 'video') {
+        this.#video = e.track
+        mine.set(e.track, pc)
+      } else if (e.track.kind === 'audio') {
+        this.#audio = new Audio()
+        this.#audio.srcObject = new MediaStream([e.track])
+        this.#audio.volume = Math.min(1, this.#volume)
+        this.#audio.play().catch(() => {})
+      }
+    }
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState
+      if (pc !== this.#pc) return
+      if (st === 'connected') this.#connected()
+      else if (st === 'failed' || st === 'closed') this.#fail(st === 'failed' ? "the two PCs couldn't reach each other" : 'closed')
+      else if (st === 'disconnected') setTimeout(() => pc === this.#pc && pc.connectionState === 'disconnected' && this.#fail('the connection dropped'), 3000)
+    }
+    setTimeout(() => pc === this.#pc && this.state === 'connecting' && this.#fail("the two PCs couldn't reach each other in 15 seconds"), 15000)
+    await pc.setLocalDescription(await pc.createOffer())
+    await new Promise((res) => {
+      if (pc.iceGatheringState === 'complete') return res()
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res()
+      setTimeout(res, 3000)
+    })
+    if (pc !== this.#pc) return
+    signal(pc.localDescription.sdp)
+  }
+
+  async answer(sdp, error) {
+    const pc = this.#pc
+    if (!pc) return
+    if (error || !sdp) return this.#fail(error || 'refused')
+    try {
+      await pc.setRemoteDescription({ type: 'answer', sdp })
+    } catch (err) {
+      this.#fail(String(err?.message || err))
+    }
+  }
+
+  async #connected() {
+    const pc = this.#pc
+    for (let i = 0; i < 50 && pc === this.#pc; i++) {
+      const rep = await pc.getStats()
+      let frames = 0
+      rep.forEach((x) => x.type === 'inbound-rtp' && x.kind === 'video' && (frames = x.framesDecoded || 0))
+      if (frames > 0) break
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    if (pc !== this.#pc) return
+    if (!this.#video) return this.#fail('no picture came')
+    this.route = await routeOf(pc)
+    this.track = this.#video
+    this.state = 'on'
+    console.info(`peer to peer: on (${this.route})`)
+    this.#timer = setInterval(() => this.#report(), 1000)
+    this.#onState?.('on')
+  }
+
+  #fail(why) {
+    const was = this.state
+    console.info(`peer to peer: ${was === 'on' ? 'dropped' : 'no connection'} (${why})`)
+    const cb = this.#onState
+    this.#close()
+    this.state = 'failed'
+    this.error = why
+    cb?.(was === 'on' ? 'off' : 'failed', why)
+  }
+
+  // send: bytes on one of the data channels; false when it isn't open.
+  send(topic, bytes) {
+    const dc = this.#dc[topic]
+    if (this.state !== 'on' || dc?.readyState !== 'open') return false
+    try {
+      dc.send(bytes)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  get hasSound() {
+    return !!this.#audio
+  }
+
+  setVolume(v) {
+    this.#volume = v
+    if (this.#audio) this.#audio.volume = Math.min(1, v)
+  }
+
+  // playing: a player's app also pings (the round trip shown in the bar).
+  playing = false
+
+  async #report() {
+    const pc = this.#pc
+    if (!pc || this.state !== 'on') return
+    if (this.playing && this.#reports) this.send('eris-ping', pingBytes())
+    const pong = this.playing && this.#pong && performance.now() - this.#pong.at < 5000 ? this.#pong : null
+    const m = measure(await pc.getStats(), this.#last, pong, this.playing)
+    this.#last = m.last
+    if (!m.out) return
+    if (this.#reports) this.send('eris-stats', new TextEncoder().encode(JSON.stringify(m.out)))
+    this.stats = { ...m.view, route: this.route }
+  }
+
+  #close() {
+    clearInterval(this.#timer)
+    this.#timer = 0
+    this.#pc?.close()
+    this.#pc = null
+    this.#dc = {}
+    if (this.#audio) {
+      this.#audio.pause()
+      this.#audio.srcObject = null
+      this.#audio = null
+    }
+    this.#video = null
+    this.#last = null
+    this.#pong = null
+    this.#onState = null
+    this.track = null
+    this.stats = null
+  }
+
+  stop() {
+    this.#close()
+    this.state = ''
+    this.route = ''
+    this.playing = false
+  }
+}
+
+// AppShare: the browser client's own share (it has no helper), sent by the
+// app itself straight to each watcher (Chromium encodes it, once per
+// watcher). The desktop app always shares through its helper.
+export class AppShare {
+  #stream
+  #peers = new Map() // member id -> RTCPeerConnection
+
+  constructor(stream) {
+    this.#stream = stream
+    for (const t of stream.getVideoTracks()) t.contentHint = 'detail'
+  }
+
+  get track() {
+    return this.#stream.getVideoTracks()[0] || null
+  }
+
+  // offer answers a watcher's offer; resolves the answer's SDP.
+  async offer(from, sdp, stun) {
+    this.end(from)
+    const pc = new RTCPeerConnection({ iceServers: stun ? [{ urls: [stun] }] : [] })
+    this.#peers.set(from, pc)
+    await pc.setRemoteDescription({ type: 'offer', sdp })
+    for (const t of this.#stream.getTracks()) {
+      const tr = pc.getTransceivers().find((x) => x.receiver.track.kind === t.kind && !x.sender.track)
+      if (tr) {
+        tr.direction = 'sendonly'
+        await tr.sender.replaceTrack(t)
+        if (t.kind === 'video') {
+          const p = tr.sender.getParameters()
+          p.encodings = [{ ...(p.encodings?.[0] || {}), maxBitrate: 6_000_000, maxFramerate: 30 }]
+          await tr.sender.setParameters(p).catch(() => {})
+        }
+      }
+    }
+    await pc.setLocalDescription(await pc.createAnswer())
+    await new Promise((res) => {
+      if (pc.iceGatheringState === 'complete') return res()
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res()
+      setTimeout(res, 3000)
+    })
+    pc.onconnectionstatechange = () => ['failed', 'closed'].includes(pc.connectionState) && this.end(from)
+    return pc.localDescription.sdp
+  }
+
+  end(from) {
+    this.#peers.get(from)?.close()
+    this.#peers.delete(from)
+  }
+
+  stop() {
+    for (const id of [...this.#peers.keys()]) this.end(id)
+    for (const t of this.#stream.getTracks()) t.stop()
+  }
+}
+
+// routeOf: the addresses a connection uses ("host": straight there on the
+// network; "srflx"/"prflx": through a router's opening).
+async function routeOf(pc) {
+  try {
+    const rep = await pc.getStats()
+    let pair = null
+    rep.forEach((x) => x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded' && (pair = x))
+    if (!pair) return '?'
+    const l = rep.get(pair.localCandidateId)
+    const r = rep.get(pair.remoteCandidateId)
+    return `${l?.candidateType} <-> ${r?.candidateType}, ${Math.round((pair.currentRoundTripTime || 0) * 1000)} ms round trip`
+  } catch {
+    return '?'
+  }
+}
+
+// The share we watch (and play on), and our own share's preview.
+export const watcher = new Peer()
+export const preview = new Peer()

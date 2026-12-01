@@ -125,13 +125,14 @@ static int eris_open_scaler(eris_enc *e, int cw, int ch, int w, int h, int fps) 
 
 static void eris_verbose(void) { av_log_set_level(AV_LOG_VERBOSE); }
 
-static int eris_open_capture(eris_enc *e, const char *url, const char *size, const char *fps) {
+static int eris_open_capture(eris_enc *e, const char *url, const char *size, const char *fps, const char *window) {
 	avdevice_register_all();
 	const AVInputFormat *fmt = av_find_input_format("x11grab");
 	if (!fmt) return AVERROR_DEMUXER_NOT_FOUND;
 	AVDictionary *o = NULL;
 	av_dict_set(&o, "framerate", fps, 0);
-	av_dict_set(&o, "video_size", size, 0);
+	if (size[0]) av_dict_set(&o, "video_size", size, 0);
+	if (window[0]) av_dict_set(&o, "window_id", window, 0);
 	av_dict_set(&o, "draw_mouse", "0", 0);
 	int err = avformat_open_input(&e->in, url, fmt, &o);
 	av_dict_free(&o);
@@ -139,6 +140,8 @@ static int eris_open_capture(eris_enc *e, const char *url, const char *size, con
 }
 
 static int eris_capture_format(eris_enc *e) { return e->in->streams[0]->codecpar->format; }
+static int eris_capture_w(eris_enc *e) { return e->in->streams[0]->codecpar->width; }
+static int eris_capture_h(eris_enc *e) { return e->in->streams[0]->codecpar->height; }
 
 static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fps, int kbps) {
 	const AVCodec *codec = avcodec_find_encoder_by_name(name);
@@ -268,6 +271,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -298,15 +302,20 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 		C.eris_verbose()
 	}
 	e := (*C.eris_enc)(C.calloc(1, C.size_t(unsafe.Sizeof(C.eris_enc{}))))
-	url := C.CString(fmt.Sprintf("%s+%d,%d", display, x, y))
+	where, win := fmt.Sprintf("%s+%d,%d", display, x, y), ""
+	if Window != 0 {
+		where, win = display, fmt.Sprint(Window) // the window's own picture, from its corner
+	}
+	url := C.CString(where)
 	size := C.CString(fmt.Sprintf("%dx%d", w, h))
 	cfps := C.CString(fmt.Sprint(fps))
+	cwin := C.CString(win)
 	defer func() {
-		for _, p := range []*C.char{url, size, cfps} {
+		for _, p := range []*C.char{url, size, cfps, cwin} {
 			C.free(unsafe.Pointer(p))
 		}
 	}()
-	if err := C.eris_open_capture(e, url, size, cfps); err < 0 {
+	if err := C.eris_open_capture(e, url, size, cfps, cwin); err < 0 {
 		C.eris_close(e)
 		C.free(unsafe.Pointer(e))
 		return nil, fmt.Errorf("open capture: %w", averr(err))
@@ -330,8 +339,20 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 			try = append(try, n)
 		}
 	}
+	// Once the graphics card's encoder has worked, only it: a new picture
+	// size never drops to the processor (it's tried again, then it's an
+	// error). And NVENC gets a few tries first, as a busy driver can refuse
+	// a moment.
+	if Hardware(chosen) {
+		try = []string{chosen, chosen, chosen}
+	} else if try[0] == "h264_nvenc" {
+		try = append([]string{"h264_nvenc", "h264_nvenc"}, try...)
+	}
 	var errs []string
-	for _, n := range try {
+	for i, n := range try {
+		if i > 0 && n == try[i-1] {
+			time.Sleep(200 * time.Millisecond)
+		}
 		var err C.int
 		switch n {
 		case "h264_vaapi":
@@ -351,6 +372,7 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 				if n != try[0] {
 					log.Printf("encoder: %s (%s)", n, strings.Join(errs, "; "))
 				}
+				chosen = n
 				return &Encoder{e: e, fps: fps, capW: w, capH: h, OutW: outW, OutH: outH, Name: n}, nil
 			}
 		}
@@ -364,6 +386,37 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 
 // encoders, in the order tried: the graphics card's, then the processor.
 var encoders = []string{"h264_nvenc", "h264_vaapi", "libx264"}
+
+// Window, when set, is the one window captured (an X11 window id, as
+// Electron's window sources give it) instead of a region of the screen.
+var Window uint64
+
+// WindowSize is Window's size now, as capture sees it.
+func WindowSize(display string) (int, int, error) {
+	e := (*C.eris_enc)(C.calloc(1, C.size_t(unsafe.Sizeof(C.eris_enc{}))))
+	defer C.free(unsafe.Pointer(e))
+	url, size, cfps, cwin := C.CString(display), C.CString(""), C.CString("5"), C.CString(fmt.Sprint(Window))
+	defer func() {
+		for _, p := range []*C.char{url, size, cfps, cwin} {
+			C.free(unsafe.Pointer(p))
+		}
+	}()
+	if err := C.eris_open_capture(e, url, size, cfps, cwin); err < 0 {
+		C.eris_close(e)
+		return 0, 0, fmt.Errorf("window %d: %w", Window, averr(err))
+	}
+	w, h := int(C.eris_capture_w(e)), int(C.eris_capture_h(e))
+	C.eris_close(e)
+	return w, h, nil
+}
+
+// chosen is the encoder that worked, for the next open (a new picture size).
+var chosen string
+
+// Hardware says whether an encoder runs on the graphics card.
+func Hardware(name string) bool {
+	return name != "" && name != "libx264" && name != "h264_mf_sw"
+}
 
 // Grab waits for the next captured screen.
 func (enc *Encoder) Grab() error {

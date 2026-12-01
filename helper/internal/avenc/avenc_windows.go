@@ -142,6 +142,7 @@ import (
 	"log"
 	"os"
 	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -165,6 +166,19 @@ var encoders = []string{"h264_nvenc", "h264_amf", "h264_qsv", "h264_mf", "h264_m
 
 var chosen string // the one that worked, kept for the next (quality ladder) open
 
+// Window, when set, is the one window captured (its HWND, as Electron's
+// window sources give it) instead of the screen.
+var Window uint64
+
+// WindowSize: a window is fitted into a picture of the screen's shape (the
+// capture keeps its first size), so its own size isn't needed here.
+func WindowSize(string) (int, int, error) { return 0, 0, nil }
+
+// Hardware says whether an encoder runs on the graphics card.
+func Hardware(name string) bool {
+	return name != "" && name != "libx264" && name != "h264_mf_sw"
+}
+
 // New opens capture of the main screen's region (w x h at x,y; display is
 // unused on Windows) and an encoder for it, encoding at outW x outH.
 func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) (*Encoder, error) {
@@ -176,7 +190,14 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 	}
 	desc := fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=1:offset_x=%d:offset_y=%d:video_size=%dx%d,hwdownload,format=bgra",
 		fps, x, y, w, h)
-	if outW != w || outH != h {
+	if Window != 0 {
+		// One window (Windows' own window capture, FFmpeg 8's gfxcapture),
+		// kept to its first size when it's resized, then fitted into the
+		// picture with black bars where its shape differs.
+		desc = fmt.Sprintf("gfxcapture=hwnd=%d:max_framerate=%d:capture_cursor=1:resize_mode=scale_aspect,hwdownload,format=bgra,"+
+			"scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=%d:%d:(ow-iw)/2:(oh-ih)/2",
+			Window, fps, outW, outH, outW, outH)
+	} else if outW != w || outH != h {
 		desc += fmt.Sprintf(",scale=%d:%d:flags=fast_bilinear", outW, outH)
 	}
 	desc += ",format=nv12"
@@ -188,13 +209,22 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 		try = append(try, encoder)
 	}
 	try = append(try, encoders...)
+	// Once the graphics card's encoder has worked, only it (tried again,
+	// then an error): never the processor's. NVENC gets a few tries first.
+	if Hardware(chosen) {
+		try = []string{chosen}
+	}
 	var last error
-	seen := map[string]bool{}
-	for _, name := range try {
-		if seen[name] {
+	seen := map[string]int{}
+	for i := 0; i < len(try); i++ {
+		name := try[i]
+		if seen[name] > 0 && !(seen[name] < 3 && (Hardware(chosen) || name == "h264_nvenc")) {
 			continue
 		}
-		seen[name] = true
+		if seen[name] > 0 {
+			time.Sleep(200 * time.Millisecond)
+		}
+		seen[name]++
 		e := (*C.eris_enc)(C.calloc(1, C.size_t(unsafe.Sizeof(C.eris_enc{}))))
 		cdesc := C.CString(desc)
 		err := C.eris_open_capture(e, cdesc)
@@ -202,7 +232,7 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 		if err < 0 {
 			C.eris_close(e)
 			C.free(unsafe.Pointer(e))
-			return nil, fmt.Errorf("screen capture (ddagrab): %w", averr(err))
+			return nil, fmt.Errorf("screen capture: %w", averr(err))
 		}
 		cname := C.CString(name)
 		err = C.eris_open_encoder(e, cname, C.int(outW), C.int(outH), C.int(fps), C.int(kbps))
@@ -211,6 +241,9 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 			last = fmt.Errorf("%s: %w", name, averr(err))
 			C.eris_close(e)
 			C.free(unsafe.Pointer(e))
+			if seen[name] < 3 && (Hardware(chosen) || name == "h264_nvenc") {
+				i-- // again
+			}
 			continue
 		}
 		if chosen != name {

@@ -1,4 +1,4 @@
-import { platform } from './platform.js'
+import { platform, isBrowser } from './platform.js'
 // Voice and cameras in a room (DESIGN.md 4.4), with LiveKit: the server gives
 // a token for the room's voice (server/voice.go), and LiveKit's signalling
 // goes through the server's own port, encrypted and pinned like everything
@@ -7,13 +7,15 @@ import { platform } from './platform.js'
 // Reading a room and being in its voice are separate: joining is deliberate
 // (double-click the room, or Join voice).
 //
-// Nothing is received automatically except voices and cameras: a screen
-// share is only sent to those who press Watch (LiveKit then sends it only
-// while someone watches), to keep traffic down.
-import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTracks } from 'livekit-client'
+// Nothing is received automatically except voices and cameras. Shares
+// (a screen, a window, a game) don't go through the call at all: each goes
+// peer to peer, straight from the sharer's PC to those who press Watch
+// (peer.svelte.js, DESIGN.md 15.6); the server only says who shares what.
+import { Room, RoomEvent, Track, VideoPresets } from 'livekit-client'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
-import { stream, sendQuality } from './stream.svelte.js'
+import { stream, sendQuality, stunFor } from './stream.svelte.js'
+import { watcher, preview, AppShare } from './peer.svelte.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -47,12 +49,10 @@ class Voice {
   camera = $state(false)
   people = $state([]) // {id, name, speaking, muted, camera, local}
   tiles = $state([]) // {id, name, track, local}: cameras on
-  shares = $state([]) // {id, name, local}: screens being shared
-  watching = $state('') // whose share we receive
-  stage = $state(null) // {id, name, track}: the share being watched
-  myShare = $state(null) // {track}: our own share, for its preview
-  sharing = $state(false) // we share our screen
+  watching = $state('') // whose share we receive (peer to peer)
   game = $state(false) // our share is our game, for spectators (Play Together)
+  #kind = $state('') // what we share: 'screen', 'window', 'game' (our helper) or 'app' (the browser client's own)
+  #appShare = $state(null) // the browser client's own share (AppShare)
   error = $state('')
   hearing = $state(0) // others' audio tracks being played
   volumes = $state(store.get('volumes', {})) // member id -> 0..1
@@ -91,27 +91,41 @@ class Voice {
   #talking = new Set() // identities lit now
   #gameWanted = false // we're live for Play Together in this call
   #gameDeclined = false // ...but its share was stopped by hand
-  #gameTracks = [] // the game share's video and sound
-  #helperShare = '' // what our helper publishes in this call: '', 'game' or 'screen'
   ownPreview = $state(false) // we receive our own helper's picture, to see it
-  #statsTimer = 0
-  #last = null // the watched share's previous stats, for the reports
-  // A player's round trip (Dev Notes #176): we ping the helper we play on
-  // over the call's data channel and it answers at once, with how long it
-  // takes to encode a frame.
-  #dataRoom = null
-  #pong = null // {ping (ms there and back), enc, fps, at}
-  #onData = (payload, _p, _kind, topic) => {
-    if (topic !== 'eris-pong') return
-    try {
-      const m = JSON.parse(new TextDecoder().decode(payload))
-      this.#pong = { ping: performance.now() - m.t, enc: m.enc || 0, fps: m.fps || 60, at: performance.now() }
-    } catch {}
-  }
-  playStats = $state(null) // the watched helper share, as it arrives (game window)
   #ctx = null // the call's audio engine: volumes above 100%, with a limiter
   #audio = new Map() // track sid -> element
   #box = null
+
+  // shares: who shares what in our call (the server says; the pictures go
+  // peer to peer): {id, name, local, game, helper, kind}.
+  get shares() {
+    const c = this.conn
+    if (!c || !this.roomId || !this.state) return []
+    return Object.values(c.shares || {})
+      .filter((s) => s.room_id === this.roomId && c.voice[s.member_id] === this.roomId)
+      .map((s) => ({ id: String(s.member_id), name: c.member(s.member_id)?.name || '?', local: s.member_id === c.you?.id, game: s.kind === 'game', helper: s.kind !== 'app', kind: s.kind }))
+  }
+
+  // stage: the share we watch, once its picture arrives.
+  get stage() {
+    if (!this.watching || !watcher.track) return null
+    const s = this.shares.find((x) => x.id === this.watching)
+    return s ? { id: s.id, name: s.name, track: watcher.track, game: s.game, helper: s.helper } : null
+  }
+
+  get sharing() {
+    return !!this.#kind
+  }
+
+  // myShare: our own share, for its preview (a helper's: on request).
+  get myShare() {
+    if (!this.#kind) return null
+    return { track: this.#appShare ? this.#appShare.track : preview.track, helper: !this.#appShare }
+  }
+
+  get playStats() {
+    return watcher.stats
+  }
 
   constructor() {
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
@@ -275,158 +289,83 @@ class Voice {
     this.#refresh()
   }
 
-  // Screen sharing: the window shows a picker (main/main.js asks it).
+  // Sharing (DESIGN.md 15.6): the share button shows the picker (main/main.js
+  // asks it, SharePicker.svelte answers); a whole screen or one window goes
+  // to our streaming helper (graphics card), which sends it peer to peer to
+  // each watcher, with this PC's sound. The browser client, which has no
+  // helper, sends a share from the app itself, also peer to peer.
   async toggleShare() {
     if (!this.#room) return
-    if (this.#helperShare === 'screen') return this.#stopGame()
+    if (this.#kind && this.#kind !== 'game') return this.#stopGame()
     if (this.game) {
-      // Sharing by hand instead of the game.
       await this.#stopGame()
       this.#gameDeclined = true
     }
+    let media = null
     try {
-      await this.#room.localParticipant.setScreenShareEnabled(
-        !this.sharing,
-        {
-          // The share's sound (Windows): the system's sound minus Eris's own
-          // (the call's voices), so nobody hears themselves; and none of the
-          // voice processing that cuts music and game sound in and out.
-          audio: { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-          contentHint: 'detail',
-          resolution: { width: 1920, height: 1080, frameRate: 30 },
-        },
-        { videoEncoding: { maxBitrate: 4_000_000, maxFramerate: 30 } },
-      )
-      // Whether the engine left our own sound out (for the diagnostics: it
-      // can only be checked on Windows, in a real share).
-      const audio = this.#room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track
-      if (audio) console.info(`share sound: ${JSON.stringify(audio.mediaStreamTrack.getSettings())}`)
+      // The desktop app's picker hands the choice to the helper and cancels
+      // this (the app's own capture); only the browser client gets it.
+      media = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: 30, width: 1920, height: 1080 },
+        audio: { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      })
     } catch (err) {
-      // A whole screen picked goes to the helper (SharePicker): the app's own
-      // capture is cancelled on purpose then, which isn't an error (Dev Notes #75).
-      if (!stream.sharingScreen && !this.#helperShare && !/denied|cancel|abort/i.test(String(err.message || err))) this.error = `Couldn't share your screen (${err.message || err}).`
+      if (!stream.sharingScreen && !this.#kind && !/denied|cancel|abort|permission/i.test(String(err.message || err))) this.error = `Couldn't share your screen (${err.message || err}).`
+      return
     }
-    this.#refresh()
-    // No share by hand now, while live for Play Together: the game again.
-    if (!this.sharing && this.#gameWanted) {
-      this.#gameDeclined = false
-      this.setGameShare(true)
-    }
+    if (!media || !this.#room || this.#kind) return media?.getTracks().forEach((t) => t.stop())
+    this.#appShare = new AppShare(media)
+    media.getVideoTracks()[0]?.addEventListener('ended', () => this.#kind === 'app' && this.#stopGame())
+    this.#kind = 'app'
+    this.conn.send({ type: 'share', on: true, kind: 'app', room_id: this.roomId })
+    console.info('share (app): peer to peer')
   }
 
   // While we're live for Play Together and in a voice room on that server,
-  // the game also goes to the call, as our share, with the game's sound
-  // (without the call's voices: the host helper's "Eris-game-sound"
-  // device). Spectators press Watch as for any share, and nothing is sent
-  // until someone does. The player gets the low-latency stream from the
-  // helper instead. App.svelte calls this whenever that changes.
+  // the game is our share, for spectators (peer to peer, as any share).
+  // App.svelte calls this whenever that changes.
   async setGameShare(on) {
     this.#gameWanted = on
     if (!on) {
       this.#gameDeclined = false
-      await this.#stopGame()
+      if (this.#kind === 'game') await this.#stopGame()
       return
     }
-    const room = this.#room
-    if (!room || this.game || this.sharing || this.#gameDeclined || !stream.hosting) return
+    if (!this.#room || this.#kind || this.#gameDeclined || !stream.hosting) return
     this.game = true
-    try {
-      await this.#helperJoin('game')
-      const sound = await this.#shareSound(room)
-      console.info(`game share: on, ${sound ? 'with' : 'without'} its sound`)
-    } catch (err) {
-      console.error(`game share: ${err.message || err}`)
-      this.error = `Your game couldn't go to the call (${err.message || err}).`
-      await this.#stopGame()
-    }
-    this.#refresh()
+    await this.#p2pStart('game')
   }
 
-  // shareScreen shares a whole screen through the streaming helper (graphics
-  // card, full frame rate) with this PC's sound; SharePicker calls it when a
-  // screen is picked. Windows are shared by the app itself.
-  async shareScreen(displayId) {
+  // shareScreen / shareWindow: SharePicker's choice, to the helper.
+  shareScreen(displayId) {
+    return this.#helperShareStart('screen', { displayId })
+  }
+
+  shareWindow(windowId, sound) {
+    return this.#helperShareStart('window', { windowId, noSound: !sound })
+  }
+
+  async #helperShareStart(kind, opts) {
     const room = this.#room
-    if (!room || stream.hosting || this.#helperShare) return
+    if (!room || stream.hosting || this.#kind) return
     try {
-      await stream.startShare(this.conn, displayId)
+      await stream.startShare(this.conn, opts)
       if (this.#room !== room) return stream.stopShare()
-      await this.#helperJoin('screen')
-      const sound = await this.#shareSound(room)
-      console.info(`screen share (helper): on, ${sound ? 'with' : 'without'} its sound`)
+      await this.#p2pStart(kind)
     } catch (err) {
-      this.error = `Couldn't share your screen (${err.message || err}).`
+      this.error = `Couldn't share your ${kind === 'window' ? 'window' : 'screen'} (${err.message || err}).`
       await this.#stopGame()
     }
-    this.#refresh()
   }
 
-  // #helperJoin sends our streaming helper into this call, to publish the
-  // picture (helper/cmd/ptsend/livekit.go).
-  async #helperJoin(kind) {
-    const conn = this.conn
-    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${this.roomId}/voice?live=1`, token: conn.entry.token })
-    if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
-    this.#helperShare = kind
-    stream.callSound = ''
+  // #p2pStart: our helper streams with no call, straight to each watcher,
+  // and the room is told we share.
+  async #p2pStart(kind) {
+    this.#kind = kind
     sendQuality() // the picture you've set (Dev Notes #175), before it starts
-    await platform.sendHelper('host', { type: 'livekit', name: kind, url: wsBase(conn.entry), token: r.json.token })
-  }
-
-  // #shareSound publishes the PC's sound next to the helper's picture,
-  // without the call's voices: on Windows the screen capture's own sound
-  // (its picture is dropped), on Linux the helper's "Eris-game-sound" device.
-  async #shareSound(room) {
-    let sound = null
-    if (navigator.userAgent.includes('Windows')) {
-      // The helper sends it itself when Windows' capture without Eris works
-      // (Dev Notes #71); it says so once it's in the call.
-      for (let i = 0; i < 80 && !stream.callSound && this.#helperShare; i++) await new Promise((r) => setTimeout(r, 100))
-      if (stream.callSound === 'helper') {
-        console.info('share sound: from the helper, Eris left out by Windows')
-        return 'helper'
-      }
-      await platform.shareMainScreenNext()
-      const audio = { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      const tracks = await createLocalScreenTracks({ audio, resolution: { width: 640, height: 360, frameRate: 5 } })
-      for (const t of tracks) if (t.kind === Track.Kind.Video) t.stop()
-      sound = tracks.find((t) => t.kind === Track.Kind.Audio)?.mediaStreamTrack || null
-      // Whether Windows really leaves Eris (the call's voices) out of it, for
-      // the diagnostics: the engine says so in the track's settings.
-      if (sound) {
-        const st = sound.getSettings()
-        console.info(`share sound: Eris left out: ${st.restrictOwnAudio === true ? 'yes' : st.restrictOwnAudio === false ? 'NO' : 'unknown (not reported)'}; ${JSON.stringify(st)}`)
-      }
-    } else {
-      sound = await this.#gameSound()
-    }
-    if (!sound) return null
-    if (this.#room !== room || !this.#helperShare) {
-      sound.stop()
-      return null
-    }
-    this.#gameTracks.push(sound)
-    await room.localParticipant.publishTrack(sound, {
-      source: Track.Source.ScreenShareAudio, name: 'game-sound', dtx: false, red: false, forceStereo: true, audioPreset: AudioPresets.musicHighQualityStereo,
-    })
-    return sound
-  }
-
-  // The game's sound: the host helper's capture device (Linux), found by
-  // name; it can take a moment to appear after going live.
-  async #gameSound() {
-    for (let i = 0; i < 10; i++) {
-      const devs = await navigator.mediaDevices.enumerateDevices().catch(() => [])
-      const d = devs.find((d) => d.kind === 'audioinput' && /Eris-game-sound/i.test(d.label))
-      if (d) {
-        const s = await navigator.mediaDevices.getUserMedia({
-          audio: { deviceId: { exact: d.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 },
-        })
-        return s.getAudioTracks()[0]
-      }
-      await new Promise((r) => setTimeout(r, 300))
-    }
-    return null
+    await platform.sendHelper('host', { type: 'p2p-start', name: kind })
+    this.conn?.send({ type: 'share', on: true, kind, room_id: this.roomId })
+    console.info(`share (${kind}): peer to peer`)
   }
 
   // stopGame ends the game share (by hand: until we go live again).
@@ -436,75 +375,97 @@ class Voice {
   }
 
   async #stopGame() {
-    const tracks = this.#gameTracks
-    this.#gameTracks = []
-    const was = this.game || !!this.#helperShare
+    const kind = this.#kind
+    this.#kind = ''
     this.game = false
-    const helper = this.#helperShare
-    this.#helperShare = ''
-    if (helper) platform.sendHelper('host', { type: 'livekit-off' })
-    if (helper === 'screen') stream.stopShare()
-    for (const t of tracks) {
-      try {
-        await this.#room?.localParticipant.unpublishTrack(t, true)
-      } catch {}
-      t.stop()
-    }
-    if (was) {
-      console.info('game share: off')
-      this.#refresh()
-    }
+    preview.stop()
+    this.ownPreview = false
+    if (!kind) return
+    this.conn?.send({ type: 'share', on: false, room_id: this.roomId })
+    if (this.#appShare) {
+      this.#appShare.stop()
+      this.#appShare = null
+    } else platform.sendHelper('host', { type: 'p2p-stop' })
+    if (kind === 'screen' || kind === 'window') stream.stopShare()
+    console.info(`share (${kind}): off`)
   }
 
-  // watch receives one share (and stops receiving the one watched before).
+  // A watcher's offer for our share (stream.svelte.js passes it on): our
+  // helper answers (through stream.svelte.js), or the app itself.
+  async shareOffer(from, sdp) {
+    const conn = this.conn
+    if (!this.#kind || conn?.voice[from] !== this.roomId) return conn?.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
+    if (this.#appShare) {
+      try {
+        conn.signal(from, { kind: 'watch-answer', sdp: await this.#appShare.offer(from, sdp, stunFor(conn)) })
+      } catch (err) {
+        conn.signal(from, { kind: 'watch-answer', error: String(err?.message || err) })
+      }
+      return
+    }
+    platform.sendHelper('host', { type: 'direct-offer', peer: from, sdp, url: stunFor(conn) })
+  }
+
+  shareEnded(from) {
+    if (this.#appShare) this.#appShare.end(from)
+    else if (this.#kind) platform.sendHelper('host', { type: 'direct-end', peer: from })
+  }
+
+  // watch receives one share, straight from the sharer's PC (and stops
+  // receiving the one watched before). No other way: if the two PCs can't
+  // reach each other, it says so.
   watch(id) {
-    const room = this.#room
-    if (!room) return
-    if (this.watching && this.watching !== id) this.#subscribeShare(this.watching, false)
-    this.watching = id
-    this.#subscribeShare(id, true)
-    this.#refresh()
+    const conn = this.conn
+    const s = this.shares.find((x) => x.id === String(id))
+    if (!this.#room || !conn || !s || s.local) return
+    if (this.watching && this.watching !== s.id) this.unwatch()
+    this.watching = s.id
+    watcher.start((sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp }), {
+      stun: [stunFor(conn)].filter(Boolean),
+      volume: this.streamVolume(s.id),
+      reports: s.helper,
+      onState: (st, why) => {
+        if (st === 'on' || this.watching !== s.id) return
+        this.watching = ''
+        // Said only if their share goes on (when it ended, that's why).
+        setTimeout(() => {
+          if (this.shares.some((x) => x.id === s.id)) this.error = st === 'off' ? `The connection to ${s.name}'s PC dropped (${why}).` : `Couldn't connect straight to ${s.name}'s PC (${why}).`
+        }, 1500)
+      },
+    })
+    watcher.playing = !!stream.playing?.lk && String(stream.playing.hostId) === s.id
   }
 
   unwatch() {
-    if (this.watching) this.#subscribeShare(this.watching, false)
+    const id = this.watching
     this.watching = ''
-    this.#refresh()
+    watcher.stop()
+    if (id) this.conn?.signal(Number(id), { kind: 'watch-end' })
   }
 
-  #subscribeShare(id, on) {
-    for (const key of [String(id), String(id) + LIVE]) {
-      const p = this.#room?.remoteParticipants.get(key)
-      if (!p) continue
-      for (const pub of p.trackPublications.values()) {
-        if (pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio) pub.setSubscribed(on)
-      }
-    }
+  // peerAnswer: the sharer's answer to our watch offer.
+  peerAnswer(from, sdp, error) {
+    if (String(from) === this.watching) watcher.answer(sdp, error)
+    else if (String(from) === String(this.conn?.you?.id)) preview.answer(sdp, error)
   }
 
-  // hasLive: whether a member's helper shows their game in this call.
-  hasLive(id) {
-    const p = this.#room?.remoteParticipants.get(String(id) + LIVE)
-    return p?.getTrackPublication(Track.Source.ScreenShare)?.trackName === 'game'
-  }
-
-  // helperStopped: our helper can't publish any more (it stopped, or
-  // couldn't join): drop the sound that went with its picture.
+  // helperStopped: our helper stopped (or couldn't stream).
   async helperStopped(why) {
-    const kind = this.#helperShare
-    if (!kind) return
+    if (!this.#kind || this.#appShare) return
     console.error(`helper share stopped: ${why}`)
-    if (!/exited/.test(String(why))) this.error = `Your ${kind === 'game' ? 'game' : 'screen'} couldn't go to the call (${why}).`
+    if (!/exited/.test(String(why))) this.error = `Your ${this.#kind === 'game' ? 'game' : 'share'} stopped (${why}).`
+    const kind = this.#kind
     await this.#stopGame()
     this.#gameDeclined = kind === 'game'
   }
 
-  // previewOwn: receive our own helper's picture, to see what others see
-  // (off by default: it costs download and the graphics card's time).
+  // previewOwn: our own helper's picture, to see what others see (straight
+  // from our helper; off by default: it costs the graphics card's time).
   previewOwn(on) {
     this.ownPreview = on
-    const p = this.#room?.remoteParticipants.get(this.#room.localParticipant.identity + LIVE)
-    p?.getTrackPublication(Track.Source.ScreenShare)?.setSubscribed(on)
+    if (!on || this.#appShare || !this.#kind) return preview.stop()
+    const me = this.conn?.you?.id
+    preview.start((sdp) => platform.sendHelper('host', { type: 'direct-offer', peer: me, sdp, url: '' }), { reports: false, sound: false })
   }
 
   // sendData sends bytes to one participant over the call (a controller, to
@@ -513,21 +474,12 @@ class Voice {
     this.#room?.localParticipant.publishData(bytes, { reliable: false, destinationIdentities: [to], topic }).catch(() => {})
   }
 
-  // #policy: voices and cameras come automatically; screen shares only when watched.
+  // #policy: voices and cameras come automatically; shares never through
+  // the call (they go peer to peer: an older app's share in the call isn't
+  // received).
   #policy(pub) {
     if (!pub.setSubscribed) return // our own
-    if (pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio) {
-      const owner = this.#ownerOf(pub)
-      if (owner === this.#room.localParticipant.identity + LIVE) pub.setSubscribed(this.ownPreview)
-      else pub.setSubscribed(!!this.watching && this.watching === baseOf(owner))
-    } else {
-      pub.setSubscribed(true)
-    }
-  }
-
-  #ownerOf(pub) {
-    for (const p of this.#room?.remoteParticipants.values() || []) if (p.trackPublications.get(pub.trackSid) === pub) return p.identity
-    return ''
+    pub.setSubscribed(pub.source !== Track.Source.ScreenShare && pub.source !== Track.Source.ScreenShareAudio)
   }
 
   // stats: the call's connection, for diagnostics (diag.svelte.js): round
@@ -620,18 +572,15 @@ class Voice {
     return { now: v, db: m.rms > 0 ? Math.round(20 * Math.log10(m.rms)) : -100 }
   }
 
-  // receivingShare: whether someone's screen share is coming to us (tests:
-  // it mustn't before Watch).
+  // receivingShare: whether someone's share is coming to us (tests: it
+  // mustn't before Watch).
   receivingShare(id) {
-    const p = this.#room?.remoteParticipants.get(String(id))
-    const pub = p?.getTrackPublication(Track.Source.ScreenShare)
-    return !!pub?.isSubscribed
+    return this.watching === String(id) && watcher.state !== ''
   }
 
   // shareSound: whether someone's share's sound is coming to us (tests).
   shareSound(id) {
-    const p = this.#room?.remoteParticipants.get(String(id))
-    return !!p?.getTrackPublication(Track.Source.ScreenShareAudio)?.track
+    return this.watching === String(id) && watcher.hasSound
   }
 
   setVolume(id, v) {
@@ -954,6 +903,7 @@ class Voice {
   // their participants sends it (the app, or their helper on Windows).
   setStreamVolume(id, v) {
     this.streamVolumes[id] = v
+    if (this.watching === String(id)) watcher.setVolume(v) // their share's sound, peer to peer
     store.set('streamVolumes', $state.snapshot(this.streamVolumes))
     for (const key of [String(id), String(id) + LIVE]) this.#room?.remoteParticipants.get(key)?.setVolume(v, Track.Source.ScreenShareAudio)
   }
@@ -1051,135 +1001,29 @@ class Voice {
     const me = room.localParticipant.identity
     const all = [room.localParticipant, ...room.remoteParticipants.values()]
     const persons = all.filter((p) => !p.identity.endsWith(LIVE))
-    const lives = new Map(all.filter((p) => p.identity.endsWith(LIVE)).map((p) => [baseOf(p.identity), p]))
     this.people = persons.map((p) => ({
       id: p.identity,
       name: p.name || p.identity,
       speaking: this.#meters.size ? this.#talking.has(p.identity) : p.isSpeaking,
       muted: !p.isMicrophoneEnabled,
       camera: p.isCameraEnabled,
-      sharing: p.isScreenShareEnabled || !!lives.get(p.identity)?.isScreenShareEnabled,
+      sharing: !!this.conn?.shares?.[p.identity],
       local: p === room.localParticipant,
     }))
     const tiles = []
-    const shares = []
-    let stage = null
     for (const p of persons) {
       const local = p === room.localParticipant
       const name = p.name || p.identity
       const pub = p.getTrackPublication(Track.Source.Camera)
       if (pub?.track && !pub.isMuted) tiles.push({ id: p.identity, name, track: pub.track, local })
-      // The helper's picture wins over the app's own share (they don't run together).
-      const live = lives.get(p.identity)
-      const lsh = live?.getTrackPublication(Track.Source.ScreenShare)
-      const sh = lsh || p.getTrackPublication(Track.Source.ScreenShare)
-      if (sh) {
-        const game = sh.trackName === 'game'
-        shares.push({ id: p.identity, name, local, game, helper: !!lsh })
-        if (!local && this.watching === p.identity && sh.track) stage = { id: p.identity, name, track: sh.track, game, helper: !!lsh, live: live?.identity }
-      }
     }
-    if (this.watching && !shares.some((s) => s.id === this.watching)) this.watching = '' // they stopped
     this.tiles = tiles
-    this.shares = shares
-    this.stage = stage
-    const ownLive = lives.get(me)?.getTrackPublication(Track.Source.ScreenShare)
-    const mine = ownLive || room.localParticipant.getTrackPublication(Track.Source.ScreenShare)
-    this.sharing = !!mine
-    this.myShare = mine ? { track: mine.track || null, helper: !!ownLive } : null
-    // Reports to the helper whose picture we watch (it sets the quality from them).
-    if (stage?.helper && this.#dataRoom !== room) {
-      this.#dataRoom?.off(RoomEvent.DataReceived, this.#onData)
-      room.on(RoomEvent.DataReceived, this.#onData)
-      this.#dataRoom = room
-    }
-    if (stage?.helper && !this.#statsTimer) this.#statsTimer = setInterval(() => this.#report(), 1000)
-    if (!stage?.helper && this.#statsTimer) {
-      clearInterval(this.#statsTimer)
-      this.#statsTimer = 0
-      this.#last = null
-      this.playStats = null
-    }
-  }
-
-  // #report tells the helper we watch how its picture arrives, once a
-  // second: loss, frames shown, bitrate, how long frames wait to smooth out
-  // arrival, and freezes. A player's app also asks for no waiting at all.
-  async #report() {
-    const st = this.stage
-    if (!st?.helper || !st.track) return
-    const playing = !!stream.playing?.lk && String(stream.playing.hostId) === st.id
-    const recv = st.track.receiver
-    if (recv && 'jitterBufferTarget' in recv) {
-      const want = playing ? 0 : null
-      if (recv.jitterBufferTarget !== want) recv.jitterBufferTarget = want
-    }
-    const rep = await st.track.getRTCStatsReport?.()
-    if (!rep) return
-    let v = null
-    let rtt = 0
-    rep.forEach((x) => {
-      if (x.type === 'inbound-rtp' && x.kind === 'video') v = x
-      if (x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded') rtt = (x.currentRoundTripTime || 0) * 1000
-    })
-    if (!v) return
-    const prev = this.#last
-    this.#last = { ...v, at: performance.now() }
-    if (!prev) return
-    const secs = (performance.now() - prev.at) / 1000
-    const d = (k) => (v[k] || 0) - (prev[k] || 0)
-    const got = d('packetsReceived')
-    const lost = Math.max(0, d('packetsLost'))
-    const emitted = d('jitterBufferEmittedCount')
-    const decoded = d('framesDecoded')
-    // Your input back on your screen: there and back over the call (the
-    // ping), the host waiting for its next frame (half a frame on average)
-    // and encoding it, then here everything from its first packet to its
-    // decoding. Not counted: the game's own reaction and the screen's.
-    if (playing) this.sendData(new TextEncoder().encode(JSON.stringify({ t: performance.now() })), st.live, 'eris-ping')
-    const pong = playing && this.#pong && performance.now() - this.#pong.at < 5000 ? this.#pong : null
-    const processing = decoded > 0 ? (1000 * d('totalProcessingDelay')) / decoded : 0
-    const rt = pong ? pong.ping + 500 / pong.fps + pong.enc + processing : 0
-    const out = {
-      rt: Math.round(rt),
-      lost: got + lost > 0 ? (100 * lost) / (got + lost) : 0,
-      fps: v.framesPerSecond || d('framesDecoded') / secs,
-      kbps: (d('bytesReceived') * 8) / secs / 1000,
-      jb: emitted > 0 ? (1000 * d('jitterBufferDelay')) / emitted : 0,
-      freeze: d('freezeCount'),
-      player: playing,
-    }
-    platform && this.sendData(new TextEncoder().encode(JSON.stringify(out)), st.live, 'eris-stats')
-    this.playStats = {
-      ...out,
-      rtt,
-      decode: decoded > 0 ? (1000 * d('totalDecodeTime')) / decoded : 0,
-      // From a frame's first packet arriving to it being decoded: waiting
-      // for the rest of it, the smoothing wait, and decoding.
-      processing,
-      ping: pong ? Math.round(pong.ping) : 0,
-      enc: pong?.enc || 0,
-      w: v.frameWidth,
-      h: v.frameHeight,
-      codec: rep.get(v.codecId)?.mimeType,
-      decoder: v.decoderImplementation,
-      hw: v.powerEfficientDecoder,
-    }
   }
 
   #reset() {
-    if (this.#helperShare) {
-      platform.sendHelper('host', { type: 'livekit-off' })
-      if (this.#helperShare === 'screen') stream.stopShare()
-      this.#helperShare = ''
-    }
-    clearInterval(this.#statsTimer)
-    this.#statsTimer = 0
-    this.#last = null
-    this.#pong = null
-    this.#dataRoom?.off(RoomEvent.DataReceived, this.#onData)
-    this.#dataRoom = null
-    this.playStats = null
+    if (this.#kind) this.#stopGame() // a share ends with leaving its call
+    if (this.watching) this.unwatch()
+    watcher.stop()
     this.ownPreview = false
     clearInterval(this.#micTimer)
     this.#micTimer = 0
@@ -1205,14 +1049,8 @@ class Voice {
     this.deafened = false
     this.people = []
     this.tiles = []
-    this.shares = []
     this.watching = ''
-    this.stage = null
-    this.myShare = null
-    this.sharing = false
     this.game = false
-    for (const t of this.#gameTracks) t.stop()
-    this.#gameTracks = []
     this.#gameDeclined = false
   }
 }
@@ -1221,21 +1059,32 @@ export const voice = new Voice()
 
 // attach is a Svelte action that shows a video track in an element.
 export function attach(node, track) {
-  let el = track.attach()
+  // A call's track (LiveKit) or a plain one (a share, peer to peer).
+  const put = (t) => {
+    if (!(t instanceof MediaStreamTrack)) return t.attach()
+    const v = document.createElement('video')
+    v.autoplay = true
+    v.playsInline = true
+    v.muted = true // a share's sound plays on its own (peer.svelte.js)
+    v.srcObject = new MediaStream([t])
+    return v
+  }
+  const take = (t, el) => (t instanceof MediaStreamTrack ? (el.srcObject = null) : t.detach(el))
+  let el = put(track)
   node.appendChild(el)
   return {
     update(t) {
       // The video list is rebuilt on every change in the call (someone
       // speaking, muting...): re-attaching the same video made it blink.
       if (t === track) return
-      track.detach(el)
+      take(track, el)
       el.remove()
       track = t
-      el = track.attach()
+      el = put(track)
       node.appendChild(el)
     },
     destroy() {
-      track.detach(el)
+      take(track, el)
       el.remove()
     },
   }

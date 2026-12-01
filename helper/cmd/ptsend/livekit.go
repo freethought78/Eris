@@ -125,7 +125,13 @@ type lkPub struct {
 
 	// Set by hand (0: automatic), from the app's "quality".
 	fixH, fixKbps, fixFPS int
-	troubleAt             time.Time // last trouble noted while the bitrate is set by hand
+	direct                map[string]*lkDirect // players on the direct road (direct.go)
+	directs               []*lkDirect          // ...those connected, for the frame loop
+	callAt                time.Time            // last sign someone watches through the call
+	callOn                bool                 // frames go to the call
+	encName               string               // the encoder in use
+	p2p                   bool                 // streaming with no call: straight to each watcher
+	troubleAt             time.Time            // last trouble noted while the bitrate is set by hand
 	slowNoted             time.Time
 	encMs                 float64 // encoding a frame, ms (smoothed)
 }
@@ -235,7 +241,7 @@ func (p *lkPub) setQuality(h, kbps, f int) {
 		return
 	}
 	p.fixH, p.fixKbps, p.fixFPS = h, min(kbps, 100000), min(f, 240)
-	if p.room == nil {
+	if p.room == nil && !p.p2p {
 		return // used when the stream starts
 	}
 	p.applyLocked()
@@ -309,6 +315,7 @@ func (p *lkPub) join(url, token, fp, name string) {
 		switch pkt.(type) {
 		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
 			p.mu.Lock()
+			p.callAt = time.Now() // someone watches through the call
 			if p.enc != nil {
 				p.enc.RequestKeyframe() // someone new is watching, or lost the picture
 			}
@@ -321,21 +328,8 @@ func (p *lkPub) join(url, token, fp, name string) {
 		return
 	}
 	p.mu.Lock()
-	p.rungs = lkRungs()
-	p.fps = *fps
-	p.maxKbps = *kbps
-	if *maxKbps > 0 {
-		p.maxKbps = *maxKbps
-	}
-	p.kbps = min(p.maxKbps, 8000)
-	p.started = time.Now()
-	p.changes = nil
-	p.frames, p.bytes = 0, 0
-	p.jb, p.jbAt, p.fpsWin, p.encFPS, p.capH, p.stepUpAt, p.slowFrom = nil, nil, nil, 0, 0, time.Time{}, time.Time{}
-	p.calm = time.Now()
-	p.encMs = 0
-	p.applyLocked()
-	p.note("settings: %s", p.settings())
+	p.resetLocked()
+	p.callAt, p.callOn = time.Now(), true
 	p.mu.Unlock()
 	if _, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
 		Name: name, Source: livekit.TrackSource_SCREEN_SHARE, VideoWidth: p.rung.W, VideoHeight: p.rung.H,
@@ -374,6 +368,51 @@ func (p *lkPub) join(url, token, fp, name string) {
 	emit(stdioMsg{Type: "livekit-on", Width: p.rung.W, Height: p.rung.H, FPS: p.fps, Sound: soundFrom})
 	go p.stream(ctx)
 	go p.control(ctx)
+	go directSetup() // the router's forward, ready before a player asks
+}
+
+// resetLocked starts a stream's state afresh. Call with p.mu held.
+func (p *lkPub) resetLocked() {
+	p.rungs = lkRungs()
+	p.fps = *fps
+	p.maxKbps = *kbps
+	if *maxKbps > 0 {
+		p.maxKbps = *maxKbps
+	}
+	p.kbps = min(p.maxKbps, 8000)
+	p.started = time.Now()
+	p.changes = nil
+	p.frames, p.bytes = 0, 0
+	p.jb, p.jbAt, p.fpsWin, p.encFPS, p.capH, p.stepUpAt, p.slowFrom = nil, nil, nil, 0, 0, time.Time{}, time.Time{}
+	p.calm = time.Now()
+	p.encMs = 0
+	p.encName = ""
+	p.p2p = false
+	p.applyLocked()
+	p.note("settings: %s", p.settings())
+}
+
+// startP2P streams with no call at all (DESIGN.md 15.6): every watcher and
+// player connects straight to us (direct.go) and gets the same frames and
+// the game's sound; the call's server only introduces them.
+func (p *lkPub) startP2P(name string) {
+	p.ops.Lock()
+	defer p.ops.Unlock()
+	p.leaveLocked()
+	ctx, cancel := context.WithCancel(context.Background())
+	p.mu.Lock()
+	p.resetLocked()
+	p.p2p = true
+	p.callOn = false
+	p.cancel = cancel
+	p.note("streaming %s peer to peer: no call", name)
+	w, h, f, k := p.rung.W, p.rung.H, p.fps, p.kbps
+	p.mu.Unlock()
+	log.Printf("p2p: streaming %s, %dx%d at %d fps, %d kbps, straight to each watcher", name, w, h, f, k)
+	emit(stdioMsg{Type: "p2p-on", Width: w, Height: h, FPS: f})
+	go p.stream(ctx)
+	go p.control(ctx)
+	go directSetup() // the router's forward, ready before anyone watches
 }
 
 // leave stops publishing and leaves the call; players' controllers unplug.
@@ -389,7 +428,7 @@ func (p *lkPub) leaveLocked() {
 		p.sound = nil
 	}
 	p.mu.Lock()
-	room, cancel := p.room, p.cancel
+	room, cancel, wasP2P := p.room, p.cancel, p.p2p
 	p.room, p.track, p.cancel = nil, nil, nil
 	players := p.players
 	p.players = map[string]*lkPlayer{}
@@ -401,11 +440,17 @@ func (p *lkPub) leaveLocked() {
 	for id, pl := range players {
 		p.endPlayer(id, pl)
 	}
+	p.dropAllDirect()
 	if room != nil {
 		room.Disconnect()
+	}
+	if room != nil || wasP2P {
 		emit(stdioMsg{Type: "summary", Summary: p.summary()})
 		log.Printf("call: stopped publishing")
 	}
+	p.mu.Lock()
+	p.p2p = false
+	p.mu.Unlock()
 }
 
 func (p *lkPub) summary() map[string]any {
@@ -413,10 +458,10 @@ func (p *lkPub) summary() map[string]any {
 	defer p.mu.Unlock()
 	secs := time.Since(p.started).Seconds()
 	return map[string]any{
-		"mode": "call", "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
+		"mode": map[bool]string{true: "p2p", false: "call"}[p.p2p], "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
 		"video_mbps":    float64(p.bytes) * 8 / max(secs, 1) / 1e6,
 		"final_picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "final_rate_kbps": p.kbps,
-		"settings": p.settings(), "encode_ms": math.Round(p.encMs*10) / 10,
+		"settings": p.settings(), "encode_ms": math.Round(p.encMs*10) / 10, "encoder": p.encName,
 		"changes": p.changes,
 	}
 }
@@ -441,6 +486,7 @@ func (p *lkPub) endAll() {
 	for id, pl := range players {
 		p.endPlayer(id, pl)
 	}
+	p.dropAllDirect()
 }
 
 // end takes a member's controller back.
@@ -449,9 +495,13 @@ func (p *lkPub) end(peer int64) {
 	p.mu.Lock()
 	pl := p.players[id]
 	delete(p.players, id)
+	d := p.direct[id]
 	p.mu.Unlock()
 	if pl != nil {
 		p.endPlayer(id, pl)
+	}
+	if d != nil {
+		p.dropDirect(d, "controller taken back")
 	}
 }
 
@@ -466,16 +516,30 @@ func (p *lkPub) endPlayer(id string, pl *lkPlayer) {
 	}})
 }
 
-// data takes controllers and watchers' reports.
+// data takes controllers, watchers' reports and pings from the call.
 func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 	u, ok := d.(*lksdk.UserDataPacket)
 	if !ok {
 		return
 	}
 	who := params.SenderIdentity
-	switch u.Topic {
+	p.handle(who, u.Topic, u.Payload, true, func(b []byte) {
+		p.mu.Lock()
+		room := p.room
+		p.mu.Unlock()
+		if room != nil {
+			go room.LocalParticipant.PublishDataPacket(lksdk.UserData(b), lksdk.WithDataPublishTopic("eris-pong"),
+				lksdk.WithDataPublishDestination([]string{who}), lksdk.WithDataPublishReliable(false))
+		}
+	})
+}
+
+// handle takes one message from a watcher or player, by the call
+// (fromCall) or the direct road; reply answers a ping the same way.
+func (p *lkPub) handle(who, topic string, payload []byte, fromCall bool, reply func([]byte)) {
+	switch topic {
 	case "eris-pad":
-		st, err := pad.Unmarshal(u.Payload)
+		st, err := pad.Unmarshal(payload)
 		if err != nil {
 			return
 		}
@@ -486,7 +550,7 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 			return // not let in (or taken back)
 		}
 		if st.Seq <= pl.lastSeq && pl.lastSeq-st.Seq < 1<<31 {
-			return // older than what we already applied
+			return // older than what we already applied (or a copy of it)
 		}
 		pl.lastSeq = st.Seq
 		pl.inputs++
@@ -505,28 +569,19 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 			log.Printf("virtual controller: %v", err)
 		}
 	case "eris-ping": // a player measuring their round trip: answer at once
-		var ping struct {
-			T float64 `json:"t"`
+		if b := p.pong(payload); b != nil {
+			reply(b)
 		}
-		if json.Unmarshal(u.Payload, &ping) != nil {
-			return
-		}
-		p.mu.Lock()
-		room, enc, f := p.room, p.encMs, p.fps
-		p.mu.Unlock()
-		if room == nil {
-			return
-		}
-		b, _ := json.Marshal(map[string]any{"t": ping.T, "enc": math.Round(enc*10) / 10, "fps": f})
-		go room.LocalParticipant.PublishDataPacket(lksdk.UserData(b), lksdk.WithDataPublishTopic("eris-pong"),
-			lksdk.WithDataPublishDestination([]string{who}), lksdk.WithDataPublishReliable(false))
 	case "eris-stats":
 		var s lkStats
-		if json.Unmarshal(u.Payload, &s) != nil {
+		if json.Unmarshal(payload, &s) != nil {
 			return
 		}
 		s.at = time.Now()
 		p.mu.Lock()
+		if fromCall {
+			p.callAt = s.at // someone watches through the call
+		}
 		if _, was := p.reports[who]; !was {
 			watcher(who, true)
 		}
@@ -540,12 +595,15 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 func (p *lkPub) stream(ctx context.Context) {
 	for ctx.Err() == nil {
 		p.mu.Lock()
-		r, kbps, fps, track := p.rung, p.kbps, p.fps, p.track
+		r, kbps, fps, track, p2p := p.rung, p.kbps, p.fps, p.track, p.p2p
 		p.mu.Unlock()
-		if track == nil {
+		if track == nil && !p2p {
 			return
 		}
 		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, *encoder)
+		if err != nil && avenc.Window != 0 && p.windowResized() {
+			continue // a shared window changed size: capture it at its new one
+		}
 		if err != nil {
 			log.Printf("call: %v", err)
 			emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
@@ -571,6 +629,15 @@ func (p *lkPub) stream(ctx context.Context) {
 		}
 		p.mu.Lock()
 		p.enc = enc
+		if enc.Name != p.encName {
+			p.encName = enc.Name
+			where := "the graphics card"
+			if !avenc.Hardware(enc.Name) {
+				where = "the processor"
+			}
+			p.note("encoder: %s (%s)", enc.Name, where)
+			emit(stdioMsg{Type: "encoder", Name: enc.Name, On: avenc.Hardware(enc.Name)})
+		}
 		p.mu.Unlock()
 		log.Printf("call: encoding %dx%d at %d fps with %s", r.W, r.H, fps, enc.Name)
 		frame := time.Second / time.Duration(fps)
@@ -602,7 +669,7 @@ func (p *lkPub) stream(ctx context.Context) {
 			if d <= 0 || d > time.Second {
 				d = frame
 			}
-			if err := track.WriteSample(media.Sample{Data: au, Duration: d}, nil); err != nil && !errors.Is(err, context.Canceled) {
+			if err := p.sendFrame(track, media.Sample{Data: au, Duration: d}); err != nil && !errors.Is(err, context.Canceled) {
 				log.Printf("call: send: %v", err)
 			}
 			p.mu.Lock()
@@ -774,6 +841,23 @@ func (p *lkPub) control(ctx context.Context) {
 		}
 		p.mu.Unlock()
 	}
+}
+
+// windowResized checks whether the shared window changed size (its capture
+// then fails at the old one) and starts again at the new one.
+func (p *lkPub) windowResized() bool {
+	w, h, err := avenc.WindowSize(*display)
+	w, h = w&^1, h&^1
+	if err != nil || w <= 0 || h <= 0 || (w == width && h == height) {
+		return false
+	}
+	p.mu.Lock()
+	width, height = w, h
+	p.rungs = lkRungs()
+	p.rung, p.fps = p.pick(p.kbps, false)
+	p.note("the window is now %dx%d", w, h)
+	p.mu.Unlock()
+	return true
 }
 
 // note logs a change for the summary. Call with p.mu held.

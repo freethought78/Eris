@@ -26,6 +26,17 @@ var Codec = webrtc.RTPCodecCapability{
 	RTCPFeedback: []webrtc.RTCPFeedback{{Type: "nack", Parameter: "pli"}},
 }
 
+// CallCodec is the picture sent straight to a player who plays through the
+// call (the direct road, cmd/ptsend/direct.go): the same frames the call
+// gets, labelled as the call's are, which every Chromium offers. No
+// re-sends either: a lost frame is followed by the next, or a keyframe.
+var CallCodec = webrtc.RTPCodecCapability{
+	MimeType:     webrtc.MimeTypeH264,
+	ClockRate:    90000,
+	SDPFmtpLine:  "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+	RTCPFeedback: []webrtc.RTCPFeedback{{Type: "nack", Parameter: "pli"}},
+}
+
 // FECCodec is the recovery-packet stream (package fec), sent alongside the
 // video. Only Eris understands it.
 var FECCodec = webrtc.RTPCodecCapability{MimeType: "video/x-eris-fec", ClockRate: 90000}
@@ -42,6 +53,7 @@ var AudioCodec = webrtc.RTPCodecCapability{
 // Payload types for the streams.
 const (
 	PayloadVideo = 102
+	PayloadCall  = 103
 	PayloadFEC   = 120
 	PayloadAudio = 111
 )
@@ -62,6 +74,8 @@ type Options struct {
 	// ones (Docker, VPNs, bridges) are left out: they can't reach the other
 	// side, and a VPN would route around the router's forwarding.
 	Iface string
+	// CallCodec also offers CallCodec (the host, for the direct road).
+	CallCodec bool
 }
 
 // lanIP is the IPv4 address of iface, or of the first real network card.
@@ -99,10 +113,14 @@ func virtual(name string) bool {
 // set, the returned Net has the simulated network's counters.
 func NewAPI(o Options) (*webrtc.API, *netsim.Net, error) {
 	m := &webrtc.MediaEngine{}
-	for _, c := range []webrtc.RTPCodecParameters{
+	codecs := []webrtc.RTPCodecParameters{
 		{RTPCodecCapability: Codec, PayloadType: PayloadVideo},
 		{RTPCodecCapability: FECCodec, PayloadType: PayloadFEC},
-	} {
+	}
+	if o.CallCodec {
+		codecs = append(codecs, webrtc.RTPCodecParameters{RTPCodecCapability: CallCodec, PayloadType: PayloadCall})
+	}
+	for _, c := range codecs {
 		if err := m.RegisterCodec(c, webrtc.RTPCodecTypeVideo); err != nil {
 			return nil, nil, err
 		}

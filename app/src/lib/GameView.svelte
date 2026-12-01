@@ -1,10 +1,11 @@
 <script>
-  // Playing through the call: the host's game fills the window (or the
-  // screen), received with no smoothing wait, while pads.js sends our
-  // controller. The bar at the top shows how the picture arrives and hides
-  // itself while you play.
+  // Playing someone's game: it fills the window (or the screen), straight
+  // from their PC (peer to peer, with no smoothing wait), while pads.js sends
+  // our controller back the same way. The bar at the top shows how the
+  // picture arrives and hides itself while you play.
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
+  import { watcher } from './peer.svelte.js'
 
   let el = $state(null)
   let bar = $state(true)
@@ -54,6 +55,7 @@
     {#if st}
       <span class="muted">
         {st.w}×{st.h} · {Math.round(st.fps)} fps · {(st.kbps / 1000).toFixed(1)} Mbps ·
+        <span title={`Straight from ${host}'s PC: ${watcher.route}`}>peer to peer</span> ·
         {#if st.rt}<span title="From your controller to its result on your screen: {st.ping} ms there and back over the call, the host's next frame and encoding, and {Math.round(st.processing)} ms here. The game's own reaction and your screen's come on top.">your input back in about {st.rt} ms</span>{:else}about {delay} ms behind{/if}
         {#if st.lost > 0.5}· losing {st.lost.toFixed(1)}%{/if}
         {#if st.hw === false}· decoded without the graphics card{/if}

@@ -134,13 +134,16 @@ function startHelper(role, opts) {
     const prof = process.env.ERIS_PROFILE || ''
     const udpPort = opts.udpPort || (prof === 'dev' ? 7411 : prof.startsWith('e2e') ? 7421 : 7401)
     args.push('-region', region, '-udp-port', String(udpPort))
+    if (opts.windowId) args.push('-window', String(opts.windowId)) // one window, not the screen
     if (opts.shareOnly) args.push('-players', '0') // a shared screen: nobody plays
     else args.push('-pad')
     if (opts.publicAddr) args.push('-public', opts.publicAddr)
+    // Tests never ask this PC's real router to forward anything.
+    if (process.env.ERIS_FAKE_MEDIA) args.push('-router=false')
     // The game's sound goes to the player too, without this app's own
     // (the call's voices): Linux with PipeWire for now.
     // (Linux with PipeWire; Windows by its own capture that leaves programs out).
-    if (process.platform === 'linux' || process.platform === 'win32') args.push('-game-sound', '-exclude-pid', String(process.pid))
+    if ((process.platform === 'linux' || process.platform === 'win32') && !opts.noSound) args.push('-game-sound', '-exclude-pid', String(process.pid))
   } else {
     args.push('-w', String(opts.width || 1280), '-h', String(opts.height || 720))
     if (opts.seconds) args.push('-seconds', String(opts.seconds))
@@ -240,6 +243,9 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Full speed behind other windows or minimised: a call, its meters,
+      // and a player's controller (sent every 4 ms) must not slow down.
+      backgroundThrottling: false,
     },
   })
   win.setMenuBarVisibility(false)

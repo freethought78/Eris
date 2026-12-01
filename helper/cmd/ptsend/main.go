@@ -53,6 +53,7 @@ var (
 	listen     = flag.String("listen", "127.0.0.1:7400", "address for the player to connect to")
 	display    = flag.String("display", os.Getenv("DISPLAY"), "X display to capture")
 	region     = flag.String("region", "2560x1440+0+0", "capture region WxH+X+Y")
+	window     = flag.Uint64("window", 0, "capture this one window instead (an X11 window id, or a Windows HWND), fitted into -region's size on Windows")
 	fps        = flag.Int("fps", 60, "capture frame rate")
 	kbps       = flag.Int("kbps", 12000, "starting bitrate, and the most auto-quality goes to unless -max-kbps")
 	auto       = flag.Bool("auto", true, "auto-quality: follow what the player's connection carries")
@@ -67,6 +68,7 @@ var (
 	useLadder  = flag.Bool("ladder", true, "step resolution and frame rate down for a struggling player or link, and back up (package ladder)")
 	paceMode   = flag.String("pace", "auto", "spread each frame's packets just above the player's measured link speed: auto (once the link is seen dropping bursts), on, or off")
 	fecMode    = flag.String("fec", "auto", "recovery packets: auto (follow the player's reported loss), off, or a fixed percentage such as 20")
+	useRouter  = flag.Bool("router", true, "ask the home router to forward the direct road's port (UDP -udp-port + 1) for players in the call")
 	udpPort    = flag.Int("udp-port", 0, "carry all WebRTC traffic on this one UDP port, for forwarding on the router (0 = any)")
 	public     = flag.String("public", "", "this machine's internet address (IP or name, e.g. a dynamic DNS name), offered to the player")
 	iface      = flag.String("iface", "", "use only this network interface (default: all but Docker, VPN and bridge ones)")
@@ -95,6 +97,16 @@ func main() {
 	if _, err := fmt.Sscanf(strings.NewReplacer("x", " ", "+", " ").Replace(*region), "%d %d %d %d",
 		&width, &height, &offX, &offY); err != nil {
 		log.Fatalf("bad -region %q: want WxH+X+Y", *region)
+	}
+	if *window != 0 {
+		avenc.Window = *window
+		offX, offY = 0, 0
+		if w, h, err := avenc.WindowSize(*display); err != nil {
+			log.Fatalf("window %d: %v", *window, err)
+		} else if w > 0 && h > 0 {
+			width, height = w&^1, h&^1
+		}
+		log.Printf("capturing window %d, %dx%d", *window, width, height)
 	}
 	api, sim, err := sig.NewAPI(sig.Options{NetProfile: *netSim, UDPPort: *udpPort, PublicAddr: *public, Iface: *iface})
 	if err != nil {
@@ -254,6 +266,12 @@ func (h *host) serveStdio() {
 			go lk.join(m.URL, m.Token, m.FP, m.Name)
 		case "livekit-off":
 			go lk.leave()
+		case "p2p-start": // stream with no call, straight to each watcher (direct.go)
+			go lk.startP2P(m.Name)
+		case "p2p-stop":
+			go lk.leave()
+		case "direct-end": // a watcher stopped watching
+			lk.endDirect(m.Peer)
 		case "players": // controllers on or off while the stream goes on (Dev Notes #134)
 			if m.On {
 				playersMax.Store(int32(max(*maxPlayers, 3)))
@@ -266,6 +284,16 @@ func (h *host) serveStdio() {
 				lk.endAll()
 				h.endAll()
 			}
+		case "direct-offer": // a player in the call asks for the direct road (direct.go)
+			go func(peer int64, sdp, stunURL string) {
+				ans, err := lk.directOffer(peer, sdp, stunURL)
+				if err != nil {
+					log.Printf("direct: player %d: %v", peer, err)
+					emit(stdioMsg{Type: "direct-answer", Peer: peer, Error: err.Error()})
+					return
+				}
+				emit(stdioMsg{Type: "direct-answer", Peer: peer, SDP: ans})
+			}(m.Peer, m.SDP, m.URL)
 		case "quality": // set by hand, or automatic (0), in the call (Dev Notes #175)
 			lk.setQuality(m.Height, m.Kbps, m.FPS)
 		case "allow": // a player in the call may use a controller
@@ -273,11 +301,13 @@ func (h *host) serveStdio() {
 		case "stop":
 			lk.leave()
 			h.endAll()
+			directClose()
 			return
 		}
 	}
 	lk.leave()
 	h.endAll()
+	directClose()
 }
 
 // endAll ends every player's session (stdio) or the player's (http).

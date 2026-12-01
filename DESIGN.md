@@ -1028,3 +1028,93 @@ a licence-checked homebrew shelf (a link to itch.io for now).
   frame (waiting for the next capture) + encoding + the player's arrival-to-decoded time;
   not the game's reaction or the display. Shown in the game bar and in Media info, sent to
   the helper with each report (its log), and in the player's summary (`input_to_screen`).
+
+### 15.5 The direct road: playing straight between the two PCs (2026-12-01)
+
+*Replaced the same day by 15.6 (everything peer to peer, no call for shares, no fallback);
+kept for its reasoning. What carried over: the helper's direct connections, the router
+forward, the server's STUN answer, the shared measurements, the input changes.*
+
+The owner's request after 0.9.2: playing should skip the call's relay whenever it can,
+since every millisecond counts (as the host, the relay is on the host's own PC, which
+still costs a little on every frame and press). LiveKit has no peer-to-peer mode, so the
+same pieces run over a second WebRTC connection; nothing changes on screen.
+
+- **Player** (`app/src/lib/direct.svelte.js`): once let in (playing through the call),
+  the app offers a direct connection (video and sound to receive; data channels
+  `eris-pad`, `eris-stats`, `eris-ping`, unordered and never re-sent) through the server
+  (`direct-offer` / `direct-answer` signals; the host app hands it to its helper). When
+  the first frame has arrived that way, the game view shows it (`GameView.svelte`, a plain
+  video element), the call's copy is unwatched, and the controller (`pads.js`), reports
+  and pings go direct (`playstats.js` is shared with the call's reports). If it can't
+  connect within 10 s, or drops, the call's copy is watched again. The game bar says
+  *direct* or *through the call*; the player's summary has `direct_share` (% of seconds
+  direct) and `direct_route` (candidate types and round trip).
+- **Host helper** (`helper/cmd/ptsend/direct.go`): its own WebRTC setup on UDP
+  `-udp-port + 1` (7402; dev 7412; tests 7422), which it asks the router to forward
+  (`helper/internal/portmap`, from `server/nat.go`; not in tests: `-router=false`), with the
+  router's internet address as a candidate. Each direct player gets the same encoded
+  frames as the call (one encoder), written to them first; the game's sound too. Their
+  reports join the call watchers' in the quality control. While someone plays directly
+  and nobody has watched through the call for 5 s (no report or picture request from the
+  call), frames aren't sent to the call at all, so the host's upload carries only the
+  direct copy; a call watcher's request for a picture (LiveKit's PLI on a new
+  subscription), or its "want" report when nothing arrives, brings the call's copy back
+  with a keyframe. `sig.CallCodec` is H.264 labelled `42e01f`, as the call's track.
+- **Hole punching** (`server/stun.go`): the server answers STUN Binding requests itself
+  on UDP at its TCP port number (forwarded with the others, `nat.go`), so both sides
+  learn the address their router gives them, with no outside STUN server. pion gathers
+  those on ports of their own beside the forwarded one (pion/webrtc 4.2.29 doesn't pass
+  ICE's shared-port STUN option through, and doesn't need to).
+- **Input:** each change is sent three times (now and on the next two 4 ms reads, the
+  same packet; the helper applies a sequence number once), and the app's timers aren't
+  slowed in the background (`backgroundThrottling: false`).
+
+### 15.6 Shares only peer to peer (2026-12-01)
+
+The owner's decision: for now, every share (a whole screen, one window, a game) goes only
+peer to peer, straight from the sharer's PC to each watcher and player, to remove any
+overhead from the server; the server only introduces PCs and says who shares what. Voices
+and cameras stay on the call (LiveKit). No relay and no fallback until this has been
+tested: when two PCs can't reach each other, Watch says so.
+
+- **Who shares what:** the hub keeps `shares` (member, kind `screen`/`window`/`game`/`app`,
+  room): `{"type":"share","on":true,"kind":...,"room_id":...}` from the app, only for the
+  room whose call the member is in, ended by leaving that call or disconnecting; in
+  `hello` (rooms the member can see) and to the room on change. Shares count as streaming
+  (no self-update meanwhile). `server/share_test.go`.
+- **Sharing** (`voice.svelte.js`): the picker (`SharePicker.svelte`) gives a screen or a
+  window (`-window <X11 id | HWND>`, from Electron's `window:<id>:0`) to the helper, which
+  streams with no call (`p2p-start`, `livekit.go` `startP2P`): its encoder loop, quality
+  control and hand settings as before, every frame written to each connected watcher
+  (`direct.go`). Window capture: Linux x11grab `window_id` (the window's own size,
+  re-measured when capture fails after a resize); Windows FFmpeg 8's `gfxcapture` by
+  `hwnd`, fitted into the screen-shaped picture (`resize_mode=scale_aspect`, padded):
+  untested on real Windows. The browser client (no helper) sends its own capture from the
+  app (`AppShare`, Chromium's encoder, one per watcher). Nothing of a share is published
+  into the call any more; an older app's share in the call isn't received.
+- **Watching** (`peer.svelte.js`): Watch offers a direct connection (`watch-offer` /
+  `watch-answer` / `watch-end` signals; the sharer's app passes offers to its helper as
+  `direct-offer`, or answers itself for an `AppShare`). The stage shows the plain track
+  (`attach` takes either kind); its sound plays from an audio element (volume up to 100%
+  for now); Media info reads the connection's stats. When the share ends, watching ends
+  quietly; when the connection fails or drops while the share goes on, the app says so.
+  Your own helper share's preview is a connection to your own helper (no server).
+- **Playing:** asking and letting in are signals as before; the player watches the share
+  peer to peer if not already, and its controller (`pads.js`), reports and pings go on
+  that connection only.
+- **The encoder (the owner's requirement):** NVENC is tried first (three times, as a busy
+  driver can refuse a moment); once a graphics-card encoder has worked in a stream, a new
+  picture size retries only it, never the processor (`avenc.Hardware`, both systems). The
+  helper says which encoder it uses (`encoder` message; the summary's `encoder`).
+  Measured: the owner's PC used `h264_nvenc` in every stream on 2026-12-01; a 640x400
+  window on a virtual screen: NVENC, 60 fps, 1.4 ms a frame.
+- **Cost:** the sharer uploads one copy per watcher (one encode for all).
+- **Latency notes (game e2e, one PC, no graphics card for decoding):** the player's
+  receiver showed no loss, no re-send requests and even frame spacing; its own target
+  averaged ~12 ms. Two things held the picture back and are fixed: the played game was also
+  drawn as the room's stage behind the game view (drawn once now: the session average
+  wait went from 17 to 10 ms, arrival to decoded from 23 to 16 ms); and the game's sound
+  shared the picture's stream, so Chromium could lip-sync the picture to the sound's
+  larger buffer (the sound has a stream of its own now). The test logs the receiver's
+  figures ("receiver figures") for comparison.

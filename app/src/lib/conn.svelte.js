@@ -70,6 +70,7 @@ export class Conn {
   serverName = $state('')
   members = $state([]) // {id, name, role, online}
   live = $state({}) // member id -> {title, since}
+  shares = $state({}) // member id -> {member_id, kind, room_id}: who shares what in a call (the picture goes peer to peer)
   results = $state([]) // newest first
   rooms = $state([]) // {id, name, private, access, last_id, allowed}
   chat = $state({}) // room id -> {messages, loading, done}
@@ -84,7 +85,7 @@ export class Conn {
   #ws = null
   #retry = null
   #closed = false
-  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], call: [] }
+  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], call: [], shareOff: [] }
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
   emoji = $state([]) // the server's own emoji: [{name, file, by}]
@@ -644,6 +645,7 @@ export class Conn {
         this.roomPermList = m.room_perm_list || []
         this.myPerms = m.my_perms ?? 0
         this.live = Object.fromEntries((m.live || []).map((l) => [l.member_id, l]))
+        this.shares = Object.fromEntries((m.shares || []).map((sh) => [sh.member_id, sh]))
         this.maxFileMB = m.server?.max_file_mb || 100
         this.#setRooms(m.rooms || [])
         this.chat = {} // reloaded when shown: messages may have come and gone while away
@@ -761,6 +763,7 @@ export class Conn {
       case 'member-removed':
         this.members = this.members.filter((x) => x.id !== m.id)
         delete this.live[m.id]
+        delete this.shares[m.id]
         delete this.voice[m.id]
         break
       case 'bans':
@@ -772,6 +775,13 @@ export class Conn {
       case 'live':
         if (m.on) this.live[m.member_id] = { member_id: m.member_id, title: m.title }
         else delete this.live[m.member_id]
+        break
+      case 'share': // someone shares in a call, or stopped (DESIGN.md 15.6)
+        if (m.on) this.shares[m.member_id] = { member_id: m.member_id, kind: m.kind, room_id: m.room_id, title: m.title }
+        else {
+          delete this.shares[m.member_id]
+          for (const fn of this.#handlers.shareOff) fn(m.member_id)
+        }
         break
       case 'signal':
         for (const fn of this.#handlers.signal) fn(m.from, m.data)

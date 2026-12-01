@@ -195,16 +195,21 @@ link, and you join as a new member.
   shows too, as others see it (for a whole screen, press *Show preview*: it's off to spare
   your graphics card). **Right-click a video** for *Media info*: its size, frame rate,
   bitrate, codec, whether the graphics card decodes it, loss and delays, live.
-- **Sharing your screen:** pick a whole screen or one window. A **whole screen** goes
-  through Eris's streaming helper: encoded on your graphics card (NVIDIA, AMD or Intel; on
-  a PC without one, the processor does it, up to 1080p) at full frame rate (60
-  fps, up to 1440p, sharper as the watchers' connections allow; Settings, *Your stream*
-  sets it by hand), with your PC's sound,
-  leaving the call's voices out so nobody hears themselves. A **window** is shared by the
-  app itself, at a lower frame rate (on Windows, tick *Share sound too* for its sound;
-  on Linux a window has no sound). Others in the room see a card saying you're sharing,
-  and only those who press **Watch** receive it, so nobody's connection carries a share
-  they aren't watching. Watching opens it big above the chat.
+- **Sharing your screen:** pick a whole screen or one window. Either goes through Eris's
+  streaming helper: encoded on your graphics card (NVIDIA's NVENC, or AMD's or Intel's;
+  only a PC without one uses the processor, up to 1080p; once the graphics card has
+  worked, Eris never switches to the processor) at full frame rate (60 fps, up to 1440p,
+  sharper as the watchers' connections allow; Settings, *Your stream* sets it by hand),
+  with your PC's sound (for a window, tick *Share this PC's sound too*), leaving the call's
+  voices out so nobody hears themselves. A shared window keeps its own size; resizing it
+  restarts its picture for a moment. Others in the room see a card saying you're sharing,
+  and only those who press **Watch** receive it.
+- **Shares go peer to peer:** a share goes straight from your PC to each person watching,
+  never through the server, which only tells the room who shares what and introduces the
+  two PCs. (Voices and cameras go through the call as before.) Your upload carries one copy
+  per watcher. Nothing to set up for most homes: your Eris asks your router to let
+  watchers in (as a server does), and both PCs ask the server which way their routers
+  open. When two PCs can't reach each other, Watch says so; there's no other way round.
 - **Send my voice** (Settings, Voice & video): **When I speak** sends it only while you're
   louder than the line you set; speak and watch the bar, and put the line just below your
   voice (outside a call, **Test my microphone** shows the bar). **Push to talk** sends it
@@ -310,7 +315,8 @@ The server comes with the app, on Linux and Windows.
    NAT-PMP, which most home routers have on), and puts your internet address in the join
    link; the *Router* line on its page says whether that worked. If it didn't (UPnP is off
    in the router, or your provider shares one internet address among many homes), forward
-   **TCP 7300** and, for voice, cameras and screen sharing, **UDP 7301** on your router to
+   **TCP 7300** and, for voice, cameras and screen sharing, **UDP 7301** (and **UDP 7300**,
+   which helps Play Together connect players straight to their host) on your router to
    your PC, or put it in your
    router's DMZ. On Windows, the first time, Windows asks whether to let the server (and
    LiveKit, for voice) use the network: allow it, for private and public networks.
@@ -458,12 +464,11 @@ play, and again to switch them off; the share goes on either way. Stopping the s
 leaving the call, stops it all. (A shared window can't take controllers: share the whole
 screen.)
 
-- **In a call (the usual way):** your game goes to the call, at 60 fps and as sharp as
-  everyone's connection allows (up to 1440p): Eris lowers the bitrate, then the picture
-  size, when anyone's picture suffers, and raises them again when nobody's has for a
-  while. Everyone presses **Watch** on the card, as with any shared screen, and nothing is
-  sent until someone does. *Stop sharing* on that card stops it (Play Together goes on);
-  sharing a screen or window by hand replaces it.
+- **Your game** goes peer to peer to everyone who presses **Watch** on the card, as any
+  share, at 60 fps and as sharp as everyone's connection allows (up to 1440p): Eris lowers
+  the bitrate, then the picture size, when anyone's picture suffers, and raises them again
+  when nobody's has for a while. *Stop sharing* on that card stops it (Play Together goes
+  on); sharing a screen or window by hand replaces it.
 - **Players:** members press **Ask to play** on your card (or next to your name in the
   members list). You see who's asking, at the top, and choose **Let them play** or
   **Decline**. Once in, when they're in your call, your game fills their Eris window, with
@@ -471,14 +476,16 @@ screen.)
   controller works in your game. Players must be in your call. The bar at the top (move
   the mouse to see it) shows the picture's size, frame rate, bitrate and **your input back
   in about N ms**: how long your controller takes to show its result on your screen (there
-  and back over the call, your host's next frame and its encoding, and the picture's wait
-  and decoding here; the game's own reaction and your screen's come on top). Right-click
-  the picture, *Media info*, for the parts. **Stop playing** ends it.
+  and back, your host's next frame and its encoding, and the picture's wait and decoding
+  here; the game's own reaction and your screen's come on top; point at it for the parts).
+  **Stop playing** ends it.
+- **Players' controllers** go straight to your PC on the same connection as the picture
+  (peer to peer), each change sent three times in a row so a lost packet costs nothing.
   Up to 3 players at once (players 2 to 4; you're player 1), each with their own
   controller. **Take controller back**, on your live card, unplugs a player's controller;
   they can ask again.
-- Every session's figures go to the server's diagnostics. (The older direct link between
-  two PCs is gone: everyone plays through the call.)
+- Every session's figures go to the server's diagnostics when it ends, with the encoder
+  used and how the two PCs connected.
 - **On Windows:** players' controllers need **ViGEmBus**, a free driver that makes them look
   like Xbox controllers to games. Install it once from
   https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). Windows

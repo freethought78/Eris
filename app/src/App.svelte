@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
+import { watcher, statsFor } from './lib/peer.svelte.js'
   import { update } from './lib/update.svelte.js'
   import AddServer from './lib/AddServer.svelte'
   import { DEV_SERVER } from './lib/defaults.js'
@@ -814,8 +815,8 @@
         console.info(`auto test: ${s.name}'s share offered; received before Watch: ${voice.receivingShare(s.id)}`)
         voice.watch(s.id)
         await until(() => voice.stage?.track)
-        await until(() => (voice.stage.track.mediaStreamTrack?.getSettings().width || 0) > 0 || document.querySelector('.stage video')?.videoWidth > 0)
-        console.info(`auto test: watching ${s.name}'s screen`)
+        await until(() => ((voice.stage.track.mediaStreamTrack ?? voice.stage.track).getSettings?.().width || 0) > 0 || document.querySelector('.stage video')?.videoWidth > 0)
+        console.info(`auto test: watching ${s.name}'s screen, peer to peer (${watcher.route})`)
         // The stream's own volume (Dev Notes #119): the control opens, and a
         // new volume sticks.
         await until(() => [...document.querySelectorAll('.stagebar button')].some((b) => b.textContent.includes('🔊')))
@@ -834,12 +835,20 @@
           const st = voice.playStats
           console.info(`auto test: game picture from the helper: ${!!voice.stage?.helper}${st ? `, ${st.w}x${st.h} at ${Math.round(st.fps)} fps, ${st.codec}` : ''}`)
           if (a.playCall) {
-            // Play through the call: asked, let in, the controller goes over the call.
+            // Playing: asked, let in; the picture and the controller go peer to
+            // peer, straight between the two PCs (DESIGN.md 15.6).
             stream.join(c, Number(s.id))
             await until(() => stream.playing?.state === 'playing')
+            console.info(`auto test: playing peer to peer: ${watcher.state} (${watcher.route})`)
             await new Promise((r) => setTimeout(r, 6000))
             const ps = voice.playStats
-            console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind, input back in ${ps.rt} ms (ping ${ps.ping} ms)` : 'no figures'}`)
+            {
+              const rep = await statsFor(voice.stage?.track)
+              const v = [...(rep?.values() || [])].find((x) => x.type === 'inbound-rtp' && x.kind === 'video')
+              const keys = ['jitterBufferDelay', 'jitterBufferTargetDelay', 'jitterBufferMinimumDelay', 'jitterBufferEmittedCount', 'packetsLost', 'packetsReceived', 'nackCount', 'pliCount', 'framesDropped', 'framesDecoded', 'freezeCount', 'totalInterFrameDelay', 'totalSquaredInterFrameDelay', 'jitter', 'totalProcessingDelay', 'totalAssemblyTime', 'framesAssembledFromMultiplePackets']
+              console.info(`auto test: receiver figures: ${JSON.stringify(Object.fromEntries(keys.map((k) => [k, v?.[k]])))}, target ${voice.stage?.track ? 'set' : '?'}`)
+            }
+            console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind, input back in ${ps.rt} ms (ping ${ps.ping} ms; smoothing ${Math.round(ps.jb)} ms, arrival to decoded ${Math.round(ps.processing)} ms, decoding ${ps.decode.toFixed(1)} ms, ${ps.decoder})` : 'no figures'}`)
             stream.leave()
           }
         }

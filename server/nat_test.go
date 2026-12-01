@@ -41,11 +41,11 @@ func TestRouterForwards(t *testing.T) {
 	f := &fakeRouter{ip: "203.0.113.7", mapped: map[string]bool{}}
 	r := openPorts(func(context.Context) (portMapper, error) { return f, nil }, 7300, 7301)
 	st := r.status()
-	if r.ip != "203.0.113.7" || len(st["ports"].([]string)) != 2 || st["error"] != "" || !f.mapped["tcp"] || !f.mapped["udp"] {
+	if r.ip != "203.0.113.7" || len(st["ports"].([]string)) != 3 || st["error"] != "" || !f.mapped["tcp"] || !f.mapped["udp"] {
 		t.Fatalf("status %v, mapped %v", st, f.mapped)
 	}
 	r.close()
-	if f.removed != 2 || len(f.mapped) != 0 {
+	if f.removed != 3 || len(f.mapped) != 0 {
 		t.Fatalf("forwards left after stopping: %v", f.mapped)
 	}
 	r.close() // twice is harmless

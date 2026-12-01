@@ -129,6 +129,9 @@ func main() {
 	}
 	// The router forwards the ports, and says the internet address (nat.go).
 	tcpPort := ln.Addr().(*net.TCPAddr).Port
+	if !browserMode {
+		stunServe(tcpPort) // the direct road's hole punching (stun.go)
+	}
 	var rt *router
 	if !browserMode && (*routerF == "yes" || (*routerF == "auto" && !devBuild())) {
 		rt = openPorts(findRouter, tcpPort, *media)

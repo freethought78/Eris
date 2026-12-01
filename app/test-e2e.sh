@@ -127,6 +127,15 @@ if [ "${2:-}" = game ]; then
   echo "== stream settings by hand: $byhand, encoder at 720p30: $reenc, back to automatic: $backauto"
   [ "$byhand" -ge 1 ] && [ "$backauto" -ge 1 ] && [ "$reenc" -ge 1 ] || gameok=0
   echo "$played" | grep -q "input back in [1-9]" || gameok=0
+  # Peer to peer only (DESIGN.md 15.6): the host's helper streams with no
+  # call, and the player's picture and controller go straight between them.
+  road=$(grep -h "auto test: playing peer to peer" $T/logs-player/app.log 2>/dev/null | head -1)
+  nocall=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "streaming game peer to peer: no call")
+  direct=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "connected directly")
+  inlk=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "call: publishing")
+  echo "== ${road#*auto test: }; on the host: no call $nocall, direct connections $direct, published into the call $inlk"
+  echo "$road" | grep -q "peer to peer: on" || gameok=0
+  [ "$nocall" -ge 1 ] && [ "$direct" -ge 1 ] && [ "$inlk" = 0 ] || gameok=0
 fi
 # Play Together's game sound (Linux hosts with PipeWire): the host sent it,
 # the player decoded it (and, being a test, played it nowhere).

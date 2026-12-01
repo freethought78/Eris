@@ -1,20 +1,23 @@
-// The player's controller, sent to the host's helper over the call (playing
-// through the call: stream.svelte.js). The same packets as the direct lane's
+// The player's controller, sent straight to the host's helper, peer to peer
+// (peer.svelte.js, stream.svelte.js). The same packets as the direct lane's
 // player (helper/internal/pad): every packet carries the whole state, so a
 // lost one is simply replaced by the next. Read 250 times a second; sent on
-// every change, and at least every 100 ms.
+// every change, twice more on the next two reads (the same packet: the host
+// applies a sequence number once), so one lost packet doesn't hold a change
+// back until the next; and at least every 100 ms.
 //
 // Read natively by the helper's key reader (eris-keys -padstate: XInput on
 // Windows, the joystick devices on Linux), since the browser's own reading
 // sent nothing but "untouched" for a player (Dev Notes #72); the browser's
 // is only used when the native reader has no controller.
-import { voice } from './voice.svelte.js'
+import { watcher } from './peer.svelte.js'
 
 let timer = 0
 let seq = 0
-let to = ''
 let last = ''
 let lastSent = 0
+let again = 0 // copies of the latest change still to send
+let packet = null
 let onSecond = null
 let secondAt = 0
 let native = null // the native reader's latest: {name, st: [buttons, lx, ly, rx, ry, lt, rt]}
@@ -99,7 +102,14 @@ function tick() {
   else if (src === 'browser') note(`${g.id} (read by the browser, mapping "${g.mapping || 'none'}")`)
   else note('none found')
   const key = `${buttons},${lx},${ly},${rx},${ry},${lt},${rt}`
-  if (key === last && now - lastSent < 100) return
+  if (key === last && now - lastSent < 100) {
+    if (again > 0 && packet) {
+      again--
+      send(packet)
+    }
+    return
+  }
+  again = key === last ? 0 : 2 // a keep-alive isn't repeated
   last = key
   lastSent = now
   const b = new DataView(new ArrayBuffer(24))
@@ -113,22 +123,29 @@ function tick() {
   b.setInt16(20, ry, true)
   b.setUint8(22, lt)
   b.setUint8(23, rt)
-  voice.sendData(new Uint8Array(b.buffer), to, 'eris-pad')
+  packet = new Uint8Array(b.buffer)
+  send(packet)
+}
+
+// send: straight to the host's helper (peer to peer), the only way.
+function send(p) {
+  watcher.send('eris-pad', p)
 }
 
 // startPads sends our controller to the host's helper (its identity in the
 // call) until stopPads; each second also calls `second` (for the summary).
-export function startPads(helperIdentity, second) {
+export function startPads(second) {
   stopPads()
   native = null
   source = ''
   active = ''
   offNative = window.eris.onPadState?.(fromNative) || null
   window.eris.padReader?.(true)
-  to = helperIdentity
   onSecond = second || null
   secondAt = performance.now()
   last = ''
+  again = 0
+  packet = null
   timer = setInterval(tick, 4)
 }
 
