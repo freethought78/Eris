@@ -985,3 +985,46 @@ a licence-checked homebrew shelf (a link to itch.io for now).
   from internet servers: search, a room's pinned messages, banners, and game packs (list,
   read, add, remove, their pictures, a table's pack). Tested with a real server behind
   TLS: search with its words, and the pinned list, through the relay.
+
+### 15.4 Dev Notes #165-176: tables, Join voice, one way to play, the stream's settings (2026-12-01)
+
+- **Tables are a room option (#165):** no ＋ Table at the top of a room. *It has a table*
+  in the room dialog (when adding the room, too: the app sends `table-add` once the server
+  says `room-created`), and **Add a table** / **Remove the table** on the room's right-click
+  menu, for its owner, staff and those who manage tables (as the server checks). Off takes
+  the table away with what's on it (asked first). 🎲 Table / 💬 Messages stays for looking.
+- **Join voice beside the room (#170):** the hover speaker and the header's Join voice are
+  gone; the selected room shows a Join voice button (Call for a direct message) in the
+  rooms list; double-click still joins. **Messages float (#170):** the banners that pushed
+  the window down (stream notices, call notes, errors, calls, asks to play, an outdated or
+  stopped server) are a stack in the bottom right corner over the window; passing news
+  fades after 9 s (an error while online after 12 s), questions and conditions stay.
+- **Push-to-mute shows (#167):** while the key has you muted, the microphone track itself
+  is muted (`#keyMute` in voice.svelte.js, outside `join()`), so everyone's member list
+  shows it, as the Mute button. Push-to-talk at rest isn't shown as muted.
+  `app/test-keys.sh` checks the other member sees each press.
+- **Icons (#157/#168, #169, #158, #166):** the poll is Lucide's ballot box (outline); the
+  camera button has no slash (its colour says on or off); the gear under the server list is
+  gone (the one by your name stays; the welcome page has its own Settings button); "New" sits
+  in the middle of the unread line.
+- **One way to play (#174):** the Settings choice between the call and the direct link is
+  gone, and the old choice is cleared; *Ask to play* goes through the call only, and says to
+  join the call when you aren't in it. The helpers' direct lane stays for stream tests (and
+  the e2e test's plain watch) only.
+- **The stream's settings (#175):** Settings, *Your stream*: resolution (1440p to 480p),
+  bitrate (2 to 30 Mbps) and frame rate (15 to 120 fps), each by hand or automatic, and one
+  Automatic for all three (kept in `eris-stream-quality`). The app sends `quality`
+  {height, kbps, fps; 0 = automatic} to the host helper before it publishes and on every
+  change. In `livekit.go`: what's by hand stays; automatic bitrate follows the watchers'
+  reports as before; automatic size is the biggest clean at that bitrate; automatic frame
+  rate is the capture rate, or 30 when even 720p at full rate would be under 0.04 bits a
+  pixel (about 2.2 Mbps). With the bitrate by hand, the trouble auto would have reacted to
+  is noted every 5 s instead; a hand-set size the encoder can't keep up with is noted every
+  30 s. Every change ("settings: ..."), with the watchers' figures in the log every 2 s and
+  the encoding time, goes to the stream's summary and log in the server's diagnostics.
+- **A player's round trip (#176):** while playing through the call the app pings the
+  helper (`eris-ping`, data channel, lossy) once a second and it answers at once
+  (`eris-pong`, with its encoding time and frame rate). Input to screen ≈ the ping + half a
+  frame (waiting for the next capture) + encoding + the player's arrival-to-decoded time;
+  not the game's reaction or the display. Shown in the game bar and in Media info, sent to
+  the helper with each report (its log), and in the player's summary (`input_to_screen`).

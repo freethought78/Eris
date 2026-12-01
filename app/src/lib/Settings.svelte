@@ -3,8 +3,8 @@
   // Settings, like Discord's: a full view with sections down the side.
   // Voice & video (your devices), Your server (hosting a server on this PC:
   // start it the first time, stop, restart, updates, its log), This server
-  // (owner controls for the server you're looking at, from any PC), Stream
-  // and About (this app's version, updates and diagnostics). Esc closes it.
+  // (owner controls for the server you're looking at, from any PC), Your
+  // stream (its picture, by hand or automatic) and About (this app's version, updates and diagnostics). Esc closes it.
   import { onMount, onDestroy } from 'svelte'
   import DeviceSettings from './DeviceSettings.svelte'
   import ServerPanel from './ServerPanel.svelte'
@@ -14,7 +14,7 @@
   import AppearancePanel from './AppearancePanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
-  import { playMode, setPlayMode } from './stream.svelte.js'
+  import { quality, setQuality } from './stream.svelte.js'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
   let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
@@ -28,7 +28,7 @@
 
   let sections = $derived([
     ['voice', 'Voice & video'],
-    ...(!isBrowser ? [['stream', 'Streaming']] : []),
+    ...(!isBrowser ? [['stream', 'Your stream']] : []),
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner && !isBrowser ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
@@ -38,11 +38,20 @@
     ['about', 'About Eris'],
   ])
 
+  // Your stream's picture (Dev Notes #175): each by hand or automatic (0).
+  const HEIGHTS = [1440, 1080, 900, 720, 540, 480]
+  const RATES = [2000, 3000, 4000, 6000, 8000, 10000, 12000, 15000, 20000, 25000, 30000]
+  const FPS = [15, 20, 30, 45, 60, 90, 120]
+  let allAuto = $derived(!quality.height && !quality.kbps && !quality.fps)
+  function setAllAuto(on) {
+    // Off: a starting point by hand (change any of them below).
+    setQuality(on ? { height: 0, kbps: 0, fps: 0 } : { height: 1080, kbps: 8000, fps: 60 })
+  }
+
   // The app's own settings (main/main.js app.json).
   let appSet = $state({ closeToTray: true })
   platform.appSettings?.().then((s) => (appSet = s))
   const setApp = async (change) => (appSet = await platform.appSettings(change))
-  let play = $state(playMode())
 </script>
 
 <div class="settings">
@@ -67,14 +76,31 @@
       <RolesPanel {conn} />
     {:else if current === 'stream'}
       <div class="pane">
-        <h2>Streaming</h2>
-        <p>Go Live and sharing a whole screen send your picture into the call from your graphics card, at full frame rate, with this PC's sound (never the call's voices).</p>
-        <h3>Playing someone's game</h3>
-        <label class="opt"><input type="radio" name="play" checked={play === 'call'} onchange={() => (setPlayMode('call'), (play = 'call'))} />
-          Through the call (you must be in their call): their game fills Eris's window, and your controller plays.</label>
-        <label class="opt"><input type="radio" name="play" checked={play === 'direct'} onchange={() => (setPlayMode('direct'), (play = 'direct'))} />
-          Direct link: their PC sends the game straight to yours, in a window of its own.</label>
-        <p class="muted small">Both are being compared: each session's figures go to the server's diagnostics. When you aren't in their call, the direct link is used.</p>
+        <h2>Your stream</h2>
+        <p>Go Live and sharing a whole screen send your picture into the call from your graphics card. Set its size, bitrate and frame rate yourself, or leave them to Eris.</p>
+        <label class="opt"><input type="checkbox" checked={allAuto} onchange={(e) => setAllAuto(e.target.checked)} /> <b>Automatic</b> (all three)</label>
+        <div class="quality">
+          <label>Resolution
+            <select value={quality.height} onchange={(e) => setQuality({ height: Number(e.target.value) })}>
+              <option value={0}>Automatic</option>
+              {#each HEIGHTS as h}<option value={h}>{h}p</option>{/each}
+            </select>
+          </label>
+          <label>Bitrate
+            <select value={quality.kbps} onchange={(e) => setQuality({ kbps: Number(e.target.value) })}>
+              <option value={0}>Automatic</option>
+              {#each RATES as k}<option value={k}>{k / 1000} Mbps</option>{/each}
+            </select>
+          </label>
+          <label>Frame rate
+            <select value={quality.fps} onchange={(e) => setQuality({ fps: Number(e.target.value) })}>
+              <option value={0}>Automatic</option>
+              {#each FPS as f}<option value={f}>{f} fps</option>{/each}
+            </select>
+          </label>
+        </div>
+        <p class="muted small">Automatic: the bitrate follows how the picture arrives for everyone watching (the slowest connection sets it, up to 12 Mbps); the resolution is the biggest the bitrate keeps clean (up to your screen's); the frame rate is your screen's capture rate (60), or 30 when the bitrate is very low. A resolution bigger than your screen sends your screen's size.</p>
+        <p class="muted small">Changes take effect straight away, even while you stream. Each one goes into the stream's diagnostics, with how the picture arrived for everyone watching, so test sessions can compare settings.</p>
       </div>
     {:else if current === 'host'}
       <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} />
@@ -131,4 +157,7 @@
   .small { font-size: 12px; }
   .opt { display: flex; gap: 8px; align-items: center; }
   .opt input { width: auto; }
+  .quality { display: flex; flex-wrap: wrap; gap: 12px; }
+  .quality label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .quality select { min-width: 140px; font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
 </style>

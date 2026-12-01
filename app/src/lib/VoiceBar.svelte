@@ -10,7 +10,6 @@
   import Headphones from '@lucide/svelte/icons/headphones'
   import HeadphoneOff from '@lucide/svelte/icons/headphone-off'
   import Video from '@lucide/svelte/icons/video'
-  import VideoOff from '@lucide/svelte/icons/video-off'
   import MonitorUp from '@lucide/svelte/icons/monitor-up'
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
@@ -84,7 +83,7 @@
           {#if voice.deafened}<HeadphoneOff size={I} />{:else}<Headphones size={I} />{/if}
         </button>
         <button class:lit={voice.camera} title={voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={() => voice.toggleCamera()}>
-          {#if voice.camera}<Video size={I} />{:else}<VideoOff size={I} />{/if}
+          <Video size={I} /><!-- no slash when off: the button's colour says it (Dev Notes #169) -->
         </button>
         <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
           <MonitorUp size={I} />

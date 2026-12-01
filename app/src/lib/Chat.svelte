@@ -30,6 +30,7 @@
   import LinkPreview from './LinkPreview.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Minimize from '@lucide/svelte/icons/minimize'
+  import Vote from '@lucide/svelte/icons/vote'
 
   let { conn, room } = $props()
   let dm = $derived(room.private === 'dm')
@@ -228,6 +229,10 @@
     const read = async () => {
       const r = await mediaInfo(v.track, prev)
       prev = r
+      // Playing this game: how long your input takes to come back (Dev Notes #176).
+      const ps = voice.playStats
+      if (r && ps?.rt && v.track === voice.stage?.track)
+        r.lines.push(['Your input to your screen', `about ${ps.rt} ms: ${ps.ping} ms there and back, ${Math.round(ps.rt - ps.ping - ps.processing)} ms for the host's next frame and encoding, ${Math.round(ps.processing)} ms here (not counting the game and your screen)`])
       if (r) info = { key: v.key, lines: r.lines }
       else info = { key: v.key, lines: [['', 'No figures for this video yet.']] }
     }
@@ -771,7 +776,7 @@
     return out.slice(0, 2)
   }
 
-  // Making a poll: the 📊 button beside the message box.
+  // Making a poll: the ballot box button beside the message box (Dev Notes #157).
   let pollDraft = $state(null) // {question, options, multi}
   function sendPoll() {
     const p = pollDraft
@@ -867,18 +872,12 @@
     <span class="grow"></span>
     {#if room.access && room.table}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>
       <button class="tablebtn" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>
-    {:else if room.access && !dm && canChangeRoom}<button class="addtable" onclick={() => conn.send({ type: 'table-add', room_id: room.id })} title="Put a table in this room: cards, dice and tokens to play with together (you can take it away again)">＋ Table</button>{/if}
+{/if}
     {#if room.access}
       <button class="hbtn" class:on={finder?.kind === 'pins'} onclick={() => openFinder('pins')} title="Pinned messages">📌</button>
       <button class="hbtn" class:on={finder?.kind === 'search'} onclick={() => openFinder('search')} title="Search messages">🔍</button>
     {/if}
-    {#if conn.voiceOn && room.access}
-      {#if voice.isIn(conn, room.id)}
-        <span class="invoice">In this room's voice</span>
-      {:else}
-        <button class="primary joinvoice" onclick={() => voice.join(conn, room.id)}>Join voice</button>
-      {/if}
-    {/if}
+    <!-- Join voice is beside the room's name in the list (Dev Notes #170). -->
   </header>
   {#if finder}
     <div class="finder" role="dialog" aria-label={finder.kind === 'pins' ? 'Pinned messages' : 'Search'}>
@@ -1115,7 +1114,7 @@
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
-        {#if conn.canIn('send', room)}<button class="emojibtn" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false })}>📊</button>{/if}
+        {#if conn.canIn('send', room)}<button class="emojibtn icon" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false })}><Vote size={19} /></button>{/if}
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
@@ -1138,8 +1137,6 @@
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
-  .invoice { color: var(--good); font-size: 12px; font-weight: 600; }
-  .joinvoice { padding: 4px 12px; font-size: 13px; }
   .tablebtn { padding: 4px 12px; font-size: 13px; }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .tablebtn.on { border-color: var(--focus); }
@@ -1252,13 +1249,14 @@
   .yt { display: block; width: min(560px, 100%); aspect-ratio: 16 / 9; border: none; border-radius: 8px; margin-top: 4px; background: #000; }
   .newline { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--highlight); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
   .newline::before, .newline::after { content: ''; flex: 1; height: 1px; background: var(--highlight); opacity: 0.6; }
-  .newline::before { flex: 0 0 12px; }
-  .cemoji { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; }
+    .cemoji { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; }
   .bigemoji { font-size: 3em; line-height: 1.2; }
   .bigemoji .cemoji { width: 66px; height: 66px; vertical-align: middle; }
   .remoji { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; }
   .emojibtn { padding: 4px 6px; font-size: 18px; line-height: 1; background: none; border: none; filter: grayscale(0.4); }
   .emojibtn:hover { filter: none; background: var(--surface-2); }
+  .emojibtn.icon { color: var(--muted); display: inline-grid; place-items: center; }
+  .emojibtn.icon:hover { color: var(--text); }
   .reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
   .reacts button { padding: 1px 7px; font-size: 13px; border-radius: 10px; background: var(--surface-2); border: 1px solid transparent; }
   .reacts button.mine { border-color: var(--focus); background: rgba(91, 127, 224, 0.2); }
@@ -1298,7 +1296,6 @@
   .info { position: absolute; top: 8px; left: 8px; z-index: 3; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 6px; line-height: 1.5; pointer-events: auto; cursor: pointer; }
   .info .k { color: #aaa; display: inline-block; min-width: 96px; }
   .typing { height: 16px; line-height: 16px; font-size: 12px; padding: 0 4px; overflow: hidden; }
-  .addtable { font-size: 12px; padding: 4px 10px; opacity: 0.8; }
   .streamsound { position: absolute; bottom: 44px; right: 8px; z-index: 4; display: grid; gap: 8px; width: min(260px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 12px; }
   .streamsound input[type='range'] { width: 100%; }
   .streamsound label { display: flex; gap: 6px; align-items: center; }

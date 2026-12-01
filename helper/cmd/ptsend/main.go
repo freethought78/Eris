@@ -180,6 +180,7 @@ type stdioMsg struct {
 	Name  string `json:"name,omitempty"`  // the track: "game" or "screen"
 	Sound string `json:"sound,omitempty"` // "livekit-on": who sends the game's sound to the call, "helper" or "app"
 	On    bool   `json:"on,omitempty"`    // "watcher": started (true) or stopped watching
+	Kbps  int    `json:"kbps,omitempty"`  // "quality": the bitrate by hand (0: automatic; height and fps too)
 }
 
 var stdoutMu sync.Mutex
@@ -265,6 +266,8 @@ func (h *host) serveStdio() {
 				lk.endAll()
 				h.endAll()
 			}
+		case "quality": // set by hand, or automatic (0), in the call (Dev Notes #175)
+			lk.setQuality(m.Height, m.Kbps, m.FPS)
 		case "allow": // a player in the call may use a controller
 			lk.allow(m.Peer)
 		case "stop":

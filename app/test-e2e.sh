@@ -119,6 +119,14 @@ if [ "${2:-}" = game ]; then
   toggled=$(grep -c "auto test: controllers off and on again; the share went on: true" $T/logs-host/app.log 2>/dev/null)
   echo "== controllers switched off and on, the share going on: $toggled of 1"
   [ "$toggled" -ge 1 ] || gameok=0
+  # The stream's settings by hand and back (Dev Notes #175), in the helper's
+  # log; and the player's round trip (#176).
+  byhand=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "settings: resolution 720p (by hand), bitrate 3000 kbps (by hand), frame rate 30 fps (by hand); now [0-9]*x720 at 30 fps, 3.0 Mbps")
+  backauto=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "settings: resolution auto, bitrate auto, frame rate auto; now")
+  reenc=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -c "call: encoding [0-9]*x720 at 30 fps")
+  echo "== stream settings by hand: $byhand, encoder at 720p30: $reenc, back to automatic: $backauto"
+  [ "$byhand" -ge 1 ] && [ "$backauto" -ge 1 ] && [ "$reenc" -ge 1 ] || gameok=0
+  echo "$played" | grep -q "input back in [1-9]" || gameok=0
 fi
 # Play Together's game sound (Linux hosts with PipeWire): the host sent it,
 # the player decoded it (and, being a test, played it nowhere).

@@ -22,16 +22,39 @@ import { voice, LIVE } from './voice.svelte.js'
 import { startPads, stopPads } from './pads.js'
 import { play } from './sounds.js'
 
-// How a player gets the host's game: 'call' (the default) watches the
-// helper's picture in the call (LiveKit) with no smoothing wait and sends
-// the controller over the call; 'direct' is the older fast lane, the
-// helpers connected to each other with the game in its own window. The
-// call is used when both are in the same call; otherwise the direct lane.
-export const playMode = () => localStorage.getItem('eris-play-mode') || 'call'
-export function setPlayMode(v) {
+// How a player gets the host's game: through the call (LiveKit), watching
+// the helper's picture with no smoothing wait and sending the controller
+// over the call. The older direct lane (the helpers connected to each
+// other, the game in its own window) is only for stream tests now: Dev
+// Notes #174 put everyone on the call, so its Settings choice is gone.
+try {
+  localStorage.removeItem('eris-play-mode')
+} catch {}
+
+// Your stream's picture, set by hand or automatic (0) each (Dev Notes #175):
+// lines high, bitrate in kbps, frames a second. Kept on this PC and sent
+// to the helper before it starts publishing and whenever it changes; each
+// change goes into the stream's summary for the server's diagnostics.
+function loadQuality() {
   try {
-    localStorage.setItem('eris-play-mode', v)
+    const q = JSON.parse(localStorage.getItem('eris-stream-quality') || '{}')
+    return { height: q.height | 0, kbps: q.kbps | 0, fps: q.fps | 0 }
+  } catch {
+    return { height: 0, kbps: 0, fps: 0 }
+  }
+}
+export const quality = $state(loadQuality())
+export function setQuality(change) {
+  Object.assign(quality, change)
+  try {
+    localStorage.setItem('eris-stream-quality', JSON.stringify(quality))
   } catch {}
+  const say = (v, unit) => (v ? `${v}${unit}` : 'auto')
+  console.info(`stream quality: resolution ${say(quality.height, 'p')}, bitrate ${say(quality.kbps, ' kbps')}, frame rate ${say(quality.fps, ' fps')}`)
+  sendQuality()
+}
+export function sendQuality() {
+  platform.sendHelper?.('host', { type: 'quality', height: quality.height, kbps: quality.kbps, fps: quality.fps })?.catch?.(() => {})
 }
 
 // A helper's session goes to the server's diagnostics: its summary, and the
@@ -180,7 +203,14 @@ class Stream {
 
   // Join hostId's stream; with testId and seconds it's a stream test.
   async join(conn, hostId, { testId = '', seconds = 0, extraArgs } = {}) {
-    if (!testId && !extraArgs && playMode() === 'call' && voice.conn === conn && this.#helperShares(hostId)) return this.#joinCall(conn, hostId)
+    if (!testId && !extraArgs) {
+      if (voice.conn === conn && this.#helperShares(hostId)) return this.#joinCall(conn, hostId)
+      const name = conn.member(hostId)?.name || 'them'
+      this.notice = voice.conn === conn && voice.roomId === conn.voice[hostId]
+        ? `${name}'s game isn't in the call yet: try again in a moment.`
+        : `Join ${name}'s call to play: Play Together goes through the call.`
+      return
+    }
     if (this.playing?.lk) this.leave() // from playing through the call to the direct lane (a stream test)
     if (this.playing) platform.stopHelper('player') // it still reports to its own test
     const run = ++runs
@@ -237,7 +267,7 @@ class Stream {
     const summary = {
       mode: 'call', seconds: Math.round((performance.now() - (p.since || 0)) / 100) / 10,
       shown_fps: med('fps'), video_mbps: Math.round(med('kbps') / 100) / 10, lost_pct: [med('lost'), p95('lost')],
-      round_trip: [med('rtt'), p95('rtt')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
+      round_trip: [med('rtt'), p95('rtt')], input_to_screen: [med('rt'), p95('rt')], ping: [med('ping'), p95('ping')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
       decode: [med('decode'), p95('decode')], freezes: xs.reduce((a, x) => a + (x.freeze || 0), 0),
       picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw,
     }

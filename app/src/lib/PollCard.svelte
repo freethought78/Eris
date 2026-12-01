@@ -2,6 +2,7 @@
   // A poll in a message (server/polls.go): click an answer to choose it
   // (again to take it back); bars show how many chose each, and hovering a
   // bar shows who.
+  import Vote from '@lucide/svelte/icons/vote'
   let { conn, m } = $props()
   let p = $derived(m.poll)
   let total = $derived(new Set(p.options.flatMap((o) => o.votes)).size)
@@ -12,7 +13,7 @@
 </script>
 
 <div class="poll" class:closed={p.closed}>
-  <div class="q">📊 {p.question}</div>
+  <div class="q"><Vote size={16} class="qicon" /> {p.question}</div>
   {#each p.options as o, i (i)}
     {@const n = o.votes.length}
     <button class="opt" class:mine={mine[i]} class:win={p.closed && n && n === most} disabled={p.closed} title={n ? names(o.votes) : 'Nobody yet'} onclick={() => conn.vote(m.id, i, !mine[i])}>
@@ -30,6 +31,7 @@
 
 <style>
   .poll { display: grid; gap: 5px; max-width: 460px; margin: 4px 0; padding: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
+  .q :global(.qicon) { vertical-align: -3px; color: var(--muted); }
   .q { font-weight: 600; white-space: pre-wrap; word-wrap: break-word; }
   .opt { position: relative; display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
   .opt:not(:disabled):hover { border-color: var(--focus); }

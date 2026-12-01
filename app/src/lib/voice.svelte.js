@@ -13,7 +13,7 @@ import { platform } from './platform.js'
 import { AudioPresets, Room, RoomEvent, Track, VideoPresets, createLocalScreenTracks } from 'livekit-client'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
-import { stream } from './stream.svelte.js'
+import { stream, sendQuality } from './stream.svelte.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -96,6 +96,18 @@ class Voice {
   ownPreview = $state(false) // we receive our own helper's picture, to see it
   #statsTimer = 0
   #last = null // the watched share's previous stats, for the reports
+  // A player's round trip (Dev Notes #176): we ping the helper we play on
+  // over the call's data channel and it answers at once, with how long it
+  // takes to encode a frame.
+  #dataRoom = null
+  #pong = null // {ping (ms there and back), enc, fps, at}
+  #onData = (payload, _p, _kind, topic) => {
+    if (topic !== 'eris-pong') return
+    try {
+      const m = JSON.parse(new TextDecoder().decode(payload))
+      this.#pong = { ping: performance.now() - m.t, enc: m.enc || 0, fps: m.fps || 60, at: performance.now() }
+    } catch {}
+  }
   playStats = $state(null) // the watched helper share, as it arrives (game window)
   #ctx = null // the call's audio engine: volumes above 100%, with a limiter
   #audio = new Map() // track sid -> element
@@ -357,6 +369,7 @@ class Voice {
     if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
     this.#helperShare = kind
     stream.callSound = ''
+    sendQuality() // the picture you've set (Dev Notes #175), before it starts
     await platform.sendHelper('host', { type: 'livekit', name: kind, url: wsBase(conn.entry), token: r.json.token })
   }
 
@@ -712,6 +725,7 @@ class Voice {
     }
     this.#meterMic()
     this.#watchMic()
+    this.#keyMute()
   }
 
   // The level meter and "sending" light follow the processor.
@@ -773,6 +787,7 @@ class Voice {
     this.keyWatched = false
     this.keyProblem = ''
     this.#applyNoise()
+    this.#keyMute()
     platform.pushToTalk?.(this.#keyed() ? this.pttKey : '')
   }
 
@@ -781,6 +796,7 @@ class Voice {
     store.set('keyStyle', style)
     this.pttDown = false
     this.#applyNoise()
+    this.#keyMute()
   }
 
   setSensitivity(db) {
@@ -809,6 +825,21 @@ class Voice {
     }
     const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
     if (p?.name === 'eris-mic') p.setGate(this.#gate())
+    this.#keyMute()
+  }
+
+  // #keyMute shows the room you're muted while your push-to-mute key has
+  // you muted (Dev Notes #167), as the Mute button does: the microphone
+  // track itself is muted, which everyone's member list shows. The gate has
+  // already silenced it; this is the sign. Push-to-talk at rest isn't muting.
+  #keyMute() {
+    const track = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    if (!track) return
+    const keyMuted = this.inputMode === 'ptm' && this.pttDown
+    const open = !this.muted && !this.deafened && !this.held
+    const done = () => this.#refresh()
+    if (keyMuted && !track.isMuted) track.mute().then(done, () => {})
+    else if (!keyMuted && open && track.isMuted) track.unmute().then(done, () => {})
   }
 
   async setNoise(mode) {
@@ -834,6 +865,7 @@ class Voice {
       try {
         await this.#room?.localParticipant.setMicrophoneEnabled(want())
         await this.#applyNoise()
+        this.#keyMute()
         break
       } catch (err) {
         if (want() && tries < 8 && /permission/i.test(String(err?.message || err))) {
@@ -1056,6 +1088,11 @@ class Voice {
     this.sharing = !!mine
     this.myShare = mine ? { track: mine.track || null, helper: !!ownLive } : null
     // Reports to the helper whose picture we watch (it sets the quality from them).
+    if (stage?.helper && this.#dataRoom !== room) {
+      this.#dataRoom?.off(RoomEvent.DataReceived, this.#onData)
+      room.on(RoomEvent.DataReceived, this.#onData)
+      this.#dataRoom = room
+    }
     if (stage?.helper && !this.#statsTimer) this.#statsTimer = setInterval(() => this.#report(), 1000)
     if (!stage?.helper && this.#statsTimer) {
       clearInterval(this.#statsTimer)
@@ -1095,7 +1132,16 @@ class Voice {
     const lost = Math.max(0, d('packetsLost'))
     const emitted = d('jitterBufferEmittedCount')
     const decoded = d('framesDecoded')
+    // Your input back on your screen: there and back over the call (the
+    // ping), the host waiting for its next frame (half a frame on average)
+    // and encoding it, then here everything from its first packet to its
+    // decoding. Not counted: the game's own reaction and the screen's.
+    if (playing) this.sendData(new TextEncoder().encode(JSON.stringify({ t: performance.now() })), st.live, 'eris-ping')
+    const pong = playing && this.#pong && performance.now() - this.#pong.at < 5000 ? this.#pong : null
+    const processing = decoded > 0 ? (1000 * d('totalProcessingDelay')) / decoded : 0
+    const rt = pong ? pong.ping + 500 / pong.fps + pong.enc + processing : 0
     const out = {
+      rt: Math.round(rt),
       lost: got + lost > 0 ? (100 * lost) / (got + lost) : 0,
       fps: v.framesPerSecond || d('framesDecoded') / secs,
       kbps: (d('bytesReceived') * 8) / secs / 1000,
@@ -1110,7 +1156,9 @@ class Voice {
       decode: decoded > 0 ? (1000 * d('totalDecodeTime')) / decoded : 0,
       // From a frame's first packet arriving to it being decoded: waiting
       // for the rest of it, the smoothing wait, and decoding.
-      processing: decoded > 0 ? (1000 * d('totalProcessingDelay')) / decoded : 0,
+      processing,
+      ping: pong ? Math.round(pong.ping) : 0,
+      enc: pong?.enc || 0,
       w: v.frameWidth,
       h: v.frameHeight,
       codec: rep.get(v.codecId)?.mimeType,
@@ -1128,6 +1176,9 @@ class Voice {
     clearInterval(this.#statsTimer)
     this.#statsTimer = 0
     this.#last = null
+    this.#pong = null
+    this.#dataRoom?.off(RoomEvent.DataReceived, this.#onData)
+    this.#dataRoom = null
     this.playStats = null
     this.ownPreview = false
     clearInterval(this.#micTimer)

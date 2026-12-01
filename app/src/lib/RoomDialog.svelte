@@ -17,6 +17,10 @@
   let staff = $derived(conn.can('rooms'))
   let temporary = $state(room ? !!room.temporary : false)
   let micQueue = $state(!!room?.mic_queue)
+  // Its table (Dev Notes #165): one switch; on puts a table in, off takes it
+  // away with what's on it. For whoever may change the room or manage tables.
+  let table = $state(!!room?.table)
+  let tableRights = $derived(!room || staff || room.owner === conn.you?.id || conn.canIn('tables', room))
 
   // Its own permissions (Discord's channel permissions): for everyone and
   // for each role, each one allowed, denied or as the server has it.
@@ -48,8 +52,11 @@
     if (privacy === 'password' && !password && room?.private !== 'password') return (error = 'Set a password for the room.')
     const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue, topic: topic.trim() }
     if (conn.roomPermList.length) settings.perms = Object.entries(perms).map(([role, p]) => ({ role: Number(role), allow: p.allow, deny: p.deny })).filter((p) => p.allow || p.deny)
-    if (room) conn.updateRoom(room.id, settings)
-    else conn.createRoom(settings)
+    if (room && room.table && !table && !confirm(`Take the table out of #${room.name}? Everything on it goes too.`)) return
+    if (room) {
+      conn.updateRoom(room.id, settings)
+      if (tableRights && table !== !!room.table) conn.send({ type: table ? 'table-add' : 'table-remove', room_id: room.id })
+    } else conn.createRoom(settings, { table })
     onclose()
   }
 
@@ -99,6 +106,9 @@
     {/if}
     {#if room?.private !== 'dm'}
       <label class="opt" title="Raise your hand to speak; only the first in line (and whoever runs the room) can speak, and passes on with Done"><input type="checkbox" bind:checked={micQueue} /> Its call takes turns: people raise their hand to speak</label>
+    {/if}
+    {#if room?.private !== 'dm' && tableRights}
+      <label class="opt" title="Cards, dice, tokens and board games to play with together, beside the room's messages"><input type="checkbox" bind:checked={table} /> It has a table (cards, dice, board games)</label>
     {/if}
     {#if conn.roomPermList.length && conn.roles.length}
       <button type="button" class="link" onclick={() => (showPerms = !showPerms)}>{showPerms ? '▾' : '▸'} Permissions in this room{Object.keys(perms).some(changed) ? ' (changed)' : ''}</button>

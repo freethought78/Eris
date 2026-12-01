@@ -53,7 +53,8 @@
     <span class="title">Playing {host}'s game</span>
     {#if st}
       <span class="muted">
-        {st.w}×{st.h} · {Math.round(st.fps)} fps · {(st.kbps / 1000).toFixed(1)} Mbps · about {delay} ms behind
+        {st.w}×{st.h} · {Math.round(st.fps)} fps · {(st.kbps / 1000).toFixed(1)} Mbps ·
+        {#if st.rt}<span title="From your controller to its result on your screen: {st.ping} ms there and back over the call, the host's next frame and encoding, and {Math.round(st.processing)} ms here. The game's own reaction and your screen's come on top.">your input back in about {st.rt} ms</span>{:else}about {delay} ms behind{/if}
         {#if st.lost > 0.5}· losing {st.lost.toFixed(1)}%{/if}
         {#if st.hw === false}· decoded without the graphics card{/if}
       </span>

@@ -15,7 +15,12 @@ package main
 //
 // The app drives it over stdio: "livekit" (url, token, fingerprint) joins a
 // call, "livekit-off" leaves it, "allow" lets a player's controller in, and
-// "end" takes it back.
+// "end" takes it back. "quality" sets the picture size, bitrate and frame
+// rate by hand, each one or all left automatic (Dev Notes #175); every
+// change goes into the summary for the server's diagnostics. A player's
+// app pings ("eris-ping") and we answer at once ("eris-pong") with how long
+// encoding takes, so it can show how long its own input takes to come back
+// on its screen (Dev Notes #176).
 
 import (
 	"context"
@@ -27,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"runtime"
 	"sort"
 	"strconv"
@@ -64,6 +70,7 @@ type lkStats struct {
 	FPS    float64 `json:"fps"`    // frames shown per second
 	Kbps   float64 `json:"kbps"`   // video arriving
 	JB     float64 `json:"jb"`     // ms frames wait in the jitter buffer
+	RT     float64 `json:"rt"`     // a player's input back on their screen, ms (an estimate)
 	Freeze int     `json:"freeze"` // pictures that froze since the last report
 	Player bool    `json:"player"` // they're playing, not just watching
 	at     time.Time
@@ -115,6 +122,12 @@ type lkPub struct {
 	capH     int
 	capUntil time.Time
 	slowFrom time.Time
+
+	// Set by hand (0: automatic), from the app's "quality".
+	fixH, fixKbps, fixFPS int
+	troubleAt             time.Time // last trouble noted while the bitrate is set by hand
+	slowNoted             time.Time
+	encMs                 float64 // encoding a frame, ms (smoothed)
 }
 
 type lkFrames struct {
@@ -153,21 +166,94 @@ func lkRungs() []lkRung {
 	return rs
 }
 
-// pick is the largest picture the bitrate makes look clean.
-func (p *lkPub) pick(kbps int, up bool) lkRung {
+// lkRungFor is a picture h lines high, the captured shape (at most the
+// captured size).
+func lkRungFor(h int) lkRung {
+	if h <= 0 || h >= height {
+		return lkRung{width &^ 1, height &^ 1}
+	}
+	return lkRung{(width*h/height + 1) &^ 1, h &^ 1}
+}
+
+// fpsChoices: the frame rates to pick from, best first. Automatic is the
+// capture rate, and 30 when even the smallest picture at full rate would
+// look blocky at this bitrate.
+func (p *lkPub) fpsChoices() []int {
+	if p.fixFPS > 0 {
+		return []int{p.fixFPS}
+	}
+	if *fps > 30 {
+		return []int{*fps, 30}
+	}
+	return []int{*fps}
+}
+
+func (p *lkPub) rungChoices() []lkRung {
+	if p.fixH > 0 {
+		return []lkRung{lkRungFor(p.fixH)}
+	}
+	return p.rungs
+}
+
+// pick is the largest picture, at the highest frame rate, that the bitrate
+// makes look clean (whatever is set by hand stays as it is).
+func (p *lkPub) pick(kbps int, up bool) (lkRung, int) {
 	need := lkMinBPP
 	if up {
 		need = lkUpBPP
 	}
-	for _, r := range p.rungs {
-		if p.capH > 0 && r.H > p.capH && time.Now().Before(p.capUntil) {
-			continue // the encoder couldn't keep up at this size lately
-		}
-		if float64(kbps)*1000/float64(r.W*r.H*p.fps) >= need {
-			return r
+	rs, fs := p.rungChoices(), p.fpsChoices()
+	for _, f := range fs {
+		for _, r := range rs {
+			if p.fixH == 0 && p.capH > 0 && r.H > p.capH && time.Now().Before(p.capUntil) {
+				continue // the encoder couldn't keep up at this size lately
+			}
+			if float64(kbps)*1000/float64(r.W*r.H*f) >= need {
+				return r, f
+			}
 		}
 	}
-	return p.rungs[len(p.rungs)-1]
+	return rs[len(rs)-1], fs[len(fs)-1]
+}
+
+// settings says what's set by hand and what's automatic.
+func (p *lkPub) settings() string {
+	auto := func(v int, unit string) string {
+		if v == 0 {
+			return "auto"
+		}
+		return fmt.Sprintf("%d%s (by hand)", v, unit)
+	}
+	return fmt.Sprintf("resolution %s, bitrate %s, frame rate %s", auto(p.fixH, "p"), auto(p.fixKbps, " kbps"), auto(p.fixFPS, " fps"))
+}
+
+// setQuality takes the app's settings: 0 is automatic.
+func (p *lkPub) setQuality(h, kbps, f int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if h < 0 || kbps < 0 || f < 0 || (p.fixH == h && p.fixKbps == kbps && p.fixFPS == f) {
+		return
+	}
+	p.fixH, p.fixKbps, p.fixFPS = h, min(kbps, 100000), min(f, 240)
+	if p.room == nil {
+		return // used when the stream starts
+	}
+	p.applyLocked()
+	p.note("settings: %s; now %dx%d at %d fps, %.1f Mbps", p.settings(), p.rung.W, p.rung.H, p.fps, float64(p.kbps)/1000)
+}
+
+// applyLocked puts the settings into effect. Call with p.mu held.
+func (p *lkPub) applyLocked() {
+	if p.fixKbps > 0 {
+		p.kbps = p.fixKbps
+	} else {
+		p.kbps = min(p.kbps, p.maxKbps)
+	}
+	if p.enc != nil {
+		p.enc.SetKbps(p.kbps)
+	}
+	p.capH = 0 // a new choice: every size may be tried again
+	p.rung, p.fps = p.pick(p.kbps, false)
 }
 
 // pinTLS makes the LiveKit signalling trust only the server's own
@@ -242,12 +328,14 @@ func (p *lkPub) join(url, token, fp, name string) {
 		p.maxKbps = *maxKbps
 	}
 	p.kbps = min(p.maxKbps, 8000)
-	p.rung = p.pick(p.kbps, false)
 	p.started = time.Now()
 	p.changes = nil
 	p.frames, p.bytes = 0, 0
 	p.jb, p.jbAt, p.fpsWin, p.encFPS, p.capH, p.stepUpAt, p.slowFrom = nil, nil, nil, 0, 0, time.Time{}, time.Time{}
 	p.calm = time.Now()
+	p.encMs = 0
+	p.applyLocked()
+	p.note("settings: %s", p.settings())
 	p.mu.Unlock()
 	if _, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
 		Name: name, Source: livekit.TrackSource_SCREEN_SHARE, VideoWidth: p.rung.W, VideoHeight: p.rung.H,
@@ -328,6 +416,7 @@ func (p *lkPub) summary() map[string]any {
 		"mode": "call", "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
 		"video_mbps":    float64(p.bytes) * 8 / max(secs, 1) / 1e6,
 		"final_picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "final_rate_kbps": p.kbps,
+		"settings": p.settings(), "encode_ms": math.Round(p.encMs*10) / 10,
 		"changes": p.changes,
 	}
 }
@@ -415,6 +504,22 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 		if err := pl.pad.Apply(st); err != nil {
 			log.Printf("virtual controller: %v", err)
 		}
+	case "eris-ping": // a player measuring their round trip: answer at once
+		var ping struct {
+			T float64 `json:"t"`
+		}
+		if json.Unmarshal(u.Payload, &ping) != nil {
+			return
+		}
+		p.mu.Lock()
+		room, enc, f := p.room, p.encMs, p.fps
+		p.mu.Unlock()
+		if room == nil {
+			return
+		}
+		b, _ := json.Marshal(map[string]any{"t": ping.T, "enc": math.Round(enc*10) / 10, "fps": f})
+		go room.LocalParticipant.PublishDataPacket(lksdk.UserData(b), lksdk.WithDataPublishTopic("eris-pong"),
+			lksdk.WithDataPublishDestination([]string{who}), lksdk.WithDataPublishReliable(false))
 	case "eris-stats":
 		var s lkStats
 		if json.Unmarshal(u.Payload, &s) != nil {
@@ -459,7 +564,7 @@ func (p *lkPub) stream(ctx context.Context) {
 			if len(rs) > 0 {
 				p.rungs = rs
 			}
-			p.rung = p.pick(p.kbps, false)
+			p.rung, p.fps = p.pick(p.kbps, false)
 			p.mu.Unlock()
 			log.Printf("call: encoding on the processor: at most 1080p")
 			continue
@@ -472,7 +577,7 @@ func (p *lkPub) stream(ctx context.Context) {
 		last := mono.Now()
 		for ctx.Err() == nil {
 			p.mu.Lock()
-			changed := p.rung != r
+			changed := p.rung != r || p.fps != fps
 			p.mu.Unlock()
 			if changed {
 				break
@@ -481,6 +586,7 @@ func (p *lkPub) stream(ctx context.Context) {
 				log.Printf("call: %v", err)
 				break
 			}
+			t0 := mono.Now()
 			au, _, err := enc.Encode()
 			if err != nil {
 				log.Printf("call: %v", err)
@@ -490,6 +596,7 @@ func (p *lkPub) stream(ctx context.Context) {
 				continue
 			}
 			now := mono.Now()
+			ms := float64(now-t0) / 1e6
 			d := time.Duration(now - last)
 			last = now
 			if d <= 0 || d > time.Second {
@@ -501,6 +608,11 @@ func (p *lkPub) stream(ctx context.Context) {
 			p.mu.Lock()
 			p.frames++
 			p.bytes += int64(len(au))
+			if p.encMs == 0 {
+				p.encMs = ms
+			} else {
+				p.encMs += (ms - p.encMs) / 30
+			}
 			p.mu.Unlock()
 		}
 		p.mu.Lock()
@@ -587,7 +699,12 @@ func (p *lkPub) control(ctx context.Context) {
 		} else if p.slowFrom.IsZero() {
 			p.slowFrom = now
 		}
-		if slow && now.Sub(p.stepUpAt) < 8*time.Second && now.Sub(p.stepUpAt) >= 3*time.Second && p.prevRung.H > 0 && p.prevRung.H < rung.H {
+		if slow && p.fixH > 0 {
+			if now.Sub(p.slowFrom) >= 6*time.Second && now.Sub(p.slowNoted) >= 30*time.Second {
+				p.slowNoted = now
+				p.note("the encoder makes only %.0f of %d fps at %dx%d (set by hand)", p.encFPS, p.fps, rung.W, rung.H)
+			}
+		} else if slow && now.Sub(p.stepUpAt) < 8*time.Second && now.Sub(p.stepUpAt) >= 3*time.Second && p.prevRung.H > 0 && p.prevRung.H < rung.H {
 			p.capH, p.capUntil = p.prevRung.H, now.Add(3*time.Minute)
 			p.rung = p.prevRung
 			p.note("picture %dx%d -> %dx%d: the encoder makes only %.0f fps at the bigger size", rung.W, rung.H, p.rung.W, p.rung.H, p.encFPS)
@@ -606,6 +723,14 @@ func (p *lkPub) control(ctx context.Context) {
 			}
 		}
 		switch {
+		case trouble && p.fixKbps > 0:
+			// The bitrate is set by hand: say what auto would have reacted to.
+			p.calm = now
+			if now.Sub(p.troubleAt) >= 5*time.Second {
+				p.troubleAt = now
+				p.note("trouble at %.1f Mbps (set by hand): %s", float64(p.kbps)/1000, worst)
+			}
+		case p.fixKbps > 0:
 		case trouble:
 			p.calm = now
 			if now.Sub(p.lastCut) >= 2*time.Second && p.kbps > lkMinKbps {
@@ -622,12 +747,15 @@ func (p *lkPub) control(ctx context.Context) {
 				p.enc.SetKbps(p.kbps)
 			}
 			p.note("bitrate %.1f -> %.1f Mbps: %s", float64(before)/1000, float64(p.kbps)/1000, worst)
-			if want := p.pick(p.kbps, p.kbps > before); (p.kbps < before && want.H < rung.H) || (p.kbps > before && want.H > rung.H) {
+			want, wantFPS := p.pick(p.kbps, p.kbps > before)
+			down := p.kbps < before && (want.H < rung.H || wantFPS < p.fps)
+			up := p.kbps > before && (want.H > rung.H || wantFPS > p.fps)
+			if down || up {
 				if want.H > rung.H {
 					p.prevRung, p.stepUpAt = rung, now
 				}
-				p.rung = want
-				p.note("picture %dx%d -> %dx%d at %d fps", rung.W, rung.H, want.W, want.H, p.fps)
+				p.note("picture %dx%d at %d fps -> %dx%d at %d fps", rung.W, rung.H, p.fps, want.W, want.H, wantFPS)
+				p.rung, p.fps = want, wantFPS
 			}
 		}
 		if now.Sub(logT) >= 2*time.Second {
@@ -635,10 +763,14 @@ func (p *lkPub) control(ctx context.Context) {
 			var who []string
 			for id, s := range p.reports {
 				if now.Sub(s.at) <= 3*time.Second {
-					who = append(who, fmt.Sprintf("%s %.0f fps %.1f Mbps lost %.1f%% wait %.0f ms", id, s.FPS, s.Kbps/1000, s.Lost, s.JB))
+					w := fmt.Sprintf("%s %.0f fps %.1f Mbps lost %.1f%% wait %.0f ms", id, s.FPS, s.Kbps/1000, s.Lost, s.JB)
+					if s.RT > 0 {
+						w += fmt.Sprintf(" round trip %.0f ms", s.RT)
+					}
+					who = append(who, w)
 				}
 			}
-			log.Printf("call: %.1f Mbps set, %dx%d, encoder %.0f fps; watchers: %s", float64(p.kbps)/1000, p.rung.W, p.rung.H, p.encFPS, strings.Join(who, " | "))
+			log.Printf("call: %.1f Mbps set, %dx%d at %d fps, encoder %.0f fps (%.1f ms a frame); watchers: %s", float64(p.kbps)/1000, p.rung.W, p.rung.H, p.fps, p.encFPS, p.encMs, strings.Join(who, " | "))
 		}
 		p.mu.Unlock()
 	}

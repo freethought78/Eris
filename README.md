@@ -160,7 +160,7 @@ link, and you join as a new member.
   reads the page, as when you open the link (the site sees your address, never the
   server's host); put a link in `<angle brackets>` for no preview, or switch previews off
   in Settings, Appearance.
-- **Polls:** 📊 beside the message box: a question, 2 to 10 answers, one choice or several.
+- **Polls:** the ballot box beside the message box: a question, 2 to 10 answers, one choice or several.
   Click an answer to vote (again to take it back); hover a bar to see who chose it. Whoever
   made it (or someone who manages messages) can **End poll**.
 - **Pins:** right-click a message, **Pin to the room** (the room's owner, those who manage
@@ -180,13 +180,14 @@ link, and you join as a new member.
 
 ## Talking, cameras and sharing your screen
 
-- **Join a room's voice** by double-clicking the room, or with **Join voice** at the top of
-  its chat (or the speaker that appears when you point at a room). You can read another
+- **Join a room's voice:** click the room, then **Join voice** beside its name in the rooms
+  list (for a direct message, **Call**), or double-click the room. You can read another
   room's chat while you talk in one.
 - Who's in each room's voice is listed under the room; a green light shows who's speaking
   (measured on your PC, so it follows their voice straight away).
 - The panel at the bottom of the rooms list has **mute**, **deafen** (hear nobody, and
-  mute), **camera**, **share your screen** and **leave** (point at a button for its name).
+  mute), **camera** (lit while it's on), **share your screen** and **leave** (point at a
+  button for its name).
   Cameras and shares show above the room's chat, or beside it (the ◨ button on them
   switches; drag the panel's edge to resize): click one to make it big, drag the bar under
   it to resize, and double-click (or its button) for fullscreen. The whole picture
@@ -197,7 +198,8 @@ link, and you join as a new member.
 - **Sharing your screen:** pick a whole screen or one window. A **whole screen** goes
   through Eris's streaming helper: encoded on your graphics card (NVIDIA, AMD or Intel; on
   a PC without one, the processor does it, up to 1080p) at full frame rate (60
-  fps, up to 1440p, sharper as the watchers' connections allow), with your PC's sound,
+  fps, up to 1440p, sharper as the watchers' connections allow; Settings, *Your stream*
+  sets it by hand), with your PC's sound,
   leaving the call's voices out so nobody hears themselves. A **window** is shared by the
   app itself, at a lower frame rate (on Windows, tick *Share sound too* for its sound;
   on Linux a window has no sound). Others in the room see a card saying you're sharing,
@@ -208,7 +210,8 @@ link, and you join as a new member.
   voice (outside a call, **Test my microphone** shows the bar). **Push to talk** sends it
   only while you hold the key you pick (the mic button shows PTT, lit while you talk).
   **When I speak, with a key to mute** is the opposite: your voice goes out as you speak,
-  and the key mutes you (the mic button shows PTM, red while muted). For either, choose
+  and the key mutes you (the mic button shows PTM, red while muted, and everyone in the
+  call sees you muted, as with the mute button). For either, choose
   *Hold it* or *Press to switch* (press once to talk or mute, again to stop). The key works
   even in a game (Linux needs an X11 desktop for that; Windows works anywhere), Num Lock
   and the number pad's keys included. If Eris can't watch your key outside its window,
@@ -245,7 +248,12 @@ link, and you join as a new member.
 
 ## Settings
 
-**⚙** (bottom left, or in the panel under the rooms) opens Settings. Also:
+**⚙** in the panel under the rooms (by your name) opens Settings; with no server open,
+**Settings** on the welcome page. Also:
+- **Messages from Eris** (someone moved you, a call, a stream starting, something that
+  didn't work) appear in the bottom right corner over the window, not across the top: passing
+  news goes by itself after a few seconds (or press ×), and questions (a call, someone
+  asking to play) stay until you answer.
 
 - **Sizes:** Shift+wheel (or Ctrl with +, - or 0) makes everything bigger or smaller; over
   the members list, Shift+wheel sizes just the list. The window opens again where and how
@@ -270,8 +278,13 @@ link, and you join as a new member.
   switch and a ▶ to hear it, and one switch for all of them.
 - **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
-- **Streaming:** how you play someone's game: **through the call** (the default) or by a
-  **direct link** between your PCs (see Playing together).
+- **Your stream:** the picture your whole-screen share or Go Live sends: **resolution**,
+  **bitrate** and **frame rate**, each set by hand or *Automatic*, and **Automatic** for all
+  three. Automatic follows how the picture arrives for everyone watching (the slowest
+  connection sets the bitrate, up to 12 Mbps; the biggest picture that bitrate keeps
+  clean; 60 fps, or 30 when the bitrate is very low). Changes work straight away, even
+  while you stream, and each one goes into the stream's diagnostics with how the picture
+  arrived, so test sessions can compare settings.
 - **Your server (this PC):** host a server on this PC (see below).
 - **Server: (name):** for a server you own, from any PC: its status, log, icon, *Check for
   updates*, *Restart* and *Stop*.
@@ -298,7 +311,7 @@ The server comes with the app, on Linux and Windows.
    link; the *Router* line on its page says whether that worked. If it didn't (UPnP is off
    in the router, or your provider shares one internet address among many homes), forward
    **TCP 7300** and, for voice, cameras and screen sharing, **UDP 7301** on your router to
-   your PC (and, for the Play Together direct link, **UDP 7401**), or put it in your
+   your PC, or put it in your
    router's DMZ. On Windows, the first time, Windows asks whether to let the server (and
    LiveKit, for voice) use the network: allow it, for private and public networks.
    **Address** on the same page sets what the join link points to: leave it empty for your
@@ -362,7 +375,9 @@ days.
 ## The table: board games, cards and tiles
 
 A room can have a table for board, card and tile games. Its owner (or anyone who manages
-tables) puts one in with **＋ Table** at the top of the room; then everyone presses
+tables) switches it on: tick *It has a table* when adding the room or in its ⚙, or
+right-click the room, **Add a table** (and **Remove the table**, which takes it away with
+everything on it). Then everyone presses
 **🎲 Table** to see it (the message box stays below it, to talk while playing), or **⧉** to
 open it in a window of its own, as big as you like (closing that window brings it back).
 Rooms have no table until one is added. Everyone in the room can play on it, and it's kept,
@@ -453,16 +468,17 @@ screen.)
   members list). You see who's asking, at the top, and choose **Let them play** or
   **Decline**. Once in, when they're in your call, your game fills their Eris window, with
   no waiting to smooth the picture out (*Full screen*, or a double-click), and their
-  controller works in your game. The bar at the top (move the mouse to see it) shows the
-  picture's size, frame rate, bitrate and how far behind it is; **Stop playing** ends it.
+  controller works in your game. Players must be in your call. The bar at the top (move
+  the mouse to see it) shows the picture's size, frame rate, bitrate and **your input back
+  in about N ms**: how long your controller takes to show its result on your screen (there
+  and back over the call, your host's next frame and its encoding, and the picture's wait
+  and decoding here; the game's own reaction and your screen's come on top). Right-click
+  the picture, *Media info*, for the parts. **Stop playing** ends it.
   Up to 3 players at once (players 2 to 4; you're player 1), each with their own
   controller. **Take controller back**, on your live card, unplugs a player's controller;
   they can ask again.
-- **Direct link:** when a player isn't in your call, or chose *Direct link* in Settings,
-  Streaming, your PC sends the game straight to theirs, in a window of its own (F11,
-  Alt+Enter or a double-click for fullscreen). That needs your router to forward the port
-  (see Hosting your own server). Both ways send their figures to the server's
-  diagnostics, so they can be compared.
+- Every session's figures go to the server's diagnostics. (The older direct link between
+  two PCs is gone: everyone plays through the call.)
 - **On Windows:** players' controllers need **ViGEmBus**, a free driver that makes them look
   like Xbox controllers to games. Install it once from
   https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). Windows

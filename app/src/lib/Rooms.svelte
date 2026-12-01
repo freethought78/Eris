@@ -3,13 +3,13 @@
   // on rooms with unread messages (a count for messages for you), your
   // direct messages under them, and under each room who's in its voice
   // (with a light while they speak, when you're in that voice too).
-  // Double-click a room (or its speaker button) to join its voice. The owner
-  // and admins add and change rooms. The voice bar sits at the bottom.
+  // Click a room to look at it, and its Join voice button appears beside its
+  // name (Dev Notes #170); double-clicking a room joins straight away. The
+  // owner and admins add and change rooms. The voice bar sits at the bottom.
   import { voice } from './voice.svelte.js'
   import VoiceBar from './VoiceBar.svelte'
   import { menu } from './menu.svelte.js'
   import { memberActions } from './memberMenu.js'
-  import Volume from '@lucide/svelte/icons/volume-2'
   import Settings from '@lucide/svelte/icons/settings'
   import MicOff from '@lucide/svelte/icons/mic-off'
   import Video from '@lucide/svelte/icons/video'
@@ -86,8 +86,15 @@
     if (r.access && conn.voiceOn) voice.join(conn, r.id)
   }
 
-  // Right-click a room: when it tells you about new messages (Mute), and
-  // a direct message's own actions.
+  // Who may put a table in a room or take it away (as the server checks).
+  const tableRights = (r) => r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id || conn.canIn('tables', r))
+  function setTable(r, on) {
+    if (!on && !confirm(`Take the table out of #${r.name}? Everything on it goes too.`)) return
+    conn.send({ type: on ? 'table-add' : 'table-remove', room_id: r.id })
+  }
+
+  // Right-click a room: when it tells you about new messages (Mute), its
+  // table (Dev Notes #165), and a direct message's own actions.
   function roomMenu(e, r) {
     const lv = conn.level(r.id)
     const opt = (v, label) => ({ label: (lv === v ? '✓ ' : '\u2003') + label, onclick: () => conn.setLevel(r.id, v) })
@@ -98,7 +105,8 @@
       opt('none', 'Nothing (mute)'),
     ]
     if (r.private === 'dm') items.push('sep', { label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : []))
-    else if (r.access && (staff || r.owner === conn.you?.id)) items.push('sep', { label: 'Room settings...', onclick: () => onedit(r) })
+    if (tableRights(r)) items.push('sep', { label: r.table ? 'Remove the table' : 'Add a table (cards, dice, board games)', onclick: () => setTable(r, !r.table) })
+    if (r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id)) items.push('sep', { label: 'Room settings...', onclick: () => onedit(r) })
     menu.open(e, items)
   }
 </script>
@@ -130,8 +138,8 @@
         {#if conn.mentions[r.id] && r.id !== selected}<span class="badge" title="Messages for you">{conn.mentions[r.id]}</span>
         {:else if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
       </button>
-      {#if conn.voiceOn && r.access && !voice.isIn(conn, r.id)}
-        <button class="hover" title="Join the voice" onclick={() => join(r)}><Volume size={15} /></button>
+      {#if conn.voiceOn && r.access && r.id === selected && !voice.isIn(conn, r.id)}
+        <button class="primary joinvoice" title={r.private === 'dm' ? 'Call them' : "Join this room's voice"} onclick={() => join(r)}>{r.private === 'dm' ? 'Call' : 'Join voice'}</button>
       {/if}
       {#if r.private !== 'dm' && (staff || r.owner === conn.you?.id)}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
     </div>
@@ -192,6 +200,7 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); margin-left: auto; flex: none; }
   .hover { background: none; border: none; padding: 4px 6px; color: var(--muted); visibility: hidden; display: grid; place-items: center; }
   .room:hover .hover, .room.sel .gear { visibility: visible; }
+  .joinvoice { flex: none; padding: 3px 10px; font-size: 12px; margin-right: 2px; white-space: nowrap; }
   .room.drop { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; }
   .talker[draggable='true'] { cursor: grab; }
   .hand { font-size: 11px; color: var(--warn); background: none; border: none; padding: 0; }

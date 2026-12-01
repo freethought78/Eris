@@ -2,7 +2,7 @@
   import { isBrowser, platform } from './lib/platform.js'
   import { onMount } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
-  import { stream } from './lib/stream.svelte.js'
+  import { stream, setQuality } from './lib/stream.svelte.js'
   import { update } from './lib/update.svelte.js'
   import AddServer from './lib/AddServer.svelte'
   import { DEV_SERVER } from './lib/defaults.js'
@@ -11,7 +11,7 @@
   import Members from './lib/Members.svelte'
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
-  import SettingsIcon from '@lucide/svelte/icons/settings'
+  import Gear from '@lucide/svelte/icons/settings'
   import PanelLeft from '@lucide/svelte/icons/panel-left'
   import PanelRight from '@lucide/svelte/icons/panel-right'
   import SharePicker from './lib/SharePicker.svelte'
@@ -54,6 +54,15 @@
   let autoAnswer = false // automated tests: accept calls
   let stopRing = null
   let callNote = $state('')
+  // Passing news goes by itself (Dev Notes #170): a call note, the stream's
+  // latest word, and an error that isn't about the connection itself.
+  function fade(get, clear, ms = 9000) {
+    $effect(() => {
+      if (!get()) return
+      const t = setTimeout(clear, ms)
+      return () => clearTimeout(t)
+    })
+  }
   function answer(accept) {
     const i = incoming
     stopRing?.()
@@ -109,6 +118,9 @@
   })
 
   let conn = $derived(selected ? conns[selected] : null)
+  fade(() => callNote, () => (callNote = ''))
+  fade(() => stream.notice, () => (stream.notice = ''))
+  fade(() => conn?.status === 'online' && conn.error, () => conn && (conn.error = ''), 12000)
   let roomSel = $state({}) // server address -> the room shown
   let roomDialog = $state(null) // {room} while adding or changing a room
   let settings = $state(null) // the section open in Settings, or null
@@ -736,6 +748,17 @@
           })
         })
       }
+      if (a.seeMute) {
+        // Someone's push-to-mute shows here as muted (Dev Notes #167).
+        let was = false
+        $effect.root(() => {
+          $effect(() => {
+            const m = !!voice.people.find((p) => p.name === a.seeMute)?.muted
+            if (m !== was) console.info(`auto test: sees ${a.seeMute} ${m ? 'muted' : 'unmuted'}`)
+            was = m
+          })
+        })
+      }
       await until(() => voice.people.some((p) => !p.local && p.speaking))
       console.info(`auto test: speaking light on for ${voice.people.filter((p) => !p.local && p.speaking).map((p) => p.name).join(', ')}`)
       if (a.camera) {
@@ -816,7 +839,7 @@
             await until(() => stream.playing?.state === 'playing')
             await new Promise((r) => setTimeout(r, 6000))
             const ps = voice.playStats
-            console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind` : 'no figures'}`)
+            console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind, input back in ${ps.rt} ms (ping ${ps.ping} ms)` : 'no figures'}`)
             stream.leave()
           }
         }
@@ -827,9 +850,10 @@
       stream.goLive(c, { extraArgs: a.hostArgs })
     }
     if (a.watch) {
-      // Join a member's stream as soon as they're live (a plain join, no test).
+      // Join a member's stream as soon as they're live, by the helpers' direct
+      // lane (kept for tests only: players use the call, Dev Notes #174).
       await until(() => c.members.some((m) => m.name === a.watch && c.live[m.id]))
-      stream.join(c, c.members.find((m) => m.name === a.watch).id)
+      stream.join(c, c.members.find((m) => m.name === a.watch).id, { extraArgs: [] })
     }
     if (a.testWith) {
       await until(() => c.members.some((m) => m.name === a.testWith && m.online))
@@ -845,6 +869,12 @@
         stream.controllersOn()
         await until(() => c.live[c.you.id])
         console.info(`auto test: controllers off and on again; the share went on: ${kept && sharing()}`)
+        // The stream's settings by hand, then automatic again (Dev Notes #175).
+        setQuality({ height: 720, kbps: 3000, fps: 30 })
+        await new Promise((r) => setTimeout(r, 4000))
+        setQuality({ height: 0, kbps: 0, fps: 0 })
+        await new Promise((r) => setTimeout(r, 2000))
+        console.info('auto test: stream quality set by hand and back to automatic')
       }
       const m = c.members.find((m) => m.name === a.testWith)
       stream.testWith(c, m.id, a.seconds || 20)
@@ -969,8 +999,6 @@
       </button>
     {/each}
     <button class="icon add" title="Add a server" onclick={() => ((addInitial = {}), (adding = true))}>+</button>
-    <span class="grow"></span>
-    <button class="icon gear" title="Settings: voice & video, your server, this server" onclick={() => (settings = 'voice')}><SettingsIcon size={22} /></button>
   </nav>
   {/if}
 
@@ -984,6 +1012,8 @@
       {#if hostInfo?.canHost}
         <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
       {/if}
+      <!-- With no server open there's no gear by your name (Dev Notes #158). -->
+      <button class="emptysettings" onclick={() => (settings = 'voice')}><Gear size={16} /> Settings</button>
     </main>
   {:else}
     <div class="server">
@@ -998,61 +1028,67 @@
         </div>
       </header>
 
-      {#if conn.status === 'outdated'}
-        <div class="banner warn">
-          <p>
-            This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. Update
-            Eris before reconnecting, so everything works together.
-          </p>
-          <div class="actions">
-            {#if update.state === 'available'}
-              <button class="primary" onclick={() => update.download()}>Update to {update.version}</button>
-            {:else if update.state === 'downloading'}
-              <span>Downloading... {update.percent}%</span>
-            {:else if update.state === 'ready'}
-              <button class="primary" onclick={() => update.install()}>Restart and update</button>
-            {:else if update.state === 'dev'}
-              <span class="muted">This copy runs from the source folder and can't update itself.</span>
-            {:else if update.state === 'error'}
-              <span class="error">Couldn't check for updates: {update.error}</span>
-              <button onclick={() => update.check()}>Try again</button>
-            {:else}
-              <span class="muted">Checking for an update...</span>
-            {/if}
-            <button onclick={() => ((conn.ignoreVersion = true), conn.connect())}>Connect anyway</button>
+      <!-- What the app has to say floats in a corner over the window instead
+           of pushing everything down from the top (Dev Notes #170): passing
+           news goes by itself after a while (or with ×); questions and
+           conditions stay until they're answered or over. -->
+      <div class="toasts" aria-live="polite">
+        {#if conn.status === 'outdated'}
+          <div class="banner warn">
+            <p>
+              This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. Update
+              Eris before reconnecting, so everything works together.
+            </p>
+            <div class="actions">
+              {#if update.state === 'available'}
+                <button class="primary" onclick={() => update.download()}>Update to {update.version}</button>
+              {:else if update.state === 'downloading'}
+                <span>Downloading... {update.percent}%</span>
+              {:else if update.state === 'ready'}
+                <button class="primary" onclick={() => update.install()}>Restart and update</button>
+              {:else if update.state === 'dev'}
+                <span class="muted">This copy runs from the source folder and can't update itself.</span>
+              {:else if update.state === 'error'}
+                <span class="error">Couldn't check for updates: {update.error}</span>
+                <button onclick={() => update.check()}>Try again</button>
+              {:else}
+                <span class="muted">Checking for an update...</span>
+              {/if}
+              <button onclick={() => ((conn.ignoreVersion = true), conn.connect())}>Connect anyway</button>
+            </div>
           </div>
-        </div>
-      {/if}
-      {#if conn.status !== 'online' && isLocalServer(conn) && hostInfo && !hostInfo.running}
-        <div class="banner warn start">
-          <span>This is your server, on this PC, and it isn't running.</span>
-          <button class="primary" disabled={startingLocal} onclick={startLocal}>{startingLocal ? 'Starting...' : 'Start server'}</button>
-        </div>
-      {:else if conn.error}
-        <div class="banner bad">{conn.error}
-          {#if conn.status === 'rejected'}<button class="danger" onclick={() => remove(conn.entry.address)}>Remove this server</button>{/if}
-          <button class="x" onclick={() => (conn.error = '')}>×</button></div>
-      {/if}
-      {#if stream.notice}
-        <div class="banner">{stream.notice} <button class="x" onclick={() => (stream.notice = '')}>×</button></div>
-      {/if}
-      {#if incoming}
-        <div class="banner ask call">
-          <span>📞 <b>{incoming.c.member(incoming.from)?.name || 'Someone'}</b> is calling you</span>
-          <button class="primary" onclick={() => answer(true)}>Accept</button>
-          <button class="danger" onclick={() => answer(false)}>Decline</button>
-        </div>
-      {/if}
-      {#if callNote}
-        <div class="banner">{callNote} <button class="x" onclick={() => (callNote = '')}>×</button></div>
-      {/if}
-      {#each stream.requests as r (r.id)}
-        <div class="banner ask">
-          <span>🎮 <b>{r.name}</b> wants to play on your stream{stream.players.length >= 3 ? ' (all 3 player places are taken: take a controller back first)' : ''}</span>
-          <button class="primary" disabled={stream.players.length >= 3} onclick={() => stream.allow(r.id)}>Let them play</button>
-          <button onclick={() => stream.decline(r.id)}>Decline</button>
-        </div>
-      {/each}
+        {/if}
+        {#if conn.status !== 'online' && isLocalServer(conn) && hostInfo && !hostInfo.running}
+          <div class="banner warn start">
+            <span>This is your server, on this PC, and it isn't running.</span>
+            <button class="primary" disabled={startingLocal} onclick={startLocal}>{startingLocal ? 'Starting...' : 'Start server'}</button>
+          </div>
+        {:else if conn.error}
+          <div class="banner bad">{conn.error}
+            {#if conn.status === 'rejected'}<button class="danger" onclick={() => remove(conn.entry.address)}>Remove this server</button>{/if}
+            <button class="x" onclick={() => (conn.error = '')}>×</button></div>
+        {/if}
+        {#if stream.notice}
+          <div class="banner">{stream.notice} <button class="x" onclick={() => (stream.notice = '')}>×</button></div>
+        {/if}
+        {#if incoming}
+          <div class="banner ask call">
+            <span>📞 <b>{incoming.c.member(incoming.from)?.name || 'Someone'}</b> is calling you</span>
+            <button class="primary" onclick={() => answer(true)}>Accept</button>
+            <button class="danger" onclick={() => answer(false)}>Decline</button>
+          </div>
+        {/if}
+        {#if callNote}
+          <div class="banner">{callNote} <button class="x" onclick={() => (callNote = '')}>×</button></div>
+        {/if}
+        {#each stream.requests as r (r.id)}
+          <div class="banner ask">
+            <span>🎮 <b>{r.name}</b> wants to play on your stream{stream.players.length >= 3 ? ' (all 3 player places are taken: take a controller back first)' : ''}</span>
+            <button class="primary" disabled={stream.players.length >= 3} onclick={() => stream.allow(r.id)}>Let them play</button>
+            <button onclick={() => stream.decline(r.id)}>Decline</button>
+          </div>
+        {/each}
+      </div>
 
       <div class="body">
         <Rooms
@@ -1112,7 +1148,6 @@
   .icon.add { background: var(--surface-2); font-size: 20px; }
   .icon.host { background: var(--surface-2); font-size: 20px; }
   .grow { flex: 1; }
-  .icon.gear { background: var(--surface-2); display: grid; place-items: center; }
   .banner.start { display: flex; border-left-color: var(--warn); }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .icon .dot { position: absolute; right: -1px; bottom: -1px; border: 2px solid var(--bg); width: 12px; height: 12px; }
@@ -1129,7 +1164,9 @@
   h1 { margin: 0 0 2px; font-size: 18px; }
   .title .muted { font-size: 12px; }
   .devtag { background: var(--warn); color: #1a1a2e; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-left: 8px; vertical-align: middle; }
-  .banner { background: var(--surface-2); border-left: 3px solid var(--highlight); padding: 8px 12px; margin: 8px 12px 0; border-radius: var(--radius); display: flex; align-items: center; gap: 8px; }
+  .toasts { position: fixed; right: 16px; bottom: 76px; z-index: 4; width: min(400px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .banner { pointer-events: auto; background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--highlight); padding: 10px 12px; border-radius: var(--radius); display: flex; align-items: center; flex-wrap: wrap; gap: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); font-size: 13px; animation: toastin 0.18s ease-out; }
+  @keyframes toastin { from { transform: translateY(8px); opacity: 0; } }
   .banner.warn { border-left-color: var(--warn); display: block; }
   .banner.warn p { margin: 0 0 8px; }
   .banner.ask { border-left-color: var(--good); }
@@ -1139,4 +1176,5 @@
   .body { flex: 1; display: flex; min-height: 0; }
   .tests { flex: 1; overflow: auto; padding: 16px 24px; }
   .empty { flex: 1; max-width: 420px; margin: 18vh auto; text-align: center; display: grid; gap: 12px; justify-items: center; align-content: start; }
+  .emptysettings { display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--muted); }
 </style>

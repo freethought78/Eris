@@ -430,7 +430,11 @@ export class Conn {
     this.send({ type: 'room-unlock', id, password })
   }
 
-  createRoom(room) {
+  // createRoom: a new room; with a table, it's put in as soon as the server
+  // says the room is made (Dev Notes #165).
+  #tableForNew = false
+  createRoom(room, { table = false } = {}) {
+    this.#tableForNew = table
     this.send({ type: 'room-create', room })
   }
 
@@ -717,6 +721,8 @@ export class Conn {
         for (const fn of this.#handlers.call) fn(m)
         break
       case 'room-created': // ours: show it
+        if (this.#tableForNew) this.send({ type: 'table-add', room_id: m.id })
+        this.#tableForNew = false
         for (const fn of this.#handlers.dm) fn(m.id)
         break
       case 'dm-opened':
