@@ -85,7 +85,7 @@ func freeLocalPort() (int, error) {
 
 // startLiveKit starts LiveKit for the server in dir, with media on UDP
 // mediaPort, telling players to reach it at public (if given).
-func startLiveKit(dir string, mediaPort int, public string) *liveKit {
+func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveKit {
 	lk := &liveKit{}
 	bin := liveKitBinary()
 	if bin == "" {
@@ -122,14 +122,14 @@ rtc:
   udp_port: %d
   tcp_port: 0
   use_external_ip: false
-%s
+%s%s
 keys:
   %s: %s
 logging:
   level: warn
 room:
   empty_timeout: 60
-`, lk.httpPort, mediaPort, nodeIPLine(nodeIP), lk.key, lk.secret)
+`, lk.httpPort, mediaPort, nodeIPLine(nodeIP), onlyLines(nodeIP, stunPort), lk.key, lk.secret)
 	confPath := filepath.Join(dir, "livekit.yaml")
 	if err := os.WriteFile(confPath, []byte(conf), 0o600); err != nil {
 		lk.why = err.Error()
@@ -178,6 +178,50 @@ room:
 	log.Printf("voice: off (LiveKit didn't start; see logs/livekit-*.log in the data folder)")
 	lk.stop()
 	return lk
+}
+
+// onlyLines keeps LiveKit to the one address this PC reaches the internet
+// from, and gives apps this server's own STUN (stun.go) instead of
+// LiveKit's built-in Google and Twilio ones.
+//
+// Left to itself LiveKit opens the media port on every address the PC has
+// (Docker's, a VPN's, Hyper-V's...), advertises them all as node_ip, and
+// serves each caller from just one of them, chosen afresh at each start.
+// When the choice fell on a Docker address, members outside the home got no
+// answer: their checks arrived on the real address, where nothing listened
+// for them, and LiveKit's own checks left through Docker, which rewrote
+// their port. The host's own PC reaches Docker's address directly, so it
+// kept working. That's how an update's restart broke calls from outside
+// (0.10.0, and very likely 0.7.0) while nothing in the code had changed.
+func onlyLines(nodeIP string, stunPort int) string {
+	var b strings.Builder
+	if ip := outboundIP(nodeIP); ip != "" {
+		fmt.Fprintf(&b, "\n  ips:\n    includes: [\"%s/32\"]", ip)
+	}
+	if nodeIP != "" && stunPort > 0 {
+		fmt.Fprintf(&b, "\n  stun_servers: [\"%s\"]", net.JoinHostPort(nodeIP, strconv.Itoa(stunPort)))
+	}
+	return b.String()
+}
+
+// outboundIP is this PC's own address on the way to the internet (to the
+// server's public address if known): the routing table's answer; nothing is
+// sent. "" when it's a loopback address or can't be worked out.
+func outboundIP(public string) string {
+	target := public
+	if target == "" {
+		target = "192.0.2.1" // any internet address: only the route is asked for
+	}
+	c, err := net.Dial("udp4", net.JoinHostPort(target, "9"))
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	a, ok := c.LocalAddr().(*net.UDPAddr)
+	if !ok || a.IP.IsLoopback() || a.IP.IsUnspecified() {
+		return ""
+	}
+	return a.IP.String()
 }
 
 func nodeIPLine(ip string) string {

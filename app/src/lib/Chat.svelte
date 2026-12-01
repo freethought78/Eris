@@ -142,7 +142,9 @@
             // (Not while we play it: the game view shows it, and drawing it twice costs time.)
             track: s.local ? voice.myShare?.track || null : s.id === playingId ? null : voice.stageOf(s.id)?.track || null,
           })),
-          ...voice.people.map((p) => {
+          // Only people the server has in this call: someone the voice
+          // server knows of but whose sound never connected isn't in it.
+          ...voice.people.filter((p) => p.local || conn.voice[Number(p.id)] === room.id).map((p) => {
             const cam = voice.tiles.find((t) => t.id === p.id)
             return { key: 'p:' + p.id, kind: 'person', id: p.id, name: p.name, local: p.local, speaking: p.speaking, muted: p.muted, label: p.local ? `${p.name} (You)` : p.name, track: cam?.track || null, mirror: !!cam?.local }
           }),

@@ -1234,3 +1234,30 @@ Smoothing, the same day:
   - The helper's warnings replace each other rather than piling up.
   - The corner points to it with "· see @Eris".
 
+
+### 15.9 Calls from outside broke after the 0.10.0 restart: the cause (2026-12-01)
+
+After the server updated itself to 0.10.0, a member outside the host's home could sign in to LiveKit but never connect.
+His checks to the media port got no answer, while the host's own PC connected fine. The server code was the same as
+0.9.4's.
+
+A packet capture on the host showed why:
+- His checks arrived on the host's real address and were never answered.
+- LiveKit's own checks to him left with their source port rewritten.
+
+LiveKit opens its media port on every address the PC has, including Docker's bridges, advertises them all as node_ip,
+and serves each caller from just one of them, picked afresh at every start. When the pick is a Docker address:
+- outside callers' checks arrive on the real address, where nothing listens for them;
+- LiveKit's own checks leave through Docker's masquerade, which rewrites the port.
+
+The host's own PC reaches the Docker address directly, so it still connects. That's why calls broke with an update's
+restart while nothing in the code had changed, and very likely why 0.7.0's did (3.2: no cause found then, and 0.7.1's
+restart fixed it).
+
+The fix, in server/voice.go `onlyLines`:
+- `rtc.ips.includes` holds only the address the PC reaches the internet from (the routing table's answer; nothing is
+  sent).
+- `rtc.stun_servers` is the server's own STUN (stun.go), instead of LiveKit's built-in Google and Twilio ones.
+
+The media area's person tiles also show only members the server has in the call: until now, a member whose sound
+never connected still had a tile, marked muted.

@@ -141,7 +141,11 @@ func main() {
 		pub = rt.ip
 	}
 	ctl.router = rt
-	lk := startLiveKit(dir, *media, pub)
+	stunPort := 0
+	if !browserMode {
+		stunPort = tcpPort // stun.go answers on UDP at the TCP port's number
+	}
+	lk := startLiveKit(dir, *media, pub, stunPort)
 	hub.lk = lk
 	voiceRoutes(mux, store, lk)
 	packRoutes(mux, store, hub)
