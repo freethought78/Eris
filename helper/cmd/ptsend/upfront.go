@@ -54,7 +54,14 @@ type viewerSpecs struct {
 	Hz    float64 `json:"hz"`    // their screen's refresh (0: unknown)
 	HW    *bool   `json:"hw"`    // H.264 decoded by their graphics card (nil: unknown)
 	Cores int     `json:"cores"` // their processor's cores
+	// What they're already receiving from other shares they watch (kbps):
+	// the line test measures what's left beside it.
+	Busy float64 `json:"busy"`
 }
+
+// upAllShares: watching several shares, all of them together use at most
+// this much of the line (each share alone uses upUse of what's left).
+const upAllShares = 0.75
 
 // lineResult is the watcher's account of the line test.
 type lineResult struct {
@@ -118,6 +125,14 @@ func upfront(in upInputs) upChoice {
 	if in.LineKbps > 0 {
 		b = upUse*in.LineKbps - float64(in.SoundKbps)
 		why("the line carries %.1f Mbps: up to %.1f Mbps for the picture", in.LineKbps/1000, b/1000)
+		if busy := in.View.Busy; busy > 0 {
+			// The line test ran beside the shares they already watch: with
+			// them, keep everything within upAllShares of the whole line.
+			if all := upAllShares*(in.LineKbps+busy) - busy - float64(in.SoundKbps); all < b {
+				b = all
+				why("they already receive %.1f Mbps from other shares: up to %.1f Mbps, so all of them stay within %.0f%% of the line", busy/1000, max(b, 500)/1000, 100*upAllShares)
+			}
+		}
 	} else {
 		why("no line test: up to %.1f Mbps", b/1000)
 	}

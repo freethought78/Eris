@@ -52,7 +52,6 @@
 
 {#if editProfile && conn?.you}<ProfileDialog {conn} onclose={() => (editProfile = false)} />{/if}
 <div class="bar">
-  {#if voice.error}<p class="err" title={voice.error}>{voice.error} <button onclick={() => (voice.error = '')}>×</button></p>{/if}
   {#if voice.state}
     <div class="call">
       <div class="where">
@@ -88,11 +87,10 @@
         <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
           <MonitorUp size={I} />
         </button>
-        {#if canHost && conn && (stream.sharingScreen || stream.hosting)}
-          <!-- Controllers (Dev Notes #134): only while you share your whole screen, switching controllers on or off for it. -->
-          <button class:lit={stream.controllers} disabled={conn.status !== 'online'}
-            title={stream.controllers ? 'Controllers off (your share goes on)' : 'Controllers on: people in the call can ask to play what you share'}
-            onclick={() => (stream.controllers ? stream.controllersOff() : stream.controllersOn())}><Gamepad size={I} /></button>
+        {#if canHost && conn && (stream.players.length || stream.offered.length)}
+          <!-- Controllers (Dev Notes #188): offered by right-clicking someone in the call; this only takes them back. -->
+          <button class="lit" title={`Take your controller back from ${[...stream.players.map((p) => p.name), ...stream.offered.map((id) => conn.member(id)?.name || '?')].join(', ')} (your share goes on)`}
+            onclick={() => stream.controllersOff()}><Gamepad size={I} /></button>
         {/if}
         <button class="leave" title="Leave the voice (your share and stream end too)" onclick={() => (stream.hosting && stream.stopLive(), voice.leave())}><PhoneOff size={I} /></button>
       </div>
@@ -129,8 +127,6 @@
   .mebtn:hover { background: var(--surface-2); }
   .me .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .me button { width: 34px; }
-  .err { margin: 0; font-size: 12px; color: var(--highlight); display: flex; gap: 4px; align-items: flex-start; }
-  .err button { background: none; padding: 0 4px; width: auto; }
   /* The mic button lights while your voice goes out; push-to-talk shows PTT. */
   .buttons button.talk { box-shadow: inset 0 -3px 0 var(--good); }
   .buttons button { position: relative; }

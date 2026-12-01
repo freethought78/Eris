@@ -77,10 +77,29 @@ type lkStats struct {
 }
 
 type lkPlayer struct {
+	mu      sync.Mutex // its own: input never waits on the stream's lock (Dev Notes #190)
 	pad     virtualPad
 	lastSeq uint32
 	inputs  int
 	since   time.Time
+	// How long each input took here, from its message arriving to the
+	// virtual controller having it (microseconds), the last 512.
+	took [512]int32
+	nTook int
+	maxUs int32
+}
+
+// inputTimes: the player's inputs' time here, from arriving to the virtual
+// controller (ms): the median, the 95th percentile and the slowest.
+func (pl *lkPlayer) inputTimes() (med, p95, max float64) {
+	n := min(pl.nTook, len(pl.took))
+	if n == 0 {
+		return 0, 0, 0
+	}
+	v := append([]int32(nil), pl.took[:n]...)
+	sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+	ms := func(us int32) float64 { return math.Round(float64(us)/10) / 100 }
+	return ms(v[n/2]), ms(v[min(n-1, n*95/100)]), ms(pl.maxUs)
 }
 
 type lkPub struct {
@@ -524,13 +543,19 @@ func (p *lkPub) end(peer int64) {
 }
 
 func (p *lkPub) endPlayer(id string, pl *lkPlayer) {
+	pl.mu.Lock()
+	defer pl.mu.Unlock()
 	if pl.pad != nil {
 		pl.pad.Close()
+		pl.pad = nil
 	}
 	peer, _ := strconv.ParseInt(id, 10, 64)
-	log.Printf("call: player %s's controller unplugged (%d inputs)", id, pl.inputs)
+	med, p95, mx := pl.inputTimes()
+	log.Printf("call: player %s's controller unplugged (%d inputs; each took %.2f ms here, 95%% within %.2f, the slowest %.2f)", id, pl.inputs, med, p95, mx)
 	emit(stdioMsg{Type: "summary", Peer: peer, Summary: map[string]any{
 		"mode": "call", "seconds": time.Since(pl.since).Seconds(), "inputs": pl.inputs,
+		// From an input arriving to the virtual controller having it (ms).
+		"input_here_ms": []float64{med, p95, mx},
 	}})
 }
 
@@ -557,16 +582,21 @@ func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
 func (p *lkPub) handle(who, topic string, payload []byte, fromCall bool, reply func([]byte)) {
 	switch topic {
 	case "eris-pad":
+		t0 := time.Now()
 		st, err := pad.Unmarshal(payload)
 		if err != nil {
 			return
 		}
 		p.mu.Lock()
-		defer p.mu.Unlock()
 		pl := p.players[who]
+		p.mu.Unlock()
 		if pl == nil || !padsOn.Load() {
 			return // not let in (or taken back)
 		}
+		// The player's own lock only: the encoder and the once-a-second
+		// look at the watchers never hold an input up.
+		pl.mu.Lock()
+		defer pl.mu.Unlock()
 		if st.Seq <= pl.lastSeq && pl.lastSeq-st.Seq < 1<<31 {
 			return // older than what we already applied (or a copy of it)
 		}
@@ -576,18 +606,27 @@ func (p *lkPub) handle(who, topic string, payload []byte, fromCall bool, reply f
 			v, err := newPad("Eris Pad")
 			if err != nil {
 				log.Printf("virtual controller: %v", err)
-				emit(stdioMsg{Type: "notice", Error: "The player's controller can't work: " + err.Error()})
+				msg := "The player's controller can't work: " + err.Error()
+				if errors.Is(err, errNoPadDriver) {
+					msg = "no-pad-driver"
+				}
+				emit(stdioMsg{Type: "notice", Error: msg})
 				padsOn.Store(false)
 				return
 			}
 			pl.pad = v
 			log.Printf("call: virtual controller plugged in for player %s", who)
+			t0 = time.Now() // plugging in is once; time the inputs themselves
 		}
 		if err := pl.pad.Apply(st); err != nil {
 			log.Printf("virtual controller: %v", err)
 		}
+		us := int32(min(time.Since(t0).Microseconds(), 1<<30))
+		pl.took[pl.nTook%len(pl.took)] = us
+		pl.nTook++
+		pl.maxUs = max(pl.maxUs, us)
 	case "eris-ping": // a player measuring their round trip: answer at once
-		if b := p.pong(payload); b != nil {
+		if b := p.pong(who, payload); b != nil {
 			reply(b)
 		}
 	case "eris-stats":

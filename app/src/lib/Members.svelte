@@ -1,6 +1,6 @@
 <script>
-  // Who's on the server: online first (with their picture and status), who's
-  // live (with Ask to play). Click someone for their profile card (message,
+  // Who's on the server: online first (with their picture and status), and
+  // whose game you're playing (with Stop playing). Click someone for their profile card (message,
   // mention, and for the owner and admins: roles, remove, ban); right-click
   // for the same as a menu. The owner and admins also see who's banned.
   import { stream } from './stream.svelte.js'
@@ -59,15 +59,13 @@
           <span class="name" style={conn.nameStyle(m)}>{m.name}{m.id === you?.id ? ' (You)' : ''}{#if m.status_text}<span class="note" title={m.status_text}>{m.status_text}</span>{/if}</span>{#if conn.roleIcon(m)}<span class="ricon" title={conn.roleIconTitle(m)}>{conn.roleIcon(m)}</span>{/if}
           {#if m.role !== 'member'}<span class="role">{cap(m.role)}</span>{/if}
         </div>
-        {#if !isBrowser && conn.live[m.id] && m.id !== you?.id}
+        <!-- Controllers are offered by the host (Dev Notes #188): no asking here,
+             only a way out while you play their game. -->
+        {#if !isBrowser && stream.playing?.lk && stream.playing.hostId === m.id && stream.playing.conn === conn}
           <div class="live">
-            <span class="badge">LIVE</span>
-            <span class="muted small">{conn.live[m.id].title}</span>
-            {#if stream.playing?.hostId === m.id}
-              <button onclick={() => stream.leave()}>{stream.playing.state === 'asking' ? 'Cancel' : 'Leave'}</button>
-            {:else}
-              <button class="primary" onclick={() => stream.join(conn, m.id)} title="Asks {m.name} to let you play">Ask to play</button>
-            {/if}
+            <span class="badge">PLAYING</span>
+            <span class="muted small">with their controller</span>
+            <button onclick={() => stream.leave()}>{stream.playing.state === 'asking' ? 'Cancel' : 'Stop playing'}</button>
           </div>
         {/if}
       {/each}

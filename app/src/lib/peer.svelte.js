@@ -13,6 +13,7 @@
 // or drops, it says so.
 import { measure, parsePong, pingBytes } from './playstats.js'
 import { LineTest } from './upfront.js'
+import { SvelteMap } from 'svelte/reactivity'
 
 const OPEN = { ordered: false, maxRetransmits: 0 } // a newer packet replaces a lost one
 const mine = new WeakMap() // MediaStreamTrack -> its RTCPeerConnection (for Media info)
@@ -272,5 +273,13 @@ async function routeOf(pc) {
 }
 
 // The share we watch (and play on), and our own share's preview.
-export const watcher = new Peer()
+// watchers: the shares we watch, several at once (Dev Notes #189): the
+// sharer's member id -> their Peer.
+export const watchers = new SvelteMap()
+
+// playingPeer: the share whose game we play (our controller goes on it).
+export function playingPeer() {
+  for (const p of watchers.values()) if (p.playing) return p
+  return null
+}
 export const preview = new Peer()

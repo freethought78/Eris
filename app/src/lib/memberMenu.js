@@ -4,6 +4,8 @@
 import { setPicture } from './picture.svelte.js'
 import { ask } from './ask.svelte.js'
 import { rolesFor } from './roles.svelte.js'
+import { stream } from './stream.svelte.js'
+import { voice } from './voice.svelte.js'
 
 export function memberActions(conn, m, { onclose = () => {} } = {}) {
   const you = conn.you
@@ -31,6 +33,9 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
     me ? null : { label: 'Whisper...', onclick: async () => { const t = await ask(`Whisper to ${m.name} (a private message that sounds for them):`); if (t?.trim()) conn.whisper(m.id, t.trim()) } },
     me ? null : { label: 'Mention', onclick: () => window.dispatchEvent(new CustomEvent('eris-mention', { detail: m.name })) },
     { label: 'Copy name', onclick: () => navigator.clipboard.writeText(m.name) },
+    // Your controller (Dev Notes #188): offered to someone in your call while
+    // you share your whole screen; they accept or decline.
+    ...controllerItems(conn, m, me),
     canRole || canRemove || canBan || canRoles || canPicture ? 'sep' : null,
     // Move members (Dev Notes #102): to another room's call, as dragging does.
     ...(conn.voice[m.id] && conn.can('move')
@@ -44,4 +49,12 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
     canRemove ? { label: 'Remove from server...', danger: true, onclick: () => remove(false) } : null,
     canBan ? { label: 'Ban...', danger: true, onclick: () => remove(true) } : null,
   ]
+}
+
+function controllerItems(conn, m, me) {
+  if (me || !voice.isIn(conn, voice.roomId) || conn.voice[m.id] !== voice.roomId) return []
+  if (stream.players.some((p) => p.id === m.id)) return [{ label: 'Take your controller back', onclick: () => stream.takeBack(m.id) }]
+  if (stream.offered.includes(m.id)) return [{ label: 'Controller offered (waiting for them)', disabled: true }]
+  if (!(stream.sharingScreen || stream.hosting) || stream.hostConn !== conn) return []
+  return [{ label: 'Share controller', onclick: () => stream.offerController(conn, m.id) }]
 }

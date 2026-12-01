@@ -180,21 +180,37 @@ link, and you join as a new member.
 
 ## Talking, cameras and sharing your screen
 
-- **Join a room's voice:** click the room, then **Join voice** beside its name in the rooms
-  list (for a direct message, **Call**), or double-click the room. You can read another
+- **Join a room's voice:** click the room, then **Join voice**, just left of **Send** under
+  its chat (for a direct message, **Call**), or double-click the room. You can read another
   room's chat while you talk in one.
-- Who's in each room's voice is listed under the room; a green light shows who's speaking
-  (measured on your PC, so it follows their voice straight away).
+- Who's in each room's voice is listed under the room, with their picture; a green ring
+  round it shows who's speaking (measured on your PC, so it follows their voice straight
+  away).
 - The panel at the bottom of the rooms list has **mute**, **deafen** (hear nobody, and
   mute), **camera** (lit while it's on), **share your screen** and **leave** (point at a
   button for its name).
-  Cameras and shares show above the room's chat, or beside it (the ◨ button on them
-  switches; drag the panel's edge to resize): click one to make it big, drag the bar under
-  it to resize, and double-click (or its button) for fullscreen. The whole picture
-  always shows, with black bars where its shape differs from the space. Your own share
-  shows too, as others see it (for a whole screen, press *Show preview*: it's off to spare
-  your graphics card). **Right-click a video** for *Media info*: its size, frame rate,
-  bitrate, codec, whether the graphics card decodes it, loss and delays, live.
+- **The media area**, above the room's chat while you're in its call (or beside it: the ◨
+  button switches; drag the edge to resize), works as Discord's does: everyone in the call
+  has a tile with their picture (or their camera, when it's on), ringed green while they
+  speak, and every share gets a tile of its own, all the same size. With only pictures
+  (nobody on camera, nothing watched) the area is shorter, so the chat keeps its room;
+  drag its bottom edge to change either height. A share's tile has **Watch**: you can
+  watch several at once. Each new one's settings leave room for the ones you already
+  watch: all of them together stay within three quarters of your line. Click a tile to see only it, and click it again
+  (or the minimise button) to see everyone; double-click (or the rightmost button) for
+  fullscreen. The whole picture always shows, with black bars where its shape differs.
+  Your own share has a tile too, as others see it (for a whole screen, press *Show
+  preview*: it's off to spare your graphics card), with what encodes it and the settings
+  picked. **Right-click a video** for *Media info*: its size, frame rate, bitrate, codec,
+  whether the graphics card decodes it, loss and delays, live. **Right-click your own
+  share** for its settings (resolution, bitrate, frame rate, each by hand or Automatic),
+  the same as Settings, *Your stream*.
+- **Messages from Eris** are kept small: passing news is one quiet line in the bottom
+  corner that goes by itself (click it to go sooner). Anything you need to answer, or may
+  want to come back to (a controller offered to you, a missed call, a driver to install),
+  goes to **@Eris**, a conversation of the app's own under *Direct messages*, with a count
+  when there's something new. Its buttons work there until what they answer is over;
+  remove each note with × when you're done. It's kept on your PC only.
 - **Sharing your screen:** pick a whole screen or one window. Either goes through Eris's
   streaming helper: encoded on your graphics card (NVIDIA's NVENC, or AMD's or Intel's;
   only a PC without one uses the processor, up to 1080p; once the graphics card has
@@ -202,8 +218,9 @@ link, and you join as a new member.
   sharper as the watchers' connections allow; Settings, *Your stream* sets it by hand),
   with your PC's sound (for a window, tick *Share this PC's sound too*), leaving the call's
   voices out so nobody hears themselves. A shared window keeps its own size; resizing it
-  restarts its picture for a moment. Others in the room see a card saying you're sharing,
-  and only those who press **Watch** receive it.
+  restarts its picture for a moment. Others in the call see a tile saying you're sharing,
+  and only those who press **Watch** receive it. With many windows open, the list of
+  windows scrolls; *Share* and *Cancel* stay in view (Enter shares, Esc cancels).
 - **Shares go peer to peer:** a share goes straight from your PC to each person watching,
   never through the server, which only tells the room who shares what and introduces the
   two PCs. (Voices and cameras go through the call as before.) Your upload carries one copy
@@ -231,8 +248,9 @@ link, and you join as a new member.
   **Standard** only takes out steady hum and uses the least of your PC. **Off** sends your
   microphone as it is: for a good microphone, an instrument, or a noise filter you already
   use (NVIDIA Broadcast, NoiseTorch...).
-- **Watching:** next to someone sharing their screen, under the room, click the screen icon
-  to watch it. **🔊** on the bar under a stream you watch sets its sound's volume, from
+- **Watching:** press **Watch** on a share's tile (or click the screen icon next to them
+  under the room); watch as many as you like at once, each straight from its sharer's PC.
+  **🔊** on the bar of a stream you watch (point at it) sets its sound's volume, from
   silent to 300% (just for you), and can even out its quiet and loud parts (off by
   default: it suits talk and videos more than games and music).
 - **Even out voices** (Settings, Voice & video; on by default) brings quiet and loud people
@@ -462,20 +480,18 @@ by the rules, as at a real table.
 ## Playing together
 
 In a call, share your whole screen (the share button; a whole screen is encoded on your
-graphics card at full frame rate, with its sound). While you share it, **🎮** appears next
-to the share button: press it to switch **controllers on**, so people in the call can ask to
-play, and again to switch them off; the share goes on either way. Stopping the share, or
-leaving the call, stops it all. (A shared window can't take controllers: share the whole
-screen.)
+graphics card at full frame rate, with its sound). Then **right-click someone in the call**
+(under the room, in the members list, or their tile) and choose **Share controller**: they
+get the offer in **@Eris** and accept or decline it. While anyone has your controller (or
+an offer is waiting), **🎮** shows next to the share button: press it to take every
+controller back; the share goes on. Right-click a player, **Take your controller back**,
+for just theirs. Stopping the share, or leaving the call, stops it all. (A shared window
+can't take controllers: share the whole screen.)
 
-- **Your game** goes peer to peer to everyone who presses **Watch** on the card, as any
-  share, at 60 fps and as sharp as everyone's connection allows (up to 1440p): Eris lowers
-  the bitrate, then the picture size, when anyone's picture suffers, and raises them again
-  when nobody's has for a while. *Stop sharing* on that card stops it (Play Together goes
-  on); sharing a screen or window by hand replaces it.
-- **Players:** members press **Ask to play** on your card (or next to your name in the
-  members list). You see who's asking, at the top, and choose **Let them play** or
-  **Decline**. Once in, when they're in your call, your game fills their Eris window, with
+- **Your game** goes peer to peer to everyone who presses **Watch** on its tile, as any
+  share, with its settings worked out once when the first person watches and then held
+  (see *Your stream*). *Stop sharing* on its tile stops it.
+- **Players:** once a player accepts your controller, your game fills their Eris window, with
   no waiting to smooth the picture out (*Full screen*, or a double-click), and their
   controller works in your game. Players must be in your call. The bar at the top (move
   the mouse to see it) shows the picture's size, frame rate, bitrate and **your input back
@@ -486,14 +502,18 @@ screen.)
 - **Players' controllers** go straight to your PC on the same connection as the picture
   (peer to peer), each change sent three times in a row so a lost packet costs nothing.
   Up to 3 players at once (players 2 to 4; you're player 1), each with their own
-  controller. **Take controller back**, on your live card, unplugs a player's controller;
-  they can ask again.
+  controller. **Take your controller back** (right-click them, or 🎮 for everyone) unplugs
+  a player's controller; you can offer it again.
+- **How quick your controller is on the host:** Media info on the game you play shows how
+  long the host's Eris takes from your input arriving to the game's controller having it
+  (it's a fraction of a millisecond; each session's diagnostics keep it too).
 - Every session's figures go to the server's diagnostics when it ends, with the encoder
   used and how the two PCs connected.
-- **On Windows:** players' controllers need **ViGEmBus**, a free driver that makes them look
-  like Xbox controllers to games. Install it once from
-  https://github.com/nefarius/ViGEmBus/releases (Eris says so if it's missing). Windows
-  asks once to let Play Together use the network.
+- **On Windows:** games only see a controller through a driver, so Eris comes with one
+  (ViGEmBus, which makes players' controllers look like Xbox controllers to games). The
+  first time you share your controller, Eris installs it, and Windows asks for your
+  permission once; nothing to download. If it couldn't, **@Eris** has a button to try
+  again. Windows asks once to let Play Together use the network.
 - **Sound:** players and spectators hear your game and everything else your PC plays,
   except Eris itself: the call's voices are left out, so nobody hears themselves (on
   Windows this needs Windows 10 version 2004 or later, or Windows 11).

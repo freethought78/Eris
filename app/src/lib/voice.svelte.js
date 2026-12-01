@@ -15,7 +15,7 @@ import { Room, RoomEvent, Track, VideoPresets } from 'livekit-client'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
-import { watcher, preview, AppShare } from './peer.svelte.js'
+import { watchers, playingPeer, preview, Peer, AppShare } from './peer.svelte.js'
 import { viewerSpecs } from './upfront.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
@@ -50,7 +50,6 @@ class Voice {
   camera = $state(false)
   people = $state([]) // {id, name, speaking, muted, camera, local}
   tiles = $state([]) // {id, name, track, local}: cameras on
-  watching = $state('') // whose share we receive (peer to peer)
   game = $state(false) // our share is our game, for spectators (Play Together)
   #kind = $state('') // what we share: 'screen', 'window', 'game' (our helper) or 'app' (the browser client's own)
   #appShare = $state(null) // the browser client's own share (AppShare)
@@ -107,11 +106,23 @@ class Voice {
       .map((s) => ({ id: String(s.member_id), name: c.member(s.member_id)?.name || '?', local: s.member_id === c.you?.id, game: s.kind === 'game', helper: s.kind !== 'app', kind: s.kind }))
   }
 
-  // stage: the share we watch, once its picture arrives.
-  get stage() {
-    if (!this.watching || !watcher.track) return null
-    const s = this.shares.find((x) => x.id === this.watching)
-    return s ? { id: s.id, name: s.name, track: watcher.track, game: s.game, helper: s.helper } : null
+  // Whose shares we receive (peer to peer): several at once (Dev Notes #189).
+  isWatching(id) {
+    return watchers.has(String(id))
+  }
+
+  // stages: the shares we watch whose pictures have arrived.
+  get stages() {
+    const out = []
+    for (const [id, p] of watchers) {
+      const s = p.track && this.shares.find((x) => x.id === id)
+      if (s) out.push({ id, name: s.name, track: p.track, game: s.game, helper: s.helper })
+    }
+    return out
+  }
+
+  stageOf(id) {
+    return this.stages.find((s) => s.id === String(id)) || null
   }
 
   get sharing() {
@@ -125,7 +136,7 @@ class Voice {
   }
 
   get playStats() {
-    return watcher.stats
+    return playingPeer()?.stats || null
   }
 
   constructor() {
@@ -412,44 +423,54 @@ class Voice {
     else if (this.#kind) platform.sendHelper('host', { type: 'direct-end', peer: from })
   }
 
-  // watch receives one share, straight from the sharer's PC (and stops
-  // receiving the one watched before). No other way: if the two PCs can't
-  // reach each other, it says so.
+  // watch receives a share, straight from the sharer's PC, beside any
+  // others we watch. No other way: if the two PCs can't reach each other, it
+  // says so.
   watch(id) {
     const conn = this.conn
     const s = this.shares.find((x) => x.id === String(id))
-    if (!this.#room || !conn || !s || s.local) return
-    if (this.watching && this.watching !== s.id) this.unwatch()
-    this.watching = s.id
+    if (!this.#room || !conn || !s || s.local || watchers.has(s.id)) return
+    const peer = new Peer()
+    watchers.set(s.id, peer)
     // This PC's specs go with the offer: the sharer's helper works out the
     // stream's settings from them and a line test (upfront.js).
-    const specs = s.helper ? viewerSpecs().catch(() => null) : Promise.resolve(null)
-    watcher.start(async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs }), {
+    // With the shares we already watch, so it leaves room for them.
+    let busy = 0
+    for (const [id, p] of watchers) if (id !== s.id) busy += p.stats?.kbps || 0
+    const specs = s.helper ? viewerSpecs(busy).catch(() => null) : Promise.resolve(null)
+    peer.start(async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs }), {
       stun: [stunFor(conn)].filter(Boolean),
       volume: this.streamVolume(s.id),
       reports: s.helper,
       onState: (st, why) => {
-        if (st === 'on' || this.watching !== s.id) return
-        this.watching = ''
+        if (st === 'on' || watchers.get(s.id) !== peer) return
+        watchers.delete(s.id)
         // Said only if their share goes on (when it ended, that's why).
         setTimeout(() => {
           if (this.shares.some((x) => x.id === s.id)) this.error = st === 'off' ? `The connection to ${s.name}'s PC dropped (${why}).` : `Couldn't connect straight to ${s.name}'s PC (${why}).`
         }, 1500)
       },
     })
-    watcher.playing = !!stream.playing?.lk && String(stream.playing.hostId) === s.id
+    peer.playing = !!stream.playing?.lk && String(stream.playing.hostId) === s.id
   }
 
-  unwatch() {
-    const id = this.watching
-    this.watching = ''
-    watcher.stop()
-    if (id) this.conn?.signal(Number(id), { kind: 'watch-end' })
+  unwatch(id) {
+    id = String(id)
+    const peer = watchers.get(id)
+    if (!peer) return
+    watchers.delete(id)
+    peer.stop()
+    this.conn?.signal(Number(id), { kind: 'watch-end' })
+  }
+
+  unwatchAll() {
+    for (const id of [...watchers.keys()]) this.unwatch(id)
   }
 
   // peerAnswer: the sharer's answer to our watch offer.
   peerAnswer(from, sdp, error) {
-    if (String(from) === this.watching) watcher.answer(sdp, error)
+    const peer = watchers.get(String(from))
+    if (peer) peer.answer(sdp, error)
     else if (String(from) === String(this.conn?.you?.id)) preview.answer(sdp, error)
   }
 
@@ -579,12 +600,12 @@ class Voice {
   // receivingShare: whether someone's share is coming to us (tests: it
   // mustn't before Watch).
   receivingShare(id) {
-    return this.watching === String(id) && watcher.state !== ''
+    return !!watchers.get(String(id))?.state
   }
 
   // shareSound: whether someone's share's sound is coming to us (tests).
   shareSound(id) {
-    return this.watching === String(id) && watcher.hasSound
+    return !!watchers.get(String(id))?.hasSound
   }
 
   setVolume(id, v) {
@@ -907,7 +928,7 @@ class Voice {
   // their participants sends it (the app, or their helper on Windows).
   setStreamVolume(id, v) {
     this.streamVolumes[id] = v
-    if (this.watching === String(id)) watcher.setVolume(v) // their share's sound, peer to peer
+    watchers.get(String(id))?.setVolume(v) // their share's sound, peer to peer
     store.set('streamVolumes', $state.snapshot(this.streamVolumes))
     for (const key of [String(id), String(id) + LIVE]) this.#room?.remoteParticipants.get(key)?.setVolume(v, Track.Source.ScreenShareAudio)
   }
@@ -1026,8 +1047,7 @@ class Voice {
 
   #reset() {
     if (this.#kind) this.#stopGame() // a share ends with leaving its call
-    if (this.watching) this.unwatch()
-    watcher.stop()
+    this.unwatchAll()
     this.ownPreview = false
     clearInterval(this.#micTimer)
     this.#micTimer = 0
@@ -1053,7 +1073,6 @@ class Voice {
     this.deafened = false
     this.people = []
     this.tiles = []
-    this.watching = ''
     this.game = false
     this.#gameDeclined = false
   }

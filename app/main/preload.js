@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld('eris', {
   pushToTalk: (code) => ipcRenderer.invoke('push-to-talk', code),
   preview: (url) => ipcRenderer.invoke('link-preview', url),
   padReader: (on) => ipcRenderer.invoke('pad-reader', on),
+  padDriver: () => ipcRenderer.invoke('pad-driver'),
+  installPadDriver: () => ipcRenderer.invoke('pad-driver-install'),
+  screenSpecs: () => ipcRenderer.invoke('screen-specs'),
   onPadState: (fn) => {
     const h = (_e, line) => fn(line)
     ipcRenderer.on('pad-state', h)

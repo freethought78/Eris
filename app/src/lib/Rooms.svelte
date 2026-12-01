@@ -2,14 +2,16 @@
   // The rooms list: every room of the server, a lock on private ones, a dot
   // on rooms with unread messages (a count for messages for you), your
   // direct messages under them, and under each room who's in its voice
-  // (with a light while they speak, when you're in that voice too).
-  // Click a room to look at it, and its Join voice button appears beside its
-  // name (Dev Notes #170); double-clicking a room joins straight away. The
+  // (their picture ringed green while they speak, when you're in that voice too).
+  // Click a room to look at it (its Join voice button is beside Send, Dev
+  // Notes #186); double-clicking a room joins straight away. The
   // owner and admins add and change rooms. The voice bar sits at the bottom.
   import { voice } from './voice.svelte.js'
   import VoiceBar from './VoiceBar.svelte'
   import { menu } from './menu.svelte.js'
   import { memberActions } from './memberMenu.js'
+  import Avatar from './Avatar.svelte'
+  import { notes } from './notes.svelte.js'
   import Settings from '@lucide/svelte/icons/settings'
   import MicOff from '@lucide/svelte/icons/mic-off'
   import Video from '@lucide/svelte/icons/video'
@@ -37,7 +39,7 @@
 
   // Clicking someone's share icon offers to tune in (Dev Notes #80).
   function tuneIn(m) {
-    if (voice.watching === String(m.id)) return
+    if (voice.isWatching(m.id)) return
     if (confirm(`Watch ${m.name}'s screen?`)) voice.watch(String(m.id))
   }
 
@@ -113,6 +115,16 @@
 
 <svelte:window onpointerdown={outside} />
 
+{#snippet eris()}
+  <!-- The app's own conversation (Dev Notes #188): things to answer or come back to. -->
+  <div class="room" class:sel={notes.open} class:unread={notes.unread > 0} role="listitem">
+    <button class="name" onclick={() => notes.show(true)} title="Eris: things from this app to answer or come back to">
+      <span class="mark">@</span><span class="text">Eris</span>
+      {#if notes.unread && !notes.open}<span class="badge">{notes.unread}</span>{/if}
+    </button>
+  </div>
+{/snippet}
+
 <div class="rooms">
   <div class="head">
     <span>Rooms</span>
@@ -121,10 +133,11 @@
   {#each ordered as r, i (r.id)}
     {#if r.private === 'dm' && ordered[i - 1]?.private !== 'dm'}
       <div class="head"><span>Direct messages</span></div>
+      {@render eris()}
     {:else if r.private && r.private !== 'dm' && (i === 0 || !ordered[i - 1]?.private)}
       <div class="head sep"><span>Private</span></div>
     {/if}
-    <div class="room" class:sel={r.id === selected} class:unread={conn.unread(r) && r.id !== selected} class:drop={dropOn === r.id} role="listitem"
+    <div class="room" class:sel={r.id === selected && !notes.open} class:unread={conn.unread(r) && r.id !== selected} class:drop={dropOn === r.id} role="listitem"
       ondragover={(e) => dragOver(e, r)} ondragleave={() => dropOn === r.id && (dropOn = null)} ondrop={(e) => drop(e, r)}
       oncontextmenu={(e) => roomMenu(e, r)}>
       <button
@@ -138,16 +151,13 @@
         {#if conn.mentions[r.id] && r.id !== selected}<span class="badge" title="Messages for you">{conn.mentions[r.id]}</span>
         {:else if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
       </button>
-      {#if conn.voiceOn && r.access && r.id === selected && !voice.isIn(conn, r.id)}
-        <button class="primary joinvoice" title={r.private === 'dm' ? 'Call them' : "Join this room's voice"} onclick={() => join(r)}>{r.private === 'dm' ? 'Call' : 'Join voice'}</button>
-      {/if}
       {#if r.private !== 'dm' && (staff || r.owner === conn.you?.id)}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}
       <div class="talker" class:speaking={l?.speaking} role="listitem" draggable={canMove} title={canMove ? 'Drag onto another room to move them to its call' : undefined}
         ondragstart={(e) => dragStart(e, m)} ondragend={() => (dragging = dropOn = null)} oncontextmenu={(e) => conn.member(m.id) && menu.open(e, memberActions(conn, conn.member(m.id)))}>
-        <span class="light"></span>
+        <span class="ring"><Avatar {conn} member={conn.member(m.id) || m} size={20} dot={false} /></span>
         {#if l && !l.local}
           <button class="who" title="Their volume" onclick={() => (volumeFor = volumeFor === m.id ? null : m.id)}>{m.name}</button>
         {:else}
@@ -175,11 +185,15 @@
     {#if r.private === 'list' && r.allowed?.length}
       {#each r.allowed.filter((id) => conn.voice[id] !== r.id).map((id) => conn.member(id)).filter(Boolean) as m (m.id)}
         <div class="talker away" role="listitem" title="Allowed in; not in the call now" oncontextmenu={(e) => menu.open(e, memberActions(conn, m))}>
-          <span class="light"></span><span class="who">{m.name}{m.id === conn.you?.id ? ' (You)' : ''}</span>
+          <span class="ring"><Avatar {conn} member={m} size={20} dot={false} /></span><span class="who">{m.name}{m.id === conn.you?.id ? ' (You)' : ''}</span>
         </div>
       {/each}
     {/if}
   {/each}
+  {#if !ordered.some((r) => r.private === 'dm')}
+    <div class="head sep"><span>Direct messages</span></div>
+    {@render eris()}
+  {/if}
   <div class="spacer"></div>
   <VoiceBar {onsettings} {conn} {canHost} />
 </div>
@@ -200,15 +214,15 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); margin-left: auto; flex: none; }
   .hover { background: none; border: none; padding: 4px 6px; color: var(--muted); visibility: hidden; display: grid; place-items: center; }
   .room:hover .hover, .room.sel .gear { visibility: visible; }
-  .joinvoice { flex: none; padding: 3px 10px; font-size: 12px; margin-right: 2px; white-space: nowrap; }
   .room.drop { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; }
   .talker[draggable='true'] { cursor: grab; }
   .hand { font-size: 11px; color: var(--warn); background: none; border: none; padding: 0; }
   .talker { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 30px; font-size: 13px; color: var(--muted); }
-  .light { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
+  /* Speaking: a green ring round their picture, as Discord does (Dev Notes #189). */
+  .ring { display: inline-flex; border-radius: 50%; flex: none; transition: box-shadow 0.08s; }
   .talker.away { opacity: 0.45; }
   .head.sep { margin-top: 8px; }
-  .talker.speaking .light { background: var(--good); box-shadow: 0 0 6px var(--good); }
+  .talker.speaking .ring { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--good); }
   .talker.speaking .who { color: var(--text); }
   .who { background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.who:hover { text-decoration: underline; }

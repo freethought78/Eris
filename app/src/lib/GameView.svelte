@@ -5,7 +5,7 @@
   // picture arrives and hides itself while you play.
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
-  import { watcher } from './peer.svelte.js'
+  import { playingPeer } from './peer.svelte.js'
 
   let el = $state(null)
   let bar = $state(true)
@@ -14,7 +14,7 @@
 
   let p = $derived(stream.playing)
   let host = $derived(p ? p.conn.member(p.hostId)?.name || 'the host' : '')
-  let track = $derived(voice.stage && p && voice.stage.id === String(p.hostId) ? voice.stage.track : null)
+  let track = $derived(p ? voice.stageOf(p.hostId)?.track || null : null)
   let st = $derived(voice.playStats)
   // The picture's delay we can see from here: half the round trip, the wait
   // from a frame's first packet to its decoding, and about one frame to
@@ -55,7 +55,7 @@
     {#if st}
       <span class="muted">
         {st.w}×{st.h} · {Math.round(st.fps)} fps · {(st.kbps / 1000).toFixed(1)} Mbps ·
-        <span title={`Straight from ${host}'s PC: ${watcher.route}`}>peer to peer</span> ·
+        <span title={`Straight from ${host}'s PC: ${playingPeer()?.route || ''}`}>peer to peer</span> ·
         {#if st.rt}<span title="From your controller to its result on your screen: {st.ping} ms there and back over the call, the host's next frame and encoding, and {Math.round(st.processing)} ms here. The game's own reaction and your screen's come on top.">your input back in about {st.rt} ms</span>{:else}about {delay} ms behind{/if}
         {#if st.lost > 0.5}· losing {st.lost.toFixed(1)}%{/if}
         {#if st.hw === false}· decoded without the graphics card{/if}

@@ -1163,3 +1163,74 @@ The owner chose a short line test before the picture over guessing the line's sp
 - **Measured:** the line test between two connections on one PC with a simulated line
   read 4.6 Mbps on 5 and 18.2 on 20 (about 91%), in 1.75 s (`linetest_test.go`).
   Not yet tried between two homes.
+
+### 15.8 Dev Notes #182, #186-191: the media area, messages, controllers offered (2026-12-01)
+
+The first live test of 15.7 held its settings in both directions. Alex's share to Chunkatuff froze 17 times an hour,
+against 42 for the same settings by hand on 0.9.3 and 145 for the adaptive control. Most freezes came with no loss:
+data stalled, then arrived in a burst. That's the line pausing, not the bitrate. Then this pass, decided with the owner:
+
+- **Pictures keep their colours (#182).** Every button brightened on hover (`filter: brightness(1.25)`), so a picture in
+  a button changed: a screenshot's pale yellow turned white under the mouse. A button holding a picture now lightens
+  its background behind the picture instead (app.css), and a chat picture gets an outline.
+- **Join voice beside Send (#186):** the same shape as Send, just left of it; gone from the rooms list.
+- **The share picker (#187):** only its list scrolls, so Share and Cancel stay in view however many windows are open
+  (on Windows they were scrolled out of sight). Enter shares, Esc cancels.
+- **Messages (#188), notes.svelte.js:** two kinds only.
+  - Passing news is `notes.say`: one quiet line in the corner, gone after a few seconds. It covers the stream's
+    notices, call notes, voice errors and server errors while online.
+  - Anything that needs an answer, or is worth coming back to, is `notes.post` to **@Eris**, the app's own
+    conversation at the top of the direct messages. It's kept on the PC, and its buttons work until what they answer
+    is over. Examples: a controller offered to you, a missed call, the controller driver to install.
+  - Only conditions stay as banners: an outdated server, your server not running, a connection's trouble while
+    offline. So do the two questions that can't wait: a call ringing, and an old-style request to play.
+- **Controllers are offered by the host (#188).** The host right-clicks someone in their call and picks *Share
+  controller* (memberMenu.js). The signal `controller-offer` puts Accept and Decline in the player's @Eris. Accept joins
+  as before (`offer`, with lk), and the host lets an offered member in without asking. The other signals are
+  `controller-declined` and `controller-withdrawn`. 🎮 shows only while someone has the controller, or an offer is
+  waiting, and pressing it takes every controller back. There's no *Ask to play* and no live card any more.
+- **The media area (#189).**
+  - While you're in a room's call, everyone in it has a tile: their picture, or their camera. Speaking shows as a green
+    ring round the tile and the picture, as in Discord; the rooms list rings the small picture too, with no lights any
+    more.
+  - Every share has a tile of the same size, with Watch on it. Several shares can be watched at once: `voice.watch` no
+    longer stops the last one, and peer.svelte.js keeps a `watchers` map, one Peer per share. The controller goes to
+    the Peer marked `playing`.
+  - Click a tile to see only it, and click again to see everyone; a share just watched is shown alone. The tiles are
+    the biggest 16:9 that fit.
+  - The bar's buttons end with minimise (back to everyone), then fullscreen rightmost.
+- **Native controllers (#190).**
+  - The helper already drives the controller driver itself (internal/vigem: no DLL). What was missing was the driver.
+    Eris now ships ViGEmBus 1.22.0's own signed installer (build-windows.sh checks its SHA-256; BSD-3, its licence
+    beside it).
+  - main.js runs the installer elevated and quiet the first time a host shares a controller, and Windows asks for
+    permission. A refusal leaves an *Install the driver* button in @Eris.
+  - Writing a driver of our own would need Microsoft's signing: decided against.
+  - Input no longer waits on the stream's lock: each player has their own.
+  - Each input is timed from arriving to the virtual controller having it. The timing goes to the player in the pongs
+    (Media info: *On the host*) and to the session summary (`input_here_ms`: median, 95th percentile, slowest).
+- **Held really means held (#190, the question):** in P2P, the once-a-second control only writes notes. Only the
+  sharer's own changes, or everyone stopping watching, change the settings. NVENC runs CBR, with a buffer of about a
+  frame.
+- **Stream settings on your preview (#191):** right-click your own share's tile, or its ⚙, for StreamQuality.svelte.
+  It's the same piece that Settings, *Your stream* uses.
+- **Found in the test:**
+  - A watcher's screen size came from `screen × devicePixelRatio`, which includes Eris's zoom: 2560x1440 at 97.5% came
+    out as 2496x1404. Electron's display size now gives the real pixels (`screen-specs`).
+  - Windows NVENC padded CBR with filler data, which pion drops: 12.2 Mbps encoded, 2.5 Mbps sent. This one is left
+    for later; the picture isn't affected.
+
+Smoothing, the same day:
+- The members list no longer offers *Ask to play*. It shows only *Stop playing* while you play someone's game.
+- **Watching several shares:** a watcher sends `busy` with its specs, which is what it already receives from other
+  shares. That share's line test ran beside them, so it measured what's left. The equation keeps half of that, and
+  also keeps everything together within 75% of the whole line (`upAllShares`). On a 22 Mbps line, the second share gets
+  5.5 Mbps and the third gets the least (360p30). The test itself still fills the line for 1.5 s, which the streams
+  already watched feel once.
+- With only pictures in the media area (no camera, nothing watched), it has its own shorter height, 170 pixels by
+  default, dragged and kept apart from the videos' height.
+- @Eris notes:
+  - A note whose buttons were lost to a restart says so.
+  - The helper's warnings replace each other rather than piling up.
+  - The corner points to it with "· see @Eris".
+

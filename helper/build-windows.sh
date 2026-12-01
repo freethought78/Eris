@@ -60,6 +60,15 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "
 cp "$SDL2_DIR/bin/SDL2.dll" "$OUT/"
 for d in avcodec avutil swresample avfilter avformat swscale avdevice; do cp "$FFMPEG_DIR"/bin/$d-*.dll "$OUT/"; done
 cp "$FFMPEG_DIR/LICENSE.txt" "$OUT/FFMPEG-LICENSE.txt"
+# The controller driver (Dev Notes #190): ViGEmBus's own signed installer,
+# shipped with Eris and run by it once, with the user's yes (Windows asks),
+# so a Windows host never has to fetch it. Checked against the release's
+# known file before it goes in.
+VIGEM_EXE="${VIGEM_EXE:-$HOME/.cache/eris-build/win/vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe}"
+VIGEM_SHA=89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a
+echo "$VIGEM_SHA  $VIGEM_EXE" | sha256sum -c --quiet - || { echo "ViGEmBus installer missing or changed: $VIGEM_EXE (v1.22.0 from github.com/nefarius/ViGEmBus/releases)" >&2; exit 1; }
+cp "$VIGEM_EXE" "$OUT/ViGEmBus-setup.exe"
+cp "$(dirname "$VIGEM_EXE")/LICENSE.txt" "$OUT/VIGEMBUS-LICENSE.txt"
 cat > "$OUT/run-player.bat" <<'BAT'
 @echo off
 rem Usage: run-player.bat HOST:7400 TOKEN

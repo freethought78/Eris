@@ -1,3 +1,5 @@
+import { platform } from './platform.js'
+
 // Settings worked out up front (DESIGN.md 15.7): a watcher's app tells the
 // sharer's helper about this PC with its offer (viewerSpecs), and answers
 // the helper's one line test (LineTest) when it connects; the helper works
@@ -5,14 +7,19 @@
 
 // viewerSpecs: this PC's screen (device pixels), its refresh, and whether
 // its graphics card decodes the stream's H.264.
-export async function viewerSpecs() {
+// busy: what this PC already receives from other shares it watches (kbps).
+export async function viewerSpecs(busy = 0) {
+  // The desktop app asks Electron for the screen's real pixels (the
+  // window's zoom is in devicePixelRatio: a 2560x1440 screen at 97.5% came
+  // out as 2496x1404); the browser client works it out.
+  const real = await platform.screenSpecs?.().catch(() => null)
   const dpr = window.devicePixelRatio || 1
-  const w = Math.round(screen.width * dpr)
-  const h = Math.round(screen.height * dpr)
-  const hz = await refreshRate()
+  const w = real?.w || Math.round(screen.width * dpr)
+  const h = real?.h || Math.round(screen.height * dpr)
+  const hz = (await refreshRate()) || real?.hz || 0
   const dec = await decoding(Math.min(w, 1920), Math.min(h, 1080), hz || 60)
-  const specs = { w, h, hz, hw: dec ? !!dec.powerEfficient : null, cores: navigator.hardwareConcurrency || 0 }
-  console.info(`stream: this PC: ${w}x${h} at ${hz || '?'} Hz, H.264 decoded on ${specs.hw === null ? '?' : specs.hw ? 'the graphics card' : 'the processor'}, ${specs.cores} cores`)
+  const specs = { w, h, hz, hw: dec ? !!dec.powerEfficient : null, cores: navigator.hardwareConcurrency || 0, busy: Math.round(busy) }
+  console.info(`stream: this PC: ${w}x${h} at ${hz || '?'} Hz, H.264 decoded on ${specs.hw === null ? '?' : specs.hw ? 'the graphics card' : 'the processor'}, ${specs.cores} cores${busy ? `, already receiving ${(busy / 1000).toFixed(1)} Mbps from other shares` : ''}`)
   return specs
 }
 

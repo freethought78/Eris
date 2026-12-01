@@ -41,10 +41,16 @@
   let windows = $derived(ask ? ask.sources.filter((s) => !s.screen) : [])
 </script>
 
+<svelte:window onkeydown={(e) => ask && (e.key === 'Escape' ? answer('') : e.key === 'Enter' && picked && answer(picked))} />
+
 {#if ask}
   <div class="backdrop">
     <div class="dialog">
       <h3>Share your screen</h3>
+      <!-- Only the list scrolls: Share and Cancel stay in view however many
+           windows are open (Dev Notes #187: on Windows they were scrolled
+           out of sight below the list). -->
+      <div class="list">
       {#each [['Screens', screens], ['Windows', windows]] as [title, list]}
         {#if list.length}
           <h4>{title}</h4>
@@ -58,6 +64,7 @@
           </div>
         {/if}
       {/each}
+      </div>
       <p class="muted small">Only people in the room who press <b>Watch</b> receive it.</p>
       <div class="row">
         {#if canHelper && !stream.hosting && ask.sources.find((s) => s.id === picked)?.screen}<span class="muted small">A whole screen goes at full frame rate, with this PC's sound (not the call's voices).</span>
@@ -72,7 +79,8 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; z-index: 8; }
-  .dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: min(760px, 92vw); max-height: 86vh; overflow-y: auto; display: grid; gap: 10px; }
+  .dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: min(760px, 92vw); max-height: 86vh; display: flex; flex-direction: column; gap: 10px; }
+  .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; padding-right: 4px; }
   h3 { margin: 0; }
   h4 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
@@ -81,7 +89,7 @@
   .src img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 4px; }
   .src span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .small { font-size: 12px; margin: 0; }
-  .row { display: flex; gap: 8px; align-items: center; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: none; }
   .grow { flex: 1; }
   .opt { display: flex; gap: 6px; align-items: center; font-size: 13px; }
   .opt input { width: auto; }

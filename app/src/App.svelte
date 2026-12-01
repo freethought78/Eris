@@ -3,7 +3,7 @@
   import { onMount } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
-import { watcher, statsFor } from './lib/peer.svelte.js'
+  import { watchers, statsFor } from './lib/peer.svelte.js'
   import { update } from './lib/update.svelte.js'
   import AddServer from './lib/AddServer.svelte'
   import { DEV_SERVER } from './lib/defaults.js'
@@ -19,6 +19,8 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
   import GameView from './lib/GameView.svelte'
   import MemberRoles from './lib/MemberRoles.svelte'
   import { voice } from './lib/voice.svelte.js'
+  import { notes } from './lib/notes.svelte.js'
+  import ErisInbox from './lib/ErisInbox.svelte'
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
   import AskBox from './lib/AskBox.svelte'
@@ -54,16 +56,8 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
   let incoming = $state(null) // {c, address, room, from, at}: a call ringing for us
   let autoAnswer = false // automated tests: accept calls
   let stopRing = null
-  let callNote = $state('')
   // Passing news goes by itself (Dev Notes #170): a call note, the stream's
   // latest word, and an error that isn't about the connection itself.
-  function fade(get, clear, ms = 9000) {
-    $effect(() => {
-      if (!get()) return
-      const t = setTimeout(clear, ms)
-      return () => clearTimeout(t)
-    })
-  }
   function answer(accept) {
     const i = incoming
     stopRing?.()
@@ -109,7 +103,10 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
       const age = Date.now() - incoming.at
       const gone = age > 5000 && incoming.c.voice[incoming.from] !== incoming.room
       if (age > 30000 || gone) {
-        callNote = `Missed call from ${incoming.c.member(incoming.from)?.name || 'someone'}.`
+        const { c, from } = incoming
+        notes.post(`📞 Missed call from ${c.member(from)?.name || 'someone'}.`, {
+          actions: [{ label: 'Call back', primary: true, run: () => (c.call(from), 'Called back') }],
+        })
         stopRing?.()
         stopRing = null
         incoming = null
@@ -119,9 +116,23 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
   })
 
   let conn = $derived(selected ? conns[selected] : null)
-  fade(() => callNote, () => (callNote = ''))
-  fade(() => stream.notice, () => (stream.notice = ''))
-  fade(() => conn?.status === 'online' && conn.error, () => conn && (conn.error = ''), 12000)
+  // Passing news goes to the corner as a small line that goes by itself
+  // (Dev Notes #188); a connection's trouble stays while it's offline.
+  $effect(() => {
+    if (!stream.notice) return
+    notes.say(stream.notice)
+    stream.notice = ''
+  })
+  $effect(() => {
+    if (!voice.error) return
+    notes.say(voice.error, { bad: true })
+    voice.error = ''
+  })
+  $effect(() => {
+    if (!conn?.error || conn.status !== 'online') return
+    notes.say(conn.error, { bad: true })
+    conn.error = ''
+  })
   let roomSel = $state({}) // server address -> the room shown
   let roomDialog = $state(null) // {room} while adding or changing a room
   let settings = $state(null) // the section open in Settings, or null
@@ -229,6 +240,12 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
   })
   const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w)
   let room = $derived(conn ? conn.rooms.find((r) => r.id === roomSel[conn.entry.address]) || conn.rooms[0] : null)
+  // Another room or server shown (clicked, a call, a link): the Eris view closes.
+  $effect(() => {
+    selected
+    if (conn) roomSel[conn.entry.address]
+    notes.show(false)
+  })
 
   function connect(entry) {
     const c = new Conn(entry)
@@ -239,8 +256,9 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
       if (m.type === 'call-started') {
         selected = entry.address
         roomSel[entry.address] = m.room_id
+        notes.show(false)
         voice.join(c, m.room_id)
-        callNote = `Calling ${c.member(m.to)?.name || '?'}...`
+        notes.say(`Calling ${c.member(m.to)?.name || '?'}...`)
       } else if (m.type === 'call-incoming') {
         stopRing?.()
         stopRing = info?.test ? null : ring()
@@ -253,11 +271,11 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
         if (voice.conn !== c || !voice.state) return // this window isn't in the call
         const shared = voice.sharing
         voice.join(c, m.room_id)
-        callNote = `${m.by} moved you to #${c.room(m.room_id)?.name || '?'}.` + (shared ? ' Your share ended with the move: start it again here.' : '')
-      } else if (m.type === 'call-declined') callNote = `${c.member(m.from)?.name || 'They'} declined the call.`
+        notes.say(`${m.by} moved you to #${c.room(m.room_id)?.name || '?'}.` + (shared ? ' Your share ended with the move: start it again here.' : ''))
+      } else if (m.type === 'call-declined') notes.say(`${c.member(m.from)?.name || 'They'} declined the call.`)
     })
     // A direct message opened (from a member's menu): show it.
-    c.on('dm', (roomId) => ((selected = entry.address), (roomSel[entry.address] = roomId)))
+    c.on('dm', (roomId) => (notes.show(false), (selected = entry.address), (roomSel[entry.address] = roomId)))
     // A message for you (@mention, direct message): a desktop notification,
     // unless it's in the room you're looking at now.
     c.on('notify', (m) => {
@@ -766,6 +784,21 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
         await until(() => voice.tiles.some((t) => !t.local))
         console.info(`auto test: seeing ${voice.tiles.filter((t) => !t.local).map((t) => t.name).join(', ')}`)
       }
+      // The media area (Dev Notes #189): a tile for each person, for checking by eye.
+      if (a.shotMedia && platform.testShot) {
+        await until(() => document.querySelectorAll('.mtile').length >= 2)
+        await new Promise((r) => setTimeout(r, 3000))
+        await platform.testShot('media')
+        notes.say('A passing note, as the corner shows it.')
+        notes.post('🎮 Host offers you their controller: you play what they share, from your own controller.', { actions: [{ label: 'Accept', primary: true, run: () => 'Accepted' }, { label: 'Decline', run: () => 'Declined' }] })
+        await new Promise((r) => setTimeout(r, 600))
+        await platform.testShot('media-notes')
+        notes.show(true)
+        await new Promise((r) => setTimeout(r, 600))
+        await platform.testShot('eris-inbox')
+        notes.show(false)
+        console.info('auto test: media shots taken')
+      }
       // Invisible (Dev Notes #151): still shown in the call they're in.
       // The player goes invisible; the host sees it still in the call and
       // says so in the chat; the player is back online after that.
@@ -814,9 +847,10 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
         await new Promise((r) => setTimeout(r, 3000))
         console.info(`auto test: ${s.name}'s share offered; received before Watch: ${voice.receivingShare(s.id)}`)
         voice.watch(s.id)
-        await until(() => voice.stage?.track)
-        await until(() => ((voice.stage.track.mediaStreamTrack ?? voice.stage.track).getSettings?.().width || 0) > 0 || document.querySelector('.stage video')?.videoWidth > 0)
-        console.info(`auto test: watching ${s.name}'s screen, peer to peer (${watcher.route})`)
+        const stage = () => voice.stageOf(s.id)
+        await until(() => stage()?.track)
+        await until(() => ((stage().track.mediaStreamTrack ?? stage().track).getSettings?.().width || 0) > 0 || document.querySelector('.mtile.share video')?.videoWidth > 0)
+        console.info(`auto test: watching ${s.name}'s screen, peer to peer (${watchers.get(s.id)?.route})`)
         // The stream's own volume (Dev Notes #119): the control opens, and a
         // new volume sticks.
         await until(() => [...document.querySelectorAll('.stagebar button')].some((b) => b.textContent.includes('🔊')))
@@ -825,7 +859,7 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
         voice.setStreamVolume(s.id, 2)
         console.info(`auto test: stream sound control: shown, volume ${Math.round(voice.streamVolume(s.id) * 100)}%`)
         voice.setStreamVolume(s.id, 1)
-        if (voice.stage.game) {
+        if (stage().game) {
           // The game's sound comes from the host helper's capture device,
           // which Chromium's fake devices (tests) hide: then there's none.
           for (let i = 0; i < 25 && !voice.shareSound(s.id); i++) await new Promise((r) => setTimeout(r, 200))
@@ -833,20 +867,20 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
           // The picture should be the host helper's (graphics card, full rate).
           for (let i = 0; i < 40 && !voice.playStats?.fps; i++) await new Promise((r) => setTimeout(r, 250))
           const st = voice.playStats
-          console.info(`auto test: game picture from the helper: ${!!voice.stage?.helper}${st ? `, ${st.w}x${st.h} at ${Math.round(st.fps)} fps, ${st.codec}` : ''}`)
+          console.info(`auto test: game picture from the helper: ${!!stage()?.helper}${st ? `, ${st.w}x${st.h} at ${Math.round(st.fps)} fps, ${st.codec}` : ''}`)
           if (a.playCall) {
             // Playing: asked, let in; the picture and the controller go peer to
             // peer, straight between the two PCs (DESIGN.md 15.6).
             stream.join(c, Number(s.id))
             await until(() => stream.playing?.state === 'playing')
-            console.info(`auto test: playing peer to peer: ${watcher.state} (${watcher.route})`)
+            console.info(`auto test: playing peer to peer: ${watchers.get(s.id)?.state} (${watchers.get(s.id)?.route})`)
             await new Promise((r) => setTimeout(r, 6000))
             const ps = voice.playStats
             {
-              const rep = await statsFor(voice.stage?.track)
+              const rep = await statsFor(stage()?.track)
               const v = [...(rep?.values() || [])].find((x) => x.type === 'inbound-rtp' && x.kind === 'video')
               const keys = ['jitterBufferDelay', 'jitterBufferTargetDelay', 'jitterBufferMinimumDelay', 'jitterBufferEmittedCount', 'packetsLost', 'packetsReceived', 'nackCount', 'pliCount', 'framesDropped', 'framesDecoded', 'freezeCount', 'totalInterFrameDelay', 'totalSquaredInterFrameDelay', 'jitter', 'totalProcessingDelay', 'totalAssemblyTime', 'framesAssembledFromMultiplePackets']
-              console.info(`auto test: receiver figures: ${JSON.stringify(Object.fromEntries(keys.map((k) => [k, v?.[k]])))}, target ${voice.stage?.track ? 'set' : '?'}`)
+              console.info(`auto test: receiver figures: ${JSON.stringify(Object.fromEntries(keys.map((k) => [k, v?.[k]])))}, target ${stage()?.track ? 'set' : '?'}`)
             }
             console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind, input back in ${ps.rt} ms (ping ${ps.ping} ms; smoothing ${Math.round(ps.jb)} ms, arrival to decoded ${Math.round(ps.processing)} ms, decoding ${ps.decode.toFixed(1)} ms, ${ps.decoder})` : 'no figures'}`)
             stream.leave()
@@ -872,6 +906,9 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
         // Controllers off and on again (Dev Notes #134): the stream and its
         // share in the call go on; only the live card comes and goes.
         const sharing = () => voice.sharing && stream.hosting && stream.live
+        // Turning controllers off takes them back (Dev Notes #188): first let
+        // a player who came in finish (a minute at most).
+        for (let i = 0; i < 600 && stream.players.length; i++) await new Promise((r) => setTimeout(r, 100))
         stream.controllersOff()
         await until(() => !c.live[c.you.id])
         const kept = sharing()
@@ -1072,13 +1109,10 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
             <span>This is your server, on this PC, and it isn't running.</span>
             <button class="primary" disabled={startingLocal} onclick={startLocal}>{startingLocal ? 'Starting...' : 'Start server'}</button>
           </div>
-        {:else if conn.error}
+        {:else if conn.error && conn.status !== 'online'}
           <div class="banner bad">{conn.error}
             {#if conn.status === 'rejected'}<button class="danger" onclick={() => remove(conn.entry.address)}>Remove this server</button>{/if}
             <button class="x" onclick={() => (conn.error = '')}>×</button></div>
-        {/if}
-        {#if stream.notice}
-          <div class="banner">{stream.notice} <button class="x" onclick={() => (stream.notice = '')}>×</button></div>
         {/if}
         {#if incoming}
           <div class="banner ask call">
@@ -1087,9 +1121,6 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
             <button class="danger" onclick={() => answer(false)}>Decline</button>
           </div>
         {/if}
-        {#if callNote}
-          <div class="banner">{callNote} <button class="x" onclick={() => (callNote = '')}>×</button></div>
-        {/if}
         {#each stream.requests as r (r.id)}
           <div class="banner ask">
             <span>🎮 <b>{r.name}</b> wants to play on your stream{stream.players.length >= 3 ? ' (all 3 player places are taken: take a controller back first)' : ''}</span>
@@ -1097,19 +1128,24 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
             <button onclick={() => stream.decline(r.id)}>Decline</button>
           </div>
         {/each}
+        {#each notes.toasts as t (t.id)}
+          <button class="note" class:bad={t.bad} title="Click to hide" onclick={() => notes.drop(t.id)}>{t.text}</button>
+        {/each}
       </div>
 
       <div class="body">
         <Rooms
           {conn}
           selected={room?.id}
-          onselect={(id) => (roomSel[conn.entry.address] = id)}
+          onselect={(id) => (notes.show(false), (roomSel[conn.entry.address] = id))}
           onedit={(r) => (roomDialog = { room: r })}
           oncreate={() => (roomDialog = { room: null })}
           onsettings={() => (settings = 'voice')}
           canHost={info.canHost}
         />
-        {#if room}
+        {#if notes.open}
+          <ErisInbox />
+        {:else if room}
           {#key room.id}<Chat {conn} {room} />{/key}
         {:else}
           <section class="tests muted">{conn.status === 'online' ? 'No rooms yet.' : 'Connecting...'}</section>
@@ -1182,6 +1218,10 @@ import { watcher, statsFor } from './lib/peer.svelte.js'
   .banner.ask span { flex: 1; }
   .banner.ask button { padding: 4px 12px; font-size: 13px; }
   .banner .x { margin-left: auto; background: none; border: none; padding: 0 6px; }
+  /* Passing news (Dev Notes #188): one small line, barely there, gone by itself. */
+  .toasts .note { pointer-events: auto; align-self: flex-end; max-width: 100%; text-align: left; font-size: 12px; line-height: 1.35; padding: 5px 10px; color: var(--muted); background: color-mix(in srgb, var(--surface-2) 88%, transparent); border: 1px solid var(--border); border-radius: 12px; box-shadow: none; animation: toastin 0.18s ease-out; overflow-wrap: anywhere; }
+  .toasts .note:hover { filter: none; color: var(--text); }
+  .toasts .note.bad { color: var(--text); border-color: color-mix(in srgb, var(--highlight) 60%, var(--border)); }
   .body { flex: 1; display: flex; min-height: 0; }
   .tests { flex: 1; overflow: auto; padding: 16px 24px; }
   .empty { flex: 1; max-width: 420px; margin: 18vh auto; text-align: center; display: grid; gap: 12px; justify-items: center; align-content: start; }

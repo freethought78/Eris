@@ -46,6 +46,9 @@ export function measure(rep, prev, pong, playing) {
     processing,
     ping: pong ? Math.round(pong.ping) : 0,
     enc: pong?.enc || 0,
+    // The host's time for our inputs, arriving to its virtual controller (ms).
+    in: pong?.in ?? null,
+    in95: pong?.in95 ?? null,
     w: v.frameWidth,
     h: v.frameHeight,
     codec: rep.get(v.codecId)?.mimeType,
@@ -59,7 +62,7 @@ export function measure(rep, prev, pong, playing) {
 export function parsePong(bytes) {
   try {
     const m = JSON.parse(new TextDecoder().decode(bytes))
-    return { ping: performance.now() - m.t, enc: m.enc || 0, fps: m.fps || 60, at: performance.now() }
+    return { ping: performance.now() - m.t, enc: m.enc || 0, fps: m.fps || 60, in: m.in ?? null, in95: m.in95 ?? null, at: performance.now() }
   } catch {
     return null
   }

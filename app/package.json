@@ -65,7 +65,9 @@
             "ptsend.exe",
             "eris-keys.exe",
             "*.dll",
-            "FFMPEG-LICENSE.txt"
+            "FFMPEG-LICENSE.txt",
+            "ViGEmBus-setup.exe",
+            "VIGEMBUS-LICENSE.txt"
           ]
         },
         {

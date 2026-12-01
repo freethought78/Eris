@@ -10,7 +10,7 @@
 // Windows, the joystick devices on Linux), since the browser's own reading
 // sent nothing but "untouched" for a player (Dev Notes #72); the browser's
 // is only used when the native reader has no controller.
-import { watcher } from './peer.svelte.js'
+import { playingPeer } from './peer.svelte.js'
 
 let timer = 0
 let seq = 0
@@ -129,7 +129,7 @@ function tick() {
 
 // send: straight to the host's helper (peer to peer), the only way.
 function send(p) {
-  watcher.send('eris-pad', p)
+  playingPeer()?.send('eris-pad', p)
 }
 
 // startPads sends our controller to the host's helper (its identity in the

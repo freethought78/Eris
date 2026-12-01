@@ -14,7 +14,7 @@
   import AppearancePanel from './AppearancePanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
-  import { quality, setQuality } from './stream.svelte.js'
+  import StreamQuality from './StreamQuality.svelte'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
   let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
@@ -37,16 +37,6 @@
     ['look', 'Appearance'],
     ['about', 'About Eris'],
   ])
-
-  // Your stream's picture (Dev Notes #175): each by hand or automatic (0).
-  const HEIGHTS = [1440, 1080, 900, 720, 540, 480]
-  const RATES = [2000, 3000, 4000, 6000, 8000, 10000, 12000, 15000, 20000, 25000, 30000]
-  const FPS = [15, 20, 30, 45, 60, 90, 120]
-  let allAuto = $derived(!quality.height && !quality.kbps && !quality.fps)
-  function setAllAuto(on) {
-    // Off: a starting point by hand (change any of them below).
-    setQuality(on ? { height: 0, kbps: 0, fps: 0 } : { height: 1080, kbps: 8000, fps: 60 })
-  }
 
   // The app's own settings (main/main.js app.json).
   let appSet = $state({ closeToTray: true })
@@ -78,29 +68,9 @@
       <div class="pane">
         <h2>Your stream</h2>
         <p>Go Live and sharing a whole screen send your picture into the call from your graphics card. Set its size, bitrate and frame rate yourself, or leave them to Eris.</p>
-        <label class="opt"><input type="checkbox" checked={allAuto} onchange={(e) => setAllAuto(e.target.checked)} /> <b>Automatic</b> (all three)</label>
-        <div class="quality">
-          <label>Resolution
-            <select value={quality.height} onchange={(e) => setQuality({ height: Number(e.target.value) })}>
-              <option value={0}>Automatic</option>
-              {#each HEIGHTS as h}<option value={h}>{h}p</option>{/each}
-            </select>
-          </label>
-          <label>Bitrate
-            <select value={quality.kbps} onchange={(e) => setQuality({ kbps: Number(e.target.value) })}>
-              <option value={0}>Automatic</option>
-              {#each RATES as k}<option value={k}>{k / 1000} Mbps</option>{/each}
-            </select>
-          </label>
-          <label>Frame rate
-            <select value={quality.fps} onchange={(e) => setQuality({ fps: Number(e.target.value) })}>
-              <option value={0}>Automatic</option>
-              {#each FPS as f}<option value={f}>{f} fps</option>{/each}
-            </select>
-          </label>
-        </div>
+        <StreamQuality />
         <p class="muted small">Automatic: worked out once, when the first person starts watching, then held for as long as anyone watches (nothing changes mid-stream). Eris tests the line between your two PCs for a second and a half, then uses half of what it carries. The frame rate is the lower of your screen's refresh and theirs. The resolution is the biggest that bitrate keeps clean, up to their screen, and up to 1080p when either PC codes on the processor. A resolution bigger than your screen sends your screen's size.</p>
-        <p class="muted small">Changes take effect straight away, even while you stream. Each one goes into the stream's diagnostics, with how the settings were worked out and how the picture arrived for everyone watching, so test sessions can compare settings.</p>
+        <p class="muted small">While you share, right-click your own preview for these same settings. Changes take effect straight away, even while you stream. Each one goes into the stream's diagnostics, with how the settings were worked out and how the picture arrived for everyone watching, so test sessions can compare settings.</p>
       </div>
     {:else if current === 'host'}
       <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} />
@@ -157,7 +127,4 @@
   .small { font-size: 12px; }
   .opt { display: flex; gap: 8px; align-items: center; }
   .opt input { width: auto; }
-  .quality { display: flex; flex-wrap: wrap; gap: 12px; }
-  .quality label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-  .quality select { min-width: 140px; font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
 </style>

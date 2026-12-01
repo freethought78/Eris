@@ -23,6 +23,15 @@ func TestUpfront(t *testing.T) {
 			i.LineKbps, i.View = 20000, viewerSpecs{W: 2560, H: 1440, Hz: 60, HW: &yes}
 			return i
 		}, 1080, 60, 10000, 10000},
+		{"a second share: 11 Mbps left beside the 11 already watched", func(i upInputs) upInputs {
+			// Half of what's left is 5.5; all of them within 75% of 22 is 5.5 too.
+			i.LineKbps, i.View = 11000, viewerSpecs{W: 1920, H: 1080, Hz: 60, HW: &yes, Busy: 11000}
+			return i
+		}, 900, 60, 5500, 5500},
+		{"a third share: nothing left within 75% of the line, so the least: 360p30", func(i upInputs) upInputs {
+			i.LineKbps, i.View = 5500, viewerSpecs{W: 1920, H: 1080, Hz: 60, HW: &yes, Busy: 16500}
+			return i
+		}, 360, 30, 500, 500},
 		{"8 Mbps line", func(i upInputs) upInputs {
 			i.LineKbps, i.View = 8000, viewerSpecs{W: 2560, H: 1440, Hz: 60, HW: &yes}
 			return i

@@ -20,8 +20,9 @@ import { platform } from './platform.js'
 import { diag } from './diag.svelte.js'
 import { voice, LIVE } from './voice.svelte.js'
 import { startPads, stopPads } from './pads.js'
-import { watcher } from './peer.svelte.js'
+import { watchers, playingPeer } from './peer.svelte.js'
 import { play } from './sounds.js'
+import { notes } from './notes.svelte.js'
 
 // How a player gets the host's game: through the call (LiveKit), watching
 // the helper's picture with no smoothing wait and sending the controller
@@ -107,6 +108,7 @@ class Stream {
   requests = $state([]) // {conn, id, name, sdp}: members asking to play, waiting for our yes
   players = $state([]) // {conn, id, name}: members playing on our stream, in the order they came
   autoAllow = false // automated tests: let everyone in
+  offered = $state([]) // member ids we offered our controller to, waiting for their yes (Dev Notes #188)
   notice = $state('') // the latest thing worth saying
   lastSummary = $state(null) // {side, summary}
 
@@ -118,7 +120,7 @@ class Stream {
   attach(conn) {
     conn.on('signal', (from, data) => this.#signal(conn, from, data))
     // A share we watch ended: stop watching it (nothing went wrong).
-    conn.on('shareOff', (id) => voice.conn === conn && voice.watching === String(id) && voice.unwatch())
+    conn.on('shareOff', (id) => voice.conn === conn && voice.isWatching(id) && voice.unwatch(id))
     conn.on('invite', (from, testId, seconds) => {
       const who = conn.member(from)?.name || 'someone'
       this.notice = `${who} started a ${seconds} s stream test with you.`
@@ -166,13 +168,13 @@ class Stream {
   }
 
   // controllersOn: people may ask to play the stream we're sharing.
-  controllersOn() {
+  controllersOn(quiet = false) {
     const conn = this.hostConn
     if (!conn || this.controllers || !(this.hosting || this.sharingScreen)) return
     platform.sendHelper('host', { type: 'players', on: true })
     this.controllers = true
     conn.setLive(true, this.#title || '')
-    this.notice = 'Controllers are on: people in the call can ask to play.'
+    if (!quiet) this.notice = 'Controllers are on: people in the call can ask to play.'
   }
 
   // controllersOff: players' controllers unplug; the stream goes on.
@@ -180,10 +182,45 @@ class Stream {
     if (!this.controllers) return
     platform.sendHelper('host', { type: 'players', on: false })
     this.#dropPlayers('turned controllers off')
-    this.notice = 'Controllers are off; your stream goes on.'
+    this.notice = 'Your controller is taken back; your share goes on.'
+  }
+
+  // offerController (Dev Notes #188): the host right-clicks someone in
+  // their call, Share controller; it's then theirs to accept or decline.
+  // Our share must be our helper's (a whole screen or a game).
+  async offerController(conn, id) {
+    const name = conn.member(id)?.name || 'them'
+    if (conn !== this.hostConn || !(this.sharingScreen || this.hosting)) return notes.say('Share your whole screen first: the controller plays what you share.')
+    if (this.players.some((p) => p.id === id)) return notes.say(`${name} has your controller already.`)
+    if (this.players.length >= 3) return notes.say('All 3 player places are taken: take a controller back first.')
+    if (!(await this.ensurePadDriver())) return
+    if (!this.controllers) this.controllersOn(true)
+    if (!this.offered.includes(id)) this.offered = [...this.offered, id]
+    conn.signal(id, { kind: 'controller-offer' })
+    notes.say(`You offered ${name} your controller.`)
+  }
+
+  // ensurePadDriver: Windows needs the controller driver Eris ships (Dev
+  // Notes #190), installed once; Windows asks for permission.
+  async ensurePadDriver() {
+    const d = await platform.padDriver?.().catch(() => null)
+    if (!d?.needed || d.installed) return true
+    notes.say("Installing Eris's controller driver: Windows asks for your permission once.")
+    const r = await platform.installPadDriver().catch((e) => ({ ok: false, error: e?.message || String(e) }))
+    if (r.ok) {
+      notes.say('The controller driver is installed.')
+      return true
+    }
+    notes.post(`Controllers can't work on this PC yet: Eris's controller driver isn't installed (${r.error}). It's installed once, with Windows' permission; after that, sharing your controller just works.`, {
+      key: 'pad-driver',
+      actions: [{ label: 'Install the driver', primary: true, run: async () => ((await this.ensurePadDriver()) ? 'Installed' : 'Not installed') }],
+    })
+    return false
   }
 
   #dropPlayers(why) {
+    for (const id of this.offered) this.hostConn?.signal(id, { kind: 'controller-withdrawn' })
+    this.offered = []
     for (const r of this.requests) r.conn.signal(r.id, { kind: 'refused', error: why })
     for (const p of this.players) p.conn.signal(p.id, { kind: 'ended' })
     this.requests = []
@@ -262,10 +299,12 @@ class Stream {
     p.state = 'playing'
     p.since = performance.now()
     this.#playSamples = []
-    if (voice.watching !== String(p.hostId)) voice.watch(String(p.hostId))
-    watcher.playing = true
+    if (!voice.isWatching(p.hostId)) voice.watch(String(p.hostId))
+    const peer = watchers.get(String(p.hostId))
+    if (peer) peer.playing = true
     startPads(() => {
-      if (watcher.stats) this.#playSamples.push(watcher.stats)
+      const st = playingPeer()?.stats
+      if (st) this.#playSamples.push(st)
     })
   }
 
@@ -289,7 +328,7 @@ class Stream {
       shown_fps: med('fps'), video_mbps: Math.round(med('kbps') / 100) / 10, lost_pct: [med('lost'), p95('lost')],
       round_trip: [med('rtt'), p95('rtt')], input_to_screen: [med('rt'), p95('rt')], ping: [med('ping'), p95('ping')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
       decode: [med('decode'), p95('decode')], freezes: xs.reduce((a, x) => a + (x.freeze || 0), 0),
-      picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw, route: watcher.route,
+      picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw, route: watchers.get(String(p.hostId))?.route || '',
     }
     sendSession(p.conn, 'player', { type: 'summary', summary })
     this.lastSummary = { side: 'player', summary }
@@ -298,7 +337,8 @@ class Stream {
   leave() {
     const p = this.playing
     if (p?.lk) {
-      watcher.playing = false
+      const peer = watchers.get(String(p.hostId))
+      if (peer) peer.playing = false
       if (p.state === 'asking') p.conn.signal(p.hostId, { kind: 'cancel' })
       else {
         p.conn.signal(p.hostId, { kind: 'left' })
@@ -364,7 +404,9 @@ class Stream {
           this.#invited.delete(from)
           // A stream test we started, someone already playing (their player
           // restarted), or a test run: no need to ask.
-          if (testId || this.autoAllow || this.players.some((p) => p.id === from)) {
+          const wasOffered = this.offered.includes(from)
+          if (wasOffered) this.offered = this.offered.filter((x) => x !== from)
+          if (testId || this.autoAllow || wasOffered || this.players.some((p) => p.id === from)) {
             if (this.autoAllow && !testId) console.info(`auto test: let ${conn.member(from)?.name} play`)
             if (data.lk) this.#allowCall(conn, from)
             else platform.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
@@ -385,6 +427,29 @@ class Stream {
         break
       case 'watch-end': // they stopped watching ours
         if (conn === voice.conn) voice.shareEnded(from)
+        break
+      case 'controller-offer': // a host in our call offers us their controller (Dev Notes #188)
+        if (conn === voice.conn) {
+          const host = conn.member(from)?.name || 'Someone'
+          play('ask')
+          notes.post(`🎮 ${host} offers you their controller: you play what they share, from your own controller.`, {
+            key: `pad-offer-${from}`,
+            actions: [
+              { label: 'Accept', primary: true, run: () => (this.join(conn, from), 'Accepted') },
+              { label: 'Decline', run: () => (conn.signal(from, { kind: 'controller-declined' }), 'Declined') },
+            ],
+          })
+          if (this.autoAllow) this.join(conn, from) // tests
+        }
+        break
+      case 'controller-withdrawn': // ...and took the offer back before we answered
+        notes.over(`pad-offer-${from}`, `${conn.member(from)?.name || 'They'} took the offer back`)
+        break
+      case 'controller-declined': // they said no to ours
+        if (this.offered.includes(from)) {
+          this.offered = this.offered.filter((x) => x !== from)
+          notes.say(`${conn.member(from)?.name || 'They'} declined your controller.`)
+        }
         break
       case 'cancel': // they stopped asking
         this.requests = this.requests.filter((r) => !(r.conn === conn && r.id === from))
@@ -492,7 +557,10 @@ class Stream {
         this.notice = 'You are live.'
         break
       case 'notice': // something the host should know (no controller driver, say)
-        this.notice = msg.error
+        if (msg.error === 'no-pad-driver') {
+          this.#dropPlayers('controller driver missing')
+          this.ensurePadDriver()
+        } else notes.post(msg.error, { key: 'helper-notice' })
         break
       case 'answer':
         conn?.signal(msg.peer, { kind: 'answer', sdp: msg.sdp, width: msg.width, height: msg.height, fps: msg.fps })

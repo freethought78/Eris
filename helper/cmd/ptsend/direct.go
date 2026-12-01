@@ -372,7 +372,7 @@ func (p *lkPub) sendFrame(track *lksdk.LocalTrack, s media.Sample) error {
 }
 
 // pong is the answer to a player's ping.
-func (p *lkPub) pong(ping []byte) []byte {
+func (p *lkPub) pong(who string, ping []byte) []byte {
 	var in struct {
 		T float64 `json:"t"`
 	}
@@ -381,8 +381,17 @@ func (p *lkPub) pong(ping []byte) []byte {
 	}
 	p.mu.Lock()
 	enc, f := p.encMs, p.fps
+	pl := p.players[who]
 	p.mu.Unlock()
-	b, _ := json.Marshal(map[string]any{"t": in.T, "enc": float64(int(enc*10)) / 10, "fps": f})
+	out := map[string]any{"t": in.T, "enc": float64(int(enc*10)) / 10, "fps": f}
+	if pl != nil {
+		// Their inputs' time here, arriving to the virtual controller (ms).
+		pl.mu.Lock()
+		med, p95, _ := pl.inputTimes()
+		pl.mu.Unlock()
+		out["in"], out["in95"] = med, p95
+	}
+	b, _ := json.Marshal(out)
 	return b
 }
 

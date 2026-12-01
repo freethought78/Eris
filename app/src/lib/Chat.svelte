@@ -21,6 +21,9 @@
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
   import { mediaInfo } from './mediainfo.js'
   import Avatar from './Avatar.svelte'
+  import StreamQuality from './StreamQuality.svelte'
+  import { memberActions } from './memberMenu.js'
+  import MicOff from '@lucide/svelte/icons/mic-off'
   import Table from './Table.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
   import { keepPack } from './packstore.js'
@@ -118,30 +121,65 @@
   let list = $state(null)
   let input = $state(null)
   let picker = $state(null)
-  let stageEl = $state(null)
 
-  // The room's videos: cameras, the share we watch, and our own share's
-  // preview. One can be big (clicked, or the share just watched); the rest
-  // are tiles. The big one's height is dragged and kept on this PC.
-  let playingStage = $derived(stream.playing?.state === 'playing' && String(stream.playing.hostId) === voice.stage?.id)
-  let videos = $derived([
-    // (Not while we play it: the game view shows it, and drawing it twice costs time.)
-    ...(voice.stage && !playingStage ? [{ key: 'share:' + voice.stage.id, kind: 'share', label: `${voice.stage.name}'s ${voice.stage.game ? 'game' : 'screen'}`, track: voice.stage.track }] : []),
-    ...(voice.myShare ? [{ key: 'share:me', kind: 'share', local: true, label: voice.game ? 'Your game (what spectators see)' : 'Your screen (what others see)', track: voice.myShare.track }] : []),
-    ...voice.tiles.map((t) => ({ key: 'cam:' + t.id + (t.local ? ':me' : ''), kind: 'cam', label: t.local ? `${t.name} (You)` : t.name, track: t.track, mirror: t.local })),
-  ])
-  let focus = $state('') // the big one's key; '' = the watched share; 'none' = none
-  let big = $derived(
-    focus === 'none' ? null : videos.find((v) => v.key === focus) || (voice.stage ? videos.find((v) => v.key === 'share:' + voice.stage.id) : null),
+  // The media area (Dev Notes #189, as Discord does): while you're in this
+  // room's call, everyone in it has a tile (their picture, ringed green
+  // while they speak, or their camera), and every share has one beside
+  // them, all the same size: Watch on a share's tile shows it there, and
+  // several can be watched at once. Click a tile to see only it, click
+  // again (or the minimise button) to see them all. The area's height is
+  // dragged and kept on this PC.
+  let playingId = $derived(stream.playing?.state === 'playing' ? String(stream.playing.hostId) : '')
+  const whatOf = (s) => (s.game ? 'game' : s.kind === 'window' ? 'window' : 'screen')
+  let tiles = $derived(
+    voice.isIn(conn, room.id)
+      ? [
+          ...voice.shares.map((s) => ({
+            key: 's:' + s.id, kind: 'share', id: s.id, name: s.name, local: s.local, game: s.game, helper: s.helper, what: whatOf(s),
+            label: s.local ? `Your ${whatOf(s)}` : `${s.name}'s ${whatOf(s)}`,
+            watching: s.local || voice.isWatching(s.id),
+            playingHere: s.id === playingId,
+            // (Not while we play it: the game view shows it, and drawing it twice costs time.)
+            track: s.local ? voice.myShare?.track || null : s.id === playingId ? null : voice.stageOf(s.id)?.track || null,
+          })),
+          ...voice.people.map((p) => {
+            const cam = voice.tiles.find((t) => t.id === p.id)
+            return { key: 'p:' + p.id, kind: 'person', id: p.id, name: p.name, local: p.local, speaking: p.speaking, muted: p.muted, label: p.local ? `${p.name} (You)` : p.name, track: cam?.track || null, mirror: !!cam?.local }
+          }),
+        ]
+      : [],
   )
-  $effect(() => {
-    if (voice.watching) focus = '' // a share just watched becomes the big one
+  // The videos among them (for popping out and Media info).
+  let videos = $derived(tiles.filter((t) => t.track))
+  let focus = $state('') // the tile shown alone ('' = all of them)
+  let focused = $derived(tiles.find((t) => t.key === focus) || null)
+  let shown = $derived(focused ? [focused] : tiles)
+  // The tiles' size: the biggest 16:9 tiles that fit the area, all alike.
+  let gridW = $state(0)
+  let gridH = $state(0)
+  let tileW = $derived.by(() => {
+    const n = shown.length
+    if (!n || !gridW || !gridH) return 0
+    const gap = 8
+    let best = 0
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c)
+      best = Math.max(best, Math.min((gridW - (c - 1) * gap) / c, ((gridH - (r - 1) * gap) / r) * (16 / 9)))
+    }
+    return Math.floor(best)
   })
+  function watchTile(t) {
+    voice.watch(t.id)
+    focus = t.key // a share just watched is shown alone, as Discord does
+  }
   let stageH = $state(Number(localStorage.getItem('eris-stage-height')) || 380)
+  // With only people's pictures (no camera, nothing watched), the area is
+  // shorter, so the chat keeps its room; each height is dragged and kept.
+  let peopleH = $state(Number(localStorage.getItem('eris-people-height')) || 170)
   // The videos above the chat, or in a panel beside it (kept on this PC).
   let side = $state(localStorage.getItem('eris-stage-side') === '1')
   let sideW = $state(Number(localStorage.getItem('eris-stage-width')) || 520)
-  let showMedia = $derived(voice.isIn(conn, room.id) && videos.length > 0)
+  let showMedia = $derived(tiles.length > 0)
   function toggleSide() {
     side = !side
     try {
@@ -165,13 +203,18 @@
 
   function startResize(e) {
     const y0 = e.clientY
-    const h0 = stageH
-    const move = (ev) => (stageH = Math.max(140, Math.min(window.innerHeight * 0.85, h0 + ev.clientY - y0)))
+    const people = !videos.length
+    const h0 = people ? peopleH : stageH
+    const move = (ev) => {
+      const h = Math.max(people ? 100 : 140, Math.min(window.innerHeight * 0.85, h0 + ev.clientY - y0))
+      if (people) peopleH = h
+      else stageH = h
+    }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       try {
-        localStorage.setItem('eris-stage-height', String(Math.round(stageH)))
+        localStorage.setItem(people ? 'eris-people-height' : 'eris-stage-height', String(Math.round(people ? peopleH : stageH)))
       } catch {}
     }
     window.addEventListener('pointermove', move)
@@ -213,10 +256,10 @@
   })
 
   // The watched stream's sound panel (Dev Notes #119), closed by clicking elsewhere.
-  let soundOpen = $state(false)
+  let soundOpen = $state('') // the share whose panel is open
   $effect(() => {
     if (!soundOpen) return
-    const close = () => (soundOpen = false)
+    const close = () => (soundOpen = '')
     window.addEventListener('click', close)
     return () => window.removeEventListener('click', close)
   })
@@ -236,7 +279,9 @@
       prev = r
       // Playing this game: how long your input takes to come back (Dev Notes #176).
       const ps = voice.playStats
-      if (r && ps?.rt && v.track === voice.stage?.track)
+      if (r && ps?.in != null && v.kind === 'share' && v.id === String(stream.playing?.hostId))
+        r.lines.push(['On the host', `${ps.in} ms from your input arriving to the game's controller (95% within ${ps.in95} ms)`])
+      if (r && ps?.rt && v.kind === 'share' && v.id === String(stream.playing?.hostId))
         r.lines.push(['Your input to your screen', `about ${ps.rt} ms: ${ps.ping} ms there and back, ${Math.round(ps.rt - ps.ping - ps.processing)} ms for the host's next frame and encoding, ${Math.round(ps.processing)} ms here (not counting the game and your screen)`])
       if (r) info = { key: v.key, lines: r.lines }
       else info = { key: v.key, lines: [['', 'No figures for this video yet.']] }
@@ -252,11 +297,27 @@
       info = null
     }
   })
-  function videoMenu(e, v) {
-    if (!v.track) return
+  // Right-click a tile: your own share's opens your stream's settings
+  // (Dev Notes #191); a person's is their menu; a video's has Media info.
+  let qualityAt = $state(null) // {x, y, key}: your stream's settings, open
+  function openQuality(e, key = 's:' + conn.you?.id) {
+    e.preventDefault()
+    e.stopPropagation()
+    qualityAt = { x: Math.max(8, Math.min(e.clientX, window.innerWidth - 400)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 260)), key }
+  }
+  $effect(() => {
+    if (!qualityAt) return
+    const close = () => (qualityAt = null)
+    const t = setTimeout(() => window.addEventListener('pointerdown', close))
+    return () => (clearTimeout(t), window.removeEventListener('pointerdown', close))
+  })
+  function tileMenu(e, t) {
+    if (t.kind === 'share' && t.local) return openQuality(e, t.key)
+    const m = conn.member(Number(t.id))
     menu.open(e, [
-      { label: info?.key === v.key ? 'Hide media info' : 'Media info', onclick: () => toggleInfo(v) },
-      { label: 'Pop out', onclick: () => popOut(v) },
+      ...(t.track ? [{ label: info?.key === t.key ? 'Hide media info' : 'Media info', onclick: () => toggleInfo(t) }, { label: 'Pop out', onclick: () => popOut(t) }] : []),
+      t.kind === 'share' && t.watching ? { label: 'Stop watching', onclick: () => voice.unwatch(t.id) } : null,
+      ...(t.kind === 'person' && m ? [t.track ? 'sep' : null, ...memberActions(conn, m)] : []),
     ])
   }
 
@@ -265,13 +326,6 @@
     else el?.requestFullscreen()
   }
 
-  // Members live for Play Together who are in this room's voice (and us).
-  let liveHere = $derived(
-    Object.keys(conn.live)
-      .map(Number)
-      .filter((id) => conn.voice[id] === room.id || id === conn.you?.id)
-      .map((id) => ({ id, name: conn.member(id)?.name || '?' })),
-  )
   let preview = $state(null) // image url shown large
 
   let chat = $derived(conn.chat[room.id])
@@ -814,51 +868,84 @@
   </div>
 {/snippet}
 
+{#snippet tileBar(t)}
+  <div class="stagebar" role="presentation" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+    <span class="tlabel">{t.label}</span>
+    <span class="grow"></span>
+    {#if t.kind === 'share' && !t.local && t.watching}
+      <button title="The stream's sound: volume and evening-out" class:on={soundOpen === t.id} onclick={() => (soundOpen = soundOpen === t.id ? '' : t.id)}>🔊 {Math.round(voice.streamVolume(t.id) * 100)}%</button>
+      <button title="Stop watching" onclick={() => (voice.unwatch(t.id), focus === t.key && (focus = ''))}>Stop watching</button>
+    {/if}
+    {#if t.kind === 'share' && t.local}
+      <button title="Your stream's settings (or right-click your preview)" onclick={(e) => openQuality(e)}>⚙</button>
+      <button onclick={() => (t.game ? voice.stopGame() : voice.toggleShare())}>Stop sharing</button>
+    {/if}
+    {#if t.track}<button title="Pop out into its own window" onclick={() => popOut(t)}>⧉</button>{/if}
+    <!-- Back to all of them, then fullscreen rightmost (Dev Notes #189). -->
+    {#if focused}<button title="Back to everyone" onclick={() => (focus = '')}><Minimize size={15} /></button>{/if}
+    {#if t.track}<button title="Fullscreen (or double-click)" onclick={(e) => full(e.currentTarget.closest('.mtile'))}><Maximize size={15} /></button>{/if}
+  </div>
+  {#if soundOpen === t.id}
+    <div class="streamsound" role="presentation" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      <input type="range" min="0" max="3" step="0.05" value={voice.streamVolume(t.id)} oninput={(e) => voice.setStreamVolume(t.id, Number(e.target.value))} aria-label="Stream volume" title="Up to 300%; a limiter keeps loud moments from crackling" />
+      <label><input type="checkbox" checked={!!voice.streamEven[t.id]} onchange={(e) => voice.setStreamEven(t.id, e.target.checked)} /> Even out (quiet and loud parts closer together)</label>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet media()}
     <div class="media" class:inside={side}>
-      <button class="sidebtn" title={side ? 'Put the videos above the chat' : 'Put the videos beside the chat'} onclick={toggleSide}>{side ? '⬒' : '◨'}</button>
-      {#if big}
-        <div class="stage" style="height: {stageH}px" bind:this={stageEl} ondblclick={() => full(stageEl)} oncontextmenu={(e) => videoMenu(e, big)} role="presentation">
-          {#if big.track}<div class="screen" class:mirror={big.mirror} use:attach={big.track}></div>
-          {:else}<div class="noprev"><button onclick={() => voice.previewOwn(true)}>Show preview</button><span class="muted small">Off to spare your graphics card; others see it either way.</span></div>{/if}
-          {#if info?.key === big.key}{@render infoBox()}{/if}
-          <div class="stagebar">
-            <span>{big.label}</span>
-            <span class="grow"></span>
-            <button title="Fullscreen (or double-click)" onclick={() => full(stageEl)}><Maximize size={15} /></button>
-            <button title="Pop out into its own window" onclick={() => popOut(big)}>⧉</button>
-            {#if big.kind === 'share' && !big.local && voice.stage}
-              <button title="The stream's sound: volume and evening-out" class:on={soundOpen} onclick={(e) => (e.stopPropagation(), (soundOpen = !soundOpen))}>🔊 {Math.round(voice.streamVolume(voice.stage.id) * 100)}%</button>
-              {#if soundOpen}
-                <div class="streamsound" role="presentation" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-                  <input type="range" min="0" max="3" step="0.05" value={voice.streamVolume(voice.stage.id)} oninput={(e) => voice.setStreamVolume(voice.stage.id, Number(e.target.value))} aria-label="Stream volume" title="Up to 300%; a limiter keeps loud moments from crackling" />
-                  <label><input type="checkbox" checked={!!voice.streamEven[voice.stage.id]} onchange={(e) => voice.setStreamEven(voice.stage.id, e.target.checked)} /> Even out (quiet and loud parts closer together)</label>
-                </div>
+      <button class="sidebtn" title={side ? 'Put the media above the chat' : 'Put the media beside the chat'} onclick={toggleSide}>{side ? '⬒' : '◨'}</button>
+      <div class="grid" style={side ? '' : `height: ${videos.length ? stageH : peopleH}px`} bind:clientWidth={gridW} bind:clientHeight={gridH}>
+        {#each shown as t (t.key)}
+          {@const member = conn.member(Number(t.id))}
+          <div class="mtile {t.kind}" class:speaking={t.kind === 'person' && t.speaking} class:solo={!!focused}
+            style={tileW ? `width: ${tileW}px; height: ${Math.floor((tileW * 9) / 16)}px` : ''}
+            role="button" tabindex="0"
+            title={t.track ? (focused ? 'Click to see everyone, double-click for fullscreen' : 'Click to see only this, double-click for fullscreen') : undefined}
+            onclick={() => (t.kind === 'share' && !t.watching ? watchTile(t) : (focus = focused ? '' : t.key))}
+            onkeydown={(e) => e.key === 'Enter' && (focus = focused ? '' : t.key)}
+            ondblclick={(e) => t.track && full(e.currentTarget)}
+            oncontextmenu={(e) => tileMenu(e, t)}>
+            {#if t.track}
+              <div class="screen" class:mirror={t.mirror} use:attach={t.track}></div>
+            {:else if t.kind === 'person'}
+              <div class="who"><span class="ring"><Avatar {conn} member={member || { name: t.name }} size={Math.max(28, Math.min(96, Math.round(tileW * 0.28)))} dot={false} /></span></div>
+            {:else if t.playingHere}
+              <div class="noprev"><span class="muted">You're playing this: it's in the game view.</span></div>
+            {:else if t.local}
+              <div class="noprev"><button onclick={(e) => (e.stopPropagation(), voice.previewOwn(true))}>Show preview</button><span class="muted small">Off to spare your graphics card; others see it either way.</span></div>
+            {:else if t.watching}
+              <div class="noprev"><span class="muted">Connecting to {t.name}'s PC...</span></div>
+            {:else}
+              <div class="noprev offer">
+                <Avatar {conn} member={member || { name: t.name }} size={40} dot={false} />
+                <span><b>{t.name}</b> is sharing their {t.what}</span>
+                <button class="primary" onclick={(e) => (e.stopPropagation(), watchTile(t))}>Watch</button>
+              </div>
+            {/if}
+            {#if info?.key === t.key}{@render infoBox()}{/if}
+            {#if t.kind === 'person'}
+              <span class="tname">{#if t.muted}<MicOff size={12} />{/if}{t.label}</span>
+            {:else}
+              {@render tileBar(t)}
+              {#if t.local && (stream.encoder || stream.settled)}
+                <span class="tinfo" title="What encodes your share, and the settings worked out when the first person started watching (held until nobody watches)">{#if stream.settled}{stream.settled.h}p, {stream.settled.fps} fps, {(stream.settled.kbps / 1000).toFixed(1)} Mbps{stream.settled.line ? ` (line ${(stream.settled.line / 1000).toFixed(0)} Mbps)` : ''} · {/if}{#if stream.encoder}{stream.encoder.gpu ? `${encName(stream.encoder.name)} (graphics card)` : `the processor (${stream.encoder.name})`}{/if}</span>
               {/if}
             {/if}
-            {#if big.kind === 'share' && !big.local}<button onclick={() => voice.unwatch()}>Stop watching</button>{/if}
-            <button title="Back to small" onclick={() => (focus = 'none')}><Minimize size={15} /></button>
-          </div>
-        </div>
-        <div class="resize" title="Drag to resize" onpointerdown={startResize} role="separator" aria-orientation="horizontal"></div>
-      {/if}
-      <div class="tiles">
-        {#each videos.filter((v) => v.key !== big?.key) as v (v.key)}
-          <div class="tile" class:share={v.kind === 'share'} oncontextmenu={(e) => videoMenu(e, v)} role="presentation">
-            {#if v.track}
-              <button class="pick" title="Click to enlarge, double-click for fullscreen" onclick={() => (focus = v.key)} ondblclick={(e) => full(e.currentTarget.parentElement)}>
-                <div class="video" class:mirror={v.mirror} use:attach={v.track}></div>
-              </button>
-            {:else}
-              <div class="noprev"><button onclick={() => voice.previewOwn(true)}>Show preview</button></div>
-            {/if}
-            {#if info?.key === v.key}{@render infoBox()}{/if}
-            <span class="tname">{v.label}</span>
-            <button class="tfull" title="Fullscreen" onclick={(e) => full(e.currentTarget.parentElement)}><Maximize size={13} /></button>
-            <button class="tfull tpop" title="Pop out into its own window" onclick={() => popOut(v)}>⧉</button>
           </div>
         {/each}
       </div>
+      {#if !side}<div class="resize" title="Drag to resize" onpointerdown={startResize} role="separator" aria-orientation="horizontal"></div>{/if}
+      {#if qualityAt}
+        <div class="qpop" style="left: {qualityAt.x}px; top: {qualityAt.y}px" role="dialog" tabindex="-1" aria-label="Your stream's settings" onpointerdown={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && (qualityAt = null)}>
+          <div class="qhead"><b>Your stream</b><span class="grow"></span><button class="x" title="Close" onclick={() => (qualityAt = null)}>×</button></div>
+          <StreamQuality compact />
+          <div class="qacts">
+            {#if videos.some((v) => v.key === qualityAt.key)}<button onclick={() => (toggleInfo(videos.find((v) => v.key === qualityAt.key)), (qualityAt = null))}>{info?.key === qualityAt.key ? 'Hide media info' : 'Media info'}</button>{/if}
+          </div>
+        </div>
+      {/if}
     </div>
 {/snippet}
 
@@ -882,7 +969,6 @@
       <button class="hbtn" class:on={finder?.kind === 'pins'} onclick={() => openFinder('pins')} title="Pinned messages">📌</button>
       <button class="hbtn" class:on={finder?.kind === 'search'} onclick={() => openFinder('search')} title="Search messages">🔍</button>
     {/if}
-    <!-- Join voice is beside the room's name in the list (Dev Notes #170). -->
   </header>
   {#if finder}
     <div class="finder" role="dialog" aria-label={finder.kind === 'pins' ? 'Pinned messages' : 'Search'}>
@@ -911,57 +997,6 @@
   {/if}
   <div class="body">
   <div class="main">
-  {#if voice.isIn(conn, room.id) && (voice.shares.length || liveHere.length)}
-    <div class="cards">
-      {#each voice.shares as s (s.id)}
-        <div class="card">
-          {#if s.game}
-            <span>🎮 <b>{s.local ? 'You are' : `${s.name} is`}</b> sharing {s.local ? 'your' : 'their'} game {#if s.local}<span class="muted">for anyone who wants to watch</span>{/if}</span>
-          {:else}
-            <span>📺 <b>{s.local ? 'You are' : `${s.name} is`}</b> sharing {s.kind === 'window' ? 'a window' : s.local ? 'your screen' : 'their screen'}</span>
-          {/if}
-          {#if s.local && stream.encoder}
-            <span class="encoder" class:soft={!stream.encoder.gpu} title="What encodes your share's picture">{stream.encoder.gpu ? `encoded with ${encName(stream.encoder.name)} (graphics card)` : `encoded on the processor (${stream.encoder.name}): no graphics card encoder worked`}</span>
-          {/if}
-          {#if s.local && stream.settled}
-            <span class="encoder" title="Worked out when the first person started watching, from their PC, yours and a line test; held until nobody watches">{stream.settled.h}p, {stream.settled.fps} fps, {(stream.settled.kbps / 1000).toFixed(1)} Mbps{stream.settled.line ? ` (line ${(stream.settled.line / 1000).toFixed(0)} Mbps)` : ''}</span>
-          {/if}
-          {#if s.local && s.game}
-            <button onclick={() => voice.stopGame()} title="Stop showing your game in the call (Play Together goes on)">Stop sharing</button>
-          {:else if s.local}
-            <button onclick={() => voice.toggleShare()}>Stop sharing</button>
-          {:else if voice.watching === s.id}
-            <button onclick={() => voice.unwatch()}>Stop watching</button>
-          {:else}
-            <button class="primary" onclick={() => voice.watch(s.id)}>Watch</button>
-          {/if}
-        </div>
-      {/each}
-      {#each (isBrowser ? [] : liveHere) as m (m.id)}
-        <div class="card">
-          <span>🎮 <b>{m.id === conn.you?.id ? 'You are' : `${m.name} is`}</b> live for Play Together <span class="muted">{conn.live[m.id]?.title || ''}</span></span>
-          {#if m.id === conn.you?.id}
-            <button onclick={() => stream.stopLive()}>Stop</button>
-          {:else if stream.playing?.hostId === m.id && stream.playing.state === 'asking'}
-            <span class="muted small">Waiting for {m.name} to let you in...</span>
-            <button onclick={() => stream.leave()}>Cancel</button>
-          {:else if stream.playing?.hostId === m.id}
-            <button onclick={() => stream.leave()}>Leave</button>
-          {:else}
-            <button class="primary" onclick={() => stream.join(conn, m.id)} title="Asks {m.name} to let you play: their game opens on your screen and your controller plays">Ask to play</button>
-          {/if}
-        </div>
-        {#if m.id === conn.you?.id && stream.players.length}
-          <div class="card players">
-            {#each stream.players as p, i (p.id)}
-              <span class="player">🎮 <b>{p.name}</b> <span class="muted small">player {i + 2}</span>
-                <button onclick={() => stream.takeBack(p.id)} title="Unplugs their controller and closes their game window">Take controller back</button></span>
-            {/each}
-          </div>
-        {/if}
-      {/each}
-    </div>
-  {/if}
   {#if !side && showMedia}{@render media()}{/if}
 
   {#if !room.access}
@@ -1126,6 +1161,8 @@
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
         {#if conn.canIn('send', room)}<button class="emojibtn icon" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false })}><Vote size={19} /></button>{/if}
+        <!-- Join voice sits just left of Send, shaped like it (Dev Notes #186). -->
+        {#if conn.voiceOn && room.access && !voice.isIn(conn, room.id)}<button class="primary" title={dm ? 'Call them' : "Join this room's voice"} onclick={() => voice.join(conn, room.id)}>{dm ? 'Call' : 'Join voice'}</button>{/if}
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
@@ -1149,17 +1186,10 @@
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
   .tablebtn { padding: 4px 12px; font-size: 13px; }
-  .encoder { font-size: 12px; color: var(--muted); }
-  .encoder.soft { color: var(--warn); }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .tablebtn.on { border-color: var(--focus); }
   .hbtn { padding: 4px 8px; font-size: 13px; }
   .hbtn.on { border-color: var(--focus); }
-  .cards { display: grid; gap: 6px; padding: 10px 18px 0; }
-  .card { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
-  .card button { padding: 4px 12px; font-size: 13px; }
-  .card.players { justify-content: flex-start; flex-wrap: wrap; gap: 14px; }
-  .player { display: inline-flex; align-items: center; gap: 6px; }
   .media { padding: 10px 18px 0; display: grid; gap: 6px; position: relative; }
   .media.inside { padding: 10px 12px; }
   .sidebtn { position: absolute; top: 14px; right: 22px; z-index: 2; padding: 1px 6px; font-size: 13px; background: rgba(0, 0, 0, 0.55); border: none; opacity: 0.7; }
@@ -1169,34 +1199,44 @@
   .main { flex: 1 1 0; display: flex; flex-direction: column; min-width: 300px; }
   /* Its dragged width, but it gives way before the chat gets narrow. */
   .sidepane { flex: 0 1 auto; min-width: 240px; overflow-y: auto; border-left: 1px solid var(--border); }
-  .sidepane .tiles { flex-wrap: wrap; }
   .resize-x { width: 6px; margin-right: -6px; cursor: ew-resize; flex: none; z-index: 1; }
   .resize-x:hover { background: var(--surface-2); }
-  .stage { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; min-height: 140px; }
-  /* The whole picture always shows, with bars where its shape differs from
-     the space (Discord-style): the video fills the area exactly and fits
-     the picture inside it. (As a grid item it took the picture's own
-     height and the bottom got cut off.) */
-  .stage .screen { flex: 1; min-height: 0; position: relative; }
-  .stage .screen :global(video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-  .stage:fullscreen { height: 100vh !important; }
-  .stagebar { display: flex; gap: 6px; align-items: center; padding: 4px 8px; background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 13px; }
-  .stagebar button { padding: 3px 8px; font-size: 12px; display: inline-grid; place-items: center; }
+  /* The media area (Dev Notes #189): equal 16:9 tiles, as big as fit. */
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; align-content: center; justify-content: center; min-height: 100px; overflow: hidden; }
+  .inside .grid { flex: 1; min-height: 240px; height: calc(100vh - 160px); }
+  .mtile { position: relative; flex: none; width: 320px; aspect-ratio: 16 / 9; background: var(--surface); border-radius: 8px; overflow: hidden; cursor: pointer; outline: none; }
+  .mtile.share { background: #000; }
+  .mtile:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+  /* Speaking (as Discord does): a green ring round the tile and their picture. */
+  .mtile.person::after { content: ''; position: absolute; inset: 0; border-radius: 8px; pointer-events: none; transition: box-shadow 0.08s; }
+  .mtile.speaking::after { box-shadow: inset 0 0 0 2px var(--good); }
+  .mtile .ring { display: inline-flex; border-radius: 50%; transition: box-shadow 0.08s; }
+  .mtile.speaking .ring { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--good); }
+  .mtile .who { position: absolute; inset: 0; display: grid; place-items: center; }
+  .mtile .screen { position: absolute; inset: 0; }
+  /* The whole picture always shows, with bars where its shape differs. */
+  .mtile .screen :global(video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .mtile.person .screen :global(video) { object-fit: cover; }
+  .mtile:fullscreen { width: 100vw !important; height: 100vh !important; border-radius: 0; }
+  .mtile:fullscreen .screen :global(video) { object-fit: contain; }
+  .mirror :global(video) { transform: scaleX(-1); }
+  .tname { position: absolute; left: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 12px; pointer-events: none; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stagebar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; align-items: center; padding: 4px 6px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); color: #fff; font-size: 12px; opacity: 0; transition: opacity 0.12s; cursor: default; }
+  .mtile:hover .stagebar, .mtile:focus-within .stagebar, .mtile.solo .stagebar { opacity: 1; }
+  .tlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .stagebar button { padding: 3px 8px; font-size: 12px; display: inline-grid; place-items: center; background: rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.15); color: #fff; }
+  .tinfo { position: absolute; left: 6px; top: 6px; background: rgba(0, 0, 0, 0.6); color: #ddd; padding: 1px 6px; border-radius: 4px; font-size: 11px; pointer-events: none; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .noprev.offer { cursor: pointer; background: var(--surface); }
+  .noprev.offer span { font-size: 13px; text-align: center; padding: 0 8px; }
   .resize { height: 8px; margin: -3px 0; cursor: ns-resize; border-radius: 4px; background: linear-gradient(var(--border), var(--border)) center / 40px 3px no-repeat; }
   .resize:hover { background-color: var(--surface-2); }
-  .mirror :global(video) { transform: scaleX(-1); }
-  .tiles { display: flex; gap: 8px; overflow-x: auto; }
-  .tile { position: relative; width: 220px; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); overflow: hidden; flex: none; }
-  .tile.share { outline: 1px solid var(--border); }
-  .tile .pick { position: absolute; inset: 0; padding: 0; border: none; background: none; cursor: zoom-in; }
-  .tile .video { width: 100%; height: 100%; position: relative; }
-  .tile :global(video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tile.share :global(video) { object-fit: contain; }
-  .tile:fullscreen :global(video) { object-fit: contain; }
-  .tname { position: absolute; left: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.6); padding: 1px 6px; border-radius: 4px; font-size: 12px; pointer-events: none; }
-  .tfull { position: absolute; right: 4px; top: 4px; padding: 3px; display: none; place-items: center; background: rgba(0, 0, 0, 0.6); border: none; }
-  .tile:hover .tfull { display: grid; }
-  .tpop { right: 32px !important; font-size: 13px; line-height: 1; }
+  /* Your stream's settings, on a right-click of your preview (Dev Notes #191). */
+  .qpop { position: fixed; z-index: 20; display: grid; gap: 10px; width: 390px; max-width: calc(100vw - 16px); padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); cursor: default; }
+  .qhead { display: flex; align-items: center; }
+  .qhead .x { background: none; border: none; padding: 0 6px; }
+  .qacts { display: flex; gap: 8px; }
+  .qacts:empty { display: none; }
+  .qacts button { padding: 3px 10px; font-size: 12px; }
   header .topic { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; border-left: 1px solid var(--border); padding-left: 8px; }
   header .topic a { color: var(--focus); }
   header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
@@ -1283,6 +1323,7 @@
   .edit { width: 100%; min-height: 60px; max-height: 60vh; field-sizing: content; resize: vertical; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
   .pic { display: block; padding: 0; margin: 4px 0; background: none; border: none; }
   .pic img { max-width: min(420px, 100%); max-height: 320px; border-radius: var(--radius); display: block; }
+  .pic:hover img { outline: 2px solid var(--border); outline-offset: 2px; }
   .file { display: inline-flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin: 4px 0; max-width: 420px; }
   .file .icon { font-size: 22px; }
   .file.media { display: grid; gap: 6px; max-width: min(440px, 100%); min-width: 0; }
@@ -1305,6 +1346,7 @@
   .dropzone { position: absolute; inset: 0; background: rgba(15, 52, 96, 0.85); display: grid; place-items: center; font-size: 18px; border: 2px dashed var(--muted); pointer-events: none; }
   .lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: grid; place-items: center; border: none; border-radius: 0; z-index: 10; }
   .lightbox img { max-width: 92vw; max-height: 92vh; }
+  .lightbox:hover { box-shadow: none; }
   .noprev { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; }
   .info { position: absolute; top: 8px; left: 8px; z-index: 3; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 6px; line-height: 1.5; pointer-events: auto; cursor: pointer; }
   .info .k { color: #aaa; display: inline-block; min-width: 96px; }

@@ -113,6 +113,43 @@ ipcMain.handle('push-to-talk', (_e, code) => pushToTalk(typeof code === 'string'
 // Link previews: this app reads them itself, never a server (preview.js).
 ipcMain.handle('link-preview', (_e, url) => linkPreview.preview(url))
 
+// The controller driver (Windows, Dev Notes #190): games see a controller
+// only through a driver, so Eris ships ViGEmBus's own signed installer and
+// runs it once, when a host first shares a controller (Windows asks for
+// permission). Linux needs nothing (uinput).
+function padDriverInstalled() {
+  if (process.platform !== 'win32') return true
+  try {
+    execFileSync('sc.exe', ['query', 'ViGEmBus'], { stdio: 'ignore', windowsHide: true })
+    return true
+  } catch {
+    return false
+  }
+}
+ipcMain.handle('pad-driver', () => ({ needed: process.platform === 'win32', installed: padDriverInstalled() }))
+ipcMain.handle('pad-driver-install', async () => {
+  if (padDriverInstalled()) return { ok: true }
+  const exe = helperExe('ViGEmBus-setup').replace(/\.exe\.exe$/, '.exe')
+  if (!fs.existsSync(exe)) return { ok: false, error: `the driver's installer isn't in this copy of Eris (${exe})` }
+  // Elevated (Windows asks), quiet, no restart; waits for it to finish.
+  const ps = `$p = Start-Process -FilePath '${exe.replace(/'/g, "''")}' -ArgumentList '/exenoui','/qn','/norestart' -Verb RunAs -Wait -PassThru; exit $p.ExitCode`
+  const code = await new Promise((res) => {
+    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true })
+    c.on('exit', (n) => res(n ?? -1))
+    c.on('error', () => res(-1))
+  })
+  const ok = padDriverInstalled()
+  console.info(`controller driver: installer exited ${code}; ${ok ? 'installed' : 'not installed'}`)
+  return ok ? { ok: true } : { ok: false, error: code === 1 || code === -1 ? 'Windows was asked for permission and it was refused, or the installer could not start' : `the installer stopped with code ${code}` }
+})
+
+// This PC's screen (Dev Notes: the up-front stream settings): its real size
+// in pixels and refresh, whatever the window's zoom.
+ipcMain.handle('screen-specs', () => {
+  const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()
+  return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency || 0) }
+})
+
 function startHelper(role, opts) {
   stopHelper(role)
   const name = role === 'host' ? 'ptsend' : 'ptrecv'
