@@ -1,6 +1,6 @@
 <script>
   // A link's preview under its message: the site, the page's title, a few
-  // words about it and its picture, read by the server (server/preview.go).
+  // words about it and its picture, read by this app itself (conn.preview).
   let { conn, url } = $props()
   let p = $state(null)
   $effect(() => {

@@ -1,8 +1,11 @@
 package main
 
-// Link previews (DESIGN.md 15): the server reads a linked page's title,
-// description and picture, so members' own addresses never reach the site.
-// It never reads anything on the host's own network (loopback, private and
+// Link previews (DESIGN.md 15, 15.3): a linked page's title, description
+// and picture. Each member's own app reads them, never the server they're
+// on: the desktop app in its main process (app/main/preview.js, the same
+// rules), the browser client through its own local server (this file,
+// served only with -browser-dir, on 127.0.0.1, for that PC's page).
+// It never reads anything on the PC's own network (loopback, private and
 // link-local addresses are refused at connect time, after DNS, so a name
 // can't point it there), reads at most 512 KB of a page and 3 MB of a
 // picture, and keeps what it found in memory for a few hours.
@@ -327,12 +330,10 @@ func (pv *previews) keepImage(resp *http.Response, ct string) (string, bool) {
 	return key, true
 }
 
-func previewRoutes(mux *http.ServeMux, store *Store, pv *previews) {
+// previewRoutes: only for the browser client's own local server (main.go),
+// which only its own page can use (browser.go checks the origin).
+func previewRoutes(mux *http.ServeMux, pv *previews) {
 	mux.HandleFunc("GET /api/preview", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := authed(store, r); !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
-			return
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		p, ok := pv.get(ctx, r.URL.Query().Get("u"))
@@ -342,8 +343,7 @@ func previewRoutes(mux *http.ServeMux, store *Store, pv *previews) {
 		}
 		writeJSON(w, http.StatusOK, p)
 	})
-	// Pictures by their random key (an <img> can't send a token; the key is
-	// only ever given to members, in a preview).
+	// Pictures by their random key.
 	mux.HandleFunc("GET /api/preview/img/{key}", func(w http.ResponseWriter, r *http.Request) {
 		pv.mu.Lock()
 		im := pv.images[r.PathValue("key")]

@@ -6,6 +6,13 @@ import { browserBase, isBrowser, platform } from './platform.js'
 // suggests updating the app first ("outdated"); the user can connect anyway.
 import { newer } from './version.js'
 
+// Link previews, asked once per link for every server.
+const previews = new Map()
+function linkPreview(url) {
+  if (!previews.has(url)) previews.set(url, Promise.resolve(platform.preview?.(url)).then((p) => (p?.url ? p : null)).catch(() => null))
+  return previews.get(url)
+}
+
 // Electron pins the certificate in its main process. The browser uses the
 // same-origin gateway, with the fingerprint bound to this server entry.
 export function httpBase(entry) {
@@ -235,20 +242,10 @@ export class Conn {
     return []
   }
 
-  // A link's preview, which the server reads (server/preview.go): null for
-  // none. Asked once per link.
-  #previews = new Map()
+  // A link's preview: null for none. This app reads it itself, never the
+  // server (app/main/preview.js; the browser client: its own local server).
   preview(url) {
-    if (!this.#previews.has(url)) {
-      this.#previews.set(
-        url,
-        platform
-          .api({ method: 'GET', url: `${httpBase(this.entry)}/api/preview?u=${encodeURIComponent(url)}`, token: this.entry.token })
-          .then((r) => (r.status === 200 && r.json?.url ? { ...r.json, image: r.json.image ? httpBase(this.entry) + r.json.image : '' } : null))
-          .catch(() => null),
-      )
-    }
-    return this.#previews.get(url)
+    return linkPreview(url)
   }
 
   // Polls (server/polls.go).

@@ -93,6 +93,10 @@ func main() {
 	mux := routes(store, hub)
 	if !browserMode {
 		adminRoutes(mux, store, hub, ctl)
+	} else {
+		// Link previews come from each member's own app, never the host
+		// (preview.go): here, the browser client's own server on its PC.
+		previewRoutes(mux, newPreviews())
 	}
 	iconRoutes(mux, store, hub, ctl)
 	diagRoutes(mux, store, ctl)
@@ -296,7 +300,6 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 	chatRoutes(mux, store, hub)
 	findRoutes(mux, store)
 	profileRoutes(mux, store, hub)
-	previewRoutes(mux, store, newPreviews())
 	memberRoutes(mux, store, hub)
 	emojiRoutes(mux, store, hub)
 	mux.HandleFunc("GET /api/info", infoHandler(store))

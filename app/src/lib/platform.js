@@ -73,4 +73,11 @@ export const platform = window.eris ?? {
     link.click()
   },
   focusWindow: () => window.focus(),
+  // Link previews from this PC's own local server (server/preview.go),
+  // never the server the link was posted on.
+  preview: async (url) => {
+    const r = await request({ method: 'GET', url: `${location.origin}/api/preview?u=${encodeURIComponent(url)}` })
+    if (r.status !== 200 || !r.json?.url) return null
+    return { ...r.json, image: r.json.image ? location.origin + r.json.image : '' }
+  },
 }

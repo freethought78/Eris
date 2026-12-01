@@ -156,9 +156,10 @@ link, and you join as a new member.
   server's emoji and **Keep it**, or **+ Add** a picture; using one on a server that hasn't
   got it adds it there.
 - **YouTube links** show the video's picture; click ▶ to play it right in the chat. Other
-  links show a **preview** (the page's title, a few words and its picture). The server
-  reads the page, so the site never sees your address; put a link in `<angle brackets>`
-  for no preview, or switch previews off in Settings, Appearance.
+  links show a **preview** (the page's title, a few words and its picture). Your own app
+  reads the page, as when you open the link (the site sees your address, never the
+  server's host); put a link in `<angle brackets>` for no preview, or switch previews off
+  in Settings, Appearance.
 - **Polls:** 📊 beside the message box: a question, 2 to 10 answers, one choice or several.
   Click an answer to vote (again to take it back); hover a bar to see who chose it. Whoever
   made it (or someone who manages messages) can **End poll**.

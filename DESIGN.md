@@ -918,10 +918,11 @@ a licence-checked homebrew shelf (a link to itch.io for now).
   GET /api/rooms/{id}/pins; "pin" over the connection), goto.js (message links
   eris://host:port/m/room/message#fingerprint, older messages load until it's there).
 - Per-room notifications: conn.levels, kept on each PC (all, mentions, none).
-- Link previews: server/preview.go: the server fetches, refusing loopback, private,
-  link-local and shared (CGNAT) addresses at connect time; 512 KB of a page, 3 MB of a
-  picture (no SVG), kept in memory 6 hours (64 MB of pictures); pictures served at
-  /api/preview/img/{random key}. LinkPreview.svelte; up to two a message.
+- Link previews: first fetched by the server (server/preview.go); since 15.3 each app
+  fetches its own (app/main/preview.js; the browser client: its own local server). The
+  rules: refusing loopback, private, link-local and shared (CGNAT) addresses at connect
+  time; 512 KB of a page, 3 MB of a picture (no SVG), kept 6 hours.
+  LinkPreview.svelte; up to two a message.
 - Polls: server/polls.go (polls, poll_votes; "poll-vote", "poll-end"), PollCard.svelte.
 - Profiles: server/profile.go (members.profile JSON, members.banner, roles.icon; "profile",
   POST /api/banner), ProfileDialog.svelte; conn.nameStyle, conn.roleIcon.
@@ -967,5 +968,20 @@ a licence-checked homebrew shelf (a link to itch.io for now).
   safe while the owner streams. `app/test-voice-outside.sh` no longer refuses while a
   stream runs (it only joins calls, on its own ports).
 - **Not done:** a key outside the browser client's tab (a web page can't see keys while
-  it isn't focused); the browser relay still blocks search, the pinned list, link
-  previews, banners and game packs from internet servers (`remoteRequestKind`).
+  it isn't focused).
+
+### 15.3 Link previews from each app; the browser relay (2026-12-01)
+
+- **Previews are no longer the host's job** (the owner's decision): each member's app
+  reads its own, as when they open the link. The desktop app in its main process
+  (`app/main/preview.js`, IPC `link-preview`): Node's HTTP with a DNS lookup that keeps
+  only public addresses, IP literals checked too, every redirect (up to 4) checked again;
+  512 KB of a page (gzip, deflate, Brotli), 3 MB of a picture, 10 s; the picture comes
+  back as a `data:` URL; kept 6 hours. The browser client asks its own local server
+  (`-browser-dir`), which serves `/api/preview` without a token to its own page only
+  (browser.go checks the origin). A normal server has no `/api/preview` any more (apps
+  before this get no previews from it).
+- **The browser relay** (`remoteRequestKind`) now lets through what 0.9.0's chat needs
+  from internet servers: search, a room's pinned messages, banners, and game packs (list,
+  read, add, remove, their pictures, a table's pack). Tested with a real server behind
+  TLS: search with its words, and the pinned list, through the relay.

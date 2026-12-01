@@ -63,3 +63,24 @@ func TestPreview(t *testing.T) {
 		t.Fatal("a file link got a preview")
 	}
 }
+
+// A host never fetches previews for its members (each app reads its own):
+// a normal server has no /api/preview.
+func TestHostServesNoPreviews(t *testing.T) {
+	store, _, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(routes(store, newHub(store)))
+	defer srv.Close()
+	for _, path := range []string{"/api/preview?u=https://example.com/", "/api/preview/img/0123"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s on a host: %d, want 404", path, resp.StatusCode)
+		}
+	}
+}

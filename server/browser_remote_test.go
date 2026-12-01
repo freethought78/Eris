@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -99,5 +103,85 @@ func TestRemoteRelaysDiagnostics(t *testing.T) {
 	}
 	if k := remoteRequestKind("GET", "/api/admin/diag"); k != "" {
 		t.Fatalf("GET /api/admin/diag must stay blocked, got %q", k)
+	}
+}
+
+// What 0.9.0's chat needs from internet servers passes the relay: search,
+// pinned messages, banners and game packs (they were blocked).
+func TestRemoteRelaysChatExtras(t *testing.T) {
+	for _, c := range []struct{ method, route, want string }{
+		{"GET", "/api/search", "api"},
+		{"GET", "/api/rooms/3/pins", "api"},
+		{"POST", "/api/banner", "api"},
+		{"GET", "/api/banner/7", "media"},
+		{"GET", "/api/packs", "api"},
+		{"POST", "/api/packs", "api"},
+		{"GET", "/api/packs/abc", "api"},
+		{"DELETE", "/api/packs/abc", "api"},
+		{"GET", "/api/packpics/0123abcd", "media"},
+		{"POST", "/api/rooms/3/table/pack", "api"},
+		{"GET", "/api/preview", ""}, // previews: each client fetches its own
+		{"POST", "/api/rooms/3/pins", ""},
+		{"GET", "/api/admin/status", ""},
+	} {
+		if k := remoteRequestKind(c.method, c.route); k != c.want {
+			t.Errorf("%s %s through the relay: %q, want %q", c.method, c.route, k, c.want)
+		}
+	}
+}
+
+// Search and the pinned list from an internet server, through the browser
+// client's relay, as the page asks for them (with the search words).
+func TestBrowserRemoteSearchAndPins(t *testing.T) {
+	store, _, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewTLSServer(routes(store, newHub(store)))
+	defer upstream.Close()
+	body, _ := json.Marshal(map[string]any{"name": "Billy", "owner_code": store.Settings().OwnerCode})
+	resp, err := upstream.Client().Post(upstream.URL+"/api/join", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var joined map[string]any
+	json.NewDecoder(resp.Body).Decode(&joined)
+	resp.Body.Close()
+	token, _ := joined["token"].(string)
+	if resp.StatusCode != 200 || token == "" {
+		t.Fatalf("join: %d %v", resp.StatusCode, joined)
+	}
+	m, _ := store.ByToken(token)
+	rooms, _ := store.Rooms(m)
+	msg, err := store.AddMessage(m, rooms[0].ID, "the left ear only", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Pin(m, msg.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	const host = "friend.example"
+	const address = host + ":7300"
+	pin := sha256.Sum256(upstream.Certificate().Raw)
+	gateway := &browserRemote{}
+	gateway.transport(address, host, pin).DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
+	}
+	get := func(route string) (int, string) {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:17300/remote/"+address+"/"+base64.RawURLEncoding.EncodeToString(pin[:])+route, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		gateway.ServeHTTP(res, req)
+		return res.Code, res.Body.String()
+	}
+	if code, body := get("/api/search?q=" + url.QueryEscape("left ear")); code != 200 || !strings.Contains(body, "the left ear only") {
+		t.Fatalf("search through the relay: %d %s", code, body)
+	}
+	if code, body := get("/api/search?q=nothing-like-it"); code != 200 || strings.Contains(body, "left ear") {
+		t.Fatalf("the search words didn't reach the server: %d %s", code, body)
+	}
+	if code, body := get(fmt.Sprintf("/api/rooms/%d/pins", rooms[0].ID)); code != 200 || !strings.Contains(body, "the left ear only") {
+		t.Fatalf("pins through the relay: %d %s", code, body)
 	}
 }

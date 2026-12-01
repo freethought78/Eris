@@ -24,8 +24,9 @@ var (
 	errRemotePin   = errors.New("The server certificate does not match the join link. Ask its owner for the current link.")
 	errRemoteIP    = errors.New("Browser join links must point to a public internet address.")
 	remoteHostname = regexp.MustCompile(`^[a-zA-Z0-9.-]+$`)
-	remoteMedia    = regexp.MustCompile(`^/api/(icon|(?:files|avatar|emoji)/[^/]+)$`)
-	remoteRoom     = regexp.MustCompile(`^/api/rooms/[0-9]+/(messages|voice)$`)
+	remoteMedia    = regexp.MustCompile(`^/api/(icon|(?:files|avatar|emoji|banner|packpics)/[^/]+)$`)
+	remoteRoom     = regexp.MustCompile(`^/api/rooms/[0-9]+/(messages|voice|pins|table/pack)$`)
+	remotePack     = regexp.MustCompile(`^/api/packs/[^/]+$`)
 )
 
 type browserRemote struct {
@@ -104,15 +105,19 @@ func remoteRequestKind(method, route string) string {
 	case "GET /api/ws", "GET /rtc", "GET /rtc/v1":
 		return "signal"
 	case "GET /api/info", "GET /api/tests", "POST /api/join", "POST /api/diag",
-		"POST /api/files", "POST /api/avatar", "POST /api/emoji",
+		"POST /api/files", "POST /api/avatar", "POST /api/emoji", "POST /api/banner",
+		"GET /api/search", "GET /api/packs", "POST /api/packs",
 		"GET /rtc/validate", "GET /rtc/v1/validate":
 		return "api"
 	}
 	if (method == http.MethodGet || method == http.MethodHead) && remoteMedia.MatchString(route) {
 		return "media"
 	}
-	if remoteRoom.MatchString(route) && (method == http.MethodGet && strings.HasSuffix(route, "/messages") ||
-		method == http.MethodPost && strings.HasSuffix(route, "/voice")) {
+	if remoteRoom.MatchString(route) && (method == http.MethodGet && (strings.HasSuffix(route, "/messages") || strings.HasSuffix(route, "/pins")) ||
+		method == http.MethodPost && (strings.HasSuffix(route, "/voice") || strings.HasSuffix(route, "/table/pack"))) {
+		return "api"
+	}
+	if remotePack.MatchString(route) && (method == http.MethodGet || method == http.MethodDelete) {
 		return "api"
 	}
 	return ""

@@ -452,6 +452,12 @@
         wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); str(36, 'data'); wav.setUint32(40, 16000, true)
         const w = await c.upload(new File([wav.buffer], `${a.join.name}.wav`, { type: 'audio/wav' }))
         c.sendMessage(r.id, a.say, [f.id, p.id, w.id])
+        if (a.previewCheck) {
+          // The link in it gets a preview this app read itself.
+          await until(() => document.querySelector('.lp .title'))
+          const lp = document.querySelector('.lp')
+          console.info(`auto test: link preview "${lp.querySelector('.title')?.textContent}" from ${lp.querySelector('.site')?.textContent}`)
+        }
       }
       if (a.expect) {
         await until(() => c.chat[r.id]?.messages.some((m) => m.text === a.expect && m.files.length === 3))

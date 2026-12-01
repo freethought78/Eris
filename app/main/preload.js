@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('eris', {
   voiceState: (s) => ipcRenderer.invoke('voice-state', s),
   appSettings: (change) => ipcRenderer.invoke('app-settings', change),
   pushToTalk: (code) => ipcRenderer.invoke('push-to-talk', code),
+  preview: (url) => ipcRenderer.invoke('link-preview', url),
   padReader: (on) => ipcRenderer.invoke('pad-reader', on),
   onPadState: (fn) => {
     const h = (_e, line) => fn(line)

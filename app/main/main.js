@@ -13,6 +13,7 @@ const linuxInstall = require('./linux-install')
 const contextMenu = require('./contextmenu')
 const windowState = require('./windowstate')
 const trayIcon = require('./tray')
+const linkPreview = require('./preview')
 
 // `Eris --server` only starts this PC's server in its own window (host.js)
 // and exits: for a desktop shortcut that starts the server without the app.
@@ -108,6 +109,9 @@ function pushToTalk(code) {
   })
 }
 ipcMain.handle('push-to-talk', (_e, code) => pushToTalk(typeof code === 'string' ? code : ''))
+
+// Link previews: this app reads them itself, never a server (preview.js).
+ipcMain.handle('link-preview', (_e, url) => linkPreview.preview(url))
 
 function startHelper(role, opts) {
   stopHelper(role)
