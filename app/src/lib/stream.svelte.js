@@ -94,6 +94,7 @@ class Stream {
   controllers = $state(false)
   #title = '' // what we stream, for the live card
   encoder = $state(null) // our helper's encoder: {name, gpu}
+  settled = $state(null) // our share's settings, worked out up front: {w, h, fps, kbps, line}
 
   #shareWait = null // {resolve, reject} until the share's helper is ready
   #playSamples = [] // the call's picture as it arrived, while playing through the call
@@ -149,6 +150,7 @@ class Stream {
   stopLive() {
     if (!this.hosting) return
     this.encoder = null
+    this.settled = null
     this.#dropPlayers('stopped streaming')
     platform.stopHelper('host')
     this.hosting = false
@@ -207,6 +209,7 @@ class Stream {
   stopShare() {
     if (!this.sharingScreen) return
     this.encoder = null
+    this.settled = null
     this.#dropPlayers('stopped sharing')
     this.sharingScreen = false
     this.#shareWait?.reject(new Error('stopped'))
@@ -374,7 +377,7 @@ class Stream {
         }
         break
       case 'watch-offer': // someone in our call wants to watch our share (peer to peer)
-        if (conn === voice.conn) voice.shareOffer(from, data.sdp)
+        if (conn === voice.conn) voice.shareOffer(from, data.sdp, data.specs)
         else conn.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
         break
       case 'watch-answer': // the sharer answered our watch offer
@@ -445,6 +448,12 @@ class Stream {
     if (msg.type === 'encoder') {
       this.encoder = { name: msg.name, gpu: !!msg.on }
       console.info(`stream encoder: ${msg.name} (${msg.on ? 'graphics card' : 'processor'})`)
+      return
+    }
+    if (msg.type === 'settled') {
+      // Worked out up front for the first watcher, and held (upfront.go).
+      this.settled = { w: msg.width, h: msg.height, fps: msg.fps, kbps: msg.kbps, line: msg.line || 0 }
+      console.info(`stream settings, held for the stream: ${msg.width}x${msg.height} at ${msg.fps} fps, ${(msg.kbps / 1000).toFixed(1)} Mbps (line ${((msg.line || 0) / 1000).toFixed(1)} Mbps)`)
       return
     }
     if (msg.type === 'p2p-on') return

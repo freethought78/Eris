@@ -923,6 +923,9 @@
           {#if s.local && stream.encoder}
             <span class="encoder" class:soft={!stream.encoder.gpu} title="What encodes your share's picture">{stream.encoder.gpu ? `encoded with ${encName(stream.encoder.name)} (graphics card)` : `encoded on the processor (${stream.encoder.name}): no graphics card encoder worked`}</span>
           {/if}
+          {#if s.local && stream.settled}
+            <span class="encoder" title="Worked out when the first person started watching, from their PC, yours and a line test; held until nobody watches">{stream.settled.h}p, {stream.settled.fps} fps, {(stream.settled.kbps / 1000).toFixed(1)} Mbps{stream.settled.line ? ` (line ${(stream.settled.line / 1000).toFixed(0)} Mbps)` : ''}</span>
+          {/if}
           {#if s.local && s.game}
             <button onclick={() => voice.stopGame()} title="Stop showing your game in the call (Play Together goes on)">Stop sharing</button>
           {:else if s.local}

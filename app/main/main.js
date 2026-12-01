@@ -134,6 +134,11 @@ function startHelper(role, opts) {
     const prof = process.env.ERIS_PROFILE || ''
     const udpPort = opts.udpPort || (prof === 'dev' ? 7411 : prof.startsWith('e2e') ? 7421 : 7401)
     args.push('-region', region, '-udp-port', String(udpPort))
+    // Captured as often as this screen refreshes (up to 120 a second): the
+    // stream's frame rate is then the lower of this and the watcher's
+    // screen (helper/cmd/ptsend/upfront.go).
+    const hz = Math.round(d.displayFrequency || 0)
+    if (hz >= 30) args.push('-fps', String(Math.min(hz, 120)))
     if (opts.windowId) args.push('-window', String(opts.windowId)) // one window, not the screen
     if (opts.shareOnly) args.push('-players', '0') // a shared screen: nobody plays
     else args.push('-pad')

@@ -24,7 +24,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +37,7 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 
+	"github.com/freethought78/eris/helper/internal/avenc"
 	"github.com/freethought78/eris/helper/internal/portmap"
 	"github.com/freethought78/eris/helper/internal/sig"
 )
@@ -45,6 +48,13 @@ type lkDirect struct {
 	video *webrtc.TrackLocalStaticSample
 	sound *webrtc.TrackLocalStaticSample
 	open  bool // connected (p.mu)
+
+	// A watcher's app reports its PC with its offer (the sharer's own
+	// preview doesn't): the first one's line is tested (upfront.go).
+	viewer  bool
+	specs   viewerSpecs
+	probe   chan *webrtc.DataChannel // their eris-probe channel, once open
+	replies chan []byte              // ...and what they answer on it
 }
 
 var (
@@ -99,7 +109,7 @@ func directClose() {
 // stunURL is the Eris server's own STUN answer (server/stun.go): with it,
 // this PC also offers the address its router opens for the server, which
 // lets a player through routers that forward nothing (hole punching).
-func (p *lkPub) directOffer(peer int64, offer, stunURL string) (string, error) {
+func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMessage) (string, error) {
 	api, err := directSetup()
 	if err != nil {
 		return "", err
@@ -121,7 +131,10 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d := &lkDirect{who: who, pc: pc}
+	d := &lkDirect{who: who, pc: pc, probe: make(chan *webrtc.DataChannel, 1), replies: make(chan []byte, 4)}
+	if len(specs) > 0 && string(specs) != "null" && json.Unmarshal(specs, &d.specs) == nil {
+		d.viewer = true
+	}
 	if d.video, err = webrtc.NewTrackLocalStaticSample(sig.CallCodec, "video", "eris-direct"); err != nil {
 		pc.Close()
 		return "", err
@@ -157,7 +170,22 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string) (string, error) {
 		}
 	}
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		topic := dc.Label() // eris-pad, eris-stats, eris-ping
+		topic := dc.Label() // eris-pad, eris-stats, eris-ping, eris-probe
+		if topic == "eris-probe" {
+			dc.OnOpen(func() {
+				select {
+				case d.probe <- dc:
+				default:
+				}
+			})
+			dc.OnMessage(func(m webrtc.DataChannelMessage) {
+				select {
+				case d.replies <- m.Data:
+				default:
+				}
+			})
+			return
+		}
 		dc.OnMessage(func(m webrtc.DataChannelMessage) {
 			p.handle(who, topic, m.Data, false, func(b []byte) { _ = dc.Send(b) })
 		})
@@ -171,14 +199,23 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string) (string, error) {
 				route = pair
 			}
 			p.mu.Lock()
-			d.open = true
-			p.listDirect()
 			p.note("%s connected directly (%s)", who, route)
-			if p.enc != nil {
-				p.enc.RequestKeyframe()
+			// The first watcher of a peer-to-peer share: the line is tested
+			// and the settings worked out before any picture goes to them.
+			test := p.p2p && d.viewer && !p.locked && p.tester == ""
+			if test {
+				p.tester = who
+			} else {
+				d.open = true
+				p.listDirect()
+				if p.enc != nil {
+					p.enc.RequestKeyframe()
+				}
 			}
 			p.mu.Unlock()
-			if d.sound != nil {
+			if test {
+				go p.settle(d, route)
+			} else if d.sound != nil {
 				soundTo(d.sound, true)
 			}
 		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed, webrtc.PeerConnectionStateDisconnected:
@@ -237,6 +274,18 @@ func (p *lkPub) dropDirect(d *lkDirect, why string) {
 	if p.p2p {
 		delete(p.reports, d.who) // their reports end with them
 		delete(p.jb, d.who)
+		if p.tester == d.who {
+			p.tester = ""
+		}
+		viewers := false
+		for _, o := range p.direct {
+			viewers = viewers || o.viewer
+		}
+		if !viewers && p.locked {
+			// Nobody watches: the next first watcher gets a fresh test.
+			p.locked = false
+			p.note("nobody watches: the next watcher's line is tested afresh")
+		}
 	}
 	if was {
 		p.note("%s's direct connection ended (%s)", d.who, why)
@@ -335,4 +384,92 @@ func (p *lkPub) pong(ping []byte) []byte {
 	p.mu.Unlock()
 	b, _ := json.Marshal(map[string]any{"t": in.T, "enc": float64(int(enc*10)) / 10, "fps": f})
 	return b
+}
+
+// settle tests the first watcher's line, works out the stream's settings
+// from it and both PCs (upfront.go), holds them, and then lets the picture
+// go to the watcher, from an encoder already making it at those settings.
+func (p *lkPub) settle(d *lkDirect, route string) {
+	var line lineResult
+	var lineErr error
+	select {
+	case dc := <-d.probe:
+		line, lineErr = lineTest(dc, d.replies)
+	case <-time.After(3 * time.Second):
+		lineErr = errors.New("their app has no line test")
+	}
+	rtt := pairRTT(d.pc)
+
+	p.mu.Lock()
+	if p.direct[d.who] != d || !p.p2p {
+		if p.tester == d.who {
+			p.tester = ""
+		}
+		p.mu.Unlock()
+		return
+	}
+	in := upInputs{
+		CapW: width, CapH: height, CapFPS: *fps,
+		HWEnc: p.encName == "" || avenc.Hardware(p.encName),
+		EncMs: p.encMs, EncH: p.encR.H,
+		View: d.specs, MaxKbps: *maxKbps,
+		FixH: p.fixH, FixKbps: p.fixKbps, FixFPS: p.fixFPS,
+	}
+	if lineErr == nil {
+		in.LineKbps = line.Kbps
+	}
+	if d.sound != nil {
+		in.SoundKbps = 128
+	}
+	c := upfront(in)
+	p.lockH, p.lockKbps, p.lockFPS = c.Rung.H, c.Kbps, c.FPS
+	p.locked, p.tester = true, ""
+	p.applyLocked()
+	lineNote := "no line test"
+	if lineErr != nil {
+		lineNote += " (" + lineErr.Error() + ")"
+	} else {
+		lineNote = fmt.Sprintf("line %.1f Mbps (%.1f on average), %.1f%% of the test lost", line.Kbps/1000, line.Avg/1000, 100*line.Lost)
+	}
+	p.note("worked out up front for %s (%s, round trip %.0f ms; %s): %s", d.who, route, rtt, lineNote, strings.Join(c.Why, "; "))
+	p.upfront = map[string]any{
+		"for": d.who, "route": route, "rtt_ms": math.Round(rtt), "line": line, "line_error": errString(lineErr),
+		"viewer": d.specs, "encoder": p.encName, "encode_ms": math.Round(p.encMs*10) / 10, "capture": fmt.Sprintf("%dx%d at %d fps", width, height, *fps),
+		"picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "kbps": p.kbps, "line_ms_a_frame": math.Round(c.LineMs*10) / 10,
+		"why": c.Why,
+	}
+	want, wantF := p.rung, p.fps
+	p.mu.Unlock()
+	emit(stdioMsg{Type: "settled", Width: want.W, Height: want.H, FPS: wantF, Kbps: c.Kbps, Line: math.Round(line.Kbps)})
+
+	// The picture goes to them once the encoder makes it at those settings.
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		p.mu.Lock()
+		ready := p.enc != nil && p.encR == want && p.encF == wantF
+		p.mu.Unlock()
+		if ready {
+			break
+		}
+	}
+	p.mu.Lock()
+	if p.direct[d.who] != d {
+		p.mu.Unlock()
+		return
+	}
+	d.open = true
+	p.listDirect()
+	if p.enc != nil {
+		p.enc.RequestKeyframe()
+	}
+	p.mu.Unlock()
+	if d.sound != nil {
+		soundTo(d.sound, true)
+	}
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }

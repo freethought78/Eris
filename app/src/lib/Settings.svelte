@@ -99,8 +99,8 @@
             </select>
           </label>
         </div>
-        <p class="muted small">Automatic: the bitrate follows how the picture arrives for everyone watching (the slowest connection sets it, up to 12 Mbps); the resolution is the biggest the bitrate keeps clean (up to your screen's); the frame rate is your screen's capture rate (60), or 30 when the bitrate is very low. A resolution bigger than your screen sends your screen's size.</p>
-        <p class="muted small">Changes take effect straight away, even while you stream. Each one goes into the stream's diagnostics, with how the picture arrived for everyone watching, so test sessions can compare settings.</p>
+        <p class="muted small">Automatic: worked out once, when the first person starts watching, then held for as long as anyone watches (nothing changes mid-stream). Eris tests the line between your two PCs for a second and a half, then uses half of what it carries. The frame rate is the lower of your screen's refresh and theirs. The resolution is the biggest that bitrate keeps clean, up to their screen, and up to 1080p when either PC codes on the processor. A resolution bigger than your screen sends your screen's size.</p>
+        <p class="muted small">Changes take effect straight away, even while you stream. Each one goes into the stream's diagnostics, with how the settings were worked out and how the picture arrived for everyone watching, so test sessions can compare settings.</p>
       </div>
     {:else if current === 'host'}
       <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} />

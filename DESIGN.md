@@ -1118,3 +1118,48 @@ tested: when two PCs can't reach each other, Watch says so.
   shared the picture's stream, so Chromium could lip-sync the picture to the sound's
   larger buffer (the sound has a stream of its own now). The test logs the receiver's
   figures ("receiver figures") for comparison.
+
+### 15.7 Stream settings worked out up front, then held (2026-12-01)
+
+The owner's decision: no adjusting during a stream ("we don't want to be jumping around").
+Automatic settings are worked out once from what both PCs report and one line test, set,
+and never changed while anyone watches; if the equation is off, it is tuned between tests.
+The owner chose a short line test before the picture over guessing the line's speed
+(typed-in speeds, the router's report, or the last stream's record).
+
+- **When:** the first watcher of a peer-to-peer share (not the sharer's own preview).
+  Their app sends its PC's specs with `watch-offer` (`app/src/lib/upfront.js`
+  `viewerSpecs`); when the connection is up, the sharer's helper tests the line on the
+  watcher's `eris-probe` channel (unordered, never re-sent) for 1.5 s, as fast as SCTP's
+  congestion control lets it, with ~150 ms of data queued at most; the watcher's app
+  answers with the fastest 200 ms (`LineTest`). Then the settings are set, the encoder
+  restarted at them, and only then does the picture go to the watcher (~2 s in all).
+  Later watchers get the same stream untested. When nobody watches, the next first
+  watcher gets a fresh test.
+- **Inputs:** the watcher's screen (device pixels) and its refresh (from the browser's
+  frame timing), whether its graphics card decodes the stream's H.264
+  (`mediaCapabilities.decodingInfo` `powerEfficient`), its cores; the sharer's capture
+  size and rate (`-fps` = its screen's refresh, up to 120), its encoder (graphics card or
+  processor) and its measured time a frame; the line test; the game's sound (128 kbps).
+  The round trip and the route are recorded.
+- **The equation** (`helper/cmd/ptsend/upfront.go`, tested in `upfront_test.go`):
+  - frame rate F = min(capture rate, watcher's refresh);
+  - bitrate ceiling B = 0.5 x line - sound: an average frame (B/F bits) then leaves the
+    line in half a frame's time, so frames don't queue behind each other (and the picture
+    isn't adjusted later, so it needs the margin); 8 Mbps when the test didn't answer;
+  - tallest picture Hc = min(captured height, the watcher's screen in the captured shape,
+    1080 when either end codes on the processor, 720 for a processor decoder with fewer
+    than 4 cores, the height the encoder makes in half a frame's time);
+  - the biggest picture <= Hc with at least 0.05 bits a pixel at F; none: 30 fps; none:
+    the smallest (360 lines). Frame rate is kept over size (each frame's wait is latency);
+  - bitrate = min(B, 0.1 bits a pixel x W x H x F): beyond that more bits don't show, and
+    fewer leave the line sooner.
+  - Anything set by hand in Settings is used as it is.
+- **Held:** `livekit.go` keeps the result (`lockH/lockKbps/lockFPS`); peer to peer, the
+  control loop never changes bitrate, size or frame rate: trouble in watchers' reports
+  (loss, freezes, a growing wait, the encoder too slow) is only noted in the diagnostics.
+  The stream's summary has `upfront`: the inputs, the line test, the result and why.
+  The sharer's card shows the settings and the line's speed.
+- **Measured:** the line test between two connections on one PC with a simulated line
+  read 4.6 Mbps on 5 and 18.2 on 20 (about 91%), in 1.75 s (`linetest_test.go`).
+  Not yet tried between two homes.

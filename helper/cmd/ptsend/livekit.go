@@ -134,6 +134,15 @@ type lkPub struct {
 	troubleAt             time.Time            // last trouble noted while the bitrate is set by hand
 	slowNoted             time.Time
 	encMs                 float64 // encoding a frame, ms (smoothed)
+
+	// Worked out up front for a peer-to-peer share (upfront.go), then held:
+	// nothing changes them mid-stream.
+	lockH, lockKbps, lockFPS int
+	locked                   bool   // held for those watching now
+	tester                   string // the watcher whose line is being tested
+	upfront                  map[string]any
+	encR                     lkRung // what the running encoder makes
+	encF                     int
 }
 
 type lkFrames struct {
@@ -188,6 +197,9 @@ func (p *lkPub) fpsChoices() []int {
 	if p.fixFPS > 0 {
 		return []int{p.fixFPS}
 	}
+	if p.lockFPS > 0 {
+		return []int{p.lockFPS}
+	}
 	if *fps > 30 {
 		return []int{*fps, 30}
 	}
@@ -197,6 +209,9 @@ func (p *lkPub) fpsChoices() []int {
 func (p *lkPub) rungChoices() []lkRung {
 	if p.fixH > 0 {
 		return []lkRung{lkRungFor(p.fixH)}
+	}
+	if p.lockH > 0 {
+		return []lkRung{lkRungFor(p.lockH)}
 	}
 	return p.rungs
 }
@@ -252,6 +267,8 @@ func (p *lkPub) setQuality(h, kbps, f int) {
 func (p *lkPub) applyLocked() {
 	if p.fixKbps > 0 {
 		p.kbps = p.fixKbps
+	} else if p.lockKbps > 0 {
+		p.kbps = p.lockKbps
 	} else {
 		p.kbps = min(p.kbps, p.maxKbps)
 	}
@@ -388,6 +405,7 @@ func (p *lkPub) resetLocked() {
 	p.encMs = 0
 	p.encName = ""
 	p.p2p = false
+	p.lockH, p.lockKbps, p.lockFPS, p.locked, p.tester, p.upfront = 0, 0, 0, false, "", nil
 	p.applyLocked()
 	p.note("settings: %s", p.settings())
 }
@@ -462,7 +480,7 @@ func (p *lkPub) summary() map[string]any {
 		"video_mbps":    float64(p.bytes) * 8 / max(secs, 1) / 1e6,
 		"final_picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "final_rate_kbps": p.kbps,
 		"settings": p.settings(), "encode_ms": math.Round(p.encMs*10) / 10, "encoder": p.encName,
-		"changes": p.changes,
+		"changes": p.changes, "upfront": p.upfront,
 	}
 }
 
@@ -622,6 +640,9 @@ func (p *lkPub) stream(ctx context.Context) {
 			if len(rs) > 0 {
 				p.rungs = rs
 			}
+			if p.lockH > 1080 {
+				p.lockH = 1080 // held, but not past what the processor keeps up with
+			}
 			p.rung, p.fps = p.pick(p.kbps, false)
 			p.mu.Unlock()
 			log.Printf("call: encoding on the processor: at most 1080p")
@@ -629,6 +650,7 @@ func (p *lkPub) stream(ctx context.Context) {
 		}
 		p.mu.Lock()
 		p.enc = enc
+		p.encR, p.encF = r, fps
 		if enc.Name != p.encName {
 			p.encName = enc.Name
 			where := "the graphics card"
@@ -683,7 +705,7 @@ func (p *lkPub) stream(ctx context.Context) {
 			p.mu.Unlock()
 		}
 		p.mu.Lock()
-		p.enc = nil
+		p.enc, p.encF = nil, 0
 		p.mu.Unlock()
 		enc.Close()
 	}
@@ -766,10 +788,11 @@ func (p *lkPub) control(ctx context.Context) {
 		} else if p.slowFrom.IsZero() {
 			p.slowFrom = now
 		}
-		if slow && p.fixH > 0 {
+		hold := p.p2p // peer to peer: set up front, then held (upfront.go)
+		if slow && (p.fixH > 0 || hold) {
 			if now.Sub(p.slowFrom) >= 6*time.Second && now.Sub(p.slowNoted) >= 30*time.Second {
 				p.slowNoted = now
-				p.note("the encoder makes only %.0f of %d fps at %dx%d (set by hand)", p.encFPS, p.fps, rung.W, rung.H)
+				p.note("the encoder makes only %.0f of %d fps at %dx%d (%s)", p.encFPS, p.fps, rung.W, rung.H, map[bool]string{true: "held for the stream", false: "set by hand"}[hold && p.fixH == 0])
 			}
 		} else if slow && now.Sub(p.stepUpAt) < 8*time.Second && now.Sub(p.stepUpAt) >= 3*time.Second && p.prevRung.H > 0 && p.prevRung.H < rung.H {
 			p.capH, p.capUntil = p.prevRung.H, now.Add(3*time.Minute)
@@ -790,14 +813,14 @@ func (p *lkPub) control(ctx context.Context) {
 			}
 		}
 		switch {
-		case trouble && p.fixKbps > 0:
-			// The bitrate is set by hand: say what auto would have reacted to.
+		case trouble && (p.fixKbps > 0 || hold):
+			// Set by hand or held: say what auto would have reacted to.
 			p.calm = now
 			if now.Sub(p.troubleAt) >= 5*time.Second {
 				p.troubleAt = now
-				p.note("trouble at %.1f Mbps (set by hand): %s", float64(p.kbps)/1000, worst)
+				p.note("trouble at %.1f Mbps (%s): %s", float64(p.kbps)/1000, map[bool]string{true: "set by hand", false: "held for the stream"}[p.fixKbps > 0], worst)
 			}
-		case p.fixKbps > 0:
+		case p.fixKbps > 0 || hold:
 		case trouble:
 			p.calm = now
 			if now.Sub(p.lastCut) >= 2*time.Second && p.kbps > lkMinKbps {

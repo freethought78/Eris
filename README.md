@@ -285,11 +285,15 @@ link, and you join as a new member.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Your stream:** the picture your whole-screen share or Go Live sends: **resolution**,
   **bitrate** and **frame rate**, each set by hand or *Automatic*, and **Automatic** for all
-  three. Automatic follows how the picture arrives for everyone watching (the slowest
-  connection sets the bitrate, up to 12 Mbps; the biggest picture that bitrate keeps
-  clean; 60 fps, or 30 when the bitrate is very low). Changes work straight away, even
-  while you stream, and each one goes into the stream's diagnostics with how the picture
-  arrived, so test sessions can compare settings.
+  three. Automatic is worked out once, when the first person starts watching, and then
+  held for as long as anyone watches: nothing changes mid-stream. Eris tests the line
+  between your two PCs for about a second and a half (before their picture starts) and
+  uses half of what it carries. The frame rate is the lower of your screen's refresh and
+  theirs. The resolution is the biggest that bitrate keeps clean, up to their screen, and
+  up to 1080p when either PC encodes or decodes on the processor. Your share card shows
+  the result. Changes by hand work straight away, even while you stream, and each one
+  goes into the stream's diagnostics with how the picture arrived, so test sessions can
+  compare settings.
 - **Your server (this PC):** host a server on this PC (see below).
 - **Server: (name):** for a server you own, from any PC: its status, log, icon, *Check for
   updates*, *Restart* and *Stop*.

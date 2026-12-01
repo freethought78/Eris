@@ -136,6 +136,13 @@ if [ "${2:-}" = game ]; then
   echo "== ${road#*auto test: }; on the host: no call $nocall, direct connections $direct, published into the call $inlk"
   echo "$road" | grep -q "peer to peer: on" || gameok=0
   [ "$nocall" -ge 1 ] && [ "$direct" -ge 1 ] && [ "$inlk" = 0 ] || gameok=0
+  # Settings worked out up front (DESIGN.md 15.7): one line test for the
+  # first watcher, the settings from it and both PCs, held after that.
+  upf=$(cat $T/logs-host/host-*.log 2>/dev/null | grep -h "worked out up front" | head -1)
+  lt=$(grep -h "stream: line test:" $T/logs-player/app.log 2>/dev/null | head -1)
+  echo "== up front: ${upf#*call: }"
+  echo "== the player's line test: ${lt#*stream: line test: }"
+  [ -n "$upf" ] && [ -n "$lt" ] || gameok=0
 fi
 # Play Together's game sound (Linux hosts with PipeWire): the host sent it,
 # the player decoded it (and, being a test, played it nowhere).

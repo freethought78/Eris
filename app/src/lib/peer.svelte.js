@@ -12,6 +12,7 @@
 // for the round trip). There's no other way round: when it can't connect,
 // or drops, it says so.
 import { measure, parsePong, pingBytes } from './playstats.js'
+import { LineTest } from './upfront.js'
 
 const OPEN = { ordered: false, maxRetransmits: 0 } // a newer packet replaces a lost one
 const mine = new WeakMap() // MediaStreamTrack -> its RTCPeerConnection (for Media info)
@@ -57,6 +58,13 @@ export class Peer {
     if (sound) pc.addTransceiver('audio', { direction: 'recvonly' })
     for (const topic of ['eris-pad', 'eris-stats', 'eris-ping']) this.#dc[topic] = pc.createDataChannel(topic, OPEN)
     this.#dc['eris-ping'].onmessage = (e) => (this.#pong = parsePong(e.data) || this.#pong)
+    if (reports) {
+      // The helper's one line test, before the picture (upfront.js).
+      const dc = pc.createDataChannel('eris-probe', OPEN)
+      dc.binaryType = 'arraybuffer'
+      const test = new LineTest((b) => dc.readyState === 'open' && dc.send(b))
+      dc.onmessage = (e) => test.take(e.data)
+    }
     pc.ontrack = (e) => {
       // No smoothing wait beyond what arrival needs: it's live.
       if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0
@@ -101,7 +109,8 @@ export class Peer {
 
   async #connected() {
     const pc = this.#pc
-    for (let i = 0; i < 50 && pc === this.#pc; i++) {
+    // The first watcher waits for the line test and the settings (~2 s).
+    for (let i = 0; i < 100 && pc === this.#pc; i++) {
       const rep = await pc.getStats()
       let frames = 0
       rep.forEach((x) => x.type === 'inbound-rtp' && x.kind === 'video' && (frames = x.framesDecoded || 0))

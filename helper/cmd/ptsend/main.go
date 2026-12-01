@@ -193,6 +193,9 @@ type stdioMsg struct {
 	Sound string `json:"sound,omitempty"` // "livekit-on": who sends the game's sound to the call, "helper" or "app"
 	On    bool   `json:"on,omitempty"`    // "watcher": started (true) or stopped watching
 	Kbps  int    `json:"kbps,omitempty"`  // "quality": the bitrate by hand (0: automatic; height and fps too)
+	// "direct-offer": what the watcher's app reports about its PC (upfront.go).
+	Specs json.RawMessage `json:"specs,omitempty"`
+	Line  float64         `json:"line,omitempty"` // "settled": the line test's speed, kbps
 }
 
 var stdoutMu sync.Mutex
@@ -285,15 +288,15 @@ func (h *host) serveStdio() {
 				h.endAll()
 			}
 		case "direct-offer": // a player in the call asks for the direct road (direct.go)
-			go func(peer int64, sdp, stunURL string) {
-				ans, err := lk.directOffer(peer, sdp, stunURL)
+			go func(peer int64, sdp, stunURL string, specs json.RawMessage) {
+				ans, err := lk.directOffer(peer, sdp, stunURL, specs)
 				if err != nil {
 					log.Printf("direct: player %d: %v", peer, err)
 					emit(stdioMsg{Type: "direct-answer", Peer: peer, Error: err.Error()})
 					return
 				}
 				emit(stdioMsg{Type: "direct-answer", Peer: peer, SDP: ans})
-			}(m.Peer, m.SDP, m.URL)
+			}(m.Peer, m.SDP, m.URL, m.Specs)
 		case "quality": // set by hand, or automatic (0), in the call (Dev Notes #175)
 			lk.setQuality(m.Height, m.Kbps, m.FPS)
 		case "allow": // a player in the call may use a controller

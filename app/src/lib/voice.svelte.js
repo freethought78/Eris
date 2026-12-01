@@ -16,6 +16,7 @@ import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
 import { watcher, preview, AppShare } from './peer.svelte.js'
+import { viewerSpecs } from './upfront.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -392,7 +393,7 @@ class Voice {
 
   // A watcher's offer for our share (stream.svelte.js passes it on): our
   // helper answers (through stream.svelte.js), or the app itself.
-  async shareOffer(from, sdp) {
+  async shareOffer(from, sdp, specs) {
     const conn = this.conn
     if (!this.#kind || conn?.voice[from] !== this.roomId) return conn?.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
     if (this.#appShare) {
@@ -403,7 +404,7 @@ class Voice {
       }
       return
     }
-    platform.sendHelper('host', { type: 'direct-offer', peer: from, sdp, url: stunFor(conn) })
+    platform.sendHelper('host', { type: 'direct-offer', peer: from, sdp, url: stunFor(conn), specs: specs || null })
   }
 
   shareEnded(from) {
@@ -420,7 +421,10 @@ class Voice {
     if (!this.#room || !conn || !s || s.local) return
     if (this.watching && this.watching !== s.id) this.unwatch()
     this.watching = s.id
-    watcher.start((sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp }), {
+    // This PC's specs go with the offer: the sharer's helper works out the
+    // stream's settings from them and a line test (upfront.js).
+    const specs = s.helper ? viewerSpecs().catch(() => null) : Promise.resolve(null)
+    watcher.start(async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs }), {
       stun: [stunFor(conn)].filter(Boolean),
       volume: this.streamVolume(s.id),
       reports: s.helper,
