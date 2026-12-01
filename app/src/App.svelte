@@ -706,11 +706,30 @@
       // Voice and cameras: join the first room's voice, and wait to hear
       // (and, with camera, see) the other copy.
       await until(() => c.rooms.length > 0)
+      if (a.muteKey) {
+        // Push-to-mute on a key, pressed outside the window (the test
+        // presses it on this display): each press switches once.
+        voice.setInputMode('ptm')
+        voice.setKeyStyle('toggle')
+        voice.setPttKey(a.muteKey)
+      }
       await voice.join(c, c.rooms[0].id)
       if (voice.error) console.error('auto test: voice:', voice.error)
       if (a.camera) await voice.toggleCamera()
       await until(() => voice.hearing > 0)
       console.info(`auto test: hearing ${voice.people.filter((p) => !p.local).map((p) => p.name).join(', ')}`)
+      if (a.muteKey) {
+        await until(() => voice.keyWatched || voice.keyProblem)
+        console.info(`auto test: mute key ${voice.keyWatched ? 'watched' : 'not watched: ' + voice.keyProblem}`)
+        let was = voice.pttDown
+        $effect.root(() => {
+          $effect(() => {
+            const d = voice.pttDown
+            if (d !== was) console.info(`auto test: mute key ${d ? 'muted' : 'unmuted'}`)
+            was = d
+          })
+        })
+      }
       await until(() => voice.people.some((p) => !p.local && p.speaking))
       console.info(`auto test: speaking light on for ${voice.people.filter((p) => !p.local && p.speaking).map((p) => p.name).join(', ')}`)
       if (a.camera) {

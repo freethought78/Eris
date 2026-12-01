@@ -1,4 +1,4 @@
-import { isBrowser, platform } from './platform.js'
+import { platform } from './platform.js'
 // Diagnostics for server owners (server/diag.go): what helps find problems
 // in a test between two homes, sent automatically to the server it concerns.
 // The app's log (its console), errors, and while in voice, connection stats
@@ -15,10 +15,6 @@ class Diag {
   #info = {}
 
   constructor() {
-    if (isBrowser) {
-      this.enabled = false
-      return
-    }
     try {
       this.enabled = localStorage.getItem(KEY) !== 'off'
     } catch {}

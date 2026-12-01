@@ -935,3 +935,37 @@ a licence-checked homebrew shelf (a link to itch.io for now).
 - Tests: server unit tests for each part (find, polls, preview, profile, vpn, the hub);
   test-e2e.sh checks formatting, a poll voted in and pinned, search, profile extras, and
   an invisible member still shown in the call.
+
+### 15.2 After 0.9.0: one-ear voices and keys outside Eris (2026-12-01)
+
+- **A voice in the left ear only (Dev Notes #159).** Strong noise reduction (RNNoise,
+  `maxChannels: 1`) cleans only a microphone's first channel; a microphone that opened as
+  two channels went out with the second silent. Seen in the listeners' diagnostics: the
+  sender's track came with LiveKit's stereo settings (no DTX: a steady 50 packets a second),
+  after the browser client returned with back-and-forward (his new session replaced the old
+  one in place, so nobody heard him leave or join). Someone else leaving put it right
+  (LiveKit renegotiates its single connection). It takes both: a two-channel microphone
+  *and* Opus agreed as `stereo=1` (with a one-channel `stereo=0` encoding the two mix into
+  both ears). A test on a throwaway server showed who gets `stereo=1`: whoever joins a call
+  others are already in sends with `stereo=1` and no DTX even from a one-channel
+  microphone (LiveKit's single connection shares Opus's settings with the received
+  voices); the first one in sends `usedtx=1` without it. Now the microphone is asked for one channel
+  (`#capture`, `channelCount: {ideal: 1}`) and `noise.js` mixes down to one before
+  anything else and sends one; a test with a left-only two-channel source gives equal
+  sound in both ears (0.9.0's gave nothing on the right).
+- **Diagnostics** carry the microphone's channels (`mic_channels`, `mic_channels_sent`) and
+  each audio track's agreed Opus settings (`fmtp`: `stereo=1`, `usedtx=1`), so a listener's
+  log shows how a sender's voice arrives. The browser client sends diagnostics too (the
+  relay lets `POST /api/diag` through).
+- **Push-to-mute on NumLock worked only inside Eris.** The key reader (`eris-keys`) didn't
+  know NumLock and stopped at once; the app fell back to its own window's keys without
+  saying so. It now knows NumLock, the number pad's operators and Enter, Escape, Print
+  Screen, the Menu and Windows keys. Settings says when a key can't be watched outside
+  Eris, and while the reader watches the key the window's own key presses are ignored (a
+  *Press to switch* key no longer switches twice). `app/test-keys.sh` presses the key on
+  the app's hidden display (as a finger would, 100 ms) and checks each press switches once;
+  safe while the owner streams. `app/test-voice-outside.sh` no longer refuses while a
+  stream runs (it only joins calls, on its own ports).
+- **Not done:** a key outside the browser client's tab (a web page can't see keys while
+  it isn't focused); the browser relay still blocks search, the pinned list, link
+  previews, banners and game packs from internet servers (`remoteRequestKind`).

@@ -54,6 +54,7 @@ export class MicProcessor {
   #rnnoise
   #gate // {mode: 'voice' | 'ptt' | 'ptm', threshold: dB, down: bool}
   #src = null
+  #mono = null
   #node = null
   #an = null
   #gain = null
@@ -79,16 +80,27 @@ export class MicProcessor {
   async init({ track }) {
     const c = await engine()
     this.#src = c.createMediaStreamSource(new MediaStream([track]))
-    let from = this.#src
+    // One channel from here on. A microphone can open as two (some USB mics
+    // and sound cards, some browsers after a back-and-forward): RNNoise
+    // cleans only the first, so the second went out silent and everyone
+    // heard that person in the left ear only (Dev Notes #159). Mixed down
+    // here, and sent as one channel, which plays in both ears.
+    this.#mono = c.createGain()
+    this.#mono.channelCount = 1
+    this.#mono.channelCountMode = 'explicit'
+    this.#mono.channelInterpretation = 'speakers'
+    this.#src.connect(this.#mono)
+    let from = this.#mono
     if (this.#rnnoise) {
       this.#node = new RnnoiseWorkletNode(c, { maxChannels: 1, wasmBinary: wasmBinary() })
-      this.#src.connect(this.#node)
+      from.connect(this.#node)
       from = this.#node
     }
     this.#an = c.createAnalyser()
     this.#an.fftSize = 1024
     this.#gain = c.createGain()
     this.#dest = c.createMediaStreamDestination()
+    this.#dest.channelCount = 1
     from.connect(this.#an)
     from.connect(this.#gain)
     this.#gain.connect(this.#dest)
@@ -130,11 +142,12 @@ export class MicProcessor {
     clearInterval(this.#timer)
     this.#timer = 0
     this.#src?.disconnect()
+    this.#mono?.disconnect()
     this.#node?.disconnect()
     this.#node?.destroy?.()
     this.#gain?.disconnect()
     this.processedTrack?.stop()
-    this.#src = this.#node = this.#an = this.#gain = this.#dest = null
+    this.#src = this.#mono = this.#node = this.#an = this.#gain = this.#dest = null
     this.processedTrack = undefined
   }
 }

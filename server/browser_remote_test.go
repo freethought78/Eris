@@ -90,3 +90,14 @@ func TestBrowserRemotePublicAddress(t *testing.T) {
 		}
 	}
 }
+
+// The browser client's diagnostics reach internet servers through the relay
+// (Dev Notes #159 needed the sender's side and had none).
+func TestRemoteRelaysDiagnostics(t *testing.T) {
+	if k := remoteRequestKind("POST", "/api/diag"); k != "api" {
+		t.Fatalf("POST /api/diag through the relay: %q, want api", k)
+	}
+	if k := remoteRequestKind("GET", "/api/admin/diag"); k != "" {
+		t.Fatalf("GET /api/admin/diag must stay blocked, got %q", k)
+	}
+}

@@ -80,6 +80,12 @@ var keys = map[string]key{
 	"End": {"End", 0x23}, "PageUp": {"Prior", 0x21}, "PageDown": {"Next", 0x22}, "Pause": {"Pause", 0x13},
 	"ScrollLock": {"Scroll_Lock", 0x91}, "Backspace": {"BackSpace", 0x08}, "Enter": {"Return", 0x0D},
 	"ArrowUp": {"Up", 0x26}, "ArrowDown": {"Down", 0x28}, "ArrowLeft": {"Left", 0x25}, "ArrowRight": {"Right", 0x27},
+	// Keys the reader didn't know before (Dev Notes, 2026-12-01: NumLock as
+	// a push-to-mute key only worked while Eris had focus).
+	"NumLock": {"Num_Lock", 0x90}, "NumpadAdd": {"KP_Add", 0x6B}, "NumpadSubtract": {"KP_Subtract", 0x6D},
+	"NumpadMultiply": {"KP_Multiply", 0x6A}, "NumpadDivide": {"KP_Divide", 0x6F}, "NumpadDecimal": {"KP_Decimal", 0x6E},
+	"NumpadEnter": {"KP_Enter", 0x0D}, "Escape": {"Escape", 0x1B}, "PrintScreen": {"Print", 0x2C},
+	"ContextMenu": {"Menu", 0x5D}, "MetaLeft": {"Super_L", 0x5B}, "MetaRight": {"Super_R", 0x5C},
 	// Mouse side buttons: Windows only for now.
 	"MouseBack": {"", 0x05}, "MouseForward": {"", 0x06},
 }

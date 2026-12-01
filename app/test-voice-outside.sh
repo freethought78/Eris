@@ -20,10 +20,8 @@ TRIES=${1:-3}
 DELAY=${2:-46}
 IMG=eris-test-outside:1
 NAME=eris-test-outside-server
-if pgrep -x ptsend >/dev/null || pgrep -x ptrecv >/dev/null; then
-  echo "Someone is streaming on this PC (ptsend/ptrecv running): not testing now."
-  exit 2
-fi
+# It runs while you stream: it only joins calls (no going live, no game
+# sound), on its own server and ports (TCP 7497, UDP 7332) in a container.
 [ -x "$R/server/bin/eris-server" ] && [ -x "$R/server/bin/livekit-server" ] || { echo "build the server first (server/bin/eris-server, tools/livekit.sh)"; exit 2; }
 [ -f "$R/app/dist/index.html" ] || { echo "build the app first (cd app && npx vite build)"; exit 2; }
 if ! docker image inspect $IMG >/dev/null 2>&1; then

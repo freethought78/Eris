@@ -76,6 +76,8 @@ class Voice {
   sensitivity = $state(store.get('sensitivity', -50))
   pttKey = $state(store.get('pttKey', 'Backquote')) // a KeyboardEvent.code
   pttDown = $state(false) // the key's effect is on: talking (ptt) or muted (ptm)
+  keyWatched = $state(false) // the key reader watches the key (it works outside Eris)
+  keyProblem = $state('') // why it can't, for Settings
   // 'hold': the key works while held; 'toggle': each press turns it on or off.
   keyStyle = $state(store.get('keyStyle', 'hold'))
   micLevel = $state(-100) // dB, for the meter in Settings
@@ -103,14 +105,31 @@ class Voice {
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     platform.onPtt?.((down) => this.setPtt(down))
     // The key reader's own words (which key codes it watches, or why it
-    // can't), for the diagnostics.
-    platform.onPttNote?.((t) => console.info(`push-to-talk: ${t}`))
+    // can't), for the diagnostics, and for Settings: a key it can't watch
+    // works only while Eris has focus, and Settings says so.
+    platform.onPttNote?.((t) => {
+      console.info(`push-to-talk: ${t}`)
+      if (/^watching /.test(t)) {
+        this.keyWatched = true
+        this.keyProblem = ''
+      } else if (/unknown key|can't watch|missing|stopped|no X11|can't be watched|has no key/.test(t)) {
+        this.keyWatched = false
+        // The first reason wins (an unknown key is followed by "stopped").
+        if (!this.keyProblem) {
+          this.keyProblem = /unknown key/.test(t)
+            ? "Eris can't watch this key outside its window yet: pick another"
+            : `This key works only while Eris has focus (${t})`
+        }
+      }
+    })
+    // This window's own keys, while the reader isn't watching the key (when
+    // it is, it sees these presses too: a toggle would switch twice).
     const key = (down) => (e) => {
-      if (this.#keyed() && e.code === this.pttKey && !e.repeat) this.setPtt(down)
+      if (this.#keyed() && e.code === this.pttKey && !e.repeat && !this.keyWatched) this.setPtt(down)
     }
     window.addEventListener('keydown', key(true))
     window.addEventListener('keyup', key(false))
-    window.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && this.setPtt(false))
+    window.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && !this.keyWatched && this.setPtt(false))
     if (this.#keyed()) platform.pushToTalk?.(this.pttKey)
   }
 
@@ -515,12 +534,16 @@ class Voice {
           out.mic_level = level(s)
         }
         if (s.type === 'inbound-rtp' || s.type === 'outbound-rtp') {
+          const codec = rep.get(s.codecId)
           out.tracks.push({
             level: s.kind === 'audio' && s.type === 'inbound-rtp' ? this.#levelOf(track.sid, s) : undefined,
             dir, from, source, kind: s.kind,
             lost: s.packetsLost, packets: s.packetsReceived ?? s.packetsSent, jitter_ms: s.jitter != null ? Math.round(s.jitter * 1000) : undefined,
             fps: s.framesPerSecond, w: s.frameWidth, h: s.frameHeight, bytes: s.bytesReceived ?? s.bytesSent,
-            limited_by: s.qualityLimitationReason, codec: rep.get(s.codecId)?.mimeType,
+            limited_by: s.qualityLimitationReason, codec: codec?.mimeType,
+            // Opus as agreed (stereo=1 means two channels: a voice sent so
+            // could play in one ear, Dev Notes #159).
+            fmtp: s.kind === 'audio' ? codec?.sdpFmtpLine : undefined,
           })
         } else if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && out.rtt_ms == null) {
           out.rtt_ms = Math.round((s.currentRoundTripTime || 0) * 1000)
@@ -539,6 +562,12 @@ class Voice {
       for (const pub of p.trackPublications.values()) await read(pub.track, p.name || p.identity, pub.source, 'in')
     }
     for (const pub of room.localParticipant.trackPublications.values()) await read(pub.track, 'me', pub.source, 'out')
+    // How many channels the microphone opened with, and what goes out.
+    const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    if (mic) {
+      out.mic_channels = mic['_mediaStreamTrack']?.getSettings?.().channelCount
+      out.mic_channels_sent = mic.mediaStreamTrack?.getSettings?.().channelCount // after our processing
+    }
     return out
   }
 
@@ -652,8 +681,10 @@ class Voice {
   // #capture: how the microphone is opened. The browser engine's noise
   // suppression only for 'standard' (RNNoise does it for 'strong', and two
   // filters in a row chop speech); echo cancellation and loudness always.
+  // One channel asked for: a voice needs no more, and a two-channel
+  // microphone could go out in the left ear only (noise.js mixes down too).
   #capture() {
-    return { echoCancellation: true, noiseSuppression: this.noise === 'standard', autoGainControl: true, deviceId: this.devices.audioinput }
+    return { echoCancellation: true, noiseSuppression: this.noise === 'standard', autoGainControl: true, channelCount: { ideal: 1 }, deviceId: this.devices.audioinput }
   }
 
   // #applyNoise puts our microphone processor on (noise.js): RNNoise for
@@ -739,6 +770,8 @@ class Voice {
     this.inputMode = mode
     store.set('inputMode', mode)
     this.pttDown = false
+    this.keyWatched = false
+    this.keyProblem = ''
     this.#applyNoise()
     platform.pushToTalk?.(this.#keyed() ? this.pttKey : '')
   }
@@ -759,6 +792,8 @@ class Voice {
   setPttKey(code) {
     this.pttKey = code
     store.set('pttKey', code)
+    this.keyWatched = false
+    this.keyProblem = ''
     if (this.#keyed()) platform.pushToTalk?.(code)
   }
 

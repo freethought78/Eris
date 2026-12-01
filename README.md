@@ -209,7 +209,13 @@ link, and you join as a new member.
   **When I speak, with a key to mute** is the opposite: your voice goes out as you speak,
   and the key mutes you (the mic button shows PTM, red while muted). For either, choose
   *Hold it* or *Press to switch* (press once to talk or mute, again to stop). The key works
-  even in a game (Linux needs an X11 desktop for that; Windows works anywhere).
+  even in a game (Linux needs an X11 desktop for that; Windows works anywhere), Num Lock
+  and the number pad's keys included. If Eris can't watch your key outside its window,
+  Settings says so under it: pick another key. In the browser client the key works only
+  while its tab has focus.
+- **Your voice goes out as one channel**, so everyone hears you in both ears, even with a
+  microphone or sound card that opens as two (earlier versions could send such a
+  microphone to the left ear only).
 - **Noise reduction** (Settings, Voice & video) cleans up your microphone before others
   hear it. **Strong** (the default) removes keyboards, fans, traffic and room noise and
   keeps your voice, but also removes music and game sound near your microphone.
@@ -272,7 +278,7 @@ link, and you join as a new member.
   server you're on what helps them fix problems (this app's log, connection stats while in
   voice and, when a call won't connect, the routes it tried and the public addresses
   involved, never home-network ones; Play Together sessions' logs; never your messages),
-  kept for 3 days. You can turn
+  kept for 3 days. The browser client sends them too. You can turn
   it off there.
 
 ## Hosting your own server

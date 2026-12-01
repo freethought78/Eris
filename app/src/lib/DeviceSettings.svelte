@@ -125,9 +125,10 @@
           </div>
           <span class="muted small hint">
             {#if voice.inputMode === 'ptt'}{voice.keyStyle === 'hold' ? 'Hold the key to talk' : 'Press the key to start talking, and again to stop'}
-            {:else}{voice.keyStyle === 'hold' ? 'Hold the key to mute yourself for a moment' : 'Press the key to mute, and again to unmute'}{/if}{isBrowser ? ' while Eris has focus.' : ', even in a game.'}
+            {:else}{voice.keyStyle === 'hold' ? 'Hold the key to mute yourself for a moment' : 'Press the key to mute, and again to unmute'}{/if}{isBrowser || voice.keyProblem ? ' while Eris has focus.' : ', even in a game.'}
             {voice.state && voice.pttDown ? (voice.inputMode === 'ptt' ? 'Talking now.' : 'Muted now.') : ''}
           </span>
+          {#if !isBrowser && voice.keyProblem}<span class="small keyproblem">{voice.keyProblem}.</span>{/if}
         {/if}
         {#if voice.inputMode !== 'ptt'}
           <div class="meter" title="Your microphone's level now; the line is the sensitivity">
@@ -198,4 +199,5 @@
   .events.off { opacity: 0.55; }
   .event { display: flex; align-items: center; gap: 6px; }
   .event .try { padding: 0 6px; font-size: 10px; line-height: 18px; }
+  .keyproblem { color: var(--warn); }
 </style>

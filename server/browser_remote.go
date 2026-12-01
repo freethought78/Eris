@@ -103,7 +103,7 @@ func remoteRequestKind(method, route string) string {
 	switch method + " " + route {
 	case "GET /api/ws", "GET /rtc", "GET /rtc/v1":
 		return "signal"
-	case "GET /api/info", "GET /api/tests", "POST /api/join",
+	case "GET /api/info", "GET /api/tests", "POST /api/join", "POST /api/diag",
 		"POST /api/files", "POST /api/avatar", "POST /api/emoji",
 		"GET /rtc/validate", "GET /rtc/v1/validate":
 		return "api"

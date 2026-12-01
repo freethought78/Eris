@@ -17,6 +17,7 @@ for streaming and controllers, and a Go dedicated server (with LiveKit, later).
   app/README.md). `app/test-e2e.sh` runs all three end to end on one PC;
   `app/test-voice-outside.sh` joins a call as a member outside the host's home would
   (0.7.0 broke exactly that and nothing on one PC showed it: see DESIGN.md 3.2).
+  `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in
 git history. Its UI palette lives on in `app/src/app.css`.

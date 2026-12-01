@@ -99,13 +99,13 @@
         <p class="muted small">Eris also checks when a server you connect to is newer than it.</p>
         <label class="check"><input type="checkbox" checked={appSet.closeToTray} onchange={(e) => setApp({ closeToTray: e.target.checked })} />
           Closing the window keeps Eris running (a call goes on). Open it again from its tray icon, or by starting Eris; quit from the tray icon's menu.</label>
+        {/if}
         <h2>Diagnostics</h2>
         <label class="opt">
           <input type="checkbox" checked={diag.enabled} onchange={(e) => diag.setEnabled(e.target.checked)} />
           Help server owners fix problems: send them this app's diagnostics
         </label>
         <p class="muted small">That's this app's log, connection stats while in voice, and Play Together sessions' logs, sent to the server they're about. Never your messages. They're kept for 14 days.</p>
-        {/if}
       </div>
     {/if}
   </main>
