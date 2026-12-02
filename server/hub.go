@@ -17,7 +17,8 @@ import (
 // presence, who's streaming, and passing connection setup between the
 // streaming helpers of two members.
 //
-// The app's first message is {"type":"auth","token":...}. Then, from the app:
+// The app's first message is {"type":"auth","token":...,"version":"0.12.0"}
+// (a bot's: "bot":true instead of the version). Then, from the app:
 //
 //	{"type":"live","on":true,"title":"..."}          start or stop streaming
 //	{"type":"share","on":true,"kind":"screen","room_id":ID} sharing in a call (the picture goes peer to peer)
@@ -318,6 +319,8 @@ type inMsg struct {
 	Data    json.RawMessage `json:"data"`
 	TestID  string          `json:"test_id"`
 	Seconds int             `json:"seconds"`
+	Version string          `json:"version"` // auth: the app's version
+	Bot     bool            `json:"bot"`     // auth: a bot, not the app
 
 	ID       int64        `json:"id"`
 	RoomID   int64        `json:"room_id"`
@@ -895,6 +898,15 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	ip := hostOf(r.RemoteAddr)
 	if h.store.banned(ip) {
 		conn.Close(4003, errBanned.Error())
+		return
+	}
+	// Everyone on the newest Eris (the owner's rule, DESIGN.md 16.14): an app
+	// older than this server, or one from before this rule (it doesn't say
+	// its version), is turned away until it has updated. Bots say so, and
+	// are let in whatever their version.
+	if !in.Bot && (in.Version == "" || newer(version, in.Version)) {
+		log.Printf("%s turned away: their app is %q, this server %s (they update first)", m.Name, in.Version, version)
+		conn.Close(4004, "update Eris to "+version)
 		return
 	}
 	h.store.seen(m.ID, ip)

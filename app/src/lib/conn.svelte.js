@@ -2,8 +2,10 @@ import { browserBase, isBrowser, platform } from './platform.js'
 // One connection to one server: who's there, who's live, test results, and
 // the live WebSocket (DESIGN.md 3.4). Reconnects by itself (the server may
 // restart, after an update for example). Before each connection it asks the
-// server's version: if the server is newer than this app, it stops there and
-// suggests updating the app first ("outdated"); the user can connect anyway.
+// server's version: if the server is newer than this app, it stops there
+// ("outdated") and the app updates itself (App.svelte): there's no
+// connecting with an older app, so everyone stays on the newest Eris
+// (DESIGN.md 16.14). The server turns older apps away too (code 4004).
 import { newer } from './version.js'
 
 // Link previews, asked once per link for every server.
@@ -64,7 +66,6 @@ export class Conn {
   #typedAt = 0
   status = $state('connecting') // connecting, online, offline, rejected, outdated
   serverVersion = $state('')
-  ignoreVersion = false
   error = $state('')
   you = $state(null)
   serverName = $state('')
@@ -129,11 +130,11 @@ export class Conn {
     }
     this.serverVersion = info.json.version || ''
     this.icon = info.json.icon || ''
-    if (!isBrowser && !this.ignoreVersion && newer(this.serverVersion, Conn.appVersion)) {
-      console.info(`server ${this.entry.address} runs ${this.serverVersion}, newer than this app (${Conn.appVersion}): suggesting an update`)
+    if (newer(this.serverVersion, Conn.appVersion)) {
+      console.info(`server ${this.entry.address} runs ${this.serverVersion}, newer than this app (${Conn.appVersion}): updating`)
       this.status = 'outdated'
       this.error = ''
-      platform.checkUpdate()
+      platform.checkUpdate?.()
       return
     }
     let ws
@@ -145,13 +146,23 @@ export class Conn {
       return
     }
     this.#ws = ws
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: this.entry.token }))
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: this.entry.token, version: Conn.appVersion }))
     ws.onmessage = (ev) => this.#handle(JSON.parse(ev.data))
     ws.onclose = (ev) => {
       if (this.#ws !== ws) return
       if (ev.code === 4001) {
         this.status = 'rejected'
         this.error = 'This server no longer knows us (the member token was refused). Remove it and join again.'
+        return
+      }
+      if (ev.code === 4004) {
+        // The server is newer than this app (it updated while we were
+        // away, or just now): update first (DESIGN.md 16.14).
+        this.serverVersion = (ev.reason || '').replace(/^update Eris to /, '') || this.serverVersion
+        console.info(`server ${this.entry.address} wants Eris ${this.serverVersion}: updating`)
+        this.status = 'outdated'
+        this.error = ''
+        platform.checkUpdate?.()
         return
       }
       if (ev.code === 4003) {

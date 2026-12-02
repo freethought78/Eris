@@ -115,21 +115,7 @@ func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveK
 			}
 		}
 	}
-	conf := fmt.Sprintf(`# Written by eris-server at each start; changes here are lost.
-port: %d
-bind_addresses: ["127.0.0.1"]
-rtc:
-  udp_port: %d
-  tcp_port: 0
-  use_external_ip: false
-%s%s
-keys:
-  %s: %s
-logging:
-  level: warn
-room:
-  empty_timeout: 60
-`, lk.httpPort, mediaPort, nodeIPLine(nodeIP), onlyLines(nodeIP, stunPort), lk.key, lk.secret)
+	conf := liveKitConf(lk.httpPort, mediaPort, nodeIP, stunPort, lk.key, lk.secret)
 	confPath := filepath.Join(dir, "livekit.yaml")
 	if err := os.WriteFile(confPath, []byte(conf), 0o600); err != nil {
 		lk.why = err.Error()
@@ -178,6 +164,28 @@ room:
 	log.Printf("voice: off (LiveKit didn't start; see logs/livekit-*.log in the data folder)")
 	lk.stop()
 	return lk
+}
+
+// liveKitConf is livekit.yaml. Its rtc part must always keep LiveKit to the
+// one real address and our own STUN (onlyLines): without them, calls from
+// outside the home broke after restarts, twice (DESIGN.md 15.9, 16.15).
+// voice_test.go checks it.
+func liveKitConf(httpPort, mediaPort int, nodeIP string, stunPort int, key, secret string) string {
+	return fmt.Sprintf(`# Written by eris-server at each start; changes here are lost.
+port: %d
+bind_addresses: ["127.0.0.1"]
+rtc:
+  udp_port: %d
+  tcp_port: 0
+  use_external_ip: false
+%s%s
+keys:
+  %s: %s
+logging:
+  level: warn
+room:
+  empty_timeout: 60
+`, httpPort, mediaPort, nodeIPLine(nodeIP), onlyLines(nodeIP, stunPort), key, secret)
 }
 
 // onlyLines keeps LiveKit to the one address this PC reaches the internet

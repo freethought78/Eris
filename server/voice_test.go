@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -72,3 +73,65 @@ func TestVoiceAccess(t *testing.T) {
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// bridgeIPs: this PC's addresses on container and virtual-machine networks
+// (Docker, Podman, libvirt, Hyper-V/WSL), the kind LiveKit once served
+// callers from.
+func bridgeIPs(t *testing.T) []string {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, i := range ifs {
+		n := strings.ToLower(i.Name)
+		if !(strings.HasPrefix(n, "docker") || strings.HasPrefix(n, "br-") || strings.HasPrefix(n, "veth") || strings.HasPrefix(n, "virbr") ||
+			strings.HasPrefix(n, "cni") || strings.HasPrefix(n, "podman") || strings.HasPrefix(n, "vethernet")) {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok {
+				out = append(out, ipn.IP.String())
+			}
+		}
+	}
+	return out
+}
+
+// Calls from outside the home broke twice after a server restart, because
+// LiveKit served callers from a Docker address (DESIGN.md 15.9). That must
+// never come back (16.15): livekit.yaml always keeps LiveKit to the one
+// address this PC reaches the internet from, never a bridge's, and gives
+// apps our own STUN, never Google's or Twilio's.
+func TestLiveKitKeptToTheRealAddress(t *testing.T) {
+	ip := outboundIP("")
+	if ip == "" {
+		t.Skip("no route to the internet on this PC")
+	}
+	bridges := bridgeIPs(t)
+	t.Logf("real address %s; bridge addresses here: %v", ip, bridges)
+	for _, b := range bridges {
+		if b == ip {
+			t.Fatalf("the address LiveKit is kept to (%s) is a bridge's", ip)
+		}
+	}
+	for _, node := range []string{"", "203.0.113.5"} {
+		conf := liveKitConf(40000, 7301, node, 7300, "k", "s")
+		real := outboundIP(node)
+		if !strings.Contains(conf, "\n  ips:\n    includes: [\""+real+"/32\"]") {
+			t.Fatalf("node %q: LiveKit isn't kept to %s:\n%s", node, real, conf)
+		}
+		if !strings.Contains(conf, "use_external_ip: false") {
+			t.Fatalf("node %q: LiveKit may look up its address elsewhere:\n%s", node, conf)
+		}
+		for _, bad := range append([]string{"google", "twilio"}, bridges...) {
+			if strings.Contains(strings.ToLower(conf), bad) {
+				t.Fatalf("node %q: %q in livekit.yaml:\n%s", node, bad, conf)
+			}
+		}
+		if node != "" && !strings.Contains(conf, `stun_servers: ["203.0.113.5:7300"]`) {
+			t.Fatalf("our own STUN missing:\n%s", conf)
+		}
+	}
+}

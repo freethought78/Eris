@@ -737,6 +737,19 @@ class Voice {
     return (await Promise.all([read('publisher', pcm.publisher), read('subscriber', pcm.subscriber)])).filter(Boolean)
   }
 
+  // callAddresses: the addresses the call's server offers us for its
+  // media. Tests check none is a container bridge's: calls from outside
+  // broke twice when LiveKit served callers from Docker's (DESIGN.md 16.15).
+  async callAddresses() {
+    const pcm = this.#room?.engine?.pcManager
+    const out = new Set()
+    for (const t of [pcm?.publisher, pcm?.subscriber]) {
+      const rep = await t?.getStats?.()
+      rep?.forEach((s) => s.type === 'remote-candidate' && (s.address || s.ip) && out.add(s.address || s.ip))
+    }
+    return [...out]
+  }
+
   // #levelOf: a voice's loudness. The engine's own figures stay at 0 here
   // (our voices play through our audio engine, not the browser's), so the
   // speaking light's measure is used: now, and the loudest since last time.

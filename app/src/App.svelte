@@ -370,6 +370,21 @@
     return () => clearInterval(t)
   })
 
+  // A server newer than this app: Eris updates itself at once, with no way
+  // round it, so everyone stays on the newest version (DESIGN.md 16.14).
+  let mustUpdate = $derived(Object.values(conns).some((c) => c.status === 'outdated'))
+  $effect(() => {
+    if (!mustUpdate || info?.test) return
+    if (update.state === 'available') update.download()
+    else if (update.state === 'ready') update.install()
+  })
+  // Nothing found yet (the release may still be uploading): look again every minute.
+  $effect(() => {
+    if (!mustUpdate) return
+    const t = setInterval(() => ['idle', 'latest', 'error'].includes(update.state) && update.check(), 60000)
+    return () => clearInterval(t)
+  })
+
   onMount(async () => {
     info = await platform.info()
     setQuiet(!!info.test) // tests never make a sound
@@ -768,6 +783,7 @@
       if (a.camera) await voice.toggleCamera()
       await until(() => voice.hearing > 0)
       console.info(`auto test: hearing ${voice.people.filter((p) => !p.local).map((p) => p.name).join(', ')}`)
+      console.info(`auto test: call server addresses: ${(await voice.callAddresses()).join(' ') || 'none'}`)
       if (a.muteKey) {
         await until(() => voice.keyWatched || voice.keyProblem)
         console.info(`auto test: mute key ${voice.keyWatched ? 'watched' : 'not watched: ' + voice.keyProblem}`)
@@ -1100,25 +1116,26 @@
         {#if conn.status === 'outdated'}
           <div class="banner warn">
             <p>
-              This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. Update
-              Eris before reconnecting, so everything works together.
+              This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. Eris is
+              updating itself now and reconnects when it's done.
             </p>
             <div class="actions">
-              {#if update.state === 'available'}
-                <button class="primary" onclick={() => update.download()}>Update to {update.version}</button>
-              {:else if update.state === 'downloading'}
-                <span>Downloading... {update.percent}%</span>
-              {:else if update.state === 'ready'}
-                <button class="primary" onclick={() => update.install()}>Restart and update</button>
+              {#if update.state === 'downloading'}
+                <span>Downloading Eris {update.version}... {update.percent}%</span>
+              {:else if update.state === 'ready' || update.state === 'available'}
+                <span>Restarting to update...</span>
               {:else if update.state === 'dev'}
-                <span class="muted">This copy runs from the source folder and can't update itself.</span>
+                <span class="muted">This copy runs from the source folder and can't update itself: update its folder.</span>
               {:else if update.state === 'error'}
-                <span class="error">Couldn't check for updates: {update.error}</span>
+                <span class="error">Couldn't update: {update.error}</span>
                 <button onclick={() => update.check()}>Try again</button>
+              {:else if update.state === 'latest'}
+                <span class="muted">The update isn't out yet: looking again every minute...</span>
+              {:else if isBrowser}
+                <span class="muted">This browser client can't update itself: update the Eris it comes from.</span>
               {:else}
-                <span class="muted">Checking for an update...</span>
+                <span class="muted">Checking for the update...</span>
               {/if}
-              <button onclick={() => ((conn.ignoreVersion = true), conn.connect())}>Connect anyway</button>
             </div>
           </div>
         {/if}

@@ -24,6 +24,12 @@ PUBLISH="${2:-}"
 OUT="$R/dist/release-$V"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
+# The server's own tests first, before anything is merged or built: among
+# them, that LiveKit stays on the PC's real address (calls from outside
+# broke twice without it: DESIGN.md 16.15). A failure stops the release.
+echo "== server tests"
+(cd "$R/server" && go test ./... >/dev/null) || { echo "the server's tests fail: no release (cd server && go test ./...)" >&2; exit 1; }
+
 START=$(git -C "$R" branch --show-current)
 if [ "$PUBLISH" = "--publish" ]; then
   git -C "$R" diff --quiet && git -C "$R" diff --cached --quiet || { echo "commit your changes first" >&2; exit 1; }

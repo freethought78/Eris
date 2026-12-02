@@ -47,7 +47,7 @@ func dial(t *testing.T, srv *httptest.Server, token string) *wsc {
 		t.Fatal(err)
 	}
 	c := &wsc{t, conn}
-	c.send(map[string]any{"type": "auth", "token": token})
+	c.send(map[string]any{"type": "auth", "token": token, "version": version})
 	return c
 }
 

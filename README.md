@@ -79,9 +79,11 @@ Download the latest version from the
   `chmod +x Eris-*.AppImage`) and open it. It adds itself to your app menu and puts an
   icon on the desktop (delete the icon if you don't want it; it won't come back).
 
-**Updates** are offered by the app itself: when a server you connect to has been updated,
-or when you press *Check for updates*. It downloads the update and restarts into it when
-you say so.
+**Updates:** when a server you connect to has been updated, Eris updates itself straight
+away: it says so, downloads the new version, restarts into it and connects again. There's
+no connecting to a newer server with an older Eris, so everyone is always on the newest
+version (the server turns older apps away). Otherwise Eris offers new versions itself, and
+*Check for updates* looks straight away.
 
 ## Joining a server
 
@@ -401,7 +403,7 @@ call (those who manage rooms choose that per room, for a game night or a call). 
 allowed in listed under it (grey while they're not in the call).
 
 **Updates:** the server checks for a new version every hour and installs it as soon as
-nobody is streaming; members' apps reconnect by themselves. *Check for updates* does it
+nobody is streaming; members' apps update themselves and reconnect. *Check for updates* does it
 straight away, and updates the app too. After an update, and when you press *Restart*,
 the server really starts again, fresh, in the same window.
 

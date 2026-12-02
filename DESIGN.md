@@ -1275,7 +1275,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 
 | # | What | Status |
 |---|---|---|
-| 16.1 | The server carries only voices; cameras go peer to peer | built, committed on next (0b4a61b); tests pass on one PC; not yet between two homes |
+| 16.1 | The server carries only voices; cameras go peer to peer | released in 0.11.0; not yet tried between two homes |
 | 16.2 | Watch-only streams re-planned when viewers come and go | planned |
 | 16.3 | Direct connections for practically everyone (no relay) | planned |
 | 16.4 | The owner's server on a rented machine (VPS) | planned, next after 16.1 |
@@ -1283,10 +1283,12 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.6 | Modules, then bots, then plugins | planned |
 | 16.7 | OBS into Eris (WHIP) | planned |
 | 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
-| 16.10 | Who can learn whose internet address | decided; private mode built, committed on next (0b4a61b) |
+| 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
 | 16.12 | The server's daily self-check, reported in Dev Notes | planned, with 16.4 |
 | 16.13 | A server moving to a new name without breaking anyone's links | planned |
+| 16.14 | Everyone always on the newest Eris: updating is compulsory | built on next (server test passes; the app's side not yet tried with a real update) |
+| 16.15 | Calls from outside never break again the way they did twice | built on next (a server test and an e2e check, both shown to fail without the fix; releases stop on failing server tests) |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -1624,6 +1626,45 @@ updates a saved address, so changing the name would break every saved link.
 **Rule for every server's links:** a name, never a bare IP that may change. A self-hoster
 may still use their IP, as today.
 
+### 16.14 Everyone always on the newest Eris
+
+The owner's rule (2026-12-01): no connecting with an older app, so everyone stays on the
+newest version and bugs are tested where they're fixed.
+
+- **The app:** when a server is newer, it says *This server has been updated… Eris is
+  updating itself now*, downloads the update, restarts into it and connects. There's no
+  *Connect anyway* any more. If the update isn't out yet (the release may still be
+  uploading), it looks again every minute. A copy run from the source folder, or the
+  browser client, says it can't update itself.
+- **The server:** the app now says its version when it signs in (`auth`: `version`). An
+  app older than the server, or one that doesn't say (every app from before this rule), is
+  turned away with code 4004, "update Eris to X", and the app updates. Bots say
+  `"bot": true` and aren't checked; erisbot does so. A development server (`-dev`) is never
+  newer than an app, so tools/dev.sh and the tests are unaffected. `update_gate_test.go`.
+- **The first time:** apps up to 0.11.0 still have *Connect anyway*, but the new server
+  turns them away, and they then offer the update.
+
+### 16.15 Calls from outside never break again the way they did twice
+
+Calls from outside the home broke twice (0.7.0, 0.10.0), both times after a server restart,
+because LiveKit served callers from a Docker address (15.9). The owner's rule: it must
+never come back. The old voice-outside test couldn't see it: its server runs inside a
+container, which has none of the host's Docker addresses.
+
+- **Server test** (`TestLiveKitKeptToTheRealAddress`, voice_test.go): livekit.yaml
+  (`liveKitConf`) must keep LiveKit to the one address the PC reaches the internet from
+  (`rtc.ips.includes`), which must not be a container or VM bridge's (Docker, Podman,
+  libvirt, Hyper-V/WSL). It must not look its address up elsewhere, must contain none of
+  the PC's bridge addresses, and must use our own STUN, never Google's or Twilio's.
+- **End-to-end check** (test-e2e.sh): the real server and LiveKit run on the test PC,
+  which has Docker's networks. Each app logs the addresses the call's server offers it,
+  and the test fails if any of them is one of the PC's bridge addresses.
+- **Both were shown to catch it:** with the fix taken out, the server test failed, and the
+  e2e test failed with two Docker addresses offered. With it in, both pass.
+- **Releases:** tools/release.sh runs the server's tests before anything else, and a
+  failure stops the release. The e2e and voice-outside tests are run before each release
+  by hand (as now), since they need this PC and can't run while the owner streams.
+
 ### 16.9 Changes to this plan
 
 - 2026-12-01: the plan written. Order changed the same day at the owner's word: cameras
@@ -1643,3 +1684,6 @@ may still use their IP, as today.
   (16.12).
 - 2026-12-01: later, the owner's server moves to an Eris-named address. Apps will follow a
   server to its new name by its key, so no link breaks (16.13).
+- 2026-12-01: updating is compulsory (16.14); the calls-from-outside breakage is guarded
+  by tests that stop a release (16.15). The domain for rented servers waits until rentals
+  are close (the owner: no cost yet).
