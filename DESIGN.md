@@ -1641,8 +1641,18 @@ newest version and bugs are tested where they're fixed.
   turned away with code 4004, "update Eris to X", and the app updates. Bots say
   `"bot": true` and aren't checked; erisbot does so. A development server (`-dev`) is never
   newer than an app, so tools/dev.sh and the tests are unaffected. `update_gate_test.go`.
-- **The first time:** apps up to 0.11.0 still have *Connect anyway*, but the new server
-  turns them away, and they then offer the update.
+- **When the update is ready, Eris restarts into it by itself** and connects to its
+  servers again (the owner's rule). There's nothing to click, and on Windows the installer
+  runs silently (`quitAndInstall(true, true)`: silent, run after). The AppImage replaces
+  itself and starts again.
+- **The update starts the moment a newer server is seen** (the owner's wording): before
+  connecting, the app asks the server's version, and if it's newer, the download starts
+  at once with nothing to click. Being turned away (4004) only catches an app that
+  slipped past that check, and starts the same update.
+- **The first time only:** apps up to 0.11.0 were built before this rule, and their code
+  can't be changed after the fact. They see the newer server and show *Update to X*,
+  which needs one click (their *Connect anyway* no longer gets them in). From the app with
+  this rule onwards, every update starts by itself.
 
 ### 16.15 Calls from outside never break again the way they did twice
 

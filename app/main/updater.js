@@ -1,8 +1,10 @@
 // Live updates (DESIGN.md section 6, "Order, revised"): the app follows its
 // servers. It checks Eris's GitHub releases when a server it connects to is
-// newer than it (conn.svelte.js), or when asked (Check for updates), says
-// when there's a newer version, and on the user's word downloads it and
-// restarts into it. It asks; it never updates behind the user's back.
+// newer than it (conn.svelte.js), or when asked (Check for updates). When a
+// server is newer, updating is compulsory (DESIGN.md 16.14): App.svelte
+// downloads it at once and installs it as soon as it's ready, and the app
+// starts again by itself and connects to its servers. Otherwise it says
+// there's a newer version and updates on the user's word.
 //
 // Works in the Windows installer's copy and in the Linux AppImage. A copy run
 // from the source folder doesn't update (its state is "dev"). ERIS_UPDATE_URL
@@ -57,5 +59,7 @@ module.exports = {
   check,
   status: () => state,
   download: () => autoUpdater.downloadUpdate().catch((err) => set({ state: 'error', error: String(err.message || err) })),
-  install: () => autoUpdater.quitAndInstall(false, true), // not silent; start again afterwards
+  // Silent (the Windows installer shows no window) and started again
+  // afterwards, so Eris comes back by itself and connects (DESIGN.md 16.14).
+  install: () => autoUpdater.quitAndInstall(true, true),
 }
