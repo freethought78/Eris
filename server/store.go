@@ -38,6 +38,14 @@ type Settings struct {
 
 	// How the server-wide chip wallets refill (chips.go); missing: the defaults.
 	Wallet *WalletRules `json:"wallet,omitempty"`
+
+	// The daily self-check (health.go, DESIGN.md 16.12): the room its
+	// reports go to (0: only the log), the member it posts as (made on
+	// first use), and when the owner last confirmed the server's name at
+	// its dynamic-DNS provider (a free No-IP name lapses after 30 days).
+	ReportRoom    int64  `json:"report_room,omitempty"`
+	ReportMember  int64  `json:"report_member,omitempty"`
+	NameConfirmed string `json:"name_confirmed,omitempty"` // YYYY-MM-DD
 }
 
 func orDefault(p *int, d int) int {
@@ -50,18 +58,39 @@ func orDefault(p *int, d int) int {
 func (s Settings) messageRetention() int { return orDefault(s.MessageRetentionDays, 30) }
 func (s Settings) fileRetention() int    { return orDefault(s.FileRetentionDays, 30) }
 
-func (s Settings) maxFile() int64 {
-	if s.MaxFileMB <= 0 {
-		return 100 << 20
+// Limits are hard ceilings for this server's settings, set by whoever runs
+// the machine (-limits FILE, DESIGN.md 16.5): the owner's settings in the
+// app can't go above them, so the machine's costs stay predictable (the
+// owner's rule: a ~5 euro VPS must never cost more). Later, a rented
+// server's plan sets them. 0 means no ceiling.
+type Limits struct {
+	MaxStorageGB int `json:"max_storage_gb"`
+	MaxFileMB    int `json:"max_file_mb"`
+}
+
+var limits Limits // set at start from -limits
+
+func clampTo(v, ceiling int) int {
+	if ceiling > 0 && (v <= 0 || v > ceiling) {
+		return ceiling
 	}
-	return int64(s.MaxFileMB) << 20
+	return v
+}
+
+func (s Settings) maxFile() int64 {
+	mb := s.MaxFileMB
+	if mb <= 0 {
+		mb = 100
+	}
+	return int64(clampTo(mb, limits.MaxFileMB)) << 20
 }
 
 func (s Settings) maxStorage() int64 {
-	if s.MaxStorageGB <= 0 {
-		return 10 << 30
+	gb := s.MaxStorageGB
+	if gb <= 0 {
+		gb = 10
 	}
-	return int64(s.MaxStorageGB) << 30
+	return int64(clampTo(gb, limits.MaxStorageGB)) << 30
 }
 
 // withDefaults writes the defaults in, so the host sees what they can change.
@@ -183,6 +212,30 @@ func Open(dir string) (*Store, bool, error) {
 func (s *Store) saveSettings() error {
 	b, _ := json.MarshalIndent(s.settings, "", "  ")
 	return os.WriteFile(filepath.Join(s.dir, "settings.json"), append(b, '\n'), 0o600)
+}
+
+// UpdateSettings changes the settings and saves them.
+func (s *Store) UpdateSettings(f func(*Settings) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.settings
+	if err := f(&next); err != nil {
+		return err
+	}
+	old := s.settings
+	s.settings = next
+	if err := s.saveSettings(); err != nil {
+		s.settings = old
+		return err
+	}
+	return nil
+}
+
+// filesSize: the stored files' bytes, all together.
+func (s *Store) filesSize() int64 {
+	var total int64
+	_ = s.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM files`).Scan(&total)
+	return total
 }
 
 // Settings returns a copy of the settings.

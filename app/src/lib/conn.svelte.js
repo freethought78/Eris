@@ -672,6 +672,7 @@ export class Conn {
       case 'server':
         this.icon = m.server?.icon || ''
         if (m.server?.name) this.serverName = m.server.name
+        if (m.server?.max_file_mb) this.maxFileMB = m.server.max_file_mb
         break
       case 'voice':
         if (m.room_id) this.voice[m.member_id] = m.room_id

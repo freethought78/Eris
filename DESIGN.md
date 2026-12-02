@@ -1278,14 +1278,14 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.1 | The server carries only voices; cameras go peer to peer | released in 0.11.0; not yet tried between two homes |
 | 16.2 | Watch-only streams re-planned when viewers come and go | planned |
 | 16.3 | Direct connections for practically everyone (no relay) | planned |
-| 16.4 | The owner's server on a rented machine (VPS) | planned, next after 16.1 |
+| 16.4 | The owner's server on a rented machine (VPS) | in progress: setup script, ceilings and owner settings built on next; waiting for the VPS |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
 | 16.6 | Modules, then bots, then plugins | planned |
 | 16.7 | OBS into Eris (WHIP) | planned |
 | 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
 | 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
-| 16.12 | The server's daily self-check, reported in Dev Notes | planned, with 16.4 |
+| 16.12 | The server's daily self-check, reported in Dev Notes | built on next (server tests pass; tried on a throwaway server) |
 | 16.13 | A server moving to a new name without breaking anyone's links | planned |
 | 16.14 | Everyone always on the newest Eris: updating is compulsory | built on next (server test passes; the app's side not yet tried with a real update) |
 | 16.15 | Calls from outside never break again the way they did twice | built on next (a server test and an e2e check, both shown to fail without the fix; releases stop on failing server tests) |
@@ -1370,16 +1370,41 @@ The owner's own server moves to a rented VPS in the eastern US: a flat monthly p
 no traffic charges. The point is that it stays on and reachable with the owner's VPN on,
 and that it proves Eris runs well away from a home PC.
 
-- **Before moving,** two things get built:
-  - **owner controls from the app over the network:** restart, update and settings,
-    which today go through Host on the server's own PC;
-  - **a remote-server setting** that hides what makes no sense there: router ports and
-    the Host terminal window.
+- **Owner controls over the network already existed:** restart, stop, update, the log,
+  the name and the icon all work from any PC with the owner's member token
+  (/api/admin/*). Added for the VPS (built 2026-12-01):
+  - **Storage** (the server's view, Settings): messages and files kept (days), the
+    largest file, and files in total, from any PC (`POST /api/admin/settings`). Before,
+    these were only in settings.json on the server's machine.
+  - **The machine's ceilings** (`-limits FILE`, 16.5), which those settings can't exceed.
+  - **The daily check** (16.12), with its room, the name's confirmation date, and
+    *Check now*.
+  - **No separate "remote server" setting was needed.** The router ports are a flag
+    (`-router no`), and the Host view only ever shows a server on the same PC.
+- **Setting up the machine:** `tools/vps-setup.sh NAME [GB] [MB]`, run once as root on
+  the VPS (Ubuntu 24.04 or Debian 12). It:
+  - adds an `eris` user that runs the server (never root), with its data in
+    /var/lib/eris and its programs in /opt/eris, where it updates itself;
+  - downloads the newest eris-server and LiveKit, checked against SHA256SUMS;
+  - writes `/etc/eris/limits.json` (25 GB and 250 MB by default);
+  - runs a systemd service (`-public NAME -router no -limits …`), with systemd's
+    sandboxing on;
+  - opens only SSH and TCP 7300, UDP 7300–7301 in the firewall;
+  - turns on automatic security updates;
+  - turns SSH password logins off, but only if a key is already in place;
+  - runs a nightly backup of the database and the small things (pictures, keys,
+    settings), keeping 7. Shared files aren't copied, since the disk would fill; the
+    provider's included daily backup covers the machine.
+
+  **Not yet run on a real VPS.**
 - **The move:**
   1. A dry run on the VPS with a copy of the data, while the home server keeps running.
   2. At a time the owner picks: stop at home, copy the data folder once more (the TLS
      key moves with it, so join links keep working), start on the VPS.
   3. Point ft.zapto.org at the VPS, with the home dynamic-DNS updater turned off first.
+     **First thing after the move** (the owner): set the IP at No-IP and confirm the
+     name there, so its 30 days start fresh. Then mark it confirmed in the server's
+     view (*I confirmed it today*), and pick Dev Notes as the daily check's room.
   4. The home copy is kept untouched until a week of normal use has gone well.
 - **Never locked out:** an SSH key on the owner's PC, a second copy of it kept offline,
   the provider's web console, the owner role tied to the owner's Eris identity, and a
@@ -1412,6 +1437,14 @@ and that it proves Eris runs well away from a home PC.
 moment, and the server stores nothing.
 
 A self-hosted server's owner sets these freely, with no caps from Eris.
+
+**The machine's ceilings (built 2026-12-01, the owner's rule):** whoever runs the
+machine sets hard ceilings in a file (`-limits FILE`: `{"max_storage_gb": 25,
+"max_file_mb": 250}`). The owner's settings in the app can't go above them, and the
+server holds to them even if settings.json is edited by hand (`clampTo`,
+limits_test.go). The owner's VPS must never cost more than its flat ~€5 a month. Its
+price includes unlimited traffic, so the disk is the one thing to hold, and the ceilings
+hold it. Later, a rented server's plan sets the same file.
 
 **The owner's ~$5 VPS (about 40 GB of disk), decided 2026-12-01.** These are set in the
 server's settings when it moves (16.4), using the settings that exist today:
@@ -1569,6 +1602,28 @@ in its settings (for the owner's server, Dev Notes), as the server itself. It po
 for each new problem, and again when the problem clears. Claude picks it up when reading
 Dev Notes. Nothing is posted while all is well.
 
+**Built (2026-12-01), in health.go:**
+- It runs 2 minutes after start, then every 24 hours. *Check now* in the server's view
+  runs it at once (`POST /api/admin/check`).
+- **The checks:**
+  - **the name:** it must lead to one of the server's own addresses (its way out, the
+    router's internet address at home, or a public address of its own);
+  - **free disk:** under 2 GB, or under 10%, is a problem;
+  - **the files limit:** it must fit on the disk;
+  - **voice:** LiveKit must be on;
+  - **updates:** the last update check must not have failed;
+  - **backups:** if `backup-stamp` exists, it must be under 36 hours old.
+- **How it posts:** as the "Eris server" member (made on first use). It remembers what it
+  posted in health.json, so restarts don't post things again.
+- **The No-IP reminder:** for a free No-IP name, posted every day from day 23 after the
+  marked confirmation until it's marked again, and more urgently from day 30. If no date
+  is marked yet, it asks for one. No-IP only offers *Confirm* in the last 7 days, so it
+  can't be confirmed earlier. The owner wants Claude to pass these reminders on when
+  reading Dev Notes.
+- Tests: health_test.go.
+- The domain that ends the need to keep the name alive by hand comes "relatively soon"
+  (the owner, 2026-12-01).
+
 **The name itself needs a decision:**
 - ft.zapto.org is a free No-IP name. Free names must be **confirmed by hand every 30
   days** (an email link, or a button in the No-IP account). Updates don't count, so no
@@ -1694,6 +1749,14 @@ container, which has none of the host's Docker addresses.
   (16.12).
 - 2026-12-01: later, the owner's server moves to an Eris-named address. Apps will follow a
   server to its new name by its key, so no link breaks (16.13).
+- 2026-12-01: the order from here, the owner's: first a server running on a rented VPS,
+  with everything needed to run and maintain it working (16.4, 16.12). Then the move of
+  the owner's server and its name, and a check that the daily name check works. Only
+  after that are the new Dev Notes read and worked on.
+- 2026-12-01: built for the move: storage settings from the app, the machine's ceilings
+  (`-limits`, the owner: costs must stay predictable, never above ~€5 a month), the
+  daily check with its Dev Notes reports and No-IP reminder, and tools/vps-setup.sh.
+  The first thing after the move: refresh the IP and confirm the name at No-IP (16.4).
 - 2026-12-01: updating is compulsory (16.14); the calls-from-outside breakage is guarded
   by tests that stop a release (16.15). The domain for rented servers waits until rentals
   are close (the owner: no cost yet).

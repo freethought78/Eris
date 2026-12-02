@@ -12,9 +12,13 @@ package main
 //	POST /api/admin/stop     stop the server (its window closes)
 //	POST /api/admin/restart  restart it (members' apps reconnect)
 //	POST /api/admin/update   check for a newer server now; installs and restarts if there is one
+//	POST /api/admin/settings storage limits and the daily check's room and name date (DESIGN.md 16.5, 16.12)
+//	POST /api/admin/check    run the daily self-check now (health.go)
 
 import (
 	"crypto/subtle"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -109,7 +113,8 @@ type control struct {
 	stop     chan string
 	restart  chan string
 	ask      chan struct{}
-	checking bool // update checks are on
+	checking bool    // update checks are on
+	health   *health // the daily self-check (health.go), once started
 }
 
 // writeControlToken makes this run's control token, for the app on this PC.
@@ -150,8 +155,77 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			"name": st.Name, "version": version, "started": c.started.UnixMilli(),
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
 			"join_link": c.joinLink, "router": c.router.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
-			"vpn": vpnGuess(),
+			"vpn": vpnGuess(), "storage": storageView(store), "checks": checksView(store, c),
 		})
+	}))
+	mux.HandleFunc("POST /api/admin/settings", guard(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			MessageDays   *int    `json:"message_retention_days"`
+			FileDays      *int    `json:"file_retention_days"`
+			MaxFileMB     *int    `json:"max_file_mb"`
+			MaxStorageGB  *int    `json:"max_storage_gb"`
+			ReportRoom    *int64  `json:"report_room"`
+			NameConfirmed *string `json:"name_confirmed"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send the settings as JSON"})
+			return
+		}
+		err := store.UpdateSettings(func(s *Settings) error {
+			in2 := func(p *int, lo, hi int, what string, set func(int)) error {
+				if p == nil {
+					return nil
+				}
+				if *p < lo || *p > hi {
+					return fmt.Errorf("%s: from %d to %d", what, lo, hi)
+				}
+				set(*p)
+				return nil
+			}
+			if err := in2(in.MessageDays, 0, 36500, "days messages are kept (0: not stored)", func(v int) { s.MessageRetentionDays = &v }); err != nil {
+				return err
+			}
+			if err := in2(in.FileDays, 0, 36500, "days files are kept (0: no age limit)", func(v int) { s.FileRetentionDays = &v }); err != nil {
+				return err
+			}
+			if err := in2(in.MaxFileMB, 1, clampTo(100000, limits.MaxFileMB), "largest file in MB (this server's limit)", func(v int) { s.MaxFileMB = v }); err != nil {
+				return err
+			}
+			if err := in2(in.MaxStorageGB, 1, clampTo(100000, limits.MaxStorageGB), "files in total, in GB (this server's limit)", func(v int) { s.MaxStorageGB = v }); err != nil {
+				return err
+			}
+			if in.ReportRoom != nil {
+				if *in.ReportRoom != 0 && !store.roomExists(*in.ReportRoom) {
+					return errors.New("no such room")
+				}
+				s.ReportRoom = *in.ReportRoom
+			}
+			if in.NameConfirmed != nil {
+				if *in.NameConfirmed != "" {
+					d, err := time.Parse("2006-01-02", *in.NameConfirmed)
+					if err != nil || d.After(time.Now().Add(24*time.Hour)) {
+						return errors.New("the date the name was confirmed: like 2026-12-01, not in the future")
+					}
+				}
+				s.NameConfirmed = *in.NameConfirmed
+			}
+			return nil
+		})
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		st := store.Settings()
+		hub.broadcast(encode(map[string]any{"type": "server", "server": map[string]any{"name": st.Name, "icon": st.IconHash, "max_file_mb": st.maxFile() >> 20}}))
+		writeJSON(w, http.StatusOK, map[string]any{"storage": storageView(store), "checks": checksView(store, c)})
+	}))
+	mux.HandleFunc("POST /api/admin/check", guard(func(w http.ResponseWriter, r *http.Request) {
+		if c.health == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "the daily check isn't running on this server"})
+			return
+		}
+		c.health.run()
+		writeJSON(w, http.StatusOK, checksView(store, c))
 	}))
 	mux.HandleFunc("GET /api/admin/log", guard(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, recent.Lines())
@@ -242,6 +316,26 @@ func showStatus(hub *Hub, c *control, out io.Writer) {
 		fmt.Fprintf(out, "\033]0;Eris server · %d online · close this window to stop it\007", online)
 		time.Sleep(2 * time.Second)
 	}
+}
+
+// storageView: the storage settings, for the owner's view.
+func storageView(store *Store) map[string]any {
+	st := store.Settings().withDefaults()
+	return map[string]any{"message_retention_days": *st.MessageRetentionDays, "file_retention_days": *st.FileRetentionDays,
+		"max_file_mb": st.maxFile() >> 20, "max_storage_gb": st.maxStorage() >> 30, "used_bytes": store.filesSize(),
+		"limits": limits} // the machine's ceilings (0: none)
+}
+
+// checksView: the daily check's settings and last result.
+func checksView(store *Store, c *control) map[string]any {
+	st := store.Settings()
+	out := map[string]any{"report_room": st.ReportRoom, "name_confirmed": st.NameConfirmed, "on": c.health != nil}
+	if c.health != nil {
+		out["name"] = c.health.public
+		out["no_ip"] = isNoIP(c.health.public)
+		out["last"] = c.health.Report()
+	}
+	return out
 }
 
 func (h *Hub) onlineNames() []string {

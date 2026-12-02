@@ -48,6 +48,7 @@ var (
 	routerF = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
 	owned   = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
 	webDir  = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
+	limitsF = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
 )
 
 func main() {
@@ -75,6 +76,16 @@ func main() {
 			fatal("%v", err)
 		}
 		dir = filepath.Join(filepath.Dir(exe), "eris-data")
+	}
+	if *limitsF != "" {
+		b, err := os.ReadFile(*limitsF)
+		if err == nil {
+			err = json.Unmarshal(b, &limits)
+		}
+		if err != nil {
+			fatal("limits %s: %v", *limitsF, err)
+		}
+		log.Printf("limits: files up to %d GB in total, %d MB each (%s)", limits.MaxStorageGB, limits.MaxFileMB, *limitsF)
 	}
 	store, first, err := Open(dir)
 	if err != nil {
@@ -147,6 +158,18 @@ func main() {
 	}
 	lk := startLiveKit(dir, *media, pub, stunPort)
 	hub.lk = lk
+	// The daily self-check (health.go), reported in the room the owner picks.
+	ctl.health = newHealth(hub, store, dir, *public, func() string {
+		if rt == nil {
+			return ""
+		}
+		rt.mu.Lock()
+		defer rt.mu.Unlock()
+		return rt.ip
+	})
+	if !browserMode {
+		go ctl.health.every(24 * time.Hour)
+	}
 	voiceRoutes(mux, store, lk)
 	packRoutes(mux, store, hub)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}

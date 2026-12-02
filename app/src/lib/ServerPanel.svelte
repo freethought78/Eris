@@ -123,6 +123,47 @@
       nameLoaded = true
     }
   })
+  // Storage limits and the daily check (DESIGN.md 16.5, 16.12): the owner,
+  // from any PC. The machine's own ceilings (-limits) can't be exceeded.
+  let sto = $state(null) // drafts: message_retention_days, file_retention_days, max_file_mb, max_storage_gb
+  let stoError = $state('')
+  let stoSaved = $state(false)
+  let checking = $state(false)
+  let checkError = $state('')
+  $effect(() => {
+    if (st?.storage && !sto) sto = { ...st.storage }
+  })
+  const gb = (b) => (b / 2 ** 30).toFixed(b < 2 ** 30 ? 2 : 1)
+  async function saveStorage() {
+    stoError = ''
+    const n = (v) => Number(v)
+    const r = await api.saveSettings({ message_retention_days: n(sto.message_retention_days), file_retention_days: n(sto.file_retention_days), max_file_mb: n(sto.max_file_mb), max_storage_gb: n(sto.max_storage_gb) })
+    if (!r.ok) return (stoError = r.error)
+    st.storage = r.storage
+    sto = { ...r.storage }
+    stoSaved = true
+    setTimeout(() => (stoSaved = false), 1500)
+  }
+  async function saveCheck(body) {
+    checkError = ''
+    const r = await api.saveSettings(body)
+    if (!r.ok) return (checkError = r.error)
+    st.checks = r.checks
+  }
+  async function checkNow() {
+    checking = true
+    checkError = ''
+    const r = await api.check()
+    checking = false
+    if (!r.ok) return (checkError = r.error)
+    st.checks = r
+  }
+  const today = () => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const daysSince = (ymd) => (ymd ? Math.floor((Date.now() - new Date(ymd + 'T00:00').getTime()) / 86400000) : null)
+
   async function saveName() {
     nameError = ''
     const r = await api.setName(nameDraft)
@@ -235,6 +276,42 @@
       {/if}
       {#if local}<span class="muted">Data</span><b>{st.data}</b>{/if}
     </div>
+    {#if api.saveSettings && sto}
+      <h3>Storage</h3>
+      <div class="facts">
+        <span class="muted">Messages kept</span>
+        <b class="numrow"><input type="number" min="0" bind:value={sto.message_retention_days} /> days <span class="muted small">(0: not stored)</span></b>
+        <span class="muted">Files kept</span>
+        <b class="numrow"><input type="number" min="0" bind:value={sto.file_retention_days} /> days <span class="muted small">(0: no age limit)</span></b>
+        <span class="muted">Largest file</span>
+        <b class="numrow"><input type="number" min="1" max={st.storage.limits?.max_file_mb || undefined} bind:value={sto.max_file_mb} /> MB{#if st.storage.limits?.max_file_mb}<span class="muted small">&nbsp;(this server's limit: {st.storage.limits.max_file_mb} MB)</span>{/if}</b>
+        <span class="muted">Files in total</span>
+        <b class="numrow"><input type="number" min="1" max={st.storage.limits?.max_storage_gb || undefined} bind:value={sto.max_storage_gb} /> GB{#if st.storage.limits?.max_storage_gb}<span class="muted small">&nbsp;(this server's limit: {st.storage.limits.max_storage_gb} GB)</span>{/if}
+          <span class="muted small">&nbsp;· {gb(st.storage.used_bytes)} GB used; past the total, the oldest files go first</span></b>
+        <span></span>
+        <b><button class="mini primary" onclick={saveStorage}>{stoSaved ? 'Saved' : 'Save'}</button>{#if stoError}<span class="bad small"> {stoError}</span>{/if}</b>
+      </div>
+    {/if}
+    {#if api.check && st.checks}
+      <h3>Daily check</h3>
+      <div class="facts">
+        <span class="muted">Reports go to</span>
+        <b><select value={st.checks.report_room} onchange={(e) => saveCheck({ report_room: Number(e.target.value) })}>
+          <option value={0}>nowhere (the log only)</option>
+          {#each api.rooms() as r}<option value={r.id}>{r.name}</option>{/each}
+        </select> <span class="muted small">Once a day the server checks its name, disk, voice, updates and backups, and posts there when something goes wrong, and when it's fixed.</span></b>
+        {#if st.checks.no_ip}
+          <span class="muted">Name confirmed</span>
+          <b>{#if st.checks.name_confirmed}{st.checks.name_confirmed} ({daysSince(st.checks.name_confirmed)} days ago){:else}<span class="bad">not marked yet</span>{/if}
+            <button class="mini" onclick={() => saveCheck({ name_confirmed: today() })}>I confirmed it today</button>
+            <span class="muted small">{st.checks.name} is a free No-IP name: confirm it at noip.com every 30 days (from day 23 there's a Confirm button); a reminder is posted from day 23.</span></b>
+        {/if}
+        <span class="muted">Last check</span>
+        <b>{#if st.checks.last?.ran}{ago(st.checks.last.ran)}: {st.checks.last.problems?.length ? st.checks.last.problems.map((p) => p.text).join(' · ') : 'all well'}{:else}not run yet{/if}
+          <button class="mini" disabled={checking} onclick={checkNow}>{checking ? 'Checking...' : 'Check now'}</button>
+          {#if checkError}<span class="bad small"> {checkError}</span>{/if}</b>
+      </div>
+    {/if}
     {#if onjoin && !listed(st)}
       <p class="note">This server isn't in your list yet. <button class="mini primary" onclick={() => onjoin(st)}>Join it</button></p>
     {/if}
@@ -244,7 +321,7 @@
 </section>
 
 <style>
-  .panel { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px 22px; min-width: 0; overflow: hidden; }
+  .panel { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px 22px; min-width: 0; overflow-y: auto; }
   header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
   h3 { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
@@ -268,4 +345,7 @@
   .pubrow input { font: inherit; font-weight: 400; }
   .pubrow .small { grid-column: 1 / -1; font-weight: 400; font-size: 12px; }
   .bad { color: var(--highlight); }
+  .numrow { font-weight: 400; word-break: normal; }
+  .numrow input { width: 90px; font: inherit; }
+  select { font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 2px 6px; }
 </style>

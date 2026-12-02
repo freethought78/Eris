@@ -328,7 +328,8 @@ link, and you join as a new member.
   compare settings.
 - **Your server (this PC):** host a server on this PC (see below).
 - **Server: (name):** for a server you own, from any PC: its status, log, icon, *Check for
-  updates*, *Restart* and *Stop*.
+  updates*, *Restart* and *Stop*, its **Storage** (how long messages and files are kept,
+  the largest file, files in total) and its **Daily check** (below).
 - **About Eris:** your version and updates, and **diagnostics**: Eris sends the owner of each
   server you're on what helps them fix problems (this app's log, connection stats while in
   voice and, when a call won't connect, the routes it tried and the public addresses
@@ -407,10 +408,26 @@ nobody is streaming; members' apps update themselves and reconnect. *Check for u
 straight away, and updates the app too. After an update, and when you press *Restart*,
 the server really starts again, fresh, in the same window.
 
+**The daily check:** once a day the server checks that its name (in the join link) still
+leads to it, its disk space, voice, updates and backups. Pick a room for its reports in
+Settings, *Server: (name)*, Daily check: it posts there, as "Eris server", when something
+goes wrong and again when it's fixed, and nothing while all is well. *Check now* runs it
+straight away. If the name is a free No-IP one, No-IP deletes it unless you confirm it
+every 30 days: mark the day you did (*I confirmed it today*), and the server posts a
+reminder each day from day 23 until you confirm it again.
+
+**On a rented server (a VPS):** `tools/vps-setup.sh NAME` in this repository sets one up
+(Ubuntu or Debian, run once as root): a service that starts by itself, its own user, a
+firewall open only for Eris, automatic security updates, a nightly backup of the database,
+and **limits** in `/etc/eris/limits.json` (25 GB of files, 250 MB each, by default) that
+the settings in the app can't go above, so the disk never fills. Any server takes such a
+file with `-limits FILE`.
+
 **Its files** live in `~/.config/Eris-server` on Linux: `host.json` holds the data
 folder, the port and the address in the join link; `server-data/settings.json` holds the
 server's name, an optional password, and how long messages and files are kept (30 days by
-default), the largest file allowed (100 MB) and the total space for files (10 GB). Its
+default), the largest file allowed (100 MB) and the total space for files (10 GB); you can
+change those from the app too (Settings, *Server: (name)*, Storage). Its
 logs (its own, LiveKit's and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 

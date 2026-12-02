@@ -996,6 +996,16 @@
           : await call('DELETE', '/api/admin/icon')
         return r.status === 200 ? { ok: true } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
+      // Storage limits and the daily check (server/control.go, health.go).
+      rooms: () => c.roomList,
+      saveSettings: async (body) => {
+        const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/settings', token: c.entry.token, body })
+        return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
+      },
+      check: async () => {
+        const r = await call('POST', '/api/admin/check')
+        return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
+      },
       setName: async (name) => {
         const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/name', token: c.entry.token, body: { name } })
         return r.status === 200 ? { ok: true, name: r.json.name } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
