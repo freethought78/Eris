@@ -23,6 +23,7 @@ import { watchers, playingPeer, preview, Peer, AppShare, CamSend } from './peer.
 import { SvelteMap } from 'svelte/reactivity'
 import { untrack } from 'svelte'
 import { viewerSpecs } from './upfront.js'
+import { diag } from './diag.svelte.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -587,10 +588,12 @@ class Voice {
     peer.start(async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs }), {
       stun: [stunFor(conn)].filter(Boolean),
       volume: this.streamVolume(s.id),
+      play: (t) => this.#shareSound(t, s.id),
       reports: s.helper,
       onState: (st, why) => {
         if (st === 'on' || watchers.get(s.id) !== peer) return
         watchers.delete(s.id)
+        if (st === 'off') diag.systemEvents(conn, `${s.name}'s share dropped (${why})`)
         // Said only if their share goes on (when it ended, that's why).
         setTimeout(() => {
           if (this.shares.some((x) => x.id === s.id)) this.error = st === 'off' ? `The connection to ${s.name}'s PC dropped (${why}).` : `Couldn't connect straight to ${s.name}'s PC (${why}).`
@@ -707,6 +710,7 @@ class Voice {
     if (mic) {
       out.mic_channels = mic['_mediaStreamTrack']?.getSettings?.().channelCount
       out.mic_channels_sent = mic.mediaStreamTrack?.getSettings?.().channelCount // after our processing
+      out.mic_lift_db = mic.getProcessor?.()?.levelDb // the leveller's lift now (noise.js)
     }
     return out
   }
@@ -841,11 +845,14 @@ class Voice {
 
   // #capture: how the microphone is opened. The browser engine's noise
   // suppression only for 'standard' (RNNoise does it for 'strong', and two
-  // filters in a row chop speech); echo cancellation and loudness always.
+  // filters in a row chop speech); echo cancellation always, first, as it
+  // needs the microphone's sound as it is. Its automatic gain is off: it
+  // raised the background in every pause (Dev Notes, 2026-12-01); our
+  // leveller, after noise reduction, evens out loudness instead (noise.js).
   // One channel asked for: a voice needs no more, and a two-channel
   // microphone could go out in the left ear only (noise.js mixes down too).
   #capture() {
-    return { echoCancellation: true, noiseSuppression: this.noise === 'standard', autoGainControl: true, channelCount: { ideal: 1 }, deviceId: this.devices.audioinput }
+    return { echoCancellation: true, noiseSuppression: this.noise === 'standard', autoGainControl: false, channelCount: { ideal: 1 }, deviceId: this.devices.audioinput }
   }
 
   // #applyNoise puts our microphone processor on (noise.js): RNNoise for
@@ -1064,28 +1071,78 @@ class Voice {
   // normal sound alone and holds peaks below clipping.
   #plug(track, level) {
     if (!this.#ctx || !track.setWebAudioPlugins) return
-    const nodes = []
-    if (level) {
-      // A slow, gentle compressor brings loud voices down, then a fixed lift
-      // brings quiet ones up: speech ends up near the same loudness.
-      const lev = this.#ctx.createDynamicsCompressor()
-      lev.threshold.value = -36
-      lev.knee.value = 12
-      lev.ratio.value = 4
-      lev.attack.value = 0.02
-      lev.release.value = 0.4
-      const lift = this.#ctx.createGain()
-      lift.gain.value = 2.5 // about +8 dB
-      nodes.push(lev, lift)
-    }
+    track.setWebAudioPlugins([...(level ? this.#evenNodes() : []), this.#limiter()])
+  }
+
+  // #evenNodes: a slow, gentle compressor brings loud sound down, then a
+  // fixed lift brings quiet sound up: speech ends up near the same loudness.
+  #evenNodes() {
+    const lev = this.#ctx.createDynamicsCompressor()
+    lev.threshold.value = -36
+    lev.knee.value = 12
+    lev.ratio.value = 4
+    lev.attack.value = 0.02
+    lev.release.value = 0.4
+    const lift = this.#ctx.createGain()
+    lift.gain.value = 2.5 // about +8 dB
+    lev.connect(lift)
+    return [lev, lift]
+  }
+
+  // #limiter leaves normal sound alone and holds peaks below clipping.
+  #limiter() {
     const lim = this.#ctx.createDynamicsCompressor()
     lim.threshold.value = -3
     lim.knee.value = 0
     lim.ratio.value = 20
     lim.attack.value = 0.002
     lim.release.value = 0.15
-    nodes.push(lim)
-    track.setWebAudioPlugins(nodes)
+    return lim
+  }
+
+  // #shareSound plays a share's sound (it comes peer to peer: Peer) through
+  // the call's audio engine, like the voices: its own volume up to 300%
+  // (Dev Notes #206, #208: a plain audio element stopped at 100%, so the
+  // slider did nothing above it), evening out when asked, and a limiter.
+  // Deafening silences it with the voices.
+  #shareSound(track, id) {
+    const ctx = this.#ctx
+    if (!ctx) return null
+    // Chromium only lets a received track's sound into an audio engine
+    // while it's also playing in an element (muted here).
+    const el = new Audio()
+    el.muted = true
+    el.srcObject = new MediaStream([track])
+    el.play().catch(() => {})
+    const src = ctx.createMediaStreamSource(new MediaStream([track]))
+    const vol = ctx.createGain()
+    vol.gain.value = this.streamVolume(id)
+    const lim = this.#limiter()
+    vol.connect(lim)
+    lim.connect(ctx.destination)
+    let mid = []
+    const wire = (even) => {
+      src.disconnect()
+      for (const n of mid) n.disconnect()
+      mid = even ? this.#evenNodes() : []
+      if (mid.length) {
+        src.connect(mid[0])
+        mid[mid.length - 1].connect(vol)
+      } else src.connect(vol)
+    }
+    wire(!!this.streamEven[id])
+    return {
+      setVolume: (v) => vol.gain.setTargetAtTime(v, ctx.currentTime, 0.02),
+      setEven: wire,
+      stop: () => {
+        src.disconnect()
+        for (const n of mid) n.disconnect()
+        vol.disconnect()
+        lim.disconnect()
+        el.pause()
+        el.srcObject = null
+      },
+    }
   }
 
   setEvenOut(on) {
@@ -1110,6 +1167,7 @@ class Voice {
   setStreamEven(id, on) {
     this.streamEven[id] = on
     store.set('streamEven', $state.snapshot(this.streamEven))
+    watchers.get(String(id))?.setEven(on) // their share's sound, peer to peer
     for (const x of this.#streamTracks.values()) if (x.owner === String(id)) this.#plug(x.track, on)
   }
 

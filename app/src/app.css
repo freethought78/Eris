@@ -34,6 +34,9 @@ input {
   font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 6px 8px; width: 100%;
 }
+/* Sliders: no box round them, or the thumb stops short of both ends
+   (Dev Notes #207). */
+input[type='range'] { padding: 0; border: none; background: none; accent-color: var(--highlight); }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 18px 0 8px; }
 .muted { color: var(--muted); }
 .error { color: var(--highlight); }

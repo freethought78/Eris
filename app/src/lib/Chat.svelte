@@ -1,5 +1,6 @@
 <script module>
   const drafts = new Map() // server#room -> unsent text
+  const pendings = new Map() // server#room -> files attached but not sent (Dev Notes #201)
   const tableOpen = new Map() // server#room -> the table is shown (while the app runs)
   const tableWindows = new Map() // server#room -> when its own window last said it's open
   const tableChannel = new BroadcastChannel('eris-tables')
@@ -32,7 +33,6 @@
   import PollCard from './PollCard.svelte'
   import LinkPreview from './LinkPreview.svelte'
   import Maximize from '@lucide/svelte/icons/maximize'
-  import Minimize from '@lucide/svelte/icons/minimize'
   import Vote from '@lucide/svelte/icons/vote'
 
   let { conn, room } = $props()
@@ -323,6 +323,14 @@
     ])
   }
 
+  // Which tile is fullscreen, if any: no hover hint over it (Dev Notes #204).
+  let fullTile = $state(false)
+  $effect(() => {
+    const f = () => (fullTile = !!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', f)
+    return () => document.removeEventListener('fullscreenchange', f)
+  })
+
   function full(el) {
     if (document.fullscreenElement) document.exitFullscreen()
     else el?.requestFullscreen()
@@ -483,8 +491,30 @@
     )
   }
 
+  // The drop overlay (Dev Notes #200): shown only while files from outside
+  // are dragged over the chat, and gone as soon as they aren't: a drop, a
+  // drag back out of the window, or no drag seen for a moment (a drag can
+  // end without telling the page, when it's quick or goes back to where it
+  // came from).
+  let dragSeen = 0
+  function dragOver(e) {
+    if (!e.dataTransfer?.types?.includes('Files')) return
+    e.preventDefault()
+    if (!room.access) return
+    dragging = true
+    clearTimeout(dragSeen)
+    dragSeen = setTimeout(() => (dragging = false), 400)
+  }
+  function dragLeave(e) {
+    if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget)) {
+      clearTimeout(dragSeen)
+      dragging = false
+    }
+  }
+
   function drop(e) {
     e.preventDefault()
+    clearTimeout(dragSeen)
     dragging = false
     if (room.access && e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files])
   }
@@ -526,6 +556,13 @@
   $effect(() => {
     text // (saved whenever it changes)
     keepDraft()
+  })
+  // Files attached but not sent stay with the room too (Dev Notes #201),
+  // uploads already made included.
+  pending = pendings.get(draftKey) || []
+  $effect(() => {
+    if (pending.length) pendings.set(draftKey, pending)
+    else pendings.delete(draftKey)
   })
   onDestroy(keepDraft) // and as the chat closes, however soon after typing
 
@@ -883,8 +920,7 @@
       <button onclick={() => (t.game ? voice.stopGame() : voice.toggleShare())}>Stop sharing</button>
     {/if}
     {#if t.track}<button title="Pop out into its own window" onclick={() => popOut(t)}>⧉</button>{/if}
-    <!-- Back to all of them, then fullscreen rightmost (Dev Notes #189). -->
-    {#if focused}<button title="Back to everyone" onclick={() => (focus = '')}><Minimize size={15} /></button>{/if}
+    <!-- Fullscreen rightmost (Dev Notes #189). No "back to everyone": a click on the tile does it (#205). -->
     {#if t.track}<button title="Fullscreen (or double-click)" onclick={(e) => full(e.currentTarget.closest('.mtile'))}><Maximize size={15} /></button>{/if}
   </div>
   {#if soundOpen === t.id}
@@ -904,7 +940,7 @@
           <div class="mtile {t.kind}" class:speaking={t.kind === 'person' && t.speaking} class:solo={!!focused}
             style={tileW ? `width: ${tileW}px; height: ${Math.floor((tileW * 9) / 16)}px` : ''}
             role="button" tabindex="0"
-            title={t.track ? (focused ? 'Click to see everyone, double-click for fullscreen' : 'Click to see only this, double-click for fullscreen') : undefined}
+            title={t.track && !fullTile ? (focused ? 'Click to see everyone, double-click for fullscreen' : 'Click to see only this, double-click for fullscreen') : undefined}
             onclick={() => (t.kind === 'share' && !t.watching ? watchTile(t) : (focus = focused ? '' : t.key))}
             onkeydown={(e) => e.key === 'Enter' && (focus = focused ? '' : t.key)}
             ondblclick={(e) => t.track && full(e.currentTarget)}
@@ -955,8 +991,8 @@
 <section
   class="chat"
   aria-label={title}
-  ondragover={(e) => (e.preventDefault(), room.access && (dragging = true))}
-  ondragleave={(e) => e.currentTarget === e.target && (dragging = false)}
+  ondragover={dragOver}
+  ondragleave={dragLeave}
   ondrop={drop}
 >
   <header>
@@ -1324,7 +1360,7 @@
   .replying button { background: none; border: none; padding: 0 4px; }
   .edited { margin-left: 8px; }
   .edit { width: 100%; min-height: 60px; max-height: 60vh; field-sizing: content; resize: vertical; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
-  .pic { display: block; padding: 0; margin: 4px 0; background: none; border: none; }
+  .pic { display: block; width: fit-content; max-width: 100%; padding: 0; margin: 4px 0; background: none; border: none; } /* the picture's own size, no wider (Dev Notes #199) */
   .pic img { max-width: min(420px, 100%); max-height: 320px; border-radius: var(--radius); display: block; }
   .pic:hover img { outline: 2px solid var(--border); outline-offset: 2px; }
   .file { display: inline-flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin: 4px 0; max-width: 420px; }

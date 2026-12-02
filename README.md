@@ -262,11 +262,17 @@ link, and you join as a new member.
   **Standard** only takes out steady hum and uses the least of your PC. **Off** sends your
   microphone as it is: for a good microphone, an instrument, or a noise filter you already
   use (NVIDIA Broadcast, NoiseTorch...).
+- **Your loudness is evened out as you speak:** after noise reduction, Eris brings your
+  voice to a steady level, adjusting only while you're talking, so the background is never
+  turned up in your pauses. The order is: echo cancellation, noise reduction, evening out,
+  then *Send my voice* (your sensitivity or key).
 - **Watching:** press **Watch** on a share's tile (or click the screen icon next to them
   under the room); watch as many as you like at once, each straight from its sharer's PC.
   **🔊** on the bar of a stream you watch (point at it) sets its sound's volume, from
   silent to 300% (just for you), and can even out its quiet and loud parts (off by
-  default: it suits talk and videos more than games and music).
+  default: it suits talk and videos more than games and music). The sound still comes
+  straight from the sharer's PC; your Eris plays it through the same volume, evening-out
+  and limiter as voices.
 - **Even out voices** (Settings, Voice & video; on by default) brings quiet and loud people
   closer to the same loudness, before each person's own volume.
 - Click someone's name under the room to change how loud they are, from silent to 300%

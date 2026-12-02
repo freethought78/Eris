@@ -76,6 +76,7 @@ async function sendSession(conn, side, msg) {
     const lines = await platform.logTail(msg.log)
     diag.add({ kind: 'stream-log', side, code: msg.code, lines }, conn)
   }
+  if (msg.type === 'exit' && msg.code) diag.systemEvents(conn, `the ${side} helper ended with ${msg.code}`)
 }
 
 function newTestId() {

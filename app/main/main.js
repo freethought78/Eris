@@ -574,6 +574,39 @@ ipcMain.handle('api', async (_e, { method, url, token, body }) => {
   }
 })
 
+// The PC's own error log around a problem, for diagnostics (DESIGN.md
+// 16.16; temporary, until Eris goes commercial): the last few minutes,
+// only graphics drivers, crashes and hangs, and sound devices. Windows: the
+// System and Application logs (no admin needed). Linux: the kernel's
+// messages in the journal (GPU errors and resets).
+const SYS_SOURCES = 'nvlddmkm|amdkmdag|amdwddmg|igfx|igdkmd|Display|dxgkrnl|LiveKernelEvent|Application Error|Application Hang|Windows Error Reporting|Audio|WHEA'
+ipcMain.handle('system-events', async (_e, minutes) => {
+  const m = Math.max(1, Math.min(30, Number(minutes) || 5))
+  const run = (cmd, args) =>
+    new Promise((resolve) => {
+      let out = ''
+      let err = ''
+      const c = spawn(cmd, args, { windowsHide: true })
+      const t = setTimeout(() => c.kill(), 15000)
+      c.stdout.on('data', (d) => (out += d))
+      c.stderr.on('data', (d) => (err += d))
+      c.on('error', (e) => (clearTimeout(t), resolve({ out: '', err: String(e.message || e) })))
+      c.on('close', () => (clearTimeout(t), resolve({ out, err })))
+    })
+  if (process.platform === 'win32') {
+    const ps = `$e = Get-WinEvent -FilterHashtable @{LogName='System','Application'; StartTime=(Get-Date).AddMinutes(-${m}); Level=1,2,3} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match '${SYS_SOURCES}' } | Select-Object -First 40; ` +
+      `$e | ForEach-Object { '{0:HH:mm:ss} {1} {2} {3}: {4}' -f $_.TimeCreated, $_.LevelDisplayName, $_.ProviderName, $_.Id, (($_.Message -replace '\\s+',' ').Substring(0, [Math]::Min(300, ($_.Message -replace '\\s+',' ').Length))) }`
+    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps])
+    return { lines: r.out.split(/\r?\n/).filter(Boolean).slice(0, 40), error: r.err.trim().slice(0, 300) || undefined }
+  }
+  if (process.platform === 'linux') {
+    const r = await run('journalctl', ['-k', '--since', `-${m}min`, '-p', 'warning', '-o', 'short-iso', '--no-pager', '-q'])
+    const lines = r.out.split('\n').filter((l) => /NVRM|Xid|nvidia|amdgpu|i915|xe |drm|GPU|gpu hang|ring .* timeout|snd|usb .* disconnect/i.test(l)).slice(-40)
+    return { lines, error: r.err.trim().slice(0, 300) || undefined }
+  }
+  return { lines: [], error: 'not on this system' }
+})
+
 // The end of a helper's log, for diagnostics (only logs in our own folder).
 ipcMain.handle('log-tail', (_e, file) => {
   const dir = userFile('logs') + path.sep

@@ -108,7 +108,7 @@
           <input type="checkbox" checked={diag.enabled} onchange={(e) => diag.setEnabled(e.target.checked)} />
           Help server owners fix problems: send them this app's diagnostics
         </label>
-        <p class="muted small">That's this app's log, connection stats while in voice, and Play Together sessions' logs, sent to the server they're about. Never your messages. They're kept for 14 days.</p>
+        <p class="muted small">That's this app's log, connection stats while in voice, and Play Together sessions' logs, sent to the server they're about; and, while Eris is being tested, when a share drops or the streaming helper fails, a few minutes of this PC's own error log (graphics drivers, crashes, sound devices: Windows' Event Viewer, Linux's kernel log). Never your messages. They're kept for 14 days.</p>
       </div>
     {/if}
   </main>

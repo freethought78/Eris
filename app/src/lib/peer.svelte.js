@@ -41,15 +41,22 @@ export class Peer {
   #onState = null
   #reports = false
   #volume = 1
+  #play = null // (track) => {setVolume, setEven, stop}: the app's own audio engine plays the sound
+  #out = null
 
   // start offers a connection; signal(sdp) delivers the offer (through the
   // server to the sharer's app, or straight to our own helper). onState
   // hears 'on' and 'off' (dropped). reports: send eris-stats and pings (a
   // helper's picture). channels: the data channels at all (not for a
   // camera, which takes nothing back).
-  async start(signal, { stun = [], volume = 1, reports = true, sound = true, channels = true, onState = null } = {}) {
+  // play: the app's audio engine for the sound (volume above 100%,
+  // evening out, a limiter: voice.svelte.js), instead of a plain audio
+  // element, which can't go above 100%. The sound still comes straight
+  // from the sharer's PC; only how it's played here differs.
+  async start(signal, { stun = [], volume = 1, reports = true, sound = true, channels = true, play = null, onState = null } = {}) {
     this.stop()
     this.#onState = onState
+    this.#play = play
     this.#volume = volume
     this.#reports = reports
     this.state = 'connecting'
@@ -76,10 +83,13 @@ export class Peer {
         this.#video = e.track
         mine.set(e.track, pc)
       } else if (e.track.kind === 'audio') {
-        this.#audio = new Audio()
-        this.#audio.srcObject = new MediaStream([e.track])
-        this.#audio.volume = Math.min(1, this.#volume)
-        this.#audio.play().catch(() => {})
+        this.#out = this.#play?.(e.track) || null
+        if (!this.#out) {
+          this.#audio = new Audio()
+          this.#audio.srcObject = new MediaStream([e.track])
+          this.#audio.volume = Math.min(1, this.#volume)
+          this.#audio.play().catch(() => {})
+        }
       }
     }
     pc.onconnectionstatechange = () => {
@@ -154,12 +164,17 @@ export class Peer {
   }
 
   get hasSound() {
-    return !!this.#audio
+    return !!(this.#audio || this.#out)
   }
 
   setVolume(v) {
     this.#volume = v
+    this.#out?.setVolume(v)
     if (this.#audio) this.#audio.volume = Math.min(1, v)
+  }
+
+  setEven(on) {
+    this.#out?.setEven(on)
   }
 
   // playing: a player's app also pings (the round trip shown in the bar).
@@ -188,6 +203,8 @@ export class Peer {
       this.#audio.srcObject = null
       this.#audio = null
     }
+    this.#out?.stop()
+    this.#out = null
     this.#video = null
     this.#last = null
     this.#pong = null

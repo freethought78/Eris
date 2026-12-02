@@ -56,6 +56,20 @@ class Diag {
     this.#buf.delete(conn)
   }
 
+  // systemEvents: the PC's own error log for the last few minutes (graphics
+  // drivers, crashes and hangs, sound), when a share drops or a helper ends
+  // badly (DESIGN.md 16.16, temporary). At most once every 2 minutes.
+  #sysAt = 0
+  async systemEvents(conn, why) {
+    if (!this.enabled || !platform.systemEvents || Date.now() - this.#sysAt < 120000) return
+    this.#sysAt = Date.now()
+    try {
+      const r = await platform.systemEvents(5)
+      this.add({ kind: 'system-events', why, lines: r.lines || [], error: r.error }, conn)
+      if (r.lines?.length) console.info(`diagnostics: ${r.lines.length} system error log lines around "${why}"`)
+    } catch {}
+  }
+
   // add an entry for one server (conn), or for all of them.
   add(entry, conn = null) {
     if (!this.enabled) return

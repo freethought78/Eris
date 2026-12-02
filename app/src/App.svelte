@@ -385,6 +385,15 @@
     return () => clearInterval(t)
   })
 
+  // Nothing is dragged out of the app: pictures, links and videos stay put
+  // (Dev Notes #198). Files can still be dragged in; selected text is the
+  // system's own business.
+  $effect(() => {
+    const no = (e) => e.target?.closest?.('img, a, video') && e.preventDefault()
+    window.addEventListener('dragstart', no)
+    return () => window.removeEventListener('dragstart', no)
+  })
+
   onMount(async () => {
     info = await platform.info()
     setQuiet(!!info.test) // tests never make a sound

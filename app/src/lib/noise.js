@@ -40,8 +40,19 @@ async function engine() {
   return ctx
 }
 
+// The leveller's aim and bounds (see #level): speech is brought to about
+// TARGET dB (RMS, full scale = 0), never more than MAX_DB louder or MIN_DB
+// quieter than the microphone gives it.
+const TARGET = -24
+const MAX_DB = 18
+const MIN_DB = -8
+let lastLevelDb = 0 // carried over when the processor restarts (a setting changed)
+
 // MicProcessor is the microphone's LiveKit processor (track.setProcessor):
-// Strong noise reduction (RNNoise) when asked, then a gate that lets your
+// Strong noise reduction (RNNoise) when asked, then the leveller, which
+// evens out your loudness (Chromium's own automatic gain is off: it kept
+// adjusting in the pauses and turned the background up whenever you
+// stopped talking), then a gate that lets your
 // voice through only while you speak (above the sensitivity) or, with
 // push-to-talk, while your key is down; with push-to-mute, while you speak
 // and your key isn't down. The gate opens at once and closes
@@ -58,6 +69,9 @@ export class MicProcessor {
   #node = null
   #an = null
   #gain = null
+  #lvl = null // the leveller's gain
+  #lvlDb = lastLevelDb
+  #lim = null // a limiter after it: the lift never clips
   #dest = null
   #timer = 0
   #last = 0
@@ -99,10 +113,22 @@ export class MicProcessor {
     this.#an = c.createAnalyser()
     this.#an.fftSize = 1024
     this.#gain = c.createGain()
+    this.#lvl = c.createGain()
+    this.#lvl.gain.value = 10 ** (this.#lvlDb / 20)
+    this.#lim = c.createDynamicsCompressor()
+    this.#lim.threshold.value = -3
+    this.#lim.knee.value = 0
+    this.#lim.ratio.value = 20
+    this.#lim.attack.value = 0.002
+    this.#lim.release.value = 0.15
     this.#dest = c.createMediaStreamDestination()
     this.#dest.channelCount = 1
+    // The meter and the gate read the sound before the leveller, so the
+    // sensitivity you set means the same whatever it does.
     from.connect(this.#an)
-    from.connect(this.#gain)
+    from.connect(this.#lvl)
+    this.#lvl.connect(this.#lim)
+    this.#lim.connect(this.#gain)
     this.#gain.connect(this.#dest)
     this.processedTrack = this.#dest.stream.getAudioTracks()[0]
     const buf = new Float32Array(this.#an.fftSize)
@@ -127,10 +153,32 @@ export class MicProcessor {
       open = now - this.#last < 300
       if (this.#gate.mode === 'ptm' && this.#gate.down) open = false // push to mute
     }
+    this.#level()
     if (open !== this.open) {
       this.open = open
       this.#gain.gain.setTargetAtTime(open ? 1 : 0, this.#gain.context.currentTime, open ? 0.003 : 0.02)
     }
+  }
+
+  // #level: the leveller. It moves only while you speak (above your
+  // sensitivity, or clearly above silence with push-to-talk), so pauses
+  // and background are never turned up. Up slowly (at most 6 dB a
+  // second), down quickly (a sudden shout is brought down within a
+  // fraction of a second), within MIN_DB..MAX_DB.
+  #level() {
+    if (!this.#lvl) return
+    const floor = this.#gate.mode === 'ptt' ? -50 : Math.max(this.#gate.threshold, -60)
+    if (this.level <= floor) return
+    const err = TARGET - (this.level + this.#lvlDb)
+    const step = Math.max(-1, Math.min(0.12, err * 0.05))
+    this.#lvlDb = Math.max(MIN_DB, Math.min(MAX_DB, this.#lvlDb + step))
+    lastLevelDb = this.#lvlDb
+    this.#lvl.gain.setTargetAtTime(10 ** (this.#lvlDb / 20), this.#lvl.context.currentTime, 0.05)
+  }
+
+  // levelDb: the leveller's lift now (dB), for diagnostics.
+  get levelDb() {
+    return Math.round(this.#lvlDb * 10) / 10
   }
 
   async restart(opts) {
@@ -146,8 +194,10 @@ export class MicProcessor {
     this.#node?.disconnect()
     this.#node?.destroy?.()
     this.#gain?.disconnect()
+    this.#lvl?.disconnect()
+    this.#lim?.disconnect()
     this.processedTrack?.stop()
-    this.#src = this.#mono = this.#node = this.#an = this.#gain = this.#dest = null
+    this.#src = this.#mono = this.#node = this.#an = this.#gain = this.#lvl = this.#lim = this.#dest = null
     this.processedTrack = undefined
   }
 }

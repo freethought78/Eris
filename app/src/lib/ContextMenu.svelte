@@ -12,6 +12,15 @@
     return { x: Math.max(4, Math.min(at.x, window.innerWidth - w - 4)), y: Math.max(4, Math.min(at.y, window.innerHeight - h - 4)) }
   })
 
+  // In fullscreen only the fullscreen element is drawn, so the menu goes
+  // inside it there, or it opens behind the video (Dev Notes #203).
+  function onTop(node) {
+    const put = () => (document.fullscreenElement || document.body).appendChild(node)
+    put()
+    document.addEventListener('fullscreenchange', put)
+    return { destroy: () => (document.removeEventListener('fullscreenchange', put), node.remove()) }
+  }
+
   function pick(fn) {
     menu.close()
     fn?.()
@@ -21,6 +30,7 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && menu.at && menu.close()} onblur={() => menu.close()} />
 
 {#if menu.at}
+  <div use:onTop>
   <div class="shade" role="presentation" onclick={() => menu.close()} oncontextmenu={(e) => (e.preventDefault(), menu.close())}></div>
   <div class="menu" role="menu" bind:this={box} style="left: {pos.x}px; top: {pos.y}px">
     {#each menu.at.items as it, i (i)}
@@ -34,6 +44,7 @@
         <button role="menuitem" class:danger-item={it.danger} disabled={it.disabled} onclick={() => pick(it.onclick)}>{it.label}</button>
       {/if}
     {/each}
+  </div>
   </div>
 {/if}
 

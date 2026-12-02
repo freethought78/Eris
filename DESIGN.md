@@ -1281,7 +1281,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.4 | The owner's server on a rented machine (VPS) | in progress: setup script, ceilings and owner settings built on next; waiting for the VPS |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
 | 16.6 | Modules, then bots, then plugins | planned |
-| 16.7 | OBS into Eris (WHIP) | planned |
+| 16.7 | OBS: the first module, making Eris a streamer's single tool | planned |
 | 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
 | 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
@@ -1289,6 +1289,8 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.13 | A server moving to a new name without breaking anyone's links | planned |
 | 16.14 | Everyone always on the newest Eris: updating is compulsory | built on next (server test passes; the app's side not yet tried with a real update) |
 | 16.15 | Calls from outside never break again the way they did twice | built on next (a server test and an e2e check, both shown to fail without the fix; releases stop on failing server tests) |
+| 16.16 | Temporary: system error logs in diagnostics (until commercial use) | built on next (Linux command checked here; Windows untested) |
+| 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | built on next (e2e passes) |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -1485,16 +1487,24 @@ Avatars, emoji, the server icon and game pack pictures don't count, and are neve
 A fork keeps our changes small, brings in each upstream release, and sends general
 improvements back upstream.
 
-### 16.7 OBS into Eris
+### 16.7 OBS: the first module
 
-OBS can already send its output over WHIP (since OBS 30). The first step:
-- the Eris helper accepts WHIP on the PC itself only;
-- it sends that picture into the direct share path, so OBS's scenes, overlays and sources
-  go live in Eris;
-- no fork, no server traffic.
+The owner's aim (2026-12-01): OBS is **the first module** of the module system (16.6).
+It widens Eris into a streamer's own tool, OBS's abilities built in and joined to the
+community features, so a streamer has one simpler tool where today they have several.
 
-Building OBS into Eris itself (libobs) or forking it is a later decision. OBS is
-GPL-2.0-or-later.
+How it gets there:
+1. **First, OBS as it is:** OBS can already send its output over WHIP (since OBS 30). The
+   Eris helper accepts WHIP on the PC itself only, and sends that picture into the direct
+   share path. OBS's scenes, overlays and sources then go live in Eris, with no fork and
+   no server traffic. Useful at once, and it shows what streamers use most.
+2. **Then, built in:** OBS's engine (libobs) becomes the module's core, with Eris's own
+   screens for scenes and sources, and the community joined to the stream. Chat, alerts
+   for members, polls and the like on the overlay; going live to the call and (later)
+   outside it. OBS is GPL-2.0-or-later, which fits Eris's AGPL-3.0 (16.8); changes that
+   help OBS generally go back to it.
+3. The module system has to exist far enough for this to be a module: 16.6 step 1 comes
+   with it.
 
 ### 16.8 Licence
 
@@ -1730,6 +1740,65 @@ container, which has none of the host's Docker addresses.
   failure stops the release. The e2e and voice-outside tests are run before each release
   by hand (as now), since they need this PC and can't run while the owner streams.
 
+### 16.16 Temporary: system error logs in diagnostics
+
+The owner's decision (2026-12-01): until Eris goes into production and commercial use,
+diagnostics may include the PC's own error log around the time something went wrong.
+That covers a share dropping, the helper ending abnormally, a game freezing, or a
+graphics driver reset. Chunkatuff's "nvlddmkm" (NVIDIA's driver) note is the kind of
+thing it would have caught.
+
+- **Windows:** the System and Application logs, which an ordinary user can read with no
+  admin rights (`Get-WinEvent` with a start and end time). Only a few minutes either
+  side of the problem, and only the sources that matter:
+  - graphics drivers (nvlddmkm, amdkmdag, igfx; "Display" events such as 4101, a driver
+    that stopped responding and recovered);
+  - crashes and hangs of Eris, its helper or the game (Application Error 1000,
+    Application Hang 1002);
+  - audio devices.
+- **Linux:** the kernel's messages from the journal for the same few minutes
+  (`journalctl -k --since --until`): NVIDIA's Xid errors, amdgpu and i915 GPU resets.
+  On most desktops the user can read these; when they can't, it says so.
+- **Who gets it:** the same opt-in as the rest of the diagnostics ("Help server owners
+  fix problems"), going to the server the problem happened on and kept 14 days. The
+  setting's wording will say it includes these.
+- **Remove it before Eris goes commercial.** That's when a privacy review decides what,
+  if anything, stays.
+
+### 16.17 Dev Notes #198–210 pass (2026-12-01)
+
+- **The voice chain** (the owner, after testers heard noise rise in pauses): Chromium's
+  automatic gain is off (`autoGainControl: false`). It kept adjusting in the pauses and
+  turned the background up. Our own leveller follows noise reduction (noise.js
+  `#level`):
+  - it adjusts only while you speak, aiming at about −24 dB;
+  - it rises at most 6 dB a second and falls fast;
+  - it stays within −8 to +18 dB, with a limiter after it;
+  - the meter and gate read the sound before it, so the sensitivity setting means the
+    same.
+
+  The order is now: echo cancellation (first: it needs the microphone's sound as it is),
+  Chromium's noise suppression (Standard only), RNNoise (Strong), the leveller, the
+  limiter, and the gate. The leveller's lift is in the diagnostics (`mic_lift_db`).
+  Listeners' *Even out voices* is unchanged.
+- **Share sound** (#206, #208): since shares went peer to peer (15.6), their sound played
+  through a plain audio element, which stops at 100%, with no evening-out. It now plays
+  through the call's audio engine on the listener's PC (`#shareSound`): volume up to
+  300%, evening-out when asked, the limiter, and silenced by deafen. It still comes
+  straight from the sharer.
+- **#207:** sliders had the text boxes' padding and border, so their thumb stopped short
+  of both ends. That's fixed for every slider.
+- **#198:** nothing can be dragged out of the app (pictures, links, videos).
+- **#199:** a picture's hover area is the picture's own size.
+- **#200:** the drop overlay shows only for files dragged in from outside, and goes as
+  soon as dragging stops, even when the browser never says so.
+- **#201:** attached files stay with their room, like typed text.
+- **#203:** the right-click menu goes inside a fullscreen video, not behind it.
+- **#204:** no hover hint while fullscreen.
+- **#205:** no "back to everyone" button.
+- **System error logs** in diagnostics, when a share drops or a helper ends badly
+  (16.16).
+
 ### 16.9 Changes to this plan
 
 - 2026-12-01: the plan written. Order changed the same day at the owner's word: cameras
@@ -1753,6 +1822,9 @@ container, which has none of the host's Docker addresses.
   with everything needed to run and maintain it working (16.4, 16.12). Then the move of
   the owner's server and its name, and a check that the daily name check works. Only
   after that are the new Dev Notes read and worked on.
+- 2026-12-01: temporary system error logs in diagnostics, until commercial use (16.16).
+- 2026-12-01: OBS is to be the first module, making Eris a streamer's single tool (16.7).
+  Our own voice leveller replaces Chromium's automatic gain (16.17).
 - 2026-12-01: built for the move: storage settings from the app, the machine's ceilings
   (`-limits`, the owner: costs must stay predictable, never above ~€5 a month), the
   daily check with its Dev Notes reports and No-IP reminder, and tools/vps-setup.sh.
