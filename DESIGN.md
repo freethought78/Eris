@@ -1275,7 +1275,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 
 | # | What | Status |
 |---|---|---|
-| 16.1 | The server carries only voices; cameras go peer to peer | built (e2e, calls and voice-outside tests pass on one PC; not yet between two homes) |
+| 16.1 | The server carries only voices; cameras go peer to peer | built, committed on next (0b4a61b); tests pass on one PC; not yet between two homes |
 | 16.2 | Watch-only streams re-planned when viewers come and go | planned |
 | 16.3 | Direct connections for practically everyone (no relay) | planned |
 | 16.4 | The owner's server on a rented machine (VPS) | planned, next after 16.1 |
@@ -1283,7 +1283,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.6 | Modules, then bots, then plugins | planned |
 | 16.7 | OBS into Eris (WHIP) | planned |
 | 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
-| 16.10 | Who can learn whose internet address | decided; private mode built (calls test passes) |
+| 16.10 | Who can learn whose internet address | decided; private mode built, committed on next (0b4a61b) |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
 | 16.12 | The server's daily self-check, reported in Dev Notes | planned, with 16.4 |
 | 16.13 | A server moving to a new name without breaking anyone's links | planned |
