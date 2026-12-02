@@ -93,6 +93,9 @@ type Hub struct {
 	clients map[int64]map[*client]bool
 	live    map[int64]liveInfo
 	shares  map[int64]shareInfo
+	// cameras: member id -> the room whose call has their camera on
+	// (DESIGN.md 16.1). Only who: the picture goes peer to peer.
+	cameras map[int64]int64
 
 	done     chan struct{} // closed when the server stops
 	doneOnce sync.Once
@@ -104,7 +107,7 @@ type Hub struct {
 }
 
 func newHub(s *Store) *Hub {
-	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, done: make(chan struct{}),
+	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, cameras: map[int64]int64{}, done: make(chan struct{}),
 		voice: map[int64]int64{}}
 }
 
@@ -180,6 +183,12 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 			shares = append(shares, sh)
 		}
 	}
+	cameras := []map[string]int64{}
+	for mid, rid := range h.cameras {
+		if h.store.CanAccess(you, rid) {
+			cameras = append(cameras, map[string]int64{"member_id": mid, "room_id": rid})
+		}
+	}
 	st := h.store.Settings()
 	rooms, err := h.store.Rooms(you)
 	if err != nil {
@@ -197,7 +206,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	}
 	emoji, _ := h.store.Emojis()
 	roles, _ := h.store.Roles()
-	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "rooms": rooms, "voice": voice, "emoji": emoji,
+	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
 		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash}}), nil
 }
@@ -268,11 +277,13 @@ func (h *Hub) remove(c *client) {
 	last := len(h.clients[c.who().ID]) == 0
 	_, wasLive := h.live[c.who().ID]
 	share, wasSharing := h.shares[c.who().ID]
+	camRoom, hadCam := h.cameras[c.who().ID]
 	voiceRoom := int64(0)
 	if last {
 		delete(h.clients, c.who().ID)
 		delete(h.live, c.who().ID)
 		delete(h.shares, c.who().ID)
+		delete(h.cameras, c.who().ID)
 		voiceRoom = h.voice[c.who().ID]
 		delete(h.voice, c.who().ID)
 	}
@@ -287,6 +298,9 @@ func (h *Hub) remove(c *client) {
 		}
 		if wasSharing {
 			h.toRoom(share.RoomID, encode(map[string]any{"type": "share", "member_id": c.who().ID, "on": false, "room_id": share.RoomID}))
+		}
+		if hadCam {
+			h.toRoom(camRoom, encode(map[string]any{"type": "camera", "member_id": c.who().ID, "on": false, "room_id": camRoom}))
 		}
 		if m, ok := h.store.ByID(c.who().ID); ok {
 			h.broadcast(encode(map[string]any{"type": "presence", "member": m, "online": false}))
@@ -338,9 +352,16 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	if sharing && sh.RoomID != roomID {
 		delete(h.shares, m.ID) // a share ends with leaving its call
 	}
+	camRoom, hadCam := h.cameras[m.ID]
+	if hadCam && camRoom != roomID {
+		delete(h.cameras, m.ID) // so does a camera
+	}
 	h.mu.Unlock()
 	if sharing && sh.RoomID != roomID {
 		h.toRoom(sh.RoomID, encode(map[string]any{"type": "share", "member_id": m.ID, "on": false, "room_id": sh.RoomID}))
+	}
+	if hadCam && camRoom != roomID {
+		h.toRoom(camRoom, encode(map[string]any{"type": "camera", "member_id": m.ID, "on": false, "room_id": camRoom}))
 	}
 	if old != 0 && old != roomID {
 		h.queueDrop(old, m.ID)
@@ -610,6 +631,8 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.broadcast(encode(map[string]any{"type": "live", "member_id": c.who().ID, "on": in.On, "title": in.Title}))
 	case "share": // sharing in a call's room, or not (the picture goes peer to peer)
 		h.share(c, in)
+	case "camera": // our camera on in a call's room, or off (peer to peer too)
+		h.camera(c.who(), in.On, in.RoomID)
 	case "signal":
 		if !h.toMember(in.To, encode(map[string]any{"type": "signal", "from": c.who().ID, "data": in.Data})) {
 			c.send <- encode(map[string]any{"type": "error", "error": "that member isn't connected"})
@@ -689,6 +712,47 @@ func (h *Hub) share(c *client, in inMsg) {
 	}
 	if on {
 		h.toRoom(sh.RoomID, encode(map[string]any{"type": "share", "member_id": id, "on": true, "kind": sh.Kind, "room_id": sh.RoomID, "title": sh.Title}))
+	}
+}
+
+// camera notes that a member's camera is on in their call's room, or off,
+// and tells those who can see that room (DESIGN.md 16.1). Only in the room
+// whose voice they're in, and only with the Camera permission there. The
+// picture goes straight from their PC to each person in the call.
+func (h *Hub) camera(m Member, on bool, roomID int64) {
+	on = on && roomID != 0 && h.store.callPerms(m, roomID)&PermVideo != 0
+	h.mu.Lock()
+	old, had := h.cameras[m.ID]
+	if on && h.voice[m.ID] != roomID {
+		on = false
+	}
+	if on {
+		h.cameras[m.ID] = roomID
+	} else {
+		delete(h.cameras, m.ID)
+	}
+	h.mu.Unlock()
+	if had && (!on || old != roomID) {
+		h.toRoom(old, encode(map[string]any{"type": "camera", "member_id": m.ID, "on": false, "room_id": old}))
+	}
+	if on && (!had || old != roomID) {
+		h.toRoom(roomID, encode(map[string]any{"type": "camera", "member_id": m.ID, "on": true, "room_id": roomID}))
+	}
+}
+
+// checkCameras turns off the cameras of those whose roles no longer allow
+// a camera in their call.
+func (h *Hub) checkCameras() {
+	h.mu.Lock()
+	cams := make(map[int64]int64, len(h.cameras))
+	for id, r := range h.cameras {
+		cams[id] = r
+	}
+	h.mu.Unlock()
+	for id, r := range cams {
+		if m, ok := h.store.ByID(id); !ok || h.store.callPerms(m, r)&PermVideo == 0 {
+			h.camera(Member{ID: id}, false, r)
+		}
 	}
 }
 
@@ -803,6 +867,7 @@ func (h *Hub) refreshCalls() {
 	for r := range rooms {
 		h.applyCall(r, true)
 	}
+	h.checkCameras()
 }
 
 // serveWS is the /api/ws endpoint.

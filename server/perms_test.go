@@ -19,7 +19,7 @@ func TestRolesAndPermissions(t *testing.T) {
 	if _, err := s.SaveRole(owner, everyone); err != nil {
 		t.Fatal(err)
 	}
-	if src := s.voiceSources(other); len(src) != 3 || src[0] != "camera" {
+	if src := s.voiceSources(other); len(src) != 0 {
 		t.Fatalf("sources without Speak: %v", src)
 	}
 	// A moderator role: manage messages and roles, given to other.
@@ -100,8 +100,11 @@ func TestRoomPermissions(t *testing.T) {
 	if !s.canIn(other, 1, PermSpeak) {
 		t.Fatal("another room lost Speak")
 	}
-	if src := sourcesFor(s.callPerms(other, room)); len(src) != 3 {
+	if src := sourcesFor(s.callPerms(other, room)); len(src) != 0 {
 		t.Fatalf("sources in the room: %v", src)
+	}
+	if src := sourcesFor(s.callPerms(third, room)); len(src) != 1 || src[0] != "microphone" {
+		t.Fatalf("VIP's sources in the room: %v", src)
 	}
 	if _, err := s.AddMessage(other, room, "hi", nil, 0); err != nil {
 		t.Log("(AddMessage itself doesn't check Send: the hub does)")

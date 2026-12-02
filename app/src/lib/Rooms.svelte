@@ -169,7 +169,7 @@
           {:else}<span class="icon hand" title={n === 0 ? 'Speaking now' : `${n + 1} in line`}>✋{n === 0 ? '' : n + 1}</span>{/if}
         {/if}
         {#if l?.muted}<span class="icon" title="Muted"><MicOff size={13} /></span>{/if}
-        {#if l?.camera}<span class="icon" title="Camera on"><Video size={13} /></span>{/if}
+        {#if conn.cameras[m.id] === r.id}<span class="icon" title="Camera on"><Video size={13} /></span>{/if}
         {#if l && voice.shares.some((s) => s.id === String(m.id))}
           {#if l.local}<span class="icon" title="You're sharing your screen"><MonitorUp size={13} /></span>
           {:else}<button class="icon tune" title="Sharing their screen: click to watch" onclick={() => tuneIn(m)}><MonitorUp size={13} /></button>{/if}

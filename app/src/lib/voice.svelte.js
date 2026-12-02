@@ -1,5 +1,6 @@
 import { platform, isBrowser } from './platform.js'
-// Voice and cameras in a room (DESIGN.md 4.4), with LiveKit: the server gives
+// Voice and cameras in a room (DESIGN.md 4.4). Voices go through LiveKit:
+// the server gives
 // a token for the room's voice (server/voice.go), and LiveKit's signalling
 // goes through the server's own port, encrypted and pinned like everything
 // else. One room's voice at a time, across all servers.
@@ -7,15 +8,20 @@ import { platform, isBrowser } from './platform.js'
 // Reading a room and being in its voice are separate: joining is deliberate
 // (double-click the room, or Join voice).
 //
+// Only voices go through the call. Cameras go peer to peer (DESIGN.md
+// 16.1): the server says whose camera is on, and each app connects straight
+// to each camera in its call (CamSend sends ours, a Peer receives each).
 // Nothing is received automatically except voices and cameras. Shares
 // (a screen, a window, a game) don't go through the call at all: each goes
 // peer to peer, straight from the sharer's PC to those who press Watch
 // (peer.svelte.js, DESIGN.md 15.6); the server only says who shares what.
-import { Room, RoomEvent, Track, VideoPresets } from 'livekit-client'
+import { Room, RoomEvent, Track } from 'livekit-client'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
-import { watchers, playingPeer, preview, Peer, AppShare } from './peer.svelte.js'
+import { watchers, playingPeer, preview, Peer, AppShare, CamSend } from './peer.svelte.js'
+import { SvelteMap } from 'svelte/reactivity'
+import { untrack } from 'svelte'
 import { viewerSpecs } from './upfront.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
@@ -49,7 +55,14 @@ class Voice {
   deafened = $state(false)
   camera = $state(false)
   people = $state([]) // {id, name, speaking, muted, camera, local}
-  tiles = $state([]) // {id, name, track, local}: cameras on
+  // Cameras (DESIGN.md 16.1): ours going out, and each one coming to us.
+  #cam = null // CamSend
+  #camTrack = $state(null) // our camera's picture, for our own tile
+  cams = new SvelteMap() // member id -> Peer: cameras coming to us, straight from their PCs
+  // Private mode (DESIGN.md 16.10): no direct connections from this PC at
+  // all (no camera, share, Watch or play), so nobody learns its address.
+  // Chat and voice go only to the server, as always.
+  privateMode = $state(store.get('private', false))
   game = $state(false) // our share is our game, for spectators (Play Together)
   #kind = $state('') // what we share: 'screen', 'window', 'game' (our helper) or 'app' (the browser client's own)
   #appShare = $state(null) // the browser client's own share (AppShare)
@@ -140,6 +153,14 @@ class Voice {
   }
 
   constructor() {
+    // Receive every camera in our call, straight from its PC, and stop
+    // sending ours to those who left the call.
+    $effect.root(() => {
+      $effect(() => {
+        const want = this.#camsWanted()
+        untrack(() => this.#syncCams(want))
+      })
+    })
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     platform.onPtt?.((down) => this.setPtt(down))
     // The key reader's own words (which key codes it watches, or why it
@@ -202,7 +223,6 @@ class Voice {
       adaptiveStream: true,
       dynacast: true,
       audioCaptureDefaults: this.#capture(),
-      videoCaptureDefaults: { resolution: VideoPresets.h540.resolution, deviceId: this.devices.videoinput },
       audioOutput: { deviceId: this.devices.audiooutput },
     })
     this.#room = room
@@ -260,7 +280,9 @@ class Voice {
   // After the server connection comes back (its restart, say): say again
   // which voice we're in.
   rejoined(conn) {
-    if (this.conn === conn && this.state) conn.send({ type: 'voice', room_id: this.roomId })
+    if (this.conn !== conn || !this.state) return
+    conn.send({ type: 'voice', room_id: this.roomId })
+    if (this.camera) conn.send({ type: 'camera', on: true, room_id: this.roomId })
   }
 
   async toggleMute() {
@@ -290,15 +312,136 @@ class Voice {
     await this.#applyMic()
   }
 
+  async setPrivate(on) {
+    this.privateMode = on
+    store.set('private', on)
+    console.info(`private mode: ${on ? 'on' : 'off'}`)
+    if (!on) return
+    if (this.camera) this.#camOff()
+    if (this.#kind) await this.#stopGame()
+    this.unwatchAll() // and the cameras coming to us stop (#camsWanted)
+  }
+
+  #privateNote(what) {
+    this.error = `Private mode is on: no ${what}, so nobody learns your address. It's in Settings, Voice & video.`
+  }
+
+  // Our camera goes straight to each person in the call (DESIGN.md 16.1):
+  // never through the server.
   async toggleCamera() {
     if (!this.#room) return
+    if (this.camera) return this.#camOff()
+    if (this.privateMode) return this.#privateNote('camera')
     try {
-      await this.#room.localParticipant.setCameraEnabled(!this.camera)
-      this.camera = !this.camera
+      const media = await this.#openCamera()
+      if (!this.#room) return media.getTracks().forEach((t) => t.stop())
+      this.#cam?.stop()
+      this.#cam = new CamSend(media)
+      this.#camTrack = this.#cam.track
+      this.camera = true
+      this.conn?.send({ type: 'camera', on: true, room_id: this.roomId })
+      const st = this.#camTrack?.getSettings?.() || {}
+      console.info(`camera: on (${st.width}x${st.height} at ${Math.round(st.frameRate || 0)} fps, peer to peer)`)
     } catch (err) {
       this.error = `Your camera couldn't be used (${err.message || err}).`
     }
     this.#refresh()
+  }
+
+  #openCamera() {
+    const id = this.devices.videoinput
+    return navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, ...(id && id !== 'default' ? { deviceId: { ideal: id } } : {}) },
+    })
+  }
+
+  #camOff(tell = true) {
+    if (tell && this.camera) this.conn?.send({ type: 'camera', on: false, room_id: this.roomId })
+    this.#cam?.stop()
+    this.#cam = null
+    this.#camTrack = null
+    if (this.camera) console.info('camera: off')
+    this.camera = false
+    this.#refresh()
+  }
+
+  // A viewer's offer for our camera (stream.svelte.js passes it on).
+  async camOffer(from, sdp) {
+    const conn = this.conn
+    if (!this.#cam || this.privateMode || conn?.voice[from] !== this.roomId) return conn?.signal(from, { kind: 'cam-answer', error: "doesn't have a camera on in your call" })
+    try {
+      conn.signal(from, { kind: 'cam-answer', sdp: await this.#cam.offer(from, sdp, stunFor(conn)) })
+    } catch (err) {
+      conn.signal(from, { kind: 'cam-answer', error: String(err?.message || err) })
+    }
+  }
+
+  camAnswer(from, sdp, error) {
+    this.cams.get(String(from))?.answer(sdp, error)
+  }
+
+  camEnded(from) {
+    this.#cam?.end(from)
+  }
+
+  // camNote: why someone's camera isn't showing for us, if it should be.
+  camNote(id) {
+    const p = this.cams.get(String(id))
+    return p?.state === 'failed' ? `Their camera can't reach you directly (${p.error}).` : ''
+  }
+
+  // #camsWanted: whose cameras we should be receiving now.
+  #camsWanted() {
+    const conn = this.conn
+    const want = []
+    if (!conn || this.state !== 'connected' || !this.roomId || this.privateMode) return want
+    for (const [id, room] of Object.entries(conn.cameras)) {
+      if (room === this.roomId && Number(id) !== conn.you?.id && conn.voice[id] === this.roomId) want.push(id)
+    }
+    // (Read so we hear about people leaving the call: see #syncCams.)
+    for (const id in conn.voice) conn.voice[id]
+    return want
+  }
+
+  #syncCams(want) {
+    const conn = this.conn
+    for (const [id, p] of [...this.cams]) {
+      if (want.includes(id)) continue
+      this.cams.delete(id)
+      p.stop()
+      conn?.signal(Number(id), { kind: 'cam-end' })
+    }
+    for (const id of want) if (!this.cams.has(id)) this.#receiveCam(id)
+    // Ours: only to those still in our call.
+    if (this.#cam && conn) for (const id of this.#cam.ids) if (conn.voice[id] !== this.roomId) this.#cam.end(id)
+  }
+
+  // #receiveCam connects straight to someone's camera; when that fails or
+  // drops, it tries again twice, a few seconds apart, and otherwise their
+  // tile says why.
+  #receiveCam(id, tries = 0) {
+    const conn = this.conn
+    const peer = new Peer()
+    this.cams.set(id, peer)
+    const name = () => conn.member(Number(id))?.name || 'Someone'
+    peer.start((sdp) => conn.signal(Number(id), { kind: 'cam-offer', sdp }), {
+      stun: [stunFor(conn)].filter(Boolean),
+      reports: false,
+      sound: false,
+      channels: false,
+      onState: (st, why) => {
+        if (st === 'on') return console.info(`camera: receiving ${name()}'s (${peer.route})`)
+        if (this.cams.get(id) !== peer) return
+        console.info(`camera: ${name()}'s ${st === 'off' ? 'dropped' : "couldn't connect"} (${why})`)
+        if (tries >= 2) return
+        setTimeout(() => {
+          if (this.cams.get(id) !== peer || conn.cameras[id] !== this.roomId) return
+          this.cams.delete(id)
+          this.#receiveCam(id, tries + 1)
+        }, 5000)
+      },
+    })
   }
 
   // Sharing (DESIGN.md 15.6): the share button shows the picker (main/main.js
@@ -309,6 +452,7 @@ class Voice {
   async toggleShare() {
     if (!this.#room) return
     if (this.#kind && this.#kind !== 'game') return this.#stopGame()
+    if (this.privateMode) return this.#privateNote('sharing')
     if (this.game) {
       await this.#stopGame()
       this.#gameDeclined = true
@@ -343,7 +487,7 @@ class Voice {
       if (this.#kind === 'game') await this.#stopGame()
       return
     }
-    if (!this.#room || this.#kind || this.#gameDeclined || !stream.hosting) return
+    if (!this.#room || this.#kind || this.#gameDeclined || !stream.hosting || this.privateMode) return
     this.game = true
     await this.#p2pStart('game')
   }
@@ -360,6 +504,7 @@ class Voice {
   async #helperShareStart(kind, opts) {
     const room = this.#room
     if (!room || stream.hosting || this.#kind) return
+    if (this.privateMode) return this.#privateNote('sharing')
     try {
       await stream.startShare(this.conn, opts)
       if (this.#room !== room) return stream.stopShare()
@@ -427,6 +572,7 @@ class Voice {
   // others we watch. No other way: if the two PCs can't reach each other, it
   // says so.
   watch(id) {
+    if (this.privateMode) return this.#privateNote('watching')
     const conn = this.conn
     const s = this.shares.find((x) => x.id === String(id))
     if (!this.#room || !conn || !s || s.local || watchers.has(s.id)) return
@@ -499,12 +645,11 @@ class Voice {
     this.#room?.localParticipant.publishData(bytes, { reliable: false, destinationIdentities: [to], topic }).catch(() => {})
   }
 
-  // #policy: voices and cameras come automatically; shares never through
-  // the call (they go peer to peer: an older app's share in the call isn't
-  // received).
+  // #policy: only voices come through the call. Cameras and shares go peer
+  // to peer (the server refuses them in the call anyway, DESIGN.md 16.1).
   #policy(pub) {
     if (!pub.setSubscribed) return // our own
-    pub.setSubscribed(pub.source !== Track.Source.ScreenShare && pub.source !== Track.Source.ScreenShareAudio)
+    pub.setSubscribed(pub.source === Track.Source.Microphone)
   }
 
   // stats: the call's connection, for diagnostics (diag.svelte.js): round
@@ -552,6 +697,11 @@ class Voice {
       for (const pub of p.trackPublications.values()) await read(pub.track, p.name || p.identity, pub.source, 'in')
     }
     for (const pub of room.localParticipant.trackPublications.values()) await read(pub.track, 'me', pub.source, 'out')
+    // Cameras, peer to peer: how many receive ours, and each one coming to us.
+    out.cameras = {
+      sending_to: this.#cam?.viewers || 0,
+      receiving: [...this.cams].map(([id, p]) => ({ from: this.conn?.member(Number(id))?.name || id, state: p.state, route: p.route || undefined, error: p.error || undefined })),
+    }
     // How many channels the microphone opened with, and what goes out.
     const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
     if (mic) {
@@ -656,6 +806,17 @@ class Voice {
   async setDevice(kind, id) {
     this.devices[kind] = id
     store.set('devices', $state.snapshot(this.devices))
+    if (kind === 'videoinput') {
+      // Our camera isn't in the call: switch it on every connection.
+      if (!this.#cam) return
+      try {
+        await this.#cam.replace(await this.#openCamera())
+        this.#camTrack = this.#cam.track
+      } catch (err) {
+        this.error = `Couldn't switch to that camera (${err.message || err}).`
+      }
+      return
+    }
     if (this.#room) {
       try {
         await this.#room.switchActiveDevice(kind, id)
@@ -1031,22 +1192,30 @@ class Voice {
       name: p.name || p.identity,
       speaking: this.#meters.size ? this.#talking.has(p.identity) : p.isSpeaking,
       muted: !p.isMicrophoneEnabled,
-      camera: p.isCameraEnabled,
+      camera: this.conn?.cameras[p.identity] === this.roomId,
       sharing: !!this.conn?.shares?.[p.identity],
       local: p === room.localParticipant,
     }))
-    const tiles = []
-    for (const p of persons) {
-      const local = p === room.localParticipant
-      const name = p.name || p.identity
-      const pub = p.getTrackPublication(Track.Source.Camera)
-      if (pub?.track && !pub.isMuted) tiles.push({ id: p.identity, name, track: pub.track, local })
-    }
-    this.tiles = tiles
+  }
+
+  // tiles: the cameras to show, ours and each one coming to us (peer to
+  // peer): {id, name, track, local}.
+  get tiles() {
+    const conn = this.conn
+    const out = []
+    if (this.#camTrack && conn?.you) out.push({ id: String(conn.you.id), name: conn.you.name, track: this.#camTrack, local: true })
+    for (const [id, p] of this.cams) if (p.track) out.push({ id, name: conn?.member(Number(id))?.name || '?', track: p.track, local: false })
+    return out
   }
 
   #reset() {
     if (this.#kind) this.#stopGame() // a share ends with leaving its call
+    this.#camOff(false) // so does a camera (the server knows: we left the call)
+    for (const [id, p] of [...this.cams]) {
+      p.stop()
+      this.conn?.signal(Number(id), { kind: 'cam-end' })
+    }
+    this.cams.clear()
     this.unwatchAll()
     this.ownPreview = false
     clearInterval(this.#micTimer)
@@ -1072,7 +1241,6 @@ class Voice {
     this.camera = false
     this.deafened = false
     this.people = []
-    this.tiles = []
     this.game = false
     this.#gameDeclined = false
   }

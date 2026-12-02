@@ -598,6 +598,7 @@
       // Calls (app/test-calls.sh): one copy calls the other, which accepts;
       // both end up in the call's own room, in its voice.
       autoAnswer = !!a.answerCalls
+      if (a.privateMode) await voice.setPrivate(true) // DESIGN.md 16.10
       if (a.call) {
         await until(() => c.members.some((m) => m.name === a.call && m.online))
         c.call(c.members.find((m) => m.name === a.call).id)
@@ -609,6 +610,18 @@
       })
       const r = c.rooms.find((r) => r.name.startsWith('Call:'))
       console.info(`auto test: in the call "${r.name}" (private: ${r.private}, vanishes: ${!!r.temporary})`)
+      // Private mode (DESIGN.md 16.10): the other's camera is on, and nothing
+      // direct happens either way.
+      if (a.camOn || a.privateMode) {
+        if (a.camOn) await voice.toggleCamera()
+        else await until(() => Object.keys(c.cameras).length > 0)
+        await new Promise((res) => setTimeout(res, 8000))
+        if (a.camOn) console.info(`auto test: camera on: ${voice.camera}, sending to ${(await voice.stats())?.cameras?.sending_to}`)
+        if (a.privateMode) {
+          await voice.toggleCamera()
+          console.info(`auto test: private mode: cameras received ${voice.cams.size}, own camera refused: ${!voice.camera}`)
+        }
+      }
     }
     if (a.shots && platform.testShot) {
       // Screenshots of the table's games and panels (for checking by eye).
@@ -783,6 +796,11 @@
       if (a.camera) {
         await until(() => voice.tiles.some((t) => !t.local))
         console.info(`auto test: seeing ${voice.tiles.filter((t) => !t.local).map((t) => t.name).join(', ')}`)
+        // ...straight from their PC, and nothing but voices in the call (DESIGN.md 16.1).
+        const st = await voice.stats()
+        const callVideo = (st?.tracks || []).filter((t) => t.kind === 'video').length
+        const direct = (st?.cameras?.receiving || []).filter((x) => x.state === 'on').length
+        console.info(`auto test: cameras peer to peer: ${direct} received directly, sending to ${st?.cameras?.sending_to || 0}; video in the call: ${callVideo}`)
       }
       // The media area (Dev Notes #189): a tile for each person, for checking by eye.
       if (a.shotMedia && platform.testShot) {

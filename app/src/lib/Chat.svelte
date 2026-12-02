@@ -146,7 +146,7 @@
           // server knows of but whose sound never connected isn't in it.
           ...voice.people.filter((p) => p.local || conn.voice[Number(p.id)] === room.id).map((p) => {
             const cam = voice.tiles.find((t) => t.id === p.id)
-            return { key: 'p:' + p.id, kind: 'person', id: p.id, name: p.name, local: p.local, speaking: p.speaking, muted: p.muted, label: p.local ? `${p.name} (You)` : p.name, track: cam?.track || null, mirror: !!cam?.local }
+            return { key: 'p:' + p.id, kind: 'person', id: p.id, name: p.name, local: p.local, speaking: p.speaking, muted: p.muted, label: p.local ? `${p.name} (You)` : p.name, track: cam?.track || null, mirror: !!cam?.local, camNote: p.local ? '' : voice.camNote(p.id) }
           }),
         ]
       : [],
@@ -929,6 +929,7 @@
             {#if info?.key === t.key}{@render infoBox()}{/if}
             {#if t.kind === 'person'}
               <span class="tname">{#if t.muted}<MicOff size={12} />{/if}{t.label}</span>
+              {#if t.camNote}<span class="tinfo" title={t.camNote}>Camera can't reach you directly</span>{/if}
             {:else}
               {@render tileBar(t)}
               {#if t.local && (stream.encoder || stream.settled)}

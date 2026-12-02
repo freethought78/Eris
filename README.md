@@ -221,12 +221,24 @@ link, and you join as a new member.
   restarts its picture for a moment. Others in the call see a tile saying you're sharing,
   and only those who press **Watch** receive it. With many windows open, the list of
   windows scrolls; *Share* and *Cancel* stay in view (Enter shares, Esc cancels).
-- **Shares go peer to peer:** a share goes straight from your PC to each person watching,
-  never through the server, which only tells the room who shares what and introduces the
-  two PCs. (Voices and cameras go through the call as before.) Your upload carries one copy
-  per watcher. Nothing to set up for most homes: your Eris asks your router to let
+- **Shares and cameras go peer to peer:** a share goes straight from your PC to each
+  person watching, and your camera straight to each person in the call, never through the
+  server, which only tells the room who shares what and whose camera is on, and introduces
+  the two PCs. Only voices go through the call. Your upload carries one copy per watcher:
+  a camera's picture is sharp with one or two people in the call (720p) and gets smaller
+  as more join (360p with five to eight, so eight people take about 4 Mbps of your
+  upload), set again each time someone joins or leaves. Everyone needs this version of
+  Eris: an older app can't turn its camera on in the call, and doesn't see the new
+  cameras. Nothing to set up for most homes: your Eris asks your router to let
   watchers in (as a server does), and both PCs ask the server which way their routers
-  open. When two PCs can't reach each other, Watch says so; there's no other way round.
+  open. When two PCs can't reach each other, Watch says so (and a camera's tile says
+  *Camera can't reach you directly*); there's no other way round.
+- **Private mode** (Settings, Voice & video): when two PCs connect directly, each can
+  learn the other's internet address (a rough location; it doesn't open your PC). With
+  private mode on, your PC makes no direct connections at all, so nobody in a call learns
+  your address. You chat, talk and listen as usual, but you don't send or see cameras,
+  share, watch or play; a controller offered to you is declined. Chat and voice only ever
+  go to the server.
 - **Send my voice** (Settings, Voice & video): **When I speak** sends it only while you're
   louder than the line you set; speak and watch the bar, and put the line just below your
   voice (outside a call, **Test my microphone** shows the bar). **Push to talk** sends it

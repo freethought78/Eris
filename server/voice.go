@@ -293,8 +293,8 @@ func (lk *liveKit) enabled() (bool, string) {
 // "<id>~live", which the app shows as the member's share, not as a person.
 // It publishes the picture and takes players' controllers over data.
 //
-// sources are what it may send ("microphone", "camera", "screen_share",
-// "screen_share_audio"): what the member's roles allow (perms.go).
+// sources are what it may send: "microphone" when the member's roles let
+// them speak (perms.go), nothing else (cameras and shares go peer to peer).
 func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration, live bool, sources []string) (string, error) {
 	if lk.secret == "" {
 		return "", errors.New("voice is off")
@@ -391,17 +391,18 @@ func voiceRoutes(mux *http.ServeMux, store *Store, lk *liveKit) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "voice is off on this server (" + why + ")"})
 			return
 		}
-		live := r.URL.Query().Get("live") == "1"
+		// A helper's own place in the call (an older app's Go Live): nothing
+		// but voices goes through the call now (DESIGN.md 15.10).
+		if r.URL.Query().Get("live") == "1" {
+			writeJSON(w, http.StatusGone, map[string]any{"error": "shares go peer to peer now: update Eris"})
+			return
+		}
 		cp := store.callPerms(m, id) // the room's own permissions, if it has any (perms.go)
-		if cp&PermConnect == 0 || (live && cp&PermShare == 0) {
+		if cp&PermConnect == 0 {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "your roles don't let you do that in calls here"})
 			return
 		}
-		sources := sourcesFor(cp)
-		if live {
-			sources = []string{"screen_share", "screen_share_audio"}
-		}
-		t, err := lk.token(m, id, 6*time.Hour, live, sources)
+		t, err := lk.token(m, id, 6*time.Hour, false, sourcesFor(cp))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return

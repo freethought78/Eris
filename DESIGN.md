@@ -1075,7 +1075,7 @@ same pieces run over a second WebRTC connection; nothing changes on screen.
 The owner's decision: for now, every share (a whole screen, one window, a game) goes only
 peer to peer, straight from the sharer's PC to each watcher and player, to remove any
 overhead from the server; the server only introduces PCs and says who shares what. Voices
-and cameras stay on the call (LiveKit). No relay and no fallback until this has been
+and cameras stay on the call (LiveKit). (Cameras went peer to peer too: 16.1.) No relay and no fallback until this has been
 tested: when two PCs can't reach each other, Watch says so.
 
 - **Who shares what:** the hub keeps `shares` (member, kind `screen`/`window`/`game`/`app`,
@@ -1261,3 +1261,385 @@ The fix, in server/voice.go `onlyLines`:
 
 The media area's person tiles also show only members the server has in the call: until now, a member whose sound
 never connected still had a tile, marked muted.
+
+---
+
+## 16. After 0.10.1: the plan (decided with the owner, 2026-12-01)
+
+This section is the running record of what's decided, what's built and what's left. When a
+plan changes, change it here, and add a dated line to 16.9 saying what changed and why.
+Nothing in this section is built until its status says so.
+
+**Status:** *planned* (decided, not started) · *in progress* (on `next`, uncommitted or
+unreleased) · *built* (on `next`, tested) · *released* (with the version).
+
+| # | What | Status |
+|---|---|---|
+| 16.1 | The server carries only voices; cameras go peer to peer | built (e2e, calls and voice-outside tests pass on one PC; not yet between two homes) |
+| 16.2 | Watch-only streams re-planned when viewers come and go | planned |
+| 16.3 | Direct connections for practically everyone (no relay) | planned |
+| 16.4 | The owner's server on a rented machine (VPS) | planned, next after 16.1 |
+| 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
+| 16.6 | Modules, then bots, then plugins | planned |
+| 16.7 | OBS into Eris (WHIP) | planned |
+| 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
+| 16.10 | Who can learn whose internet address | decided; private mode built (calls test passes) |
+| 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
+| 16.12 | The server's daily self-check, reported in Dev Notes | planned, with 16.4 |
+| 16.13 | A server moving to a new name without breaking anyone's links | planned |
+
+Order: 16.1 first (the owner's call: nothing should ever send video through a server they
+pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
+tinducvo agrees.
+
+### 16.1 The server carries only voices; cameras go peer to peer
+
+The owner's decision: the server introduces people, keeps the conversations and files,
+and carries voices, which are small. Every picture goes straight between PCs: shares
+already do (15.6), and now cameras too. **The server never carries a picture, not even
+as a fallback** when two PCs can't reach each other.
+
+- **The call refuses everything but voices.** LiveKit tokens allow only `microphone`
+  (`sourcesFor`, perms.go). Camera and share sources are never granted, so even an older
+  app can't send a camera or a share through the call. A helper's own token (`live=1`,
+  unused since 15.6) is refused.
+- **Who has a camera on:** the hub keeps `cameras` (member to room), like `shares`.
+  - `{"type":"camera","on":true,"room_id":ID}` is accepted only for the room whose call
+    the member is in, and only with the Camera permission there.
+  - It ends with leaving that call, disconnecting, or losing the permission.
+  - It's in `hello` (rooms the member can see) and goes to the room on change.
+- **Sending:** the app opens the chosen camera itself, asking for 720p at 30 fps, with
+  one connection per viewer (Chromium encodes one copy each).
+- **Receiving:** as before, everyone in the call gets every camera automatically. Each
+  app offers a connection to each camera in its call (`cam-offer`, `cam-answer` and
+  `cam-end` signals). It's video only; the camera owner's voice stays on the call.
+- **Settings:** a camera's picture is set by how many people receive it, and set again
+  each time someone starts or stops receiving it. Between those moments WebRTC's own
+  congestion control may lower it if the line can't carry it, which is allowed for
+  watch-only pictures (16.2).
+
+  | Viewers | Picture | Most per viewer |
+  |---|---|---|
+  | 1–2 | 720p | 1.5 Mbps |
+  | 3–4 | 540p | 900 kbps |
+  | 5–8 | 360p | 500 kbps |
+  | 9+ | 270p | 300 kbps |
+
+- **When two PCs can't reach each other,** those two don't see each other's camera, and
+  the tile says so. 16.3 is how that becomes rare.
+- **Cost:** the camera owner uploads one copy per viewer. Eight viewers at 360p is about
+  4 Mbps.
+- **Both ends need the version with this.** An older app's camera button fails, because
+  the call refuses it, and an older app doesn't see the new cameras.
+
+### 16.2 Watch-only streams re-planned when viewers come and go
+
+The owner's decision: two kinds of stream, two rules.
+
+- **Play Together** (someone has the host's controller): unchanged from 15.7. Tested
+  once, set, held. Only the host's own change in the settings changes it.
+- **Watch-only** (screen and window shares nobody plays on, and cameras): set at the
+  start, and worked out once more each time someone starts or stops watching. Nothing
+  else changes them, except the network's own congestion control for cameras.
+
+To build: the helper re-runs its plan (upfront.go) when a watcher joins or leaves a share
+that has no player, keeping each watcher's line test.
+
+### 16.3 Direct connections for practically everyone
+
+The owner's decision: never fall back on the server. Two PCs fail to connect when both
+routers give out a new outside port for every place they talk to (some mobile networks,
+ISPs that share one address among many homes, school and work networks). The tools, in
+this order:
+
+1. **IPv6.** The server's STUN answers on IPv6 too, and the apps offer IPv6 candidates.
+   Most ISPs that share addresses give every home its own IPv6 address.
+2. **Each app opens its own router port** (UPnP, NAT-PMP or PCP), as the server already
+   does for hosting (`-router`).
+3. **Port prediction for strict routers:** try a spread of likely ports at once.
+4. **When all of these fail,** a clear note saying which side's network blocks it and
+   what to change.
+
+This covers shares, Play Together and cameras alike.
+
+### 16.4 The owner's server on a rented machine (VPS)
+
+The owner's own server moves to a rented VPS in the eastern US: a flat monthly price with
+no traffic charges. The point is that it stays on and reachable with the owner's VPN on,
+and that it proves Eris runs well away from a home PC.
+
+- **Before moving,** two things get built:
+  - **owner controls from the app over the network:** restart, update and settings,
+    which today go through Host on the server's own PC;
+  - **a remote-server setting** that hides what makes no sense there: router ports and
+    the Host terminal window.
+- **The move:**
+  1. A dry run on the VPS with a copy of the data, while the home server keeps running.
+  2. At a time the owner picks: stop at home, copy the data folder once more (the TLS
+     key moves with it, so join links keep working), start on the VPS.
+  3. Point ft.zapto.org at the VPS, with the home dynamic-DNS updater turned off first.
+  4. The home copy is kept untouched until a week of normal use has gone well.
+- **Never locked out:** an SSH key on the owner's PC, a second copy of it kept offline,
+  the provider's web console, the owner role tied to the owner's Eris identity, and a
+  nightly backup kept with a different company.
+- **Claude keeps reading Dev Notes** (the owner's requirement): erisbot reads the room over
+  the normal connection, as the Claude member (`erisbot read ROOM [AFTER]`). That works the
+  same from anywhere: the address and the key stay the same, and no access to the machine
+  is needed. The check list for the move includes reading Dev Notes from the VPS once.
+
+### 16.5 Storage and retention for every server
+
+**Today:**
+- message retention in days (0 means messages aren't stored);
+- file retention in days;
+- largest file in MB;
+- total storage in GB.
+
+**To build:** one model for **messages**, **files**, and **images and media**:
+- each can have a time limit (or forever), a size limit (or none), or both;
+- when a limit is reached, the oldest go first.
+
+**Kept forever whatever the limits:**
+- avatars;
+- the server icon;
+- custom emoji;
+- game pack pictures;
+- pinned items (to settle).
+
+**"Live only" file transfers:** the file goes straight to the people online at that
+moment, and the server stores nothing.
+
+A self-hosted server's owner sets these freely, with no caps from Eris.
+
+**The owner's ~$5 VPS (about 40 GB of disk), decided 2026-12-01.** These are set in the
+server's settings when it moves (16.4), using the settings that exist today:
+
+| Setting | Today (home) | On the VPS |
+|---|---|---|
+| Messages kept | 30 days | 30 days |
+| Files kept | 30 days | 30 days |
+| Files in total | 10 GB | 25 GB, oldest removed first |
+| Largest file | 100 MB | 250 MB |
+
+That leaves about 10 GB for the system, the database, three days of logs, and updates.
+Avatars, emoji, the server icon and game pack pictures don't count, and are never removed.
+
+### 16.6 Modules, then bots, then plugins
+
+1. **Modules inside Eris:**
+   - every feature gets a clear boundary in the server and the app: chat, files, voice,
+     shares, tables and games, polls, and so on;
+   - each declares its settings, permissions, messages and screens;
+   - a server's owner can turn modules on and off (no board games, say);
+   - done one module at a time, with every test passing after each.
+2. **Bots:**
+   - a bot API: bot accounts with tokens and permissions, a stream of events, and
+     commands. The Claude Dev Notes tool (erisbot) is a first, small user of it;
+   - a bot is any program, in any language;
+   - a server can run bots itself, with limits on processing power and memory, so
+     owners host their own bots with no outside service.
+3. **Plugins in the app:** screens and tools added to everyone's app, sandboxed like game
+   packs (in a frame, talking to Eris only through messages, asking for permissions). This
+   is the riskiest step, so it comes last.
+
+**Open-source projects become modules this way,** in order of preference:
+1. use their plugin system or API;
+2. run them as a separate program next to Eris;
+3. fork them.
+
+A fork keeps our changes small, brings in each upstream release, and sends general
+improvements back upstream.
+
+### 16.7 OBS into Eris
+
+OBS can already send its output over WHIP (since OBS 30). The first step:
+- the Eris helper accepts WHIP on the PC itself only;
+- it sends that picture into the direct share path, so OBS's scenes, overlays and sources
+  go live in Eris;
+- no fork, no server traffic.
+
+Building OBS into Eris itself (libobs) or forking it is a later decision. OBS is
+GPL-2.0-or-later.
+
+### 16.8 Licence
+
+AGPL-3.0, decided by the owner on 2026-12-01. It allows forking GPL projects such as OBS,
+and anyone who runs a changed Eris as a service has to publish their changes. Eris's
+parts fit with it: pion (MIT), LiveKit (Apache 2.0), Electron (MIT), ViGEmBus (BSD-3).
+
+It needs tinducvo's agreement first, since they own the copyright on their own commits.
+Then: a LICENSE file and a line in README.
+
+### 16.10 Who can learn whose internet address (open decision)
+
+The owner's aim: once a server is rented rather than run at home, members should find it
+nearly impossible to learn each other's addresses or reach each other's PCs, except
+through Eris's own routes.
+
+**What a rented server already gives:**
+- **Chat, files and voices go only to the server.** Members see only the server's address
+  for those, never each other's.
+- **The host's home address is no longer in the join link,** and the host's router no
+  longer has ports opened for the server.
+- **Attacks on the server hit the provider's network,** which has protection against
+  network attacks, not anyone's home.
+
+**What it can't give while pictures and controllers go peer to peer:** two PCs that connect
+directly must each know the other's internet address. That's how a direct connection works
+(16.1, 16.3), and only a relay hides it, which the owner ruled out for cost.
+
+Today, anyone you connect to directly can learn your address with developer tools:
+- whoever watches your share;
+- whoever receives your camera (everyone in your call);
+- the people you play with.
+
+An address gives a rough location (the town, usually) and lets someone flood your line.
+It doesn't open your PC: Eris answers only connections it set up itself, encrypted and
+checked.
+
+**Join links (decided 2026-12-01):** a join link carries the server's address. That's its
+IP, unless the owner sets a name of their own instead (the server's *Address* setting:
+their own dynamic-DNS or forwarding name). That stays as it is for self-hosted servers. A
+server on a rented machine may show that machine's IP in its links: it's not anyone's
+home. The owner's own server keeps ft.zapto.org, pointed at the VPS.
+
+**Decided (2026-12-01): a private mode,** a setting on each person's PC (Settings, *Voice &
+video*). With it on, that PC makes no direct connections at all, so nobody learns its
+address:
+- no camera, no share, no Watch, no playing on someone's share;
+- the cameras of others aren't received;
+- chat and voice work as always, since both go only to the server.
+
+It costs nothing, and it matches what's accepted elsewhere. Parsec exchanges the two PCs'
+internet addresses by default and hides them only with its paid relay. Steam hides
+addresses only by relaying, at Valve's cost.
+
+**Earlier questions** (the owner's answers in 16.9). These are about the addresses of
+members' own PCs, which direct connections exchange, not the server's address in join
+links:
+- whether to stop sending each PC's home-network addresses, which today go with every
+  direct offer. **Left as is:** they're only seen by the people you connect to anyway, and
+  hiding them can break connections between friends on the same home network (16.11);
+- ~~whether people who want their address hidden can choose to~~: yes, with private mode,
+  at no cost;
+- ~~whether 16.3's step 2 (each app opening a port on its own router) still fits~~:
+  decided 2026-12-01, keep it.
+
+### 16.11 Security: the accepted standard, at no extra cost
+
+The owner's aim: reasonable security, the standard and accepted kind, with no added cost
+and no large new machinery.
+
+| Area | The standard | Eris |
+|---|---|---|
+| The connection to the server | Encrypted, with the server's identity checked | Done: TLS, with the key pinned in join links |
+| Signing in | Secret tokens, never passwords sent around | Done: member tokens |
+| Too many tries | Limit how fast one address can try to join or sign in | **To build:** a small per-address limit on join and sign-in |
+| Direct connections | Encrypted, made only with people you chose to connect with | Done: WebRTC (DTLS-SRTP), only within your call, and Watch is opt-in |
+| Your address to others | Seen only by those you connect to directly, with a way to opt out | Done, plus private mode (16.10) |
+| The app | The window can't touch the PC, and links open outside | Done: Electron's isolation and sandbox, no Node in the page, navigation blocked |
+| The rented machine | SSH keys only, a firewall open only on Eris's ports, automatic security updates, not running as root, backups kept elsewhere | **With the move (16.4)** |
+| Updates | Downloads checked before use, from one place | Done: the self-update checks each download against the release's SHA256SUMS on GitHub (checked, not signed) |
+| Knowing something's wrong | A daily check that reports | **16.12** |
+
+Considered and left out:
+- **Hiding home-network addresses in direct offers:** little gain, and it risks breaking
+  connections between friends on the same network.
+- **A relay:** costs the line it was meant to save.
+- **Intrusion-detection services:** beyond the standard for a server this size.
+
+### 16.12 The server's daily self-check, reported in Dev Notes
+
+The owner's requirement: once the server runs on a rented machine, it checks itself once a
+day, and anything wrong reaches the owner (and Claude) through the Dev Notes room.
+
+**The checks:**
+- **Its name** (ft.zapto.org, or whatever is in *Address*) still points at this machine.
+- **The name won't expire soon,** where that can be checked. For a domain, the registry
+  gives its expiry date (RDAP: public and free), and the check warns 30 days ahead.
+- **Disk:** free space, and files against their 25 GB limit.
+- **Voice is on,** and LiveKit answers.
+- **The last backup** is less than a day old.
+- **Its certificate and version.**
+
+**The report:** when something is wrong, the server posts one message in the room picked
+in its settings (for the owner's server, Dev Notes), as the server itself. It posts once
+for each new problem, and again when the problem clears. Claude picks it up when reading
+Dev Notes. Nothing is posted while all is well.
+
+**The name itself needs a decision:**
+- ft.zapto.org is a free No-IP name. Free names must be **confirmed by hand every 30
+  days** (an email link, or a button in the No-IP account). Updates don't count, so no
+  program can keep one alive.
+- A rented machine's address doesn't change, so dynamic DNS isn't needed any more. The
+  only job left is keeping the name from expiring.
+- **The options:** keep confirming by hand (free, and the daily check warns once the name
+  stops pointing here); No-IP's paid plan (no confirmations); or a domain of the owner's
+  own, set once to the machine's address and renewed automatically by the registrar. A
+  domain costs about $10–15 a year and is the usual answer.
+
+**Decided 2026-12-01: keep ft.zapto.org as the default server's address,** by the owner's
+rule: "if it's ever going to change at all, keep the link". A rented VPS keeps its address
+through reboots and in-place upgrades. It changes when the server moves to another
+machine, and that's planned: a bigger plan, or a dedicated machine as it grows. So:
+- new installs keep `eris://ft.zapto.org:7300#…` (defaults.js), and links keep working
+  through any later move, since the key moves with the data;
+- the owner keeps confirming the name every 30 days. The daily check posts a reminder in
+  Dev Notes on the 23rd day after the last confirmation (when No-IP opens its confirmation
+  window), and warns as soon as the name stops pointing at the server;
+- when the directory exists (the owner's later plan), the default server goes, and new
+  installs are pointed at the directory instead.
+
+**No-IP's terms (read 2026-12-01, noip.com/legal/tos):**
+- Nothing forbids pointing a name at a rented machine.
+- The free service is "for personal use" only, and commercial use is forbidden. The
+  owner's own community server, free to its members, fits that.
+- If that ever changes, No-IP's paid plan keeps the same name (and drops the 30-day
+  confirmations), so links still don't change.
+
+### 16.13 A server moving to a new name without breaking anyone's links
+
+The owner's aim: at some point the owner's server moves from ft.zapto.org to an
+Eris-named address, which makes more sense in links handed around. Machines change their
+addresses, so links must always use a name, never an IP that may change. And a name
+change must never leave members unable to connect.
+
+**Today:** a saved server is its address plus the server's pinned key. The app never
+updates a saved address, so changing the name would break every saved link.
+
+**To build (small):**
+1. The server's *Address* setting is the name for join links (this already exists). The
+   server tells every app that name when it connects (`hello`).
+2. When an app reaches a server under another name and the key matches, it saves the
+   new name, so its next connection uses it. The key check means no other server can
+   claim the name.
+3. **The move:**
+   - both names point at the server;
+   - the owner sets the new name in *Address*;
+   - every app that connects in the following weeks switches over by itself;
+   - only then does the old name go.
+
+   The daily check (16.12) can report how many members still came in by the old name.
+
+**Rule for every server's links:** a name, never a bare IP that may change. A self-hoster
+may still use their IP, as today.
+
+### 16.9 Changes to this plan
+
+- 2026-12-01: the plan written. Order changed the same day at the owner's word: cameras
+  peer to peer (16.1) before the move to a VPS (16.4), so that no camera can ever go
+  through a server the owner pays for, whatever its traffic terms.
+- 2026-12-01: the VPS's storage limits decided (16.5).
+- 2026-12-01: the owner's aim on addresses recorded (16.10). Router ports on members' PCs
+  (16.3 step 2) kept. Claude's Dev Notes access after the move recorded (16.4).
+- 2026-12-01: join links: the IP, or the owner's own name, as today; a rented server's IP
+  in its links is fine (16.10).
+- 2026-12-01: private mode decided (16.10); the security baseline (16.11); the daily
+  self-check reported in Dev Notes (16.12). The owner's rule: reasonable, standard
+  security, with no added cost or large machinery.
+- 2026-12-01: ft.zapto.org stays the default server's address, also through later moves
+  (the owner: people already point at it); a monthly confirmation reminder goes in Dev
+  Notes; No-IP's terms checked: fine while the server is personal and non-commercial
+  (16.12).
+- 2026-12-01: later, the owner's server moves to an Eris-named address. Apps will follow a
+  server to its new name by its key, so no link breaks (16.13).

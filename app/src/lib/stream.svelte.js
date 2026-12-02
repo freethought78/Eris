@@ -428,7 +428,23 @@ class Stream {
       case 'watch-end': // they stopped watching ours
         if (conn === voice.conn) voice.shareEnded(from)
         break
+      case 'cam-offer': // someone in our call connects to our camera (peer to peer, DESIGN.md 16.1)
+        if (conn === voice.conn) voice.camOffer(from, data.sdp)
+        else conn.signal(from, { kind: 'cam-answer', error: "isn't in your call" })
+        break
+      case 'cam-answer': // a camera's owner answered ours
+        if (conn === voice.conn) voice.camAnswer(from, data.sdp, data.error)
+        break
+      case 'cam-end': // they stopped receiving our camera
+        if (conn === voice.conn) voice.camEnded(from)
+        break
       case 'controller-offer': // a host in our call offers us their controller (Dev Notes #188)
+        if (conn === voice.conn && voice.privateMode) {
+          // Playing is a direct connection: private mode declines it (DESIGN.md 16.10).
+          conn.signal(from, { kind: 'controller-declined' })
+          notes.say(`${conn.member(from)?.name || 'Someone'} offered you their controller: declined, as private mode is on.`)
+          break
+        }
         if (conn === voice.conn) {
           const host = conn.member(from)?.name || 'Someone'
           play('ask')

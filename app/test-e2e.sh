@@ -97,6 +97,8 @@ heard=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "a
 seen=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: seeing")
 lit=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: speaking light on")
 echo "== voice: $heard of 2 hear the other; speaking lights: $lit of 2; cameras: $seen of 2 see the other"
+camp2p=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: cameras peer to peer: [1-9][0-9]* received directly, .*; video in the call: 0")
+echo "== cameras peer to peer, no video in the call: $camp2p of 2"
 optin=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "share offered; received before Watch: false")
 watched=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: watching")
 echo "== screen share: nothing received before Watch: $optin of 1; watched: $watched of 1"
@@ -170,10 +172,10 @@ queue=$(grep -c "auto test: mic queue: closed while waiting: true, open when up:
 echo "== games (chess, undo, a pack): $games of 1; mic queue: $queue of 1"
 streamvol=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: stream sound control: shown, volume 200%")
 echo "== stream sound control: $streamvol of 1"
-if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$extras" -ge 5 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ] && [ "$popped" -ge 2 ] && [ "$turns" -ge 2 ] && [ "$chipsok" -ge 2 ]; then
+if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$extras" -ge 5 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$camp2p" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ] && [ "$popped" -ge 2 ] && [ "$turns" -ge 2 ] && [ "$chipsok" -ge 2 ]; then
   echo "PASS"
   [ -n "${KEEP:-}" ] || rm -rf "$T" # the logs are only kept when it fails (or with KEEP=1)
 else
-  echo "FAIL: expected both sides' results, both chat messages, voice and cameras both ways, an opt-in screen share watched, game sound, and both apps' diagnostics"
+  echo "FAIL: expected both sides' results, both chat messages, voice and cameras both ways (peer to peer, no video in the call), an opt-in screen share watched, game sound, and both apps' diagnostics"
   exit 1
 fi

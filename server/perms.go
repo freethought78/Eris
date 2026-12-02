@@ -313,16 +313,14 @@ func (s *Store) callPerms(m Member, roomID int64) Perm {
 }
 
 // sourcesFor: what a call's token lets someone send, from their permissions.
+// Only their voice: cameras and shares go peer to peer and never through the
+// server (DESIGN.md 15.6, 15.10), so the call refuses them, even from an
+// older app. Camera and Share are checked where those are announced
+// (hub.go: camera, share).
 func sourcesFor(p Perm) []string {
 	out := []string{}
 	if p&PermSpeak != 0 {
 		out = append(out, "microphone")
-	}
-	if p&PermVideo != 0 {
-		out = append(out, "camera")
-	}
-	if p&PermShare != 0 {
-		out = append(out, "screen_share", "screen_share_audio")
 	}
 	return out
 }

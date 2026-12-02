@@ -7,6 +7,7 @@
   // stream (its picture, by hand or automatic) and About (this app's version, updates and diagnostics). Esc closes it.
   import { onMount, onDestroy } from 'svelte'
   import DeviceSettings from './DeviceSettings.svelte'
+  import { voice } from './voice.svelte.js'
   import ServerPanel from './ServerPanel.svelte'
   import RolesPanel from './RolesPanel.svelte'
   import BansPanel from './BansPanel.svelte'
@@ -56,6 +57,12 @@
   <main>
     {#if current === 'voice'}
       <DeviceSettings />
+      <div class="pane private">
+        <h2>Private mode</h2>
+        <label class="check"><input type="checkbox" checked={voice.privateMode} onchange={(e) => voice.setPrivate(e.target.checked)} />
+          Make no direct connections from this PC, so nobody in a call learns your internet address.</label>
+        <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). With this on you chat, talk and listen as usual, but you don't send or see cameras, share, watch or play. Kept on this PC.</p>
+      </div>
     {:else if current === 'bans' && conn}
       <BansPanel {conn} />
     {:else if current === 'look'}
@@ -119,6 +126,7 @@
   main { flex: 1; position: relative; display: flex; min-width: 0; padding: 24px 64px 24px 28px; overflow-y: auto; }
   main :global(.panel) { padding: 0; }
   .close { position: absolute; top: 16px; right: 28px; border-radius: 50%; width: 36px; height: 36px; padding: 0; z-index: 1; }
+  .private { margin-top: 24px; }
   .pane { display: grid; gap: 12px; align-content: start; flex: 1; }
   .pane h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .pane p { margin: 0; }

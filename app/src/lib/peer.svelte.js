@@ -1,7 +1,7 @@
 // Sharing peer to peer (DESIGN.md 15.6): every share goes straight from the
 // sharer's PC to each watcher, never through the call's server, which only
-// introduces them (signals) and says who shares what. Voices and cameras
-// stay on the call.
+// introduces them (signals) and says who shares what. Cameras go the same
+// way (CamSend, DESIGN.md 16.1); only voices go through the call.
 //
 // Peer is one watcher's connection to a sharer: their streaming helper
 // (a whole screen, a window or their game, encoded on the graphics card),
@@ -45,8 +45,9 @@ export class Peer {
   // start offers a connection; signal(sdp) delivers the offer (through the
   // server to the sharer's app, or straight to our own helper). onState
   // hears 'on' and 'off' (dropped). reports: send eris-stats and pings (a
-  // helper's picture).
-  async start(signal, { stun = [], volume = 1, reports = true, sound = true, onState = null } = {}) {
+  // helper's picture). channels: the data channels at all (not for a
+  // camera, which takes nothing back).
+  async start(signal, { stun = [], volume = 1, reports = true, sound = true, channels = true, onState = null } = {}) {
     this.stop()
     this.#onState = onState
     this.#volume = volume
@@ -57,8 +58,10 @@ export class Peer {
     this.#pc = pc
     pc.addTransceiver('video', { direction: 'recvonly' })
     if (sound) pc.addTransceiver('audio', { direction: 'recvonly' })
-    for (const topic of ['eris-pad', 'eris-stats', 'eris-ping']) this.#dc[topic] = pc.createDataChannel(topic, OPEN)
-    this.#dc['eris-ping'].onmessage = (e) => (this.#pong = parsePong(e.data) || this.#pong)
+    if (channels) {
+      for (const topic of ['eris-pad', 'eris-stats', 'eris-ping']) this.#dc[topic] = pc.createDataChannel(topic, OPEN)
+      this.#dc['eris-ping'].onmessage = (e) => (this.#pong = parsePong(e.data) || this.#pong)
+    }
     if (reports) {
       // The helper's one line test, before the picture (upfront.js).
       const dc = pc.createDataChannel('eris-probe', OPEN)
@@ -252,6 +255,106 @@ export class AppShare {
 
   stop() {
     for (const id of [...this.#peers.keys()]) this.end(id)
+    for (const t of this.#stream.getTracks()) t.stop()
+  }
+}
+
+// CamSend: our camera, sent by the app itself straight to each person in
+// the call (DESIGN.md 16.1): one connection and one encode per viewer, the
+// picture set by how many there are, and set again whenever one comes or
+// goes. Between those moments the connection's own congestion control may
+// lower it if the line can't carry it (watch-only pictures may adapt, 16.2).
+export const CAM_PLAN = [
+  // [up to this many viewers, picture height, most kbps per viewer]
+  [2, 720, 1500],
+  [4, 540, 900],
+  [8, 360, 500],
+  [Infinity, 270, 300],
+]
+export function camPlan(viewers) {
+  const [, h, kbps] = CAM_PLAN.find(([n]) => viewers <= n)
+  return { h, kbps }
+}
+
+export class CamSend {
+  #stream
+  #peers = new Map() // member id -> RTCPeerConnection
+
+  constructor(stream) {
+    this.#stream = stream
+  }
+
+  get track() {
+    return this.#stream.getVideoTracks()[0] || null
+  }
+
+  get viewers() {
+    return this.#peers.size
+  }
+
+  get ids() {
+    return [...this.#peers.keys()]
+  }
+
+  // offer answers a viewer's offer; resolves the answer's SDP.
+  async offer(from, sdp, stun) {
+    this.end(from, true)
+    const pc = new RTCPeerConnection({ iceServers: stun ? [{ urls: [stun] }] : [] })
+    this.#peers.set(from, pc)
+    await pc.setRemoteDescription({ type: 'offer', sdp })
+    const tr = pc.getTransceivers().find((x) => x.receiver.track.kind === 'video')
+    if (!tr) throw new Error('no picture asked for')
+    tr.direction = 'sendonly'
+    await tr.sender.replaceTrack(this.track)
+    await pc.setLocalDescription(await pc.createAnswer())
+    await new Promise((res) => {
+      if (pc.iceGatheringState === 'complete') return res()
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res()
+      setTimeout(res, 3000)
+    })
+    pc.onconnectionstatechange = () => ['failed', 'closed'].includes(pc.connectionState) && this.#peers.get(from) === pc && this.end(from)
+    this.#plan()
+    return pc.localDescription.sdp
+  }
+
+  // replace: another camera (Settings), on every connection.
+  async replace(stream) {
+    const old = this.#stream
+    this.#stream = stream
+    for (const pc of this.#peers.values()) {
+      const tr = pc.getTransceivers().find((x) => x.sender.track?.kind === 'video' || x.receiver.track.kind === 'video')
+      await tr?.sender.replaceTrack(this.track).catch(() => {})
+    }
+    for (const t of old.getTracks()) t.stop()
+    this.#plan()
+  }
+
+  end(from, quiet = false) {
+    const pc = this.#peers.get(from)
+    if (!pc) return
+    this.#peers.delete(from)
+    pc.close()
+    if (!quiet) this.#plan()
+  }
+
+  // #plan sets every connection's picture for the number of viewers now.
+  #plan() {
+    const { h, kbps } = camPlan(this.#peers.size)
+    const src = this.track?.getSettings?.().height || 720
+    const scale = Math.max(1, src / h)
+    for (const pc of this.#peers.values()) {
+      for (const sender of pc.getSenders()) {
+        if (sender.track?.kind !== 'video') continue
+        const p = sender.getParameters()
+        p.encodings = [{ ...(p.encodings?.[0] || {}), maxBitrate: kbps * 1000, maxFramerate: 30, scaleResolutionDownBy: scale }]
+        sender.setParameters(p).catch(() => {})
+      }
+    }
+    if (this.#peers.size) console.info(`camera: ${this.#peers.size} viewer${this.#peers.size === 1 ? '' : 's'}, ${h}p, up to ${kbps} kbps each`)
+  }
+
+  stop() {
+    for (const id of [...this.#peers.keys()]) this.end(id, true)
     for (const t of this.#stream.getTracks()) t.stop()
   }
 }
