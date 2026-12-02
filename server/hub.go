@@ -101,6 +101,8 @@ type Hub struct {
 	done     chan struct{} // closed when the server stops
 	doneOnce sync.Once
 
+	address string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
+
 	voice map[int64]int64 // member id -> the room whose voice they're in
 	lk    *liveKit
 	tb    tables    // the rooms' tables (table.go)
@@ -209,7 +211,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash}}), nil
+		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address}}), nil
 }
 
 func (h *Hub) add(c *client) {
@@ -890,8 +892,15 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		conn.Close(websocket.StatusPolicyViolation, "auth first")
 		return
 	}
+	// An address that has tried too many unknown tokens is turned away
+	// before its token is even looked at, so guessing gets nowhere.
+	if badAuthTries.over(hostOf(r.RemoteAddr)) {
+		conn.Close(4029, "too many tries: wait a minute")
+		return
+	}
 	m, ok := h.store.ByToken(in.Token)
 	if !ok {
+		badAuthTries.note(hostOf(r.RemoteAddr))
 		conn.Close(4001, "unknown member token")
 		return
 	}

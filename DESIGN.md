@@ -1276,7 +1276,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | # | What | Status |
 |---|---|---|
 | 16.1 | The server carries only voices; cameras go peer to peer | released in 0.11.0; not yet tried between two homes |
-| 16.2 | Watch-only streams re-planned when viewers come and go | planned |
+| 16.2 | Watch-only streams re-planned when viewers come and go | built on next (helper test passes) |
 | 16.3 | Direct connections for practically everyone (no relay) | planned |
 | 16.4 | The owner's server on a rented machine (VPS) | in progress: setup script, ceilings and owner settings built on next; waiting for the VPS |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
@@ -1286,11 +1286,11 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
 | 16.12 | The server's daily self-check, reported in Dev Notes | built on next (server tests pass; tried on a throwaway server) |
-| 16.13 | A server moving to a new name without breaking anyone's links | planned |
+| 16.13 | A server moving to a new name without breaking anyone's links | built on next (tried both ways on a throwaway server) |
 | 16.14 | Everyone always on the newest Eris: updating is compulsory | built on next (server test passes; the app's side not yet tried with a real update) |
 | 16.15 | Calls from outside never break again the way they did twice | built on next (a server test and an e2e check, both shown to fail without the fix; releases stop on failing server tests) |
 | 16.16 | Temporary: system error logs in diagnostics (until commercial use) | built on next (Linux command checked here; Windows untested) |
-| 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | built on next (e2e passes) |
+| 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | committed on next (bd1e5a1), not released |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -1346,8 +1346,11 @@ The owner's decision: two kinds of stream, two rules.
   start, and worked out once more each time someone starts or stops watching. Nothing
   else changes them, except the network's own congestion control for cameras.
 
-To build: the helper re-runs its plan (upfront.go) when a watcher joins or leaves a share
-that has no player, keeping each watcher's line test.
+**Built (2026-12-01):** the helper keeps what the first plan was worked out from. When a
+watcher's picture starts or a watcher leaves, it works the plan out again (`replan`,
+direct.go), with the tested line shared by everyone watching now (one copy each). The
+picture gets smaller as more watch, and bigger again as they leave. That happens only
+then, never while someone plays, and settings set by hand stay. replan_test.go.
 
 ### 16.3 Direct connections for practically everyone
 
@@ -1579,7 +1582,7 @@ and no large new machinery.
 |---|---|---|
 | The connection to the server | Encrypted, with the server's identity checked | Done: TLS, with the key pinned in join links |
 | Signing in | Secret tokens, never passwords sent around | Done: member tokens |
-| Too many tries | Limit how fast one address can try to join or sign in | **To build:** a small per-address limit on join and sign-in |
+| Too many tries | Limit how fast one address can try to join or sign in | Done (ratelimit.go): 10 joins per 10 minutes per address; after 20 unknown tokens in a minute, an address is refused before its token is looked at. The PC itself isn't limited |
 | Direct connections | Encrypted, made only with people you chose to connect with | Done: WebRTC (DTLS-SRTP), only within your call, and Watch is opt-in |
 | Your address to others | Seen only by those you connect to directly, with a way to opt out | Done, plus private mode (16.10) |
 | The app | The window can't touch the PC, and links open outside | Done: Electron's isolation and sandbox, no Node in the page, navigation blocked |
@@ -1674,12 +1677,15 @@ change must never leave members unable to connect.
 **Today:** a saved server is its address plus the server's pinned key. The app never
 updates a saved address, so changing the name would break every saved link.
 
-**To build (small):**
-1. The server's *Address* setting is the name for join links (this already exists). The
-   server tells every app that name when it connects (`hello`).
-2. When an app reaches a server under another name and the key matches, it saves the
-   new name, so its next connection uses it. The key check means no other server can
-   claim the name.
+**Built (2026-12-01):**
+1. The server's *Address* setting (`-public`) is the name for join links. The server
+   tells every app that name, with its port, when it connects (`hello`: `server.address`;
+   not when the address only came from the router, which may change).
+2. When an app reaches a server under another name, it copies the pin to the new name,
+   checks the server answers there with that same key, and only then saves the new name,
+   for its next start (`followMove`, App.svelte). Read markers and notification choices
+   go with it. A name that doesn't answer yet (DNS not pointed) leaves the app where it
+   was, and it tries again at the next connection. No other server can claim the name.
 3. **The move:**
    - both names point at the server;
    - the owner sets the new name in *Address*;

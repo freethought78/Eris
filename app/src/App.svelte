@@ -247,10 +247,34 @@
     notes.show(false)
   })
 
+  // A server that moved to another name (DESIGN.md 16.13): it gives its
+  // own address; if that isn't the one saved here, and the server answers
+  // there with the same key (the pin moves with it, so nothing else can),
+  // the new address is saved for the next start. Read markers and
+  // notification choices go with it.
+  const movedTo = new Map() // old address -> new
+  async function followMove(c) {
+    const to = c.homeAddress
+    const from = c.entry.address
+    if (isBrowser || !to || to === from || movedTo.get(from) === to) return
+    if (!(await platform.pinMove?.({ from, to }))) return
+    const r = await platform.api({ method: 'GET', url: 'https://' + to + '/api/info' })
+    if (r.status !== 200) return console.info(`server ${from} gives ${to} as its address, but it doesn't answer there yet (${r.json?.error || r.status}): staying on ${from}`)
+    movedTo.set(from, to)
+    try {
+      for (const k of Object.keys(localStorage)) if (k.endsWith(':' + from)) localStorage.setItem(k.slice(0, -from.length) + to, localStorage.getItem(k))
+    } catch {}
+    await saveList()
+    console.info(`server ${from} lives at ${to} now: saved, used from the next start`)
+  }
+  async function saveList() {
+    await platform.saveServers($state.snapshot(servers).map((s) => (movedTo.has(s.address) ? { ...s, address: movedTo.get(s.address) } : s)))
+  }
+
   function connect(entry) {
     const c = new Conn(entry)
     if (!isBrowser) stream.attach(c)
-    c.on('hello', () => voice.rejoined(c))
+    c.on('hello', () => (voice.rejoined(c), followMove(c)))
     // Calls: ours starts (we join its voice), someone's rings, a decline.
     c.on('call', (m) => {
       if (m.type === 'call-started') {
@@ -414,7 +438,7 @@
   async function added(entry) {
     adding = false
     servers = [...servers.filter((s) => s.address !== entry.address), entry]
-    await platform.saveServers($state.snapshot(servers))
+    await saveList()
     conns[entry.address]?.close()
     connect(entry)
     selected = entry.address
@@ -428,7 +452,7 @@
     conns[address]?.close()
     delete conns[address]
     servers = servers.filter((s) => s.address !== address)
-    await platform.saveServers($state.snapshot(servers))
+    await saveList()
     selected = servers[0]?.address || null
   }
 

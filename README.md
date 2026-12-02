@@ -429,6 +429,10 @@ and **limits** in `/etc/eris/limits.json` (25 GB of files, 250 MB each, by defau
 the settings in the app can't go above, so the disk never fills. Any server takes such a
 file with `-limits FILE`.
 
+**A new address:** when you give the server an address (*Address*, or `-public`), members'
+apps that joined by another one (an old name, an IP) move to it by themselves, as soon as
+it leads to your server. They check it's the same server first.
+
 **Its files** live in `~/.config/Eris-server` on Linux: `host.json` holds the data
 folder, the port and the address in the join link; `server-data/settings.json` holds the
 server's name, an optional password, and how long messages and files are kept (30 days by

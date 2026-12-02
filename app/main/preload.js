@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('eris', {
   hostPublic: (name) => ipcRenderer.invoke('host-public', name),
   logTail: (file) => ipcRenderer.invoke('log-tail', file),
   systemEvents: (minutes) => ipcRenderer.invoke('system-events', minutes),
+  pinMove: (m) => ipcRenderer.invoke('pin-move', m),
   hostAddIcon: () => ipcRenderer.invoke('host-add-icon'),
   onPickShare: (fn) => {
     const h = (_e, data) => fn(data)

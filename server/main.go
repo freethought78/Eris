@@ -191,6 +191,12 @@ func main() {
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 		ctl.joinLink = fmt.Sprintf("eris://%s:%s#%s", host, port, fingerprint)
 		say("\n  Join link: %s\n", ctl.joinLink)
+		// The name set by hand (-public) is the server's home address: apps
+		// that reach it by another (an old name, an IP) move to it (DESIGN.md
+		// 16.13). Not an address only the router gave, which may change.
+		if *public != "" {
+			hub.address = net.JoinHostPort(*public, port)
+		}
 	}
 	if first || st.OwnerCode != "" {
 		say("  Owner code (first join only): %s\n", st.OwnerCode)
@@ -334,6 +340,12 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 	emojiRoutes(mux, store, hub)
 	mux.HandleFunc("GET /api/info", infoHandler(store))
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
+		if ip := hostOf(r.RemoteAddr); joinTries.over(ip) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many tries from your address: wait a few minutes"})
+			return
+		} else {
+			joinTries.note(ip)
+		}
 		var in struct {
 			Name      string `json:"name"`
 			Password  string `json:"password"`

@@ -211,6 +211,7 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 				if p.enc != nil {
 					p.enc.RequestKeyframe()
 				}
+				p.replan(who + " started watching")
 			}
 			p.mu.Unlock()
 			if test {
@@ -285,6 +286,8 @@ func (p *lkPub) dropDirect(d *lkDirect, why string) {
 			// Nobody watches: the next first watcher gets a fresh test.
 			p.locked = false
 			p.note("nobody watches: the next watcher's line is tested afresh")
+		} else if was {
+			p.replan(d.who + " stopped watching")
 		}
 	}
 	if was {
@@ -430,6 +433,7 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 	if d.sound != nil {
 		in.SoundKbps = 128
 	}
+	p.planIn, p.planLine = in, in.LineKbps
 	c := upfront(in)
 	p.lockH, p.lockKbps, p.lockFPS = c.Rung.H, c.Kbps, c.FPS
 	p.locked, p.tester = true, ""
@@ -474,6 +478,38 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 	if d.sound != nil {
 		soundTo(d.sound, true)
 	}
+}
+
+// replan works a watch-only share's settings out again when someone starts
+// or stops watching (DESIGN.md 16.2): the sharer's line, as tested with the
+// first watcher, is shared by everyone watching now (one copy each), so the
+// picture gets smaller as more watch and bigger again as they leave. Only
+// then: nothing changes in between. Never while someone plays (Play
+// Together is tested once and held, 15.7), nor before the first test.
+// Settings set by hand stay as they are. Called with p.mu held.
+func (p *lkPub) replan(why string) {
+	if !p.p2p || !p.locked || p.tester != "" || len(p.players) > 0 || p.planLine <= 0 {
+		return
+	}
+	n := 0
+	for _, o := range p.direct {
+		if o.viewer && o.open {
+			n++
+		}
+	}
+	if n == 0 {
+		return
+	}
+	in := p.planIn
+	in.LineKbps = p.planLine / float64(n)
+	c := upfront(in)
+	if c.Rung.H == p.lockH && c.Kbps == p.lockKbps && c.FPS == p.lockFPS {
+		return
+	}
+	p.lockH, p.lockKbps, p.lockFPS = c.Rung.H, c.Kbps, c.FPS
+	p.applyLocked()
+	p.note("re-planned (%s, %d watching, %.1f Mbps of the line each): %s", why, n, in.LineKbps/1000, strings.Join(c.Why, "; "))
+	emit(stdioMsg{Type: "settled", Width: p.rung.W, Height: p.rung.H, FPS: p.fps, Kbps: c.Kbps, Line: math.Round(p.planLine)})
 }
 
 func errString(err error) string {

@@ -455,6 +455,18 @@ ipcMain.handle('servers-save', (_e, list) => {
   noteServers(list)
 })
 
+// A server that moved to another name (DESIGN.md 16.13): the new name gets
+// the old one's pin, so only that same server is accepted there.
+ipcMain.handle('pin-move', (_e, { from, to }) => {
+  const p = pins[hostOf(from)]
+  if (!p || !to) return false
+  pins[hostOf(to)] = p
+  knownHosts.add(hostOf(to))
+  refused.delete(hostOf(to))
+  savePins()
+  return true
+})
+
 // A join link's pin, before the server is saved (joining needs it first).
 // Without one (an address typed by hand), the first certificate seen is
 // trusted from then on.

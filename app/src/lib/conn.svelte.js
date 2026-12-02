@@ -72,6 +72,7 @@ export class Conn {
   members = $state([]) // {id, name, role, online}
   live = $state({}) // member id -> {title, since}
   shares = $state({}) // member id -> {member_id, kind, room_id}: who shares what in a call (the picture goes peer to peer)
+  homeAddress = $state('') // the address the server gives as its own (DESIGN.md 16.13), or ''
   cameras = $state({}) // member id -> room id: whose camera is on in which call (peer to peer too, DESIGN.md 16.1)
   results = $state([]) // newest first
   rooms = $state([]) // {id, name, private, access, last_id, allowed}
@@ -648,6 +649,7 @@ export class Conn {
         this.status = 'online'
         this.error = ''
         this.serverVersion = m.server?.version || this.serverVersion
+        this.homeAddress = m.server?.address || ''
         this.you = m.you
         this.serverName = m.server?.name || ''
         this.members = m.members
