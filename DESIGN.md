@@ -1277,7 +1277,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 |---|---|---|
 | 16.1 | The server carries only voices; cameras go peer to peer | released in 0.11.0; not yet tried between two homes |
 | 16.2 | Watch-only streams re-planned when viewers come and go | built on next (helper test passes) |
-| 16.3 | Direct connections for practically everyone (no relay) | planned |
+| 16.3 | Direct connections for practically everyone (no relay) | planned; a proposal written 2026-12-03, to be decided |
 | 16.4 | The owner's server on a rented machine (VPS) | in progress: setup script, ceilings and owner settings built on next; waiting for the VPS |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
 | 16.6 | Modules, then bots, then plugins | planned |
@@ -1368,6 +1368,54 @@ this order:
    what to change.
 
 This covers shares, Play Together and cameras alike.
+
+**Proposal, 2026-12-03 (researched, not decided, nothing built).** The owner asked for a
+reliable way to connect directly, also behind VPNs, on the same network and behind two
+routers, without a relay server. Voice stays on the server until there is one; video
+never goes through it.
+
+What's there now: the server's own STUN, local and router-seen addresses, all offered in
+one go; a camera that fails is tried twice more. Whether IPv6 already works has not been
+checked (WebRTC offers IPv6 addresses by itself; the server needs an IPv6 address for
+STUN, though a PC's own IPv6 address needs no STUN). Nothing records how often pairs fail.
+
+No method reaches every pair without some relay. Tailscale, which does all of steps 1 to
+4, reports well over 90% direct. In order of gain for the work:
+
+- **A. Measure and explain.** Record each direct attempt (worked or not, the kind of
+  addresses, how long), and have the app find out what its own network is like: ask STUN
+  on two ports and compare the outside port. With one server address this misses some
+  strict routers; a second address catches the rest. The tile then says whose network it
+  is and what helps. No pictures, only results.
+- **B. Better tries.** Try again when a PC's network changes (a VPN turned on or off, Wi-Fi
+  to cable), check IPv6 end to end, and keep trying quietly instead of giving up after
+  the third time.
+- **C. Router ports (step 2).** The helper opens a port on the member's own router for
+  shares; for cameras the app can keep WebRTC to a small port range (Electron has a
+  setting for it) and open those. One open side is enough for most pairs. Doesn't help
+  behind a provider's shared address, or a second router that doesn't allow it.
+- **D. Many ports at once (step 3).** Only the helper can do this (Chromium can't), so
+  cameras would have to go through the helper. The most work, for strict routers on one
+  side; two strict sides stay hard.
+- **E. A member as the go-between.** Where a pair still fails, a third member in the same
+  call who reaches both passes the picture on. No server and no cost to the owner, but it
+  uses that member's upload: opt in, limited, and encrypted so they can't see it.
+  Tailscale added the same idea ("peer relays").
+
+**VPNs.** No method gets through every VPN without port forwarding. Many pairs connect
+anyway. Eris must not go around a member's VPN by itself: that would show the address
+they're hiding. Where it fails, the app says so and suggests the VPN's own split
+tunnelling, a "moderate NAT" setting where there is one (Proton has one), or turning it
+off. The owner's experience with Discord is the yardstick (2026-12-03): it sometimes
+won't connect with the VPN on, usually carries on when the VPN is turned on afterwards,
+and sometimes loses a share's sound until reconnected. People with VPNs are used to that.
+
+**Same network:** local addresses are tried already (16.11 keeps them). To be tested
+between two PCs. **Networks that block UDP:** left unsupported for now (the owner,
+tentatively).
+
+**Suggested order:** A and B first, then look at real numbers, then C. D and E only if
+the numbers call for them.
 
 ### 16.4 The owner's server on a rented machine (VPS)
 
@@ -1838,3 +1886,5 @@ thing it would have caught.
 - 2026-12-01: updating is compulsory (16.14); the calls-from-outside breakage is guarded
   by tests that stop a release (16.15). The domain for rented servers waits until rentals
   are close (the owner: no cost yet).
+- 2026-12-03: 16.3: a proposal for reliable direct connections without a relay server, at
+  the owner's request. Voice stays on the server until there is a better way.

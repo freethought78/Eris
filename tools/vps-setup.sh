@@ -20,6 +20,7 @@
 #     with no router ports (-router no);
 #   - opens only SSH and Eris's ports in the firewall (TCP 7300, UDP 7300 for
 #     its STUN, UDP 7301 for voice);
+#   - raises the UDP buffer ceiling LiveKit asks for (voice bursts);
 #   - turns on automatic security updates;
 #   - turns off SSH password logins, only if a key is already set up for
 #     root or for the user running this (so nobody gets locked out);
@@ -131,6 +132,13 @@ ufw allow OpenSSH >/dev/null
 ufw allow 7300/tcp >/dev/null
 ufw allow 7300:7301/udp >/dev/null
 ufw --force enable >/dev/null
+
+echo "== UDP buffers for voice"
+# LiveKit carries every call on one UDP port and asks for ~5 MB of receive
+# buffer; Ubuntu caps it at ~416 KB, so bursts (many talking, video) get
+# dropped. A ceiling, not memory set aside. LiveKit picks it up when it starts.
+printf 'net.core.rmem_max = 5000000\nnet.core.wmem_max = 5000000\n' > /etc/sysctl.d/60-eris-udp.conf
+sysctl -q -p /etc/sysctl.d/60-eris-udp.conf
 
 echo "== automatic security updates"
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
