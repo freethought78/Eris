@@ -53,6 +53,23 @@
       c.append(o)
     }
   }
+  // The ringtones: one ring each.
+  for (const [k, r] of Object.entries(now.RINGTONES)) {
+    const tr = t.insertRow()
+    tr.insertCell().textContent = `Ringtone: ${r.name}`
+    const b = document.createElement('button')
+    b.textContent = '▶ New'
+    b.onclick = () => r.ring()
+    tr.insertCell().append(b)
+    const c = tr.insertCell()
+    if (old?.RINGTONES?.[k]) {
+      const o = document.createElement('button')
+      o.className = 'old'
+      o.textContent = '▶ Old'
+      o.onclick = () => old.RINGTONES[k].ring()
+      c.append(o)
+    }
+  }
   const vol = document.getElementById('vol'), volv = document.getElementById('volv')
   vol.value = now.soundVolume()
   volv.textContent = Math.round(vol.value * 100) + '%'

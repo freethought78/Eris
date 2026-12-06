@@ -33,10 +33,9 @@ if ! docker image inspect $IMG >/dev/null 2>&1; then
 fi
 T=$(mktemp -d)
 pids=()
-tree() { for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
+. "$R/app/test-lib.sh"
 cleanup() {
-  local all; all=$(tree "${pids[@]}")
-  for p in $all; do kill $p 2>/dev/null; done
+  stopall "${pids[@]}"
   docker rm -f $NAME >/dev/null 2>&1
   docker run --rm -v "$T:/t" $IMG sh -c 'rm -rf /t/data' >/dev/null 2>&1 # written by the container's root
   [ -n "${KEEP:-}" ] || rm -rf "$T"
@@ -52,12 +51,12 @@ docker rm -f $NAME >/dev/null 2>&1
 docker run -d --name $NAME --cap-add NET_ADMIN -p 127.0.0.1:7497:7497 -p 172.17.0.1:7497:7497 -p 7332:7332/udp \
   -v "$T/srv:/srv:ro" -v "$T/data:/data" $IMG \
   sh -c "$FW && exec /srv/eris-server -addr :7497 -media-port 7332 -public 172.17.0.1 -data /data -router no -no-update-check" >/dev/null || exit 1
-for i in $(seq 1 80); do docker logs $NAME 2>&1 | grep -q "Owner code" && break; sleep 0.25; done
+waitfor "the server to start" 30 -- eval 'docker logs $NAME 2>&1 | grep -q "Owner code"' 
 docker logs $NAME 2>&1 | grep "voice:" | sed 's/^/  /'
 CODE=$(docker logs $NAME 2>&1 | grep -oE "Owner code \(first join only\): \S+" | awk '{print $NF}')
 FP=$(docker logs $NAME 2>&1 | grep -oE "Join link: \S+" | sed 's/.*#//')
 Xvfb :95 -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
-sleep 1
+xready :95
 ok=0
 for n in $(seq 1 "$TRIES"); do
   rm -rf "$HOME/.config/Eris-test-outside"
@@ -65,15 +64,16 @@ for n in $(seq 1 "$TRIES"); do
   (cd "$R/app" && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=test-outside DISPLAY=:95 ./node_modules/.bin/electron . --no-sandbox --disable-gpu \
     --auto="{\"join\":{\"link\":\"172.17.0.1:7497#$FP\",\"name\":\"Outside$n\",\"ownerCode\":\"$CODE\"},\"voice\":true}" >"$T/app-$n.log" 2>&1) &
   E=$!; pids+=($E)
-  r="no answer in 45 s"
-  for i in $(seq 1 90); do
-    if grep -q "voice: joined room" "$L" 2>/dev/null; then r="connected ($(grep -o 'connection setup took [0-9]* ms' "$L" | head -1))"; ok=$((ok + 1)); break; fi
-    if grep -q "auto test: voice:" "$L" 2>/dev/null; then r="FAILED: $(grep -o 'auto test: voice:.*' "$L" | head -1)"; break; fi
-    sleep 0.5
-  done
+  WATCH=("$L" "$T/app-$n.log")
+  # Until it joins the call or says why not; "no answer" only when nothing moves.
+  r="no answer (nothing moved for 45 s)"
+  if waitfor "try $n to join the call" 45 -- eval 'grep -q "voice: joined room\|auto test: voice:" "$L"'; then
+    if grep -q "voice: joined room" "$L"; then r="connected ($(grep -o 'connection setup took [0-9]* ms' "$L" | head -1))"; ok=$((ok + 1))
+    else r="FAILED: $(grep -o 'auto test: voice:.*' "$L" | head -1)"; fi
+  fi
   echo "== try $n: $r"
   cp "$L" "$T/applog-$n.log" 2>/dev/null
-  for p in $(tree $E); do kill $p 2>/dev/null; done
+  stopall $E
   wait $E 2>/dev/null
 done
 dropped=$(docker exec $NAME iptables -L OUTPUT -v -n -x | awk '/DROP/ {print $1}')

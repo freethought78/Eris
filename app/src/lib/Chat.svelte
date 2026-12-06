@@ -910,7 +910,7 @@
     const p = pollDraft
     const options = p.options.map((o) => o.trim()).filter(Boolean)
     if (!p.question.trim() || options.length < 2) return (conn.error = 'A poll needs a question and at least two answers.')
-    conn.sendPoll(room.id, { question: p.question.trim(), options, multi: p.multi })
+    conn.sendPoll(room.id, { question: p.question.trim(), options, multi: p.multi, hidden: !!p.hidden })
     pollDraft = null
     atBottom = true
   }
@@ -1221,6 +1221,7 @@
               {#if pollDraft.options.length > 2}<button title="Take this answer away" onclick={() => pollDraft.options.splice(i, 1)}>×</button>{/if}</div>
           {/each}
           <div class="pa"><label><input type="checkbox" bind:checked={pollDraft.multi} /> People can choose more than one</label>
+            <label title="Until it ends, each person sees only their own choice and how many have voted"><input type="checkbox" bind:checked={pollDraft.hidden} /> Hide the results until it ends</label>
             <span class="grow"></span><button onclick={() => (pollDraft = null)}>Cancel</button><button class="primary" onclick={sendPoll}>Post poll</button></div>
         </div>
       {/if}
@@ -1229,7 +1230,7 @@
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
-        {#if conn.canIn('send', room)}<button class="emojibtn icon" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false })}><Vote size={19} /></button>{/if}
+        {#if conn.canIn('send', room)}<button class="emojibtn icon" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false, hidden: false })}><Vote size={19} /></button>{/if}
         <!-- Join voice sits just left of Send, shaped like it (Dev Notes #186). -->
         {#if conn.voiceOn && room.access && !voice.isIn(conn, room.id)}<button class="primary" title={dm ? 'Call them' : "Join this room's voice"} onclick={() => voice.join(conn, room.id)}>{dm ? 'Call' : 'Join voice'}</button>{/if}
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>

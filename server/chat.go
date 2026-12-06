@@ -477,7 +477,7 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, msgs)
+		writeJSON(w, http.StatusOK, pollsSeenBy(msgs, m.ID))
 	})
 	mux.HandleFunc("POST /api/files", func(w http.ResponseWriter, r *http.Request) {
 		m, ok := authed(store, r)

@@ -34,14 +34,12 @@ if [ "${2:-}" = watching ]; then HOSTX=',"testDelay":10'; PLAYERX=',"watch":"Hos
 # afterwards the host switches controllers off and on without stopping.
 SHARE=true; [ "${2:-}" = game ] && SHARE=false && PLAYERX="$PLAYERX,\"playCall\":true" && HOSTX="$HOSTX,\"testDelay\":30,\"toggleControllers\":true"
 pids=()
-# The test server's port, free again: the server runs under a keeper
-# (server/keeper.go) and takes a few seconds to close after it's stopped.
-portfree() { for i in $(seq 1 40); do ss -ltn 2>/dev/null | grep -q ":7399 " || return 0; sleep 0.5; done; }
-# Only what this test started, with everything those started (the apps'
-# helpers): never other programs of the same name. (It once stopped every
-# "ptsend" on the PC, the owner's own live stream among them.)
-tree() { for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
-cleanup() { local all; all=$(tree "${pids[@]}"); for p in $all; do kill $p 2>/dev/null; done; sleep 1; for p in $all; do kill -9 $p 2>/dev/null; done; portfree; }
+# Waiting on events, and stopping only what this test started (test-lib.sh).
+. "$R/app/test-lib.sh"
+H=~/.config/Eris-e2e-host/logs/app.log
+P=~/.config/Eris-e2e-player/logs/app.log
+WATCH=($T/server.log $T/app-host.log $T/app-player.log $H $P)
+cleanup() { stopall "${pids[@]}"; waitport 7399; }
 trap cleanup EXIT
 # Not while Eris streams or plays on this PC: the test's helpers would fight
 # it over the game sound and the streaming port.
@@ -50,30 +48,28 @@ if pgrep -x ptsend >/dev/null || pgrep -x ptrecv >/dev/null; then
   exit 2
 fi
 # Its own ports (7399, and UDP 7321 for voice), so a real or dev server can run meanwhile.
-portfree # (a run just before may still be closing its server)
+waitport 7399 # (a run just before may still be closing its server)
 LK=$($R/tools/livekit.sh linux) && cp -f "$LK" $R/server/bin/livekit-server.new && mv -f $R/server/bin/livekit-server.new $R/server/bin/livekit-server
 $R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data -router no -no-update-check > $T/server.log 2>&1 & pids+=($!)
-# Until it has printed its owner code (a fixed second wasn't always enough).
-for i in $(seq 1 60); do grep -q "Owner code" $T/server.log 2>/dev/null && break; sleep 0.25; done
+serverready $T/server.log
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//') # the certificate's fingerprint
 LINK="127.0.0.1:7399#$FP"
 Xvfb :97 -screen 0 2560x1440x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
 Xvfb :98 -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
-sleep 1
+xready :97; xready :98
 DISPLAY=:97 $R/helper/bin/ptclock -busy -pattern shapes -noise 128 -w 2560 -h 1440 >/dev/null 2>&1 & pids+=($!)
 cd $R/app
 ERIS_FAKE_MEDIA=1 ERIS_AUTO_SHARE=1 ERIS_PROFILE=e2e-host DISPLAY=:97 npx electron . --no-sandbox --disable-gpu \
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"say\":\"hello from Host\",\"expect\":\"hello from Player\",\"voice\":true,\"camera\":true,\"share\":$SHARE,\"live\":true,\"draft\":true,\"expectSocial\":true,\"stageSide\":true,\"table\":\"host\",\"queue\":\"host\",\"testWith\":\"Player\",\"seconds\":$SECS$HOSTX}" \
   > $T/app-host.log 2>&1 & pids+=($!)
-sleep 2
+waitfor "the Host's app to start" -- grep -q "auto test: Eris" $H
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-player DISPLAY=:98 npx electron . --no-sandbox --disable-gpu \
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Player\"},\"say\":\"hello from Player\",\"expect\":\"hello from Host\",\"social\":\"Host\",\"stageSide\":true,\"table\":\"player\",\"queue\":\"player\",\"voice\":true,\"camera\":true,\"watch\":true$PLAYERX}" > $T/app-player.log 2>&1 & pids+=($!)
-for i in $(seq 1 $((SECS + 100))); do
-  n=$(ls $T/data/tests 2>/dev/null | wc -l)
-  [ "$n" -ge 2 ] && break
-  sleep 1
-done
+# Both stream test results stored. (The stream test itself may be quiet
+# in the logs for its whole length.)
+waitfor "both stream test results" $((SECS + 60)) -- eval '[ "$(ls $T/data/tests 2>/dev/null | wc -l)" -ge 2 ]'
+
 echo "== server log"; sed 's/^/  /' $T/server.log
 n=$(ls $T/data/tests | wc -l)
 echo "== results stored: $n"; ls $T/data/tests | sed 's/^/  /'
@@ -162,7 +158,8 @@ sndpkts=$(cat $T/data/tests/*-player-*.json 2>/dev/null | grep -oE '"sound_packe
 echo "== game sound: host sending: $sndhost of 1; packets the player decoded: ${sndpkts:-0}"
 sndok=1
 if command -v pactl >/dev/null && { [ "$sndhost" -lt 1 ] || [ "${sndpkts:-0}" -lt 100 ]; }; then sndok=0; fi
-sleep 12 # the apps send diagnostics every 10 s
+# The apps send diagnostics every 10 s (quiet meanwhile): until both have.
+waitfor "diagnostics from both apps" 30 -- eval '[ "$(ls $T/data/logs/diag-*.jsonl 2>/dev/null | wc -l)" -ge 2 ] && grep -q "\"kind\":\"voice\"" $T/data/logs/diag-*.jsonl' 
 diagfiles=$(ls $T/data/logs/diag-*.jsonl 2>/dev/null | wc -l)
 voicediag=$(cat $T/data/logs/diag-*.jsonl 2>/dev/null | grep -c '"kind":"voice"')
 echo "== diagnostics: files for $diagfiles of 2 members; voice stats entries: $voicediag"

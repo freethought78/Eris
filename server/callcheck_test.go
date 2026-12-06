@@ -1,9 +1,31 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 )
+
+// LiveKit's word on calls is taken only when signed with our secret, for
+// exactly the body it came with.
+func TestCallHookSigned(t *testing.T) {
+	lk := &liveKit{key: "k", secret: strings.Repeat("s", 32)}
+	body := []byte(`{"event":"participant_joined"}`)
+	sum := sha256.Sum256(body)
+	tok, _ := signJWT(map[string]any{"iss": "k", "sha256": base64.StdEncoding.EncodeToString(sum[:]), "exp": time.Now().Add(time.Minute).Unix()}, lk.secret)
+	if !lk.signedHook(tok, body) {
+		t.Fatal("a signed hook was refused")
+	}
+	if lk.signedHook(tok, []byte(`{"event":"participant_left"}`)) {
+		t.Fatal("a hook with another body was taken")
+	}
+	bad, _ := signJWT(map[string]any{"iss": "k", "sha256": base64.StdEncoding.EncodeToString(sum[:])}, strings.Repeat("x", 32))
+	if lk.signedHook(bad, body) {
+		t.Fatal("a hook signed with another secret was taken")
+	}
+}
 
 // Who's in a call is what the call says (Dev Notes #234, #235): someone in
 // a call without saying so is shown in it, invisible or not; someone listed

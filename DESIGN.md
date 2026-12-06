@@ -836,6 +836,123 @@ a human moderator), then the secret vote and night muting, then the narrator.
 - *Without AI:* game-icons.net (4,000+ matching icons, CC BY 3.0: credit needed) for role
   icons; Kenney's assets (CC0); or a commissioned artist for a premium deck.
 
+
+### 12.10 Research: social deduction and party games (2026-12-06; nothing built)
+
+The research pass 12.9 asked for, done before building. Mechanics and roles are free to
+use (12.9); everything below is our own wording, with our own names where an edition's
+name is distinctive. Sources at the end.
+
+**The families of social deduction, and what each needs from Eris**
+
+1. *Classic (Mafia/Werewolf):* night kills, day talk, a vote to eliminate. Players die
+   and become spectators. Needs: a moderator (human, or the narrator later), secret roles
+   in hands (have), a vote (have; hidden polls too, 16.22), night muting. Long
+   games (30–90 min), best at 8–16 players.
+2. *One night:* everyone acts once in a single night, by role order, then one day and
+   one vote. Nobody is out early; 10-minute games; roles swap cards, so you may end the
+   night as something else. Needs: centre cards, private peek and unseen swap (have since
+   0.14.0), a night order the narrator calls. Best at 4–10.
+3. *Storyteller games* (the Clocktower style): the moderator is a player-facing
+   storyteller who keeps a "grimoire" of everyone's state, may feed false information to
+   poisoned or drunk players, and balances the game as it runs; dead players keep
+   talking and get one last vote; late arrivals join as "travellers". Rich, but leans hard
+   on a skilled storyteller. Needs: a moderator view (have) with notes on each seat and
+   reminder tokens, plus a night order sheet. 5–20 players.
+4. *Team missions* (the Resistance style): no elimination; a hidden minority of spies
+   sabotages missions; leaders propose teams, everyone votes on the team, team members
+   secretly pass or fail the mission. 5–10 players, 30 min. Needs: a secret per-person
+   choice revealed only as a shuffled tally (a new table op), team proposals and an open
+   vote (polls).
+5. *Odd-one-out* (the Spyfall/Chameleon style): everyone but one knows a secret word or
+   place; questions go round; the outsider tries to blend in or guess it. 4–10, 10 min.
+   Needs: a deck of words dealt as hands with one blank (have), a timer.
+
+**Roles, by what they do** (our names; the same jobs appear in every edition)
+- *Information:* the Seer (learns one player's side each night), the Sleuth (learns
+  whether two chosen players are on the same side), the Mortician (learns the role of
+  the last player eliminated), the Witness (learns who visited one player), the Early
+  Riser (one night: looks at their own card at dawn: has it changed?).
+- *Protection:* the Healer (saves one player each night, never the same twice running),
+  the Bodyguard (dies in place of the one they guard), the Priest (gives a once-a-game
+  shield).
+- *Killing:* the wolves (one shared kill a night), the Hunter (takes someone down when
+  eliminated), the Witch (one save and one kill per game), the Vigilante (a village
+  member with one night kill: risky for the village).
+- *Confusion:* the Trickster (wolf side; seen as village by the Seer), the Drunk (thinks
+  they're a village role; their information is wrong), the Mimic (copies another
+  role's action), the Swapper (one night: swaps two other players' cards unseen), the
+  Thief (one night: swaps their own card with another player's and looks at it).
+- *Third sides:* the Tanner-style fool (wins only if voted out), the Lovers (two linked
+  players: if one dies, so does the other; win together whatever their sides), the
+  Cult Leader (converts one player a night), the lone wolf (wins only as the last wolf).
+- *Plain:* Villagers, and a Mason pair who know each other (cheap trust for the village).
+
+**Balance, worked out by us**
+- *Parity counting:* the wolves win when they equal the rest. So what matters is how many
+  days the village can afford to be wrong: (village − wolves) / 2, roughly, minus a night
+  kill each night. Two wolves in five is one bad day from losing; that's why small
+  classic games feel cramped.
+- *Wolves:* about one per four to five players (2 at 7–9, 3 at 10–13, 4 at 14–18).
+- *Information versus numbers:* every reliable information role is worth about one
+  extra villager, every confusion role takes some of that back. Our decks give each role
+  a weight (plus helps the village, minus helps the wolves) and the set-up picker keeps a
+  game's total near zero, with the weights published so players can argue about them.
+  The weights are ours, tuned by play; no edition's numbers are copied.
+- *Below 7 players:* classic play isn't fair (simulations agree: 6 favours the wolves,
+  7 is closest to even, 8 favours the village). Under 7, offer the one-night style
+  instead, which is built for 4–10.
+- *Tension, not a list of powers:* a good set-up has one or two roles that make claims
+  dangerous (a fool, a trickster), at most one confirmed information source per side,
+  and a reason for wolves to talk in the day. Themed sets (a village, a ship, a space
+  station...) with 10–14 roles each beat one big catalogue.
+
+**Ready-made set-ups to ship** (classic, our roles): 7: 2 wolves, Seer, Healer, 3
+villagers. 9: 2 wolves, Trickster, Seer, Healer, Hunter, Masons ×2, 1 villager. 12: 3
+wolves, Seer, Healer, Witch, Hunter, Masons ×2, fool, 2 villagers. 16: 4 wolves (one a
+Trickster), Seer, Sleuth, Healer, Bodyguard, Witch, Hunter, Masons ×2, Lovers on any two,
+fool, 2 villagers. One night (players + 3 centre cards): 5: 2 wolves, Seer, Thief,
+Swapper, Early Riser, 2 villagers; add the fool and a Mason pair from 7.
+
+**Other party games that suit voice plus the table** (folk games, free to use; or ideas
+we can make our own version of)
+- *Words:* Twenty Questions; Contact (one player holds a word, others hunt it by
+  "contacting" on clues); Fishbowl/Celebrity (three rounds: describe, one word, act it:
+  on camera); Taboo-style forbidden words (our own word lists); a Codenames-style team
+  grid (the idea is free, the name isn't: ours with our own word list).
+- *Drawing:* the folded-paper telephone game (draw, describe, draw...: free folk game; the
+  published versions' names aren't), and guess-the-drawing (Pictionary is a trademark;
+  the game isn't). Needs a shared drawing canvas on the table (new).
+- *Bluffing:* Liar's dice (folk: the table has dice and cups), Cheat (folk card game),
+  Two Truths and a Lie, Wink Murder (folk; on cameras: the "winking" is a private ping).
+- *Deduction and cooperation:* a Hanabi-style hidden-hand cooperative (the idea is free;
+  our own deck), Mastermind-style codes, a Just One-style clue game.
+- *Out:* anything whose fun is its licensed content (trivia from a brand, Cards Against
+  Humanity's text: CC BY-NC-SA, non-commercial only), and Secret Hitler's material (also
+  NC).
+
+**What the table still needs for all this** (beyond 12.9's list; sizes rough)
+- A night order the narrator (rules module) or a human moderator steps through. *Medium.*
+- Seat notes and reminder tokens visible only to the moderator. *Small.*
+- A secret choice shown only as a shuffled tally (missions). *Small.*
+- A round timer everyone sees. *Small.*
+- A shared drawing canvas (drawing games). *Medium.*
+- Night muting of a call by the moderator, unmuting roles in turn. *Medium.*
+
+**Suggested order:** one night first (short, fits small groups, needs little beyond today),
+then classic with a human moderator, then team missions and the odd-one-out game, then
+the narrator, then drawing games. Art per 12.9.
+
+Sources: [werewolv.es on balancing](https://werewolv.es/how-to-balance-a-werewolf-game);
+[werewolv.es on small groups](https://werewolv.es/small-setups/how-to-play-werewolf-with-low-player-numbers);
+[Optimal strategy in the Werewolf game (arXiv 2408.17177)](https://arxiv.org/html/2408.17177v2);
+[Andrew Plotkin's original Werewolf page](https://www.eblong.com/zarf/werewolf.html);
+[Blood on the Clocktower (Wikipedia)](https://wikipedia.com/wiki/Blood_on_the_Clocktower) and
+[its travellers and fabled](https://bloodontheclocktower.com/pages/travellers-fabled);
+[Party game (Wikipedia)](https://www.wikipedia.org/wiki/Party_game);
+[Games for Everybody (Project Gutenberg, public domain)](https://www.gutenberg.org/ebooks/8439);
+[The Traditional Games of England, Scotland, and Ireland (Project Gutenberg)](https://gutenberg.org/files/41727/41727-h/41727-h.htm).
+
 ## 13. The Arcade (built in 0.8.0, removed 2026-11-30)
 
 Built in 0.8.0 and taken out again at the owner's request: it didn't land (its own window
@@ -1365,7 +1482,11 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.15 | Calls from outside never break again the way they did twice | released in 0.12.0; releases also stop on the call and network-change tests (16.18) |
 | 16.16 | Temporary: system error logs in diagnostics (until commercial use) | released in 0.13.0 (Windows untested) |
 | 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | released in 0.13.0 |
-| 16.18 | After the move: YouTube titles, PC sound, share fixes, measuring and recovering direct connections, release checks | on next, not released |
+| 16.18 | After the move: YouTube titles, PC sound, share fixes, measuring and recovering direct connections, release checks | released in 0.14.0 |
+| 16.19 | Going around a VPN, for every VPN | released in 0.14.0 (steps from each VPN's documents; Mullvad tried) |
+| 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
+| 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
+| 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -2051,7 +2172,7 @@ Apps say which room's call they're in, and that's the list everyone sees; but th
 call itself is LiveKit's, and a voice token is enough to be in it. An app that never
 said so (a changed one, or one whose server connection dropped while the call went
 on) would be listening unseen, whatever its status. So the server asks LiveKit who
-is in each call every few seconds (server/callcheck.go) and puts the list right:
+is in each call (server/callcheck.go: when LiveKit says a call changed, 16.22) and puts the list right:
 someone in a call and listed nowhere is shown in it (and leaves the list when the call
 no longer has them); someone listed in another room's call, or who may no longer be in
 that room or its calls, is taken out; identities that aren't members are taken out.
@@ -2071,6 +2192,28 @@ someone joining, "on air" for going live, a knock-knock and a question for askin
 play...). tools/sound-preview plays each next to the old one (serve the repo
 folder over local HTTP); new sounds are heard there before a release. The ringtones
 are unchanged.
+
+### 16.22 Tests wait on events; hidden polls; Electron 45 (2026-12-06)
+
+- **Tests wait on what they need (the owner's rule).** No fixed pauses "to be safe":
+  each step checks for its own result several times a second and goes on the moment
+  it's there. A step fails only when nothing moves (none of the test's logs has grown
+  for its stall time, 60 s unless the step is quiet by design), and then the test says
+  which step stalled. app/test-lib.sh holds it for every script; the app's own test
+  steps wait for the server's answer or the other copy's word instead of sleeping, and
+  before a screenshot for the window to stop changing. What's left is pacing, not
+  waiting: typing is said again every 3 s (as the app does), a key is held for a tenth
+  of a second. Server updates are not part of this: they install when the owner asks
+  (owner's rule, 2026-12-06).
+- **Hidden polls.** A poll can hide its results until it ends: until then the server
+  sends each member only their own choice and how many have voted (over the connection,
+  in the history, search and pins), and everything once it ends.
+- **The call check is told** (16.20): LiveKit's webhook (on this PC only, signed with
+  the server's key) runs it the moment someone joins or leaves, again once that has
+  settled, and a check each minute catches anything missed. Anyone who joined a call in
+  the last 10 s is left alone: an app goes in a moment before it says so.
+- **Electron 45 and livekit-client 2.26**, right after a release as planned.
+- **Ringtones** on the new instrument (16.21), with a new one, "Eris".
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

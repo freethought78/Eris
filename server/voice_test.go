@@ -117,7 +117,7 @@ func TestLiveKitKeptToTheRealAddress(t *testing.T) {
 		}
 	}
 	for _, node := range []string{"", "203.0.113.5"} {
-		conf := liveKitConf(40000, 7301, node, 7300, "k", "s")
+		conf := liveKitConf(40000, 7301, node, 7300, "k", "s", 0)
 		real := outboundIP(node)
 		if !strings.Contains(conf, "\n  ips:\n    includes: [\""+real+"/32\"]") {
 			t.Fatalf("node %q: LiveKit isn't kept to %s:\n%s", node, real, conf)

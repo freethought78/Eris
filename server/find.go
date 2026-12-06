@@ -157,7 +157,7 @@ func findRoutes(mux *http.ServeMux, store *Store) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, msgs)
+		writeJSON(w, http.StatusOK, pollsSeenBy(msgs, m.ID))
 	})
 	mux.HandleFunc("GET /api/rooms/{id}/pins", func(w http.ResponseWriter, r *http.Request) {
 		m, ok := authed(store, r)
@@ -175,6 +175,6 @@ func findRoutes(mux *http.ServeMux, store *Store) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, msgs)
+		writeJSON(w, http.StatusOK, pollsSeenBy(msgs, m.ID))
 	})
 }

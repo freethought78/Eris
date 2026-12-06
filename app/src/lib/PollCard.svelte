@@ -1,11 +1,14 @@
 <script>
   // A poll in a message (server/polls.go): click an answer to choose it
   // (again to take it back); bars show how many chose each, and hovering a
-  // bar shows who.
+  // bar shows who. A hidden poll shows nothing of the others' choices
+  // until it ends: only your own, and how many have voted (the server
+  // sends no more than that).
   import Vote from '@lucide/svelte/icons/vote'
   let { conn, m } = $props()
   let p = $derived(m.poll)
-  let total = $derived(new Set(p.options.flatMap((o) => o.votes)).size)
+  let hiding = $derived(p.hidden && !p.closed)
+  let total = $derived(hiding ? p.voters || 0 : new Set(p.options.flatMap((o) => o.votes)).size)
   let mine = $derived(p.options.map((o) => o.votes.includes(conn.you?.id)))
   let canEnd = $derived(!p.closed && (m.member_id === conn.you?.id || conn.canIn('messages', conn.room(m.room_id))))
   const names = (ids) => ids.map((id) => conn.member(id)?.name || '?').join(', ')
@@ -16,15 +19,15 @@
   <div class="q"><Vote size={16} class="qicon" /> {p.question}</div>
   {#each p.options as o, i (i)}
     {@const n = o.votes.length}
-    <button class="opt" class:mine={mine[i]} class:win={p.closed && n && n === most} disabled={p.closed} title={n ? names(o.votes) : 'Nobody yet'} onclick={() => conn.vote(m.id, i, !mine[i])}>
-      <span class="bar" style:width={total ? (100 * n) / total + '%' : '0'}></span>
+    <button class="opt" class:mine={mine[i]} class:win={p.closed && n && n === most} disabled={p.closed} title={hiding ? (mine[i] ? 'Your choice' : 'Results show when it ends') : n ? names(o.votes) : 'Nobody yet'} onclick={() => conn.vote(m.id, i, !mine[i])}>
+      {#if !hiding}<span class="bar" style:width={total ? (100 * n) / total + '%' : '0'}></span>{/if}
       <span class="mark">{p.multi ? (mine[i] ? '☑' : '☐') : mine[i] ? '◉' : '○'}</span>
       <span class="t">{o.text}</span>
-      <span class="n">{n}{total ? ` · ${Math.round((100 * n) / total)}%` : ''}</span>
+      {#if !hiding}<span class="n">{n}{total ? ` · ${Math.round((100 * n) / total)}%` : ''}</span>{/if}
     </button>
   {/each}
   <div class="foot muted small">
-    {total} {total === 1 ? 'person' : 'people'} voted · {p.closed ? 'ended' : p.multi ? 'choose any' : 'choose one'}
+    {total} {total === 1 ? 'person' : 'people'} voted · {p.closed ? 'ended' : p.multi ? 'choose any' : 'choose one'}{hiding ? ' · results when it ends' : ''}
     {#if canEnd}<button class="end" onclick={() => confirm('End this poll? Nobody can vote after.') && conn.endPoll(m.id)}>End poll</button>{/if}
   </div>
 </div>

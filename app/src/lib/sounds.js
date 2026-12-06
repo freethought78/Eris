@@ -11,22 +11,6 @@ function ac() {
   return ctx
 }
 
-// tone plays one note: frequency, start (s from now), length (s), shape, loudness.
-function tone(f, at, len, type = 'sine', vol = 0.18) {
-  const c = ac()
-  const o = c.createOscillator()
-  const g = c.createGain()
-  o.type = type
-  o.frequency.value = f
-  const t = c.currentTime + at
-  g.gain.setValueAtTime(0, t)
-  g.gain.linearRampToValueAtTime(vol, t + 0.015)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  o.connect(g).connect(c.destination)
-  o.start(t)
-  o.stop(t + len + 0.05)
-}
-
 export const whisper = () => play('dm')
 export const chime = () => play('mention')
 
@@ -320,12 +304,59 @@ const SOUNDS = {
   },
 }
 
-// The built-in ringtones: one ring each (repeated while ringing).
+// The built-in ringtones: one ring each (repeated while ringing), on the
+// same instrument as the event sounds (2026-12-06), at their volume.
 export const RINGTONES = {
-  classic: { name: 'Classic', ring: () => { for (let i = 0; i < 8; i++) { tone(440, i * 0.06, 0.05, 'sine', 0.16); tone(480, i * 0.06, 0.05, 'sine', 0.16) } }, every: 2.4 },
-  chime: { name: 'Chime', ring: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.16, 0.5, 'triangle', 0.14)), every: 2.2 },
-  pulse: { name: 'Pulse', ring: () => [0, 0.32].forEach((t) => tone(660, t, 0.25, 'sine', 0.18)), every: 1.6 },
-  retro: { name: 'Retro', ring: () => [0, 0.12, 0.24].forEach((t, i) => tone([784, 988, 784][i], t, 0.1, 'square', 0.06)), every: 1.4 },
+  // A phone's trill: two close notes warbling, twice, with a little body.
+  classic: {
+    name: 'Classic',
+    ring: () => {
+      for (const t of [0, 0.5]) {
+        for (let i = 0; i < 10; i++) bell(i % 2 ? N(81) : N(84), t + i * 0.035, { len: 0.12, vol: 0.22, ratio: 2, index: 1, wet: 0.15 })
+        thump(t, { from: 200, to: 90, len: 0.12, vol: 0.3 })
+      }
+    },
+    every: 2.4,
+  },
+  // Bells climbing a chord, with a low bell under them.
+  chime: {
+    name: 'Chime',
+    ring: () => {
+      bell(N(48), 0, { len: 1.8, vol: 0.3, ratio: 1.4, index: 1.2 })
+      ;[72, 76, 79, 84].forEach((n, i) => bell(N(n), i * 0.16, { len: 1.2, vol: 0.32, pan: -0.45 + i * 0.3 }))
+    },
+    every: 2.4,
+  },
+  // A heartbeat of plucked notes over a thump.
+  pulse: {
+    name: 'Pulse',
+    ring: () => {
+      for (const t of [0, 0.3]) {
+        thump(t, { vol: 0.55 })
+        pluck(N(76), t, { len: 0.3, vol: 0.32 })
+      }
+      pluck(N(83), 0.6, { len: 0.5, vol: 0.3 })
+    },
+    every: 1.8,
+  },
+  // A chiptune hook.
+  retro: {
+    name: 'Retro',
+    ring: () => [76, 79, 84, 79, 88].forEach((n, i) => pluck(N(n), i * 0.11, { len: 0.16, vol: 0.28, type: 'square', bright: 12 })),
+    every: 1.6,
+  },
+  // Eris's own: a brassy call with a sparkle.
+  eris: {
+    name: 'Eris',
+    ring: () => {
+      stab([N(62), N(69)], 0, { len: 0.25, vol: 0.28, attack: 0.01 })
+      stab([N(65), N(72)], 0.22, { len: 0.25, vol: 0.28, attack: 0.01 })
+      stab([N(69), N(74), N(77)], 0.44, { len: 0.8, vol: 0.32 })
+      thump(0.44, { vol: 0.45 })
+      bell(N(93), 0.6, { len: 1, vol: 0.2 })
+    },
+    every: 2.6,
+  },
 }
 
 // --- Your own ringtone (a sound file, in this PC's browser storage) ---

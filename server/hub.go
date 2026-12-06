@@ -107,8 +107,8 @@ type Hub struct {
 	voiceAt map[int64]time.Time // when that last changed (callcheck.go leaves changes this new alone)
 	byCheck map[int64]int64     // shown in a call by callcheck.go, not by their app: member id -> room
 	lk      *liveKit
-	tb    tables    // the rooms' tables (table.go)
-	mq    micQueues // the rooms' mic queues (queue.go)
+	tb      tables    // the rooms' tables (table.go)
+	mq      micQueues // the rooms' mic queues (queue.go)
 }
 
 func newHub(s *Store) *Hub {
@@ -443,6 +443,22 @@ func (h *Hub) toRoom(roomID int64, msg []byte) {
 	}
 }
 
+// toRoomEach sends each member who can see a room their own version of a
+// message (a hidden poll's results, say).
+func (h *Hub) toRoomEach(roomID int64, msg func(viewer int64) []byte) {
+	h.mu.Lock()
+	ids := make([]int64, 0, len(h.clients))
+	for id := range h.clients {
+		ids = append(ids, id)
+	}
+	h.mu.Unlock()
+	for _, id := range ids {
+		if m, ok := h.store.ByID(id); ok && h.store.CanAccess(m, roomID) {
+			h.toMember(id, msg(id))
+		}
+	}
+}
+
 // sendRooms gives every connected member their own view of the rooms.
 func (h *Hub) sendRooms() {
 	h.mu.Lock()
@@ -506,7 +522,11 @@ func (h *Hub) chat(c *client, in inMsg) {
 			}
 			m.Poll, _ = h.store.poll(m.ID)
 		}
-		h.toRoom(m.RoomID, encode(map[string]any{"type": "message", "message": m}))
+		h.toRoomEach(m.RoomID, func(viewer int64) []byte {
+			mm := m
+			mm.Poll = m.Poll.seenBy(viewer)
+			return encode(map[string]any{"type": "message", "message": mm})
+		})
 		for _, id := range h.store.reopenDM(m.RoomID) { // a closed conversation comes back
 			h.sendRoomsTo(id)
 		}
@@ -526,7 +546,11 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(err)
 			return
 		}
-		h.toRoom(m.RoomID, encode(map[string]any{"type": "message-edit", "message": m}))
+		h.toRoomEach(m.RoomID, func(viewer int64) []byte {
+			mm := m
+			mm.Poll = m.Poll.seenBy(viewer)
+			return encode(map[string]any{"type": "message-edit", "message": mm})
+		})
 	case "delete":
 		m, err := h.store.DeleteMessage(c.who(), in.ID)
 		if err != nil {
@@ -547,7 +571,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(err)
 			return
 		}
-		h.toRoom(room, encode(map[string]any{"type": "poll", "id": in.ID, "room_id": room, "poll": p}))
+		h.toRoomEach(room, func(viewer int64) []byte {
+			return encode(map[string]any{"type": "poll", "id": in.ID, "room_id": room, "poll": p.seenBy(viewer)})
+		})
 	case "pin":
 		m, err := h.store.Pin(c.who(), in.ID, in.On)
 		if err != nil {

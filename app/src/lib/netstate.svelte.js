@@ -26,14 +26,15 @@ class NetState {
     return this.outside === this.home ? 'around' : 'through'
   }
 
+  // watch: called each time a server connection is made (its hello), so
+  // the check runs as soon as there's a server to ask, and again after each
+  // reconnection (a network change usually causes one).
   watch(conn) {
     if (isBrowser || !platform.vpnStatus) return
     const first = !this.#conn
     this.#conn = conn
-    if (first) {
-      setTimeout(() => this.refresh(), 6000)
-      platform.onNetChange?.(() => setTimeout(() => this.refresh(), 4000))
-    }
+    if (first) platform.onNetChange?.(() => this.refresh())
+    this.refresh()
   }
 
   async refresh() {

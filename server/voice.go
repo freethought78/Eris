@@ -44,6 +44,9 @@ type liveKit struct {
 	key      string
 	secret   string
 	httpPort int
+	hookPort int           // where LiveKit tells us who joined and left its calls (callcheck.go)
+	events   chan struct{} // a call changed (from LiveKit's word)
+	heard    sync.Once     // logs LiveKit's first word
 	on       bool
 	why      string // why voice is off
 }
@@ -86,7 +89,7 @@ func freeLocalPort() (int, error) {
 // startLiveKit starts LiveKit for the server in dir, with media on UDP
 // mediaPort, telling players to reach it at public (if given).
 func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveKit {
-	lk := &liveKit{}
+	lk := &liveKit{events: make(chan struct{}, 1)}
 	bin := liveKitBinary()
 	if bin == "" {
 		lk.why = "livekit-server isn't next to the server program"
@@ -115,7 +118,10 @@ func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveK
 			}
 		}
 	}
-	conf := liveKitConf(lk.httpPort, mediaPort, nodeIP, stunPort, lk.key, lk.secret)
+	if lk.hookPort, err = lk.serveHooks(); err != nil {
+		log.Printf("voice: LiveKit can't tell us who joins calls (%v); calls are checked every minute instead", err)
+	}
+	conf := liveKitConf(lk.httpPort, mediaPort, nodeIP, stunPort, lk.key, lk.secret, lk.hookPort)
 	confPath := filepath.Join(dir, "livekit.yaml")
 	if err := os.WriteFile(confPath, []byte(conf), 0o600); err != nil {
 		lk.why = err.Error()
@@ -170,7 +176,11 @@ func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveK
 // one real address and our own STUN (onlyLines): without them, calls from
 // outside the home broke after restarts, twice (DESIGN.md 15.9, 16.15).
 // voice_test.go checks it.
-func liveKitConf(httpPort, mediaPort int, nodeIP string, stunPort int, key, secret string) string {
+func liveKitConf(httpPort, mediaPort int, nodeIP string, stunPort int, key, secret string, hookPort int) string {
+	hook := ""
+	if hookPort > 0 {
+		hook = fmt.Sprintf("webhook:\n  api_key: %s\n  urls: [\"http://127.0.0.1:%d/lk-hook\"]\n", key, hookPort)
+	}
 	return fmt.Sprintf(`# Written by eris-server at each start; changes here are lost.
 port: %d
 bind_addresses: ["127.0.0.1"]
@@ -185,7 +195,7 @@ logging:
   level: warn
 room:
   empty_timeout: 60
-`, httpPort, mediaPort, nodeIPLine(nodeIP), onlyLines(nodeIP, stunPort), key, secret)
+%s`, httpPort, mediaPort, nodeIPLine(nodeIP), onlyLines(nodeIP, stunPort), key, secret, hook)
 }
 
 // onlyLines keeps LiveKit to the one address this PC reaches the internet

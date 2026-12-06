@@ -14,24 +14,95 @@ package main
 //   - someone shown this way leaves the list when the call no longer has
 //     them (an app that crashed: no ghosts).
 // Changes made in the last few seconds are left alone, since an app moving
-// between calls says so a moment before or after it moves. Invisible
+// between calls says so a moment before or after it moves.
+// LiveKit tells the server whenever someone joins or leaves a call (its
+// webhook, on this PC only), and the check runs then, and again once that
+// change has settled; a check every minute catches anything missed. Invisible
 // members are shown in calls like anyone else (it only hides them from the
 // members list).
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
 	"log"
+	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const (
-	callCheckEvery = 3 * time.Second
+	callCheckEvery = time.Minute // the safety net; LiveKit's word comes first
 	callSettle     = 10 * time.Second
 )
 
+// serveHooks listens (on this PC only) for LiveKit's word that someone
+// joined or left a call, checks it's signed with our key, and passes it on
+// (lk.events). It returns the port.
+func (lk *liveKit) serveHooks() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /lk-hook", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if !lk.signedHook(r.Header.Get("Authorization"), body) {
+			http.Error(w, "not signed", http.StatusUnauthorized)
+			return
+		}
+		var ev struct {
+			Event string `json:"event"`
+		}
+		json.Unmarshal(body, &ev)
+		lk.heard.Do(func() { log.Printf("voice: LiveKit tells us who joins and leaves calls") })
+		if strings.HasPrefix(ev.Event, "participant_") || ev.Event == "room_finished" {
+			select {
+			case lk.events <- struct{}{}:
+			default:
+			}
+		}
+	})
+	go http.Serve(ln, mux)
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// signedHook: LiveKit signs each call with a token (HS256, our secret)
+// whose sha256 claim is the body's hash.
+func (lk *liveKit) signedHook(auth string, body []byte) bool {
+	parts := strings.Split(strings.TrimPrefix(auth, "Bearer "), ".")
+	if len(parts) != 3 || lk.secret == "" {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(lk.secret))
+	mac.Write([]byte(parts[0] + "." + parts[1]))
+	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || !hmac.Equal(sig, mac.Sum(nil)) {
+		return false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false
+	}
+	var c struct {
+		Sha256 string `json:"sha256"`
+		Exp    int64  `json:"exp"`
+	}
+	if json.Unmarshal(raw, &c) != nil || (c.Exp > 0 && time.Now().Unix() > c.Exp) {
+		return false
+	}
+	sum := sha256.Sum256(body)
+	return c.Sha256 == base64.StdEncoding.EncodeToString(sum[:])
+}
+
 // callers: who is in which room's call, as LiveKit has it (member id ->
-// room id), and identities that aren't members at all.
+// room id), and identities that aren't members at all. Those who joined
+// in the last callSettle are left out: an app goes into the call a moment
+// before it tells the server.
 func (lk *liveKit) callers() (map[int64]int64, map[int64][]string, error) {
 	var rooms struct {
 		Rooms []struct {
@@ -50,13 +121,18 @@ func (lk *liveKit) callers() (map[int64]int64, map[int64][]string, error) {
 		}
 		var ps struct {
 			Participants []struct {
-				Identity string `json:"identity"`
+				Identity string          `json:"identity"`
+				JoinedAt json.RawMessage `json:"joined_at"` // seconds (a number, or a string of one)
 			} `json:"participants"`
 		}
 		if err := lk.admin("ListParticipants", map[string]any{"room": r.Name}, map[string]any{"room": r.Name, "roomAdmin": true}, &ps); err != nil {
 			return nil, nil, err
 		}
 		for _, p := range ps.Participants {
+			at, _ := strconv.ParseInt(strings.Trim(string(p.JoinedAt), `"`), 10, 64)
+			if at > 0 && time.Since(time.Unix(at, 0)) < callSettle {
+				continue
+			}
 			if id, err := strconv.ParseInt(p.Identity, 10, 64); err == nil {
 				in[id] = roomID
 			} else {
@@ -72,16 +148,22 @@ func (lk *liveKit) kick(roomID int64, identity string) error {
 		map[string]any{"room": voiceRoom(roomID), "roomAdmin": true}, nil)
 }
 
-// watchCalls checks the calls every few seconds while voice is on.
+// watchCalls checks the calls whenever LiveKit says one changed, again
+// once that change has settled, and every minute regardless.
 func (h *Hub) watchCalls() {
 	t := time.NewTicker(callCheckEvery)
 	defer t.Stop()
+	settled := time.NewTimer(time.Hour)
+	settled.Stop()
 	failing := false
 	for {
 		select {
 		case <-h.done:
 			return
 		case <-t.C:
+		case <-h.lk.events:
+			settled.Reset(callSettle + time.Second)
+		case <-settled.C:
 		}
 		if on, _ := h.lk.enabled(); !on {
 			continue

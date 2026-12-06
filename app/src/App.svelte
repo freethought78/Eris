@@ -1,6 +1,6 @@
 <script>
   import { isBrowser, platform } from './lib/platform.js'
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
   import { watchers, statsFor } from './lib/peer.svelte.js'
@@ -142,7 +142,6 @@
   // This PC's server: is it running, and which saved server is it?
   // Screenshots of this update's screens (test only: ERIS_SHOTS).
   async function moreShots(c) {
-    const wait = (ms) => new Promise((res) => setTimeout(res, ms))
     const until = (f) => new Promise((res) => { const t = setInterval(() => { if (f()) { clearInterval(t); res() } }, 200) })
     const r0 = c.roomList[0]
     c.sendMessage(r0.id, '**Bold**, *italic*, ~~struck~~, `code` and ||a spoiler||\n> a quote from someone\n```\nlet board = setup("go")\n```', [])
@@ -164,37 +163,38 @@
     const pm = c.chat[r0.id].messages.find((m) => m.poll)
     c.vote(pm.id, 1, true)
     c.pin(pm.id, true)
-    await wait(2500)
+    await until(() => c.chat[r0.id].messages.find((m) => m.id === pm.id)?.pinned)
+    await settled()
     await platform.testShot('chat2')
     document.querySelector('.hbtn[title="Search messages"]')?.click()
-    await wait(300)
+    await settled()
     const inp = document.querySelector('.finder input')
     inp.value = 'went'
     inp.dispatchEvent(new Event('input', { bubbles: true }))
     document.querySelector('.finder .fhead button')?.click()
-    await wait(1200)
+    await settled()
     await platform.testShot('search')
     document.querySelector('.finder .x')?.click()
     document.querySelector('.members .m')?.click()
-    await wait(1200)
+    await settled()
     await platform.testShot('card')
     document.querySelector('.shade')?.click()
     savePalette({ preset: 'light' })
-    await wait(800)
+    await settled()
     await platform.testShot('light')
     savePalette({ preset: 'nord' })
-    await wait(800)
+    await settled()
     await platform.testShot('nord')
     savePalette({ preset: 'classic' })
-    await wait(500)
+    await settled()
     document.querySelector('.mebtn')?.click()
-    await wait(300)
+    await settled()
     ;[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Edit profile'))?.click()
-    await wait(1000)
+    await settled()
     await platform.testShot('profile')
     document.querySelector('.dialog .acts button')?.click()
     settings = 'look'
-    await wait(1000)
+    await settled()
     await platform.testShot('appearance')
     settings = null
   }
@@ -467,6 +467,26 @@
     selected = servers[0]?.address || null
   }
 
+  // Tests wait for what they need, never a fixed time (the owner's rule,
+  // 2026-12-06). settled: the window has finished drawing what just
+  // changed (before a screenshot): fonts and pictures loaded, nothing in the
+  // page changed for a quarter second, and two frames drawn.
+  function settled(quiet = 250) {
+    const pictures = () => Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.onload = i.onerror = r))))
+    return new Promise((res) => {
+      let t = 0
+      const done = () => {
+        ob.disconnect()
+        document.fonts.ready.then(pictures).then(() => requestAnimationFrame(() => requestAnimationFrame(res)))
+      }
+      const ob = new MutationObserver(() => (clearTimeout(t), (t = setTimeout(done, quiet))))
+      ob.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+      t = setTimeout(done, quiet)
+    })
+  }
+  // tableAnswer: the server's next word on a room's table (after an op).
+  const tableAnswer = (c) => new Promise((res) => { const off = c.on('table', () => (off(), res())) })
+
   // Automated tests start the app with --auto='{...}' (see app/README.md).
   async function runAuto(a) {
     console.info(`auto test: Eris ${info.version}`, JSON.stringify(a))
@@ -582,6 +602,7 @@
       console.info(`auto test: role Testers seen (colour ${c.colorOf(c.you)})`)
       await until(() => Object.values(c.typing[r.id] || {}).some((until) => until > Date.now()))
       console.info('auto test: someone typing seen')
+      c.sendMessage(r.id, 'typing seen', [])
       // A direct message closed goes off the list; opening it brings it back.
       const dm = c.dms[0]
       c.closeDM(dm.id)
@@ -621,9 +642,12 @@
       c.saveRole({ id: 0, name: 'Testers', color: '#3fa7d6', perms: 0 })
       await until(() => c.roles.some((x) => x.name === 'Testers'))
       c.setMemberRoles(p.id, [c.roles.find((x) => x.name === 'Testers').id])
-      for (let i = 0; i < 6; i++) {
+      // Typing, said again every 3 s as typing does, until the other copy says it saw it.
+      const sawTyping = () => c.chat[r.id]?.messages.some((m) => m.text === 'typing seen')
+      while (!sawTyping()) {
         c.sendTyping(r.id)
-        await new Promise((res) => setTimeout(res, 3100))
+        const at = Date.now()
+        await until(() => sawTyping() || Date.now() - at > 3000)
       }
       // This update's chat: vote in and pin the other copy's poll, see the
       // formatting drawn, search, and see its profile extras.
@@ -646,7 +670,8 @@
       await until(() => c.roomList.length > 0)
       c.sendMessage(c.roomList[0].id, a.post)
       if (a.shotChat && platform.testShot) {
-        await new Promise((res) => setTimeout(res, 2500))
+        await until(() => c.chat[c.roomList[0].id]?.messages.some((m) => m.text === a.post))
+        await settled()
         await platform.testShot('chat')
         if (a.shotMore) await moreShots(c)
         console.info('auto test: shots taken')
@@ -674,11 +699,25 @@
       if (a.camOn || a.privateMode) {
         if (a.camOn) await voice.toggleCamera()
         else await until(() => Object.keys(c.cameras).length > 0)
-        await new Promise((res) => setTimeout(res, 8000))
-        if (a.camOn) console.info(`auto test: camera on: ${voice.camera}, sending to ${(await voice.stats())?.cameras?.sending_to}`)
         if (a.privateMode) {
+          // The call has seen the other's camera come on (asking for it, or
+          // in private mode not, happens as it does); then ours is refused.
+          await tick()
           await voice.toggleCamera()
           console.info(`auto test: private mode: cameras received ${voice.cams.size}, own camera refused: ${!voice.camera}`)
+          c.sendMessage(r.id, 'private mode checked', [])
+        }
+        if (a.camOn) {
+          // Until the other side has done with our camera: receiving it, or
+          // (in private mode) having checked it never asked.
+          const checked = () => c.chat[r.id]?.messages.some((m) => m.text === 'private mode checked')
+          let sending = 0
+          for (;;) {
+            sending = (await voice.stats())?.cameras?.sending_to || 0
+            if (sending > 0 || checked()) break
+            await new Promise((res) => setTimeout(res, 200))
+          }
+          console.info(`auto test: camera on: ${voice.camera}, sending to ${sending}`)
         }
       }
       // A network change (DESIGN.md 16.3 B, app/test-netchange.sh): once the
@@ -686,7 +725,6 @@
       // switched; both sides must reconnect by themselves.
       if (a.netChange) {
         await until(() => voice.cams.size > 0 && [...voice.cams.values()].every((p) => p.state === 'on'))
-        await new Promise((res) => setTimeout(res, 2000))
         voice.netChanged()
         console.info('auto test: network change simulated')
       }
@@ -703,33 +741,40 @@
       // Screenshots of the table's games and panels (for checking by eye).
       const r = c.roomList[0]
       roomSel[c.entry.address] = r.id
-      const wait = (ms) => new Promise((res) => setTimeout(res, ms))
       if (!r.table) c.send({ type: 'table-add', room_id: r.id })
       await until(() => document.querySelector('.tablebtn'))
       if (!document.querySelector('.tablebtn.on')) document.querySelector('.tablebtn').click()
-      await wait(2000)
+      await until(() => document.querySelector('.pixi'))
+      await settled()
       const centre = () => document.querySelector('.pixi')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
+      // The table draws on a canvas, which the page doesn't see change: wait
+      // for the server's answer to each step, then two frames.
+      const frames = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
       for (const g of a.shots) {
+        let answer = tableAnswer(c)
         c.tableOp(r.id, { op: 'clear' })
-        await wait(600)
+        await answer
+        answer = tableAnswer(c)
         c.tableOp(r.id, { op: 'setup', pack: g, x: 0, y: 0, color: g === 'poker' ? 'red' : '' })
-        await wait(g === 'poker' ? 400 : 1500)
+        await answer
         if (g === 'poker') {
+          answer = tableAnswer(c)
           c.tableOp(r.id, { op: 'sit', n: 0 })
-          await wait(1500)
+          await answer
         }
         centre()
-        await wait(1200)
+        await settled()
+        await frames()
         await platform.testShot('table-' + g)
       }
       document.querySelector('button[title^="The rules"]')?.click()
-      await wait(800)
+      await settled()
       await platform.testShot('rules')
       document.querySelector('.rules .x')?.click()
       document.querySelector('button[title^="Set out cards or dice"]')?.click()
-      await wait(500)
+      await settled()
       ;[...document.querySelectorAll('.menu button, [role=menuitem]')].find((b) => b.textContent.includes('Set out a game'))?.click()
-      await wait(1500)
+      await settled()
       await platform.testShot('picker')
       console.info('auto test: shots taken')
     }
@@ -798,8 +843,9 @@
         c.tableOp(r.id, { op: 'turns-lock', on: true })
         await until(() => seatsNow.length && seatsNow[turnNow]?.member === c.you.id)
         const q = [...pieces.values()].find((v) => v.text === '♟')
-        c.tableOp(r.id, { op: 'move', ids: [q.id], pos: [q.x, q.y - 64], on: true })
-        await new Promise((res) => setTimeout(res, 500))
+        const to = q.y - 64
+        c.tableOp(r.id, { op: 'move', ids: [q.id], pos: [q.x, to], on: true })
+        await until(() => pieces.get(q.id)?.y === to)
         c.tableOp(r.id, { op: 'turn-end' })
         await until(() => seatsNow[turnNow]?.member && seatsNow[turnNow].member !== c.you.id)
         console.info('auto test: turns: sat, moved with strict turns, ended my turn')

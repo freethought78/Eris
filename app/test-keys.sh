@@ -14,39 +14,45 @@
 set -u
 CODE_KEY=${1:-NumLock}; SYM=${2:-Num_Lock}
 R=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); mkdir -p $T/data
+. "$R/app/test-lib.sh"
 for d in :93 :94; do
   if [ -e "/tmp/.X11-unix/X${d#:}" ]; then echo "Display $d is already in use." >&2; exit 1; fi
 done
 pids=()
-portfree() { for i in $(seq 1 40); do ss -ltn 2>/dev/null | grep -q ":7396 " || return 0; sleep 0.5; done; }
-tree() { for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
-cleanup() { local all; all=$(tree "${pids[@]}"); for p in $all; do kill $p 2>/dev/null; done; sleep 1; for p in $all; do kill -9 $p 2>/dev/null; done; portfree; rm -rf ~/.config/Eris-keys-a ~/.config/Eris-keys-b; }
+H=~/.config/Eris-keys-a/logs/app.log
+P=~/.config/Eris-keys-b/logs/app.log
+WATCH=($T/server.log $H $P)
+cleanup() { stopall "${pids[@]}"; waitport 7396; rm -rf ~/.config/Eris-keys-a ~/.config/Eris-keys-b; }
 trap cleanup EXIT
-portfree
+waitport 7396
 $R/server/bin/eris-server -addr 127.0.0.1:7396 -media-port 7324 -data $T/data -no-update-check -router no > $T/server.log 2>&1 & pids+=($!)
-for i in $(seq 1 60); do grep -q "Owner code" $T/server.log 2>/dev/null && break; sleep 0.25; done
+serverready $T/server.log
 OWNER=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//')
 LINK="127.0.0.1:7396#$FP"
 Xvfb :93 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
 Xvfb :94 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
-sleep 1
+xready :93; xready :94
 cd $R/app
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=keys-a DISPLAY=:93 $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"A\",\"ownerCode\":\"$OWNER\"},\"voice\":true,\"muteKey\":\"$CODE_KEY\"}" > $T/a.log 2>&1 & pids+=($!)
-sleep 3
+waitfor "A's app to start" -- grep -q "auto test: Eris" $H
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=keys-b DISPLAY=:94 $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"B\"},\"voice\":true,\"seeMute\":\"A\"}" > $T/b.log 2>&1 & pids+=($!)
-L=~/.config/Eris-keys-a/logs/app.log
-for i in $(seq 1 60); do grep -q "auto test: mute key" $L 2>/dev/null && break; sleep 1; done
+L=$H
+waitfor "A's mute key watched" -- grep -q "auto test: mute key" $L
 grep "push-to-talk\|auto test: mute key" $L
 DISPLAY=:93 xdotool mousemove 1279 799 # the pointer off the window
-LB=~/.config/Eris-keys-b/logs/app.log
+LB=$P
+waitfor "B to hear A" -- grep -q "auto test: hearing" $LB
 count() { echo "$(grep -c 'auto test: mute key muted' $L) $(grep -c 'auto test: mute key unmuted' $L)"; }
 seen() { echo "$(grep -c 'auto test: sees A muted' $LB) $(grep -c 'auto test: sees A unmuted' $LB)"; }
 got=""; saw=""
 for n in 1 2 3; do
-  DISPLAY=:93 xdotool keydown $SYM; sleep 0.1; DISPLAY=:93 xdotool keyup $SYM; sleep 1.5
+  before=$(count); seenbefore=$(seen)
+  DISPLAY=:93 xdotool keydown $SYM; sleep 0.1; DISPLAY=:93 xdotool keyup $SYM # (a tenth of a second held, as a finger does)
+  # Until A has switched and B has seen it (or, if a press did nothing, until nothing moves).
+  waitfor "press $n to switch A's mute" 15 -- eval '[ "$(count)" != "$before" ] && [ "$(seen)" != "$seenbefore" ]'
   got="$got$(count);"; saw="$saw$(seen);"
 done
 echo "== after each press (muted unmuted): $got"
@@ -54,5 +60,5 @@ echo "== B sees A (muted unmuted): $saw"
 if grep -q "auto test: mute key watched" $L && [ "$got" = "1 0;1 1;2 1;" ] && [ "$saw" = "1 0;1 1;2 1;" ]; then
   echo "PASS: the key reader watched $CODE_KEY, each press switched once, and the other member saw it"
 else
-  echo "FAIL"; exit 1
+  echo "FAIL${STALLED:+ (stalled:$STALLED)}"; exit 1
 fi

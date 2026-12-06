@@ -165,7 +165,9 @@ link, and you join as a new member.
   in Settings, Appearance.
 - **Polls:** the ballot box beside the message box: a question, 2 to 10 answers, one choice or several.
   Click an answer to vote (again to take it back); hover a bar to see who chose it. Whoever
-  made it (or someone who manages messages) can **End poll**.
+  made it (or someone who manages messages) can **End poll**. Tick **Hide the results until
+  it ends** for a secret vote: until then everyone sees only their own choice and how many
+  have voted (the server sends no more), and the results show when it ends.
 - **Pins:** right-click a message, **Pin to the room** (the room's owner, those who manage
   messages, and both people in a direct message). 📌 at the top of the room lists them.
 - **Search:** 🔍 at the top of a room: words, `from:name`, `before:2026-11-30`,
@@ -336,7 +338,7 @@ link, and you join as a new member.
   size apart from Eris.
 
 - **Voice & video:** your microphone, speakers and camera, how your voice is sent, noise
-  reduction, your ringtone, and **Sounds**: a sound for each kind of event (messages and
+  reduction, your ringtone (five built in, Eris's own among them, or a sound file of yours), and **Sounds**: a sound for each kind of event (messages and
   mentions for you, people joining or leaving your call, someone sharing or going live,
   someone starting or stopping watching your stream, someone asking to play, being let in
   to play, muting, and the server connection dropping or coming back), each with its own
