@@ -690,13 +690,11 @@
         voice.netChanged()
         console.info('auto test: network change simulated')
       }
-      // PC sound (Dev Notes #220): the host lets the room take it and mixes
-      // its PC's sound into its microphone.
+      // PC sound (Dev Notes #220): the host mixes its PC's sound into its
+      // microphone.
       if (a.pcSound === 'send') {
-        c.updateRoom(r.id, { name: r.name, private: r.private, password: '', allowed: r.allowed || [], temporary: !!r.temporary, mic_queue: !!r.mic_queue, pc_sound: true })
-        const upto = async (f, ms) => { for (let t = 0; t < ms && !f(); t += 250) await new Promise((res) => setTimeout(res, 250)) }
-        await upto(() => c.room(r.id)?.pc_sound, 10000)
-        console.info(`auto test: pc sound: room allows it: ${!!c.room(r.id)?.pc_sound} (${c.error || 'no error'})`)
+        // The Host owns the server, so it may use PC sound in any room (no
+        // room change: changing the call's room raced the other side's checks).
         await voice.setPcSound(true)
         console.info(`auto test: pc sound: mixed ${voice.pcSound}${voice.error ? ' (' + voice.error + ')' : ''}`)
       }
