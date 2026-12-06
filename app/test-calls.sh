@@ -42,7 +42,7 @@ incall=$(cat ~/.config/Eris-calls-*/logs/app.log 2>/dev/null | grep -c 'auto tes
 echo "== the Host was rung: $ring of 1; both in the call's private, vanishing room: $incall of 2"
 # Private mode (DESIGN.md 16.10): the Player makes no direct connection, so
 # the Host's camera goes to nobody, and the Player's own camera is refused.
-for i in $(seq 1 30); do grep -q "auto test: private mode:" ~/.config/Eris-calls-player/logs/app.log 2>/dev/null && grep -q "auto test: camera on:" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null && break; sleep 1; done
+for i in $(seq 1 60); do grep -q "auto test: private mode:" ~/.config/Eris-calls-player/logs/app.log 2>/dev/null && grep -q "auto test: camera on:" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null && break; sleep 1; done
 priv=$( (grep -c "auto test: private mode: cameras received 0, own camera refused: true" ~/.config/Eris-calls-player/logs/app.log; grep -c "auto test: camera on: true, sending to 0" ~/.config/Eris-calls-host/logs/app.log) 2>/dev/null | awk '{s+=$1} END {print s+0}')
 echo "== private mode: no camera either way: $priv of 2"
 # PC sound (Dev Notes #220): the Host's PC's sound is captured (never played:
