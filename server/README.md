@@ -42,25 +42,28 @@ What it does now:
   and `GET /api/tests`. Each result is also written to `eris-data/tests/` as a
   JSON file, so it can be read without the app.
 
-**Updating:** release builds update themselves. Every hour (`-update-every`)
-the server checks Eris's GitHub releases; when there's a newer one it
-downloads it, checks it against the release's SHA256SUMS, puts it in place of
-the program (keeping the old one as `eris-server.old`), and restarts into it
-as soon as nobody is streaming. Every restart (after an update, or Restart in
+**Updating:** the owner decides when. Every hour (`-update-every`) the server
+checks Eris's GitHub releases and, when there's a newer one, only says so
+(Server, in the app). It never restarts by itself, since a restart drops
+everyone's calls for a moment. With `-auto-update` it installs it by itself
+and restarts as soon as nobody is streaming. Installing downloads the
+release, checks it against the release's SHA256SUMS, puts it in place of
+the program (keeping the old one as `eris-server.old`), and restarts into it.
+Every restart (after an update, or Restart in
 the app) is a real one: the server's window runs a small keeper
 (`keeper.go`) that starts the server as a process of its own and, when it
 asks, starts a brand-new one from the program on disk, with the same window
 and flags. Stopping the server, or closing its window, ends both.
-Connected apps reconnect by themselves, and suggest updating the app if the
-server is now newer. If a restart ever comes back on a version that isn't
-newer, it stops installing by itself until the next start, so it can't loop.
-**To update straight away** after publishing a release: press **Check for
+Connected apps reconnect by themselves, and update themselves at once if the
+server is now newer (they can't connect until they have). If a restart ever
+comes back on a version that isn't newer, it stops installing by itself until
+the next start, so it can't loop.
+**To update** after publishing a release: press **Check for
 updates** in the app (Host, or Server for owners), or type `update` in the
 server's terminal window.
 It checks now and, if there's a newer server, installs it and restarts at
 once, even if someone is streaming (their stream reconnects).
-`-no-auto-update` only says when a newer server is out (asking still
-installs); `-no-update-check`
+`-no-update-check`
 doesn't check at all; `eris-server -update` updates by hand and exits;
 `-version` prints the version. Release builds carry their version
 (`-ldflags "-X main.version=0.1.1"`; see `tools/release.sh`). For testing,

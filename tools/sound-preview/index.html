@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eris sounds</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #1e1f22; color: #dbdee1; margin: 32px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { color: #949ba4; margin: 0 0 20px; max-width: 720px; }
+  table { border-collapse: collapse; }
+  td, th { padding: 7px 12px; text-align: left; border-bottom: 1px solid #2b2d31; }
+  th { color: #949ba4; font-weight: 500; font-size: 13px; }
+  button { background: #5865f2; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; font: inherit; cursor: pointer; margin-right: 6px; }
+  button.old { background: #4e5058; }
+  button:active { transform: scale(0.96); }
+  .vol { margin: 0 0 18px; display: flex; gap: 10px; align-items: center; }
+</style>
+</head>
+<body>
+<h1>Eris notification sounds</h1>
+<p>Each event's new sound, next to the one Eris plays now. The new sounds come from app/src/lib/sounds.js itself, the code the app uses. Play them in any order; "Old" is only here while old.js is (a copy of the sounds before this change).</p>
+<div class="vol">Volume (new sounds) <input id="vol" type="range" min="0" max="1" step="0.05"> <span id="volv"></span></div>
+<table id="t"><tr><th>Event</th><th>New</th><th>Old</th></tr></table>
+<script type="module">
+  import * as now from '../../app/src/lib/sounds.js'
+  let old = null
+  try { old = await import('./old.js') } catch {}
+  const twoWay = { join: 'leave', watch: 'unwatch', play: 'play', mute: 'mute', connection: 'connection' }
+  const rows = []
+  for (const [e, label] of now.EVENTS) {
+    if (e === 'leave' || e === 'unwatch') continue
+    if (e === 'play') rows.push([e, true, "You're let in to play"], [e, false, 'Your controller is taken back'])
+    else if (e === 'mute') rows.push([e, false, 'You mute yourself'], [e, true, 'You unmute yourself'])
+    else if (e === 'connection') rows.push([e, false, 'The connection to a server drops'], [e, true, 'The connection comes back'])
+    else if (e === 'join') rows.push(['join', true, 'Someone joins the call you are in'], ['leave', true, 'Someone leaves the call you are in'])
+    else if (e === 'watch') rows.push(['watch', true, 'Someone starts watching your stream'], ['unwatch', true, 'Someone stops watching your stream'])
+    else rows.push([e, true, label])
+  }
+  const t = document.getElementById('t')
+  for (const [e, up, label] of rows) {
+    const tr = t.insertRow()
+    tr.insertCell().textContent = label
+    const b = document.createElement('button')
+    b.textContent = '▶ New'
+    b.onclick = () => now.hear(e, up)
+    tr.insertCell().append(b)
+    const c = tr.insertCell()
+    if (old) {
+      const o = document.createElement('button')
+      o.className = 'old'
+      o.textContent = '▶ Old'
+      o.onclick = () => (old.setQuiet?.(false), old.play(e, up))
+      c.append(o)
+    }
+  }
+  const vol = document.getElementById('vol'), volv = document.getElementById('volv')
+  vol.value = now.soundVolume()
+  volv.textContent = Math.round(vol.value * 100) + '%'
+  vol.oninput = () => (now.setSoundVolume(Number(vol.value)), (volv.textContent = Math.round(vol.value * 100) + '%'))
+</script>
+</body>
+</html>

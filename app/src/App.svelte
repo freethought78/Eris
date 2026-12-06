@@ -848,10 +848,11 @@
       if (a.muteKey) {
         await until(() => voice.keyWatched || voice.keyProblem)
         console.info(`auto test: mute key ${voice.keyWatched ? 'watched' : 'not watched: ' + voice.keyProblem}`)
-        let was = voice.pttDown
+        // The key works the one mute, the Mute button's (toggle style).
+        let was = voice.muted
         $effect.root(() => {
           $effect(() => {
-            const d = voice.pttDown
+            const d = voice.muted
             if (d !== was) console.info(`auto test: mute key ${d ? 'muted' : 'unmuted'}`)
             was = d
           })
@@ -1117,7 +1118,9 @@
   }
 </script>
 
-{#if update.state === 'available' || update.state === 'downloading' || update.state === 'ready'}
+<!-- Not while a server makes this app update: that happens by itself, with
+     nothing to press (the notice over the window says so). -->
+{#if !mustUpdate && (update.state === 'available' || update.state === 'downloading' || update.state === 'ready')}
   <div class="updatebar">
     {#if update.state === 'available'}
       Eris {update.version} is available (you have {info.version}).
@@ -1198,8 +1201,7 @@
               {:else if update.state === 'dev'}
                 <span class="muted">This copy runs from the source folder and can't update itself: update its folder.</span>
               {:else if update.state === 'error'}
-                <span class="error">Couldn't update: {update.error}</span>
-                <button onclick={() => update.check()}>Try again</button>
+                <span class="error">Couldn't update ({update.error}): trying again every minute...</span>
               {:else if update.state === 'latest'}
                 <span class="muted">The update isn't out yet: looking again every minute...</span>
               {:else if isBrowser}

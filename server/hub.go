@@ -103,15 +103,17 @@ type Hub struct {
 
 	address string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
 
-	voice map[int64]int64 // member id -> the room whose voice they're in
-	lk    *liveKit
+	voice   map[int64]int64     // member id -> the room whose voice they're in
+	voiceAt map[int64]time.Time // when that last changed (callcheck.go leaves changes this new alone)
+	byCheck map[int64]int64     // shown in a call by callcheck.go, not by their app: member id -> room
+	lk      *liveKit
 	tb    tables    // the rooms' tables (table.go)
 	mq    micQueues // the rooms' mic queues (queue.go)
 }
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, cameras: map[int64]int64{}, done: make(chan struct{}),
-		voice: map[int64]int64{}}
+		voice: map[int64]int64{}, voiceAt: map[int64]time.Time{}, byCheck: map[int64]int64{}}
 }
 
 // liveCount is how many members are streaming.
@@ -289,6 +291,7 @@ func (h *Hub) remove(c *client) {
 		delete(h.cameras, c.who().ID)
 		voiceRoom = h.voice[c.who().ID]
 		delete(h.voice, c.who().ID)
+		h.voiceAt[c.who().ID] = time.Now()
 	}
 	h.mu.Unlock()
 	if voiceRoom != 0 {
@@ -348,6 +351,7 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	}
 	h.mu.Lock()
 	old := h.voice[m.ID]
+	h.voiceAt[m.ID] = time.Now()
 	if roomID == 0 {
 		delete(h.voice, m.ID)
 	} else {

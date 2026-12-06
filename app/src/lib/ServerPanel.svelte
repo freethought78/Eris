@@ -88,7 +88,7 @@
     return {
       checking: 'checking for a newer server...',
       latest: `up to date (checked ${ago(u.checked)})`,
-      available: `${u.latest} is out`,
+      available: `${u.latest} is out: Check for updates installs it (everyone reconnects)`,
       downloaded: `${u.latest} downloaded; it goes in as soon as nobody is streaming`,
       error: `the last check failed: ${u.error || ''}`,
       off: 'update checks are off',

@@ -329,23 +329,30 @@ func (lk *liveKit) token(m Member, roomID int64, ttl time.Duration, live bool, s
 // setSources changes what someone already in a call may send (the mic
 // queue: queue.go), through LiveKit's admin API.
 func (lk *liveKit) setSources(roomID int64, identity string, sources []string) error {
-	if lk.secret == "" {
-		return errors.New("voice is off")
-	}
-	now := time.Now()
-	tok, err := signJWT(map[string]any{"iss": lk.key, "sub": "eris-server", "nbf": now.Add(-10 * time.Second).Unix(), "exp": now.Add(time.Minute).Unix(),
-		"video": map[string]any{"room": voiceRoom(roomID), "roomAdmin": true}}, lk.secret)
-	if err != nil {
-		return err
-	}
 	names := map[string]string{"microphone": "MICROPHONE", "camera": "CAMERA", "screen_share": "SCREEN_SHARE", "screen_share_audio": "SCREEN_SHARE_AUDIO"}
 	src := []string{}
 	for _, s := range sources {
 		src = append(src, names[s])
 	}
-	body, _ := json.Marshal(map[string]any{"room": voiceRoom(roomID), "identity": identity,
-		"permission": map[string]any{"canSubscribe": true, "canPublish": len(src) > 0, "canPublishData": true, "canPublishSources": src}})
-	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/twirp/livekit.RoomService/UpdateParticipant", lk.httpPort), bytes.NewReader(body))
+	return lk.admin("UpdateParticipant", map[string]any{"room": voiceRoom(roomID), "identity": identity,
+		"permission": map[string]any{"canSubscribe": true, "canPublish": len(src) > 0, "canPublishData": true, "canPublishSources": src}},
+		map[string]any{"room": voiceRoom(roomID), "roomAdmin": true}, nil)
+}
+
+// admin calls LiveKit's RoomService (on this PC only) with a short-lived
+// token carrying grant, and decodes its answer into out (if not nil).
+func (lk *liveKit) admin(method string, body any, grant map[string]any, out any) error {
+	if lk.secret == "" {
+		return errors.New("voice is off")
+	}
+	now := time.Now()
+	tok, err := signJWT(map[string]any{"iss": lk.key, "sub": "eris-server", "nbf": now.Add(-10 * time.Second).Unix(), "exp": now.Add(time.Minute).Unix(),
+		"video": grant}, lk.secret)
+	if err != nil {
+		return err
+	}
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/twirp/livekit.RoomService/%s", lk.httpPort, method), bytes.NewReader(b))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
@@ -356,6 +363,9 @@ func (lk *liveKit) setSources(roomID int64, identity string, sources []string) e
 	if resp.StatusCode != 200 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
 		return fmt.Errorf("LiveKit answered %d: %s", resp.StatusCode, b)
+	}
+	if out != nil {
+		return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out)
 	}
 	return nil
 }

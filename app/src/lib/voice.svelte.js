@@ -1082,6 +1082,13 @@ class Voice {
   // setPtt: the push-to-talk key went down or up (the key reader, or this
   // window's own keys).
   setPtt(down) {
+    // Push-to-mute as a toggle is the Mute button on a key: one mute,
+    // whichever way it's pressed, so the key unmutes what the button muted
+    // and the other way round. (Held, it mutes only while held.)
+    if (this.inputMode === 'ptm' && this.keyStyle === 'toggle') {
+      if (down) this.toggleMute()
+      return
+    }
     if (this.keyStyle === 'toggle') {
       if (!down) return
       this.pttDown = !this.pttDown

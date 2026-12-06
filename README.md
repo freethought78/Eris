@@ -18,7 +18,7 @@
   host's screen to the player's.
 - **Your own server.** One person hosts it, on their own PC. The connection is encrypted
   with the server's own certificate, the history and files stay on that PC for as long as
-  its host chooses, and the server updates itself.
+  its host chooses, and the server updates when its host says so.
 
 *Not affiliated with Discord, TeamSpeak or Parsec.*
 
@@ -129,7 +129,8 @@ link, and you join as a new member.
 - **You:** click your name at the bottom left for your status (**Online**, **Away**, **Busy**,
   **Do not disturb**: no calls, no pop-ups and no notification sounds until you change it,
   or **Invisible**, which shows you offline to others, though you still show in a call
-  you're in), a **status message** (shown under your name), your picture (any picture, any
+  you're in: the server itself checks who is in every call, so nobody can listen in
+  unseen), a **status message** (shown under your name), your picture (any picture, any
   size, moving GIFs too; drag and zoom it to choose what shows in the circle) and **Edit
   profile...**: an **About me**, a **banner** picture and a colour for your card, and a
   colour for your name (or two, fading from one to the other). Everyone on that server sees
@@ -261,7 +262,9 @@ link, and you join as a new member.
   **When I speak, with a key to mute** is the opposite: your voice goes out as you speak,
   and the key mutes you (the mic button shows PTM, red while muted, and everyone in the
   call sees you muted, as with the mute button). For either, choose
-  *Hold it* or *Press to switch* (press once to talk or mute, again to stop). The key works
+  *Hold it* or *Press to switch* (press once to talk or mute, again to stop). A key to mute
+  set to *Press to switch* is the mute button on a key: it's the same mute, so the key
+  unmutes what the button muted and the other way round. The key works
   even in a game (Linux needs an X11 desktop for that; Windows works anywhere), Num Lock
   and the number pad's keys included. If Eris can't watch your key outside its window,
   Settings says so under it: pick another key. In the browser client the key works only
@@ -337,7 +340,7 @@ link, and you join as a new member.
   mentions for you, people joining or leaving your call, someone sharing or going live,
   someone starting or stopping watching your stream, someone asking to play, being let in
   to play, muting, and the server connection dropping or coming back), each with its own
-  switch and a ▶ to hear it, and one switch for all of them.
+  switch and a ▶ to hear it, one switch for all of them, and their volume.
 - **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Your stream:** the picture your whole-screen share or Go Live sends: **resolution**,
@@ -428,9 +431,10 @@ call (those who manage rooms choose that per room, for a game night or a call). 
 *Private*, and a members-list room is only shown to the people on its list, with who's
 allowed in listed under it (grey while they're not in the call).
 
-**Updates:** the server checks for a new version every hour and installs it as soon as
-nobody is streaming; members' apps update themselves and reconnect. *Check for updates* does it
-straight away, and updates the app too. After an update, and when you press *Restart*,
+**Updates:** the server checks for a new version every hour, but only says one is out:
+it never restarts by itself while people are talking. *Check for updates* installs it
+when you choose and updates the app too; members' apps then update themselves (with
+nothing to press) and reconnect. After an update, and when you press *Restart*,
 the server really starts again, fresh, in the same window.
 
 **The daily check:** once a day the server checks that its name (in the join link) still

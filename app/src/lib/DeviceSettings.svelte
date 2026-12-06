@@ -5,7 +5,7 @@
   // microphone (kept on this PC). Echo cancellation is on.
   import { onMount } from 'svelte'
   import { voice } from './voice.svelte.js'
-  import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn, EVENTS, eventOn, setEventOn, play } from './sounds.js'
+  import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn, EVENTS, eventOn, setEventOn, hear, soundVolume, setSoundVolume } from './sounds.js'
 
   let devices = $state(null)
 
@@ -59,6 +59,7 @@
   // Ringtone (yours: what you hear when called) and message sounds.
   let tone = $state(ringtoneChoice())
   let sounds = $state(soundsOn())
+  let soundVol = $state(Math.round(soundVolume() * 100))
   // Each event's sound on its own (Dev Notes #125); the master switch above them.
   let events = $state(Object.fromEntries(EVENTS.map(([e]) => [e, eventOn(e)])))
   let toneNote = $state('')
@@ -157,11 +158,12 @@
       <div class="group">
         <span class="title">Sounds</span>
         <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Play sounds for these (all of them on or off)</label>
+        <label class="choice">Volume <input type="range" min="0" max="100" step="5" value={soundVol} disabled={!sounds} oninput={(e) => ((soundVol = Number(e.target.value)), setSoundVolume(soundVol / 100))} onchange={() => hear('mention')} /> {soundVol}%</label>
         <div class="events" class:off={!sounds}>
           {#each EVENTS as [e, label] (e)}
             <span class="event">
               <label class="choice"><input type="checkbox" checked={events[e]} disabled={!sounds} onchange={(ev) => ((events[e] = ev.target.checked), setEventOn(e, ev.target.checked))} /> {label}</label>
-              <button class="try" title="Hear it" disabled={!sounds || !events[e]} onclick={() => play(e)}>▶</button>
+              <button class="try" title="Hear it" disabled={!sounds || !events[e]} onclick={() => hear(e)}>▶</button>
             </span>
           {/each}
         </div>

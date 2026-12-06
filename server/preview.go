@@ -205,27 +205,59 @@ var (
 	titleTag = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 )
 
-// YouTube's watch pages are too big to read for their tags, so a video's
-// title and channel come from YouTube's own oEmbed answer (Dev Notes #228).
-var youtubeLink = regexp.MustCompile(`(?i)^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch|shorts/|live/|embed/)|youtu\.be/)`)
+// A video's title and channel come from YouTube's own oEmbed answer (Dev
+// Notes #228). Videos whose uploader turned off embedding get no oEmbed
+// answer (401), so for those the watch page itself is read: it's big (about
+// 2 MB), and its title tags sit roughly halfway, so up to ytPage is read.
+var (
+	youtubeLink = regexp.MustCompile(`(?i)^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch|shorts/|live/|embed/)|youtu\.be/)`)
+	ytOgTitle   = regexp.MustCompile(`(?i)<meta\s+property="og:title"\s+content="([^"]*)"`)
+	ytChannel   = regexp.MustCompile(`(?i)<link\s+itemprop="name"\s+content="([^"]*)"`)
+)
+
+const ytPage = 1536 << 10
+
+func ytResult(raw, title, channel string) (Preview, error) {
+	if strings.TrimSpace(title) == "" {
+		return Preview{}, errors.New("no preview")
+	}
+	return Preview{URL: raw, Site: "YouTube", Title: clip(strings.Join(strings.Fields(title), " "), 200), Description: clip(strings.Join(strings.Fields(channel), " "), 120)}, nil
+}
 
 func (pv *previews) youtube(raw string) (Preview, error) {
 	resp, err := pv.request("https://www.youtube.com/oembed?format=json&url="+url.QueryEscape(raw), "application/json")
 	if err != nil {
 		return Preview{}, err
 	}
+	if resp.StatusCode == 200 {
+		var j struct {
+			Title  string `json:"title"`
+			Author string `json:"author_name"`
+		}
+		err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&j)
+		resp.Body.Close()
+		if err != nil {
+			return Preview{}, errors.New("no preview")
+		}
+		return ytResult(raw, j.Title, j.Author)
+	}
+	resp.Body.Close()
+	if resp, err = pv.request(raw, "text/html"); err != nil {
+		return Preview{}, err
+	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return Preview{}, errors.New(resp.Status)
 	}
-	var j struct {
-		Title  string `json:"title"`
-		Author string `json:"author_name"`
+	page, _ := io.ReadAll(io.LimitReader(resp.Body, ytPage))
+	var title, channel string
+	if m := ytOgTitle.FindSubmatch(page); m != nil {
+		title = html.UnescapeString(string(m[1]))
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&j); err != nil || strings.TrimSpace(j.Title) == "" {
-		return Preview{}, errors.New("no preview")
+	if m := ytChannel.FindSubmatch(page); m != nil {
+		channel = html.UnescapeString(string(m[1]))
 	}
-	return Preview{URL: raw, Site: "YouTube", Title: clip(strings.Join(strings.Fields(j.Title), " "), 200), Description: clip(strings.Join(strings.Fields(j.Author), " "), 120)}, nil
+	return ytResult(raw, title, channel)
 }
 
 func (pv *previews) page(raw string) (Preview, error) {

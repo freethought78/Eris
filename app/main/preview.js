@@ -162,15 +162,26 @@ function clip(s, n) {
 }
 
 // page: the preview of one link, or null.
-// YouTube's watch pages are too big to read for their tags, so a video's
-// title and channel come from YouTube's own oEmbed answer (Dev Notes #228).
+// A video's title and channel come from YouTube's own oEmbed answer (Dev
+// Notes #228). Videos whose uploader turned off embedding get no oEmbed
+// answer (401), so for those the watch page itself is read: it's big (about
+// 2 MB), and its title tags sit roughly halfway, so up to YT_PAGE is read.
 const YT = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts\/|live\/|embed\/)|youtu\.be\/)/i
+const YT_PAGE = 1536 << 10
+const ytResult = (raw, title, channel) =>
+  title?.trim() ? { url: raw, site: 'YouTube', title: clip(squash(title), 200), description: clip(squash(String(channel || '')), 120) } : null
 async function youtube(raw, deadline) {
   const r = await get('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(raw), 'application/json', 64 << 10, deadline)
-  if (r.res.statusCode !== 200 || !r.body) return null
-  const j = JSON.parse(r.body.toString('utf8'))
-  if (!j || typeof j.title !== 'string' || !j.title.trim()) return null
-  return { url: raw, site: 'YouTube', title: clip(squash(j.title), 200), description: clip(squash(String(j.author_name || '')), 120) }
+  if (r.res.statusCode === 200 && r.body) {
+    const j = JSON.parse(r.body.toString('utf8'))
+    if (j && typeof j.title === 'string') return ytResult(raw, j.title, j.author_name)
+  }
+  const w = await get(raw, 'text/html', YT_PAGE, deadline)
+  if (w.res.statusCode !== 200) return null
+  const head = (w.body ?? w.partial ?? Buffer.alloc(0)).toString('utf8')
+  const title = /<meta\s+property="og:title"\s+content="([^"]*)"/i.exec(head)?.[1]
+  const channel = /<link\s+itemprop="name"\s+content="([^"]*)"/i.exec(head)?.[1]
+  return ytResult(raw, title && unescape(title), channel && unescape(channel))
 }
 
 async function page(raw) {

@@ -109,9 +109,10 @@ On first run it:
 server in a terminal window of its own, which shows its status and stops the server when
 closed, and keeps running when the app closes. Everything else (status, log, stop,
 restart, checking for updates, which updates server and app together) is in the app:
-Host on the PC that runs it, Server for the owner from anywhere. The server updates itself
-(hourly, restarting when nobody is streaming, or at once when asked); the app follows its
-servers' versions. See app/README.md, "Hosting a server".
+Host on the PC that runs it, Server for the owner from anywhere. The server checks hourly but
+installs only when the owner asks (owner's rule, 2026-12-06: a restart drops everyone's
+calls; `-auto-update` brings back installing by itself); the app follows its servers'
+versions. See app/README.md, "Hosting a server".
 
 **The router (2026-11-28, Dev Notes #99):** on start the server asks the router to forward
 its TCP and UDP ports (UPnP IGD, or NAT-PMP; server/nat.go), an hour at a time, renewed
@@ -1827,7 +1828,9 @@ newest version and bugs are tested where they're fixed.
 - **The app:** when a server is newer, it says *This server has been updated… Eris is
   updating itself now*, downloads the update, restarts into it and connects. There's no
   *Connect anyway* any more. If the update isn't out yet (the release may still be
-  uploading), it looks again every minute. A copy run from the source folder, or the
+  uploading), it looks again every minute. While it updates, nothing in the window offers
+  to update or connect: not the usual update bar, not *Try again* (it retries by itself;
+  owner's rule, 2026-12-06). A copy run from the source folder, or the
   browser client, says it can't update itself.
 - **The server:** the app now says its version when it signs in (`auth`: `version`). An
   app older than the server, or one that doesn't say (every app from before this rule), is
@@ -2041,6 +2044,33 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-03: 16.3: a proposal for reliable direct connections without a relay server, at
   the owner's request. Voice stays on the server until there is a better way.
 - 2026-12-05: 16.18: the first update after the move to the VPS.
+
+### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
+
+Apps say which room's call they're in, and that's the list everyone sees; but the
+call itself is LiveKit's, and a voice token is enough to be in it. An app that never
+said so (a changed one, or one whose server connection dropped while the call went
+on) would be listening unseen, whatever its status. So the server asks LiveKit who
+is in each call every few seconds (server/callcheck.go) and puts the list right:
+someone in a call and listed nowhere is shown in it (and leaves the list when the call
+no longer has them); someone listed in another room's call, or who may no longer be in
+that room or its calls, is taken out; identities that aren't members are taken out.
+Changes under 10 s old are left alone (an app moving calls says so just before or
+after). Invisible members show in calls like anyone. An app's version can't be proven
+(anything can claim any version), so the server never relies on the app for rules
+like these: compulsory updates (16.14) keep everyone current, and the server enforces.
+
+### 16.21 Sounds with character (2026-12-06)
+
+The owner found the event sounds too quiet and too alike. They're now made from a
+small instrument in app/src/lib/sounds.js: FM bells, plucks, brass stabs, a low
+thump for body, noise whooshes and clicks, wooden mallets and a buzz, with panning,
+a room echo made from noise, and a limiter so stacked sounds never clip, at a volume
+set in Settings. Each event has its own motif (a door opening left to right for
+someone joining, "on air" for going live, a knock-knock and a question for asking to
+play...). tools/sound-preview plays each next to the old one (serve the repo
+folder over local HTTP); new sounds are heard there before a release. The ringtones
+are unchanged.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

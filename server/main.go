@@ -41,8 +41,9 @@ var (
 	public  = flag.String("public", "", "this server's internet address or name, for the join link it prints")
 	update  = flag.Bool("update", false, "update this program to the latest release on GitHub, then exit")
 	noCheck = flag.Bool("no-update-check", false, "don't check GitHub for newer servers at all")
-	noAuto  = flag.Bool("no-auto-update", false, "only say when a newer server is out; don't install it and restart by itself")
-	every   = flag.Duration("update-every", time.Hour, "how often to check for a newer server")
+	autoUpd = flag.Bool("auto-update", false, "install a newer server and restart into it by itself (off: the hourly check only says one is out; Check for updates in the app installs it)")
+	noAuto  = flag.Bool("no-auto-update", false, "the default now; kept so older service files still start")
+	every   = flag.Duration("update-every", time.Hour, "how often to check for a newer server (it only says one is out, unless -auto-update)")
 	showVer = flag.Bool("version", false, "print the version and exit")
 	media   = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
 	routerF = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
@@ -162,6 +163,7 @@ func main() {
 	}
 	lk := startLiveKit(dir, *media, pub, stunPort)
 	hub.lk = lk
+	go hub.watchCalls() // who is in a call is what the call says (callcheck.go)
 	// The daily self-check (health.go), reported in the room the owner picks.
 	ctl.health = newHealth(hub, store, dir, *public, func() string {
 		if rt == nil {
@@ -211,9 +213,11 @@ func main() {
 	}
 	fmt.Println()
 
-	// Updates: a newer release is installed in place of this program, and
-	// the server restarts into it when nobody is streaming.
-	install := !*noAuto
+	// Updates: the owner decides when (Check for updates in the app, or
+	// "update" typed in the window), since a restart drops everyone's calls
+	// for a moment. The hourly check only says a newer server is out;
+	// -auto-update installs it by itself, restarting when nobody streams.
+	install := *autoUpd && !*noAuto
 	if from := updatedFrom(dir); from != "" {
 		if newer(version, from) {
 			log.Printf("update: now running eris-server %s (was %s)", version, from)

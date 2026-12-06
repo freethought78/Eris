@@ -50,9 +50,13 @@ echo "== private mode: no camera either way: $priv of 2"
 for i in $(seq 1 30); do grep -q "auto test: pc sound: mixed" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null && break; sleep 1; done
 pcs=$(grep -c "auto test: pc sound: mixed true" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null)
 echo "== PC sound mixed into the Host's voice: $pcs of 1"
+# The server checks who is really in each call (server/callcheck.go): it
+# must reach LiveKit, and two well-behaved apps never need correcting.
+cc=$(grep -c "calls: " $T/server.log)
+echo "== the call check ran with nothing to correct: $([ "$cc" = 0 ] && echo 1 || echo "0 ($cc lines)") of 1"
 # Everyone leaves: the room must go (after the server's 2-minute wait).
 for p in "${pids[@]:3}"; do kill $p 2>/dev/null; done
 gone=0
 for i in $(seq 1 40); do grep -q "everyone had left, so it went" $T/server.log && { gone=1; break; }; sleep 5; done
 echo "== the call's room vanished once everyone left: $gone of 1"
-if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "$priv" -ge 2 ] && [ "$pcs" -ge 1 ] && [ "$gone" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi
+if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "$priv" -ge 2 ] && [ "$pcs" -ge 1 ] && [ "$gone" -ge 1 ] && [ "$cc" = 0 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi
