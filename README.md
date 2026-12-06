@@ -392,8 +392,9 @@ The server comes with the app, on Linux and Windows.
      can't reach it straight are introduced and then connect **straight to your PC**,
      whatever the routers on either side (most home routers allow it). The introducer
      only introduces: it never carries your chat, and the server's certificate is checked
-     end to end. For now this carries chat, files and tables; voice through it comes
-     next.
+     end to end. It carries chat, files, tables and voice (calls go through a relay
+     inside your server, over the same direct connection); cameras and screen sharing
+     for friends who came in this way come later.
    - **By hand,** if none of those work: forward **TCP 7300** and, for voice, cameras and
      screen sharing, **UDP 7301** (and **UDP 7300**, which helps Play Together connect
      players straight to their host) on your router to your PC, or put it in your

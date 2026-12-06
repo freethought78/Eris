@@ -60,6 +60,8 @@ const (
 	linkRegEvery  = 15 * time.Minute
 	linkForget    = 90 * time.Second // an introducer forgets a server whose heartbeats stopped
 	linkBeat      = "\x00k"
+	streamServer  = 'h' // a tunnel stream for the server itself
+	streamTurn    = 't' // one for the call's relay (turn.go)
 	linkPunches   = 8
 	linkPunchGap  = 80 * time.Millisecond
 	// Eris's own introducer, on the owner's server (DESIGN.md 16.23).
@@ -279,6 +281,7 @@ type linkHost struct {
 	id     string
 	conns  chan net.Conn // the friends' connections, for the server
 	regNow chan struct{} // the introducer asked us to register again
+	turn   *tunnelTurn   // the call's relay for friends coming this way (turn.go), or nil
 	mu     sync.Mutex
 	public string // our outside address, as the introducer sees it
 	err    string
@@ -410,7 +413,26 @@ func (h *linkHost) accept(ln *quic.Listener) {
 				if err != nil {
 					return
 				}
-				h.conns <- &streamConn{s: s, local: h.tr.Conn.LocalAddr(), remote: c.RemoteAddr()}
+				go func() {
+					// Each stream says first what it's for: the server, or the call's relay.
+					kind := make([]byte, 1)
+					s.SetReadDeadline(time.Now().Add(10 * time.Second))
+					if _, err := io.ReadFull(s, kind); err != nil {
+						s.CancelRead(0)
+						s.Close()
+						return
+					}
+					s.SetReadDeadline(time.Time{})
+					sc := &streamConn{s: s, local: h.tr.Conn.LocalAddr(), remote: c.RemoteAddr()}
+					switch {
+					case kind[0] == streamServer:
+						h.conns <- sc
+					case kind[0] == streamTurn && h.turn != nil:
+						h.turn.take(sc)
+					default:
+						sc.Close()
+					}
+				}()
 			}
 		}()
 	}
@@ -498,6 +520,12 @@ func runLink(id, via, listen string) {
 		say(map[string]any{"type": "error", "error": err.Error()})
 		os.Exit(1)
 	}
+	host, _, _ := net.SplitHostPort(listen)
+	tln, err := net.Listen("tcp", net.JoinHostPort(host, "0")) // the call's relay (turn.go)
+	if err != nil {
+		say(map[string]any{"type": "error", "error": err.Error()})
+		os.Exit(1)
+	}
 	go func() { // the app is gone: so are we
 		io.Copy(io.Discard, bufio.NewReader(os.Stdin))
 		os.Exit(0)
@@ -521,7 +549,7 @@ func runLink(id, via, listen string) {
 			mu.Lock()
 			conn = c
 			mu.Unlock()
-			say(map[string]any{"type": "ready", "port": ln.Addr().(*net.TCPAddr).Port, "server": c.RemoteAddr().String()})
+			say(map[string]any{"type": "ready", "port": ln.Addr().(*net.TCPAddr).Port, "turn": tln.Addr().(*net.TCPAddr).Port, "server": c.RemoteAddr().String()})
 			select {
 			case ready <- struct{}{}:
 			default:
@@ -530,38 +558,45 @@ func runLink(id, via, listen string) {
 			say(map[string]any{"type": "lost"})
 		}
 	}()
-	for {
-		tc, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		go func() {
-			defer tc.Close()
-			var c *quic.Conn
-			for i := 0; i < 2; i++ {
-				mu.Lock()
-				c = conn
-				mu.Unlock()
-				if c != nil && c.Context().Err() == nil {
-					break
-				}
-				select {
-				case <-ready:
-				case <-time.After(15 * time.Second):
-				}
-			}
-			if c == nil {
-				return
-			}
-			s, err := c.OpenStreamSync(context.Background())
+	carry := func(l net.Listener, kind byte) {
+		for {
+			tc, err := l.Accept()
 			if err != nil {
 				return
 			}
-			go func() { io.Copy(s, tc); s.Close() }()
-			io.Copy(tc, s)
-			s.CancelRead(0)
-		}()
+			go func() {
+				defer tc.Close()
+				var c *quic.Conn
+				for i := 0; i < 2; i++ {
+					mu.Lock()
+					c = conn
+					mu.Unlock()
+					if c != nil && c.Context().Err() == nil {
+						break
+					}
+					select {
+					case <-ready:
+					case <-time.After(15 * time.Second):
+					}
+				}
+				if c == nil {
+					return
+				}
+				s, err := c.OpenStreamSync(context.Background())
+				if err != nil {
+					return
+				}
+				if _, err := s.Write([]byte{kind}); err != nil {
+					return
+				}
+				go func() { io.Copy(s, tc); s.Close() }()
+				io.Copy(tc, s)
+				s.CancelRead(0)
+			}()
+		}
 	}
+	go carry(tln, streamTurn)
+	carry(ln, streamServer)
 }
 
 // linkDial: introduced, punched, connected.

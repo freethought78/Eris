@@ -1487,7 +1487,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
 | 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
-| 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer step A (chat, files, tables): built on next; step B (voice through it) next; Eris's introducer not yet running on the owner's server |
+| 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): built on next; Eris's introducer not yet running on the owner's server |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -2261,13 +2261,23 @@ nothing to pay. What stops a home server today, and what Eris does about each:
    - Where both sides' routers are strict (some mobile and shared-address setups), hole
      punching fails: IPv6 or forwarding by hand remain.
    - **Steps:** (A) the introducer, registration, hole punching and the tunnel for the
-     server connection (chat, files, tables); (B) voice and cameras' signalling through
-     it, and the call's media through LiveKit's own relay *on the host* over the tunnel
-     (still nothing on any third machine); (C) the join link carries the introducer, and
-     the Host panel shows "friends can reach you through the introducer".
+     server connection (chat, files, tables): built. (B) Voice: built. The call's
+     signalling goes through the tunnel like everything else; its sound goes through a
+     TURN relay *inside the home server* (server/turn.go), which the friend's app reaches
+     only through the tunnel (each tunnel stream says first whether it's for the server
+     or the relay; the relay has no port of its own, and relays only to the home PC's own
+     addresses, LiveKit's). The app asks for it (TURN over TCP to the link's second local
+     port, relay only) when it reached the server through an introducer. Still nothing on
+     any third machine. (C) The join link carries the introducer (`?via=`) and the Server
+     view says whether the server is registered: built.
+   - **Not yet:** cameras and screen shares between an introduced friend and others go
+     peer to peer as always, but ask the home server's STUN for their outside address,
+     which the friend can't reach; they'd need the introducer's STUN instead (a little
+     more traffic on the VPS per connection set up: to be weighed first).
    - Tested with Docker (app/test-introducer.sh): a server and a friend each behind their
      own simulated home router, and an introducer on the "internet" between them; and
-     with the real app on one PC (app/test-link.sh, in the release check). Found on the
+     with the real app on one PC (app/test-link.sh, in the release check: an introduced app
+     joins, posts, and talks in a call with an app that reached the server straight). Found on the
      way: a router that accepts stray packets to itself keeps a record that blocks the
      punched road (real home routers drop them; the test's routers do too), and a friend
      that fails tries again from a new port.

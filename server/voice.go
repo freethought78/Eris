@@ -387,6 +387,10 @@ func (lk *liveKit) admin(method string, body any, grant map[string]any, out any)
 	return nil
 }
 
+// voiceRelay: the call's relay for friends coming through an introducer
+// (turn.go), or nil.
+var voiceRelay *tunnelTurn
+
 // liveSuffix marks a member's streaming helper in a call.
 const liveSuffix = "~live"
 
@@ -442,7 +446,12 @@ func voiceRoutes(mux *http.ServeMux, store *Store, lk *liveKit) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"token": t, "room": voiceRoom(id)})
+		out := map[string]any{"token": t, "room": voiceRoom(id)}
+		if voiceRelay != nil { // for apps reaching us through an introducer (turn.go)
+			u, p := voiceRelay.creds(strconv.FormatInt(m.ID, 10))
+			out["turn"] = map[string]string{"username": u, "credential": p}
+		}
+		writeJSON(w, http.StatusOK, out)
 	})
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {

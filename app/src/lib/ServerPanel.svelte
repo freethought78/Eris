@@ -277,7 +277,7 @@
             </div>
             {#if st.link?.on}
               <div class="ck">
-                {#if st.link.registered}<span class="ok">✓</span> Registered with the introducer {st.link.via}: friends who can't reach you straight get in through it (chat, files and tables; voice through it comes next), with no router setup.
+                {#if st.link.registered}<span class="ok">✓</span> Registered with the introducer {st.link.via}: friends who can't reach you straight get in through it (chat, files, tables and voice), with no router setup.
                 {:else}<span class="warn">!</span> Not registered with the introducer {st.link.via}{st.link.error ? ` (${st.link.error})` : ''}: trying again every 20 seconds.{/if}
               </div>
             {/if}

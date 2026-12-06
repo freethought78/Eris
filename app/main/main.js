@@ -611,7 +611,7 @@ function linkStart(fp, via) {
           knownHosts.add(name)
           refused.delete(name)
           console.info(`link: ${fp.slice(0, 8)}… through ${via}, server at ${m.server}, here on port ${m.port}`)
-          finish({ ok: true, address: `${name}:${m.port}`, server: m.server })
+          finish({ ok: true, address: `${name}:${m.port}`, server: m.server, turn: m.turn })
         } else if (m.type === 'error') {
           console.info(`link: ${fp.slice(0, 8)}…: ${m.error}`)
           finish({ ok: false, error: m.error })

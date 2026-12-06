@@ -57,6 +57,7 @@ func TestIntroducer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.Write([]byte{streamServer})
 	s.Write([]byte("hello\n"))
 	got, _ := bufio.NewReader(s).ReadString('\n')
 	if !strings.HasSuffix(got, " hello\n") || strings.HasPrefix(got, "127.0.0.1:"+strings.Split(via, ":")[1]) {

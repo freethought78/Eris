@@ -190,6 +190,14 @@ func main() {
 			log.Printf("introducer: can't take friends' connections on UDP %d: %v", tcpPort+3, err)
 		} else {
 			hub.via = via
+			// Their calls go through a relay in this server, over the tunnel (turn.go).
+			if ip := net.ParseIP(outboundIP("")); ip != nil {
+				if t, err := startTunnelTurn(ip); err != nil {
+					log.Printf("introducer: no call relay for friends coming this way: %v", err)
+				} else {
+					lh.turn, voiceRelay = t, t
+				}
+			}
 		}
 	}
 	ctl.link = lh
@@ -332,6 +340,7 @@ func main() {
 		hub.closeAll()
 		lk.stop()
 		rt.close()
+		voiceRelay.close()
 		_ = srv.Shutdown(ctx)
 		_ = plain.Shutdown(ctx)
 		ln.Close()

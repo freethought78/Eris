@@ -28,6 +28,11 @@ export function httpBase(entry) {
 // usual connection to it; routes holds where (server address -> a local
 // name and port). The server's certificate is checked as always.
 const routes = new Map()
+const relays = new Map() // server address -> the local port of the call's relay, through the same link (server/turn.go)
+
+// relayFor: the local port of the call's relay when this server is reached
+// through an introducer (the call goes through the tunnel too), or 0.
+export const relayFor = (entry) => (routes.has(entry.address) && relays.get(entry.address)) || 0
 
 // reach: before a first join, a server that doesn't answer straight is
 // tried through its introducer (a friend adding a server at home).
@@ -39,6 +44,7 @@ async function reach(entry) {
   const r = await platform.linkStart(entry.pin, via)
   if (r?.ok) {
     routes.set(entry.address, r.address)
+    if (r.turn) relays.set(entry.address, r.turn)
     console.info(`server ${entry.address}: not reachable straight; joining through the introducer ${via} (${r.server})`)
   }
 }
@@ -245,6 +251,7 @@ export class Conn {
       return false
     }
     routes.set(address, r.address)
+    if (r.turn) relays.set(address, r.turn)
     this.via = true
     this.#fails = 0
     console.info(`server ${address}: not reachable straight; through the introducer ${via} (${r.server})`)

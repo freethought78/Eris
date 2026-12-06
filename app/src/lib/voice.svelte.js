@@ -18,7 +18,7 @@ import { platform, isBrowser } from './platform.js'
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { PcSound } from './pcsound.js'
 import { netState } from './netstate.svelte.js'
-import { httpBase, wsBase } from './conn.svelte.js'
+import { httpBase, wsBase, relayFor } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
 import { watchers, playingPeer, preview, Peer, AppShare, CamSend } from './peer.svelte.js'
@@ -263,7 +263,15 @@ class Voice {
         }
       })
     try {
-      await room.connect(wsBase(conn.entry), r.json.token, { autoSubscribe: false })
+      // Reached through an introducer: the call goes through the server's
+      // own relay, over the same tunnel (server/turn.go), as its UDP port is
+      // behind a router that turns us away.
+      const relay = relayFor(conn.entry)
+      const rtcConfig = relay && r.json.turn
+        ? { iceServers: [{ urls: `turn:127.0.0.1:${relay}?transport=tcp`, username: r.json.turn.username, credential: r.json.turn.credential }], iceTransportPolicy: 'relay' }
+        : undefined
+      if (rtcConfig) console.info('voice: through the introducer\'s tunnel (the server\'s relay)')
+      await room.connect(wsBase(conn.entry), r.json.token, { autoSubscribe: false, ...(rtcConfig ? { rtcConfig } : {}) })
       for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) this.#policy(pub)
     } catch (err) {
       this.error = `Couldn't connect to the voice: ${err.message || err}`
