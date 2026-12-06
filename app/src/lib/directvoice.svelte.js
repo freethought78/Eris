@@ -130,7 +130,10 @@ export class DirectVoice {
       await pc.setLocalDescription(await pc.createOffer())
       await this.#ice(pc)
       if (this.links.get(id) !== l) return
-      this.#signal(Number(id), { kind: 'dv-offer', sdp: pc.localDescription.sdp })
+      // Each offer has its own number; only the answer carrying it is used
+      // (a message can arrive twice: an app connected twice to a server).
+      l.n = Math.random().toString(36).slice(2)
+      this.#signal(Number(id), { kind: 'dv-offer', sdp: pc.localDescription.sdp, n: l.n })
     } catch (err) {
       this.#fail(id, l, String(err?.message || err))
     }
@@ -146,6 +149,7 @@ export class DirectVoice {
     }
     if (data.kind === 'dv-offer') {
       const old = this.links.get(id)
+      if (old && data.n && old.offerN === data.n) return // the same offer again: answered already
       // (Their offer may come before we've seen them join: accepted if
       // they're in our small call.)
       if (!old && !this.#accepts(id)) return this.#signal(from, { kind: 'dv-no', error: 'not in a direct call with you' })
@@ -155,6 +159,7 @@ export class DirectVoice {
       }
       const pc = this.#pc()
       const l = this.#link(id, pc)
+      l.offerN = data.n || ''
       try {
         await pc.setRemoteDescription({ type: 'offer', sdp: data.sdp })
         const tr = pc.getTransceivers().find((x) => x.receiver.track.kind === 'audio')
@@ -165,7 +170,7 @@ export class DirectVoice {
         await pc.setLocalDescription(await pc.createAnswer())
         await this.#ice(pc)
         if (this.links.get(id) !== l) return
-        this.#signal(from, { kind: 'dv-answer', sdp: pc.localDescription.sdp })
+        this.#signal(from, { kind: 'dv-answer', sdp: pc.localDescription.sdp, n: l.offerN })
       } catch (err) {
         this.#fail(id, l, String(err?.message || err))
       }
@@ -173,7 +178,10 @@ export class DirectVoice {
     }
     if (data.kind === 'dv-answer') {
       const l = this.links.get(id)
-      if (!l?.pc || l.pc.signalingState !== 'have-local-offer') return
+      // Only the answer to this link's own offer, once: a repeated or stale
+      // one is ignored (it used to tear the link down: 0.16.0).
+      if (!l?.pc || l.answered || l.pc.signalingState !== 'have-local-offer' || (data.n && data.n !== l.n)) return
+      l.answered = true
       await l.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch((err) => this.#fail(id, l, String(err?.message || err)))
     }
   }

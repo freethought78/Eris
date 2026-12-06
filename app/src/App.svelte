@@ -436,7 +436,7 @@
     watchCallSounds()
     diag.setInfo(info)
     Conn.appVersion = info.version
-    servers = await platform.loadServers()
+    servers = dedupe(await platform.loadServers())
     for (const s of servers) connect(s)
     selected = servers[0]?.address || null
     // A fresh install: the development server, ready to join with a name.
@@ -447,9 +447,30 @@
     if (info.auto) runAuto(info.auto).catch((e) => console.error('auto test:', e))
   })
 
+  // dedupe: each server once (by its certificate's fingerprint), keeping the
+  // owner's entry, else one at this PC's own address, else the first. Two
+  // entries meant two connections to one server, and every message twice
+  // (0.16.0: direct voice links torn down, a member unable to send).
+  function dedupe(list) {
+    const keep = new Map()
+    const rank = (s) => (s.role === 'owner' ? 2 : 0) + (/^(127\.|localhost|\[::1\])/.test(s.address) ? 1 : 0)
+    for (const s of list) {
+      const k = s.pin || s.address
+      const had = keep.get(k)
+      if (!had || rank(s) > rank(had)) keep.set(k, s)
+    }
+    const out = list.filter((s) => keep.get(s.pin || s.address) === s)
+    if (out.length < list.length) {
+      console.info(`servers: ${list.length - out.length} listed twice, kept once`)
+      platform.saveServers?.($state.snapshot(out))
+    }
+    return out
+  }
+
   async function added(entry) {
     adding = false
-    servers = [...servers.filter((s) => s.address !== entry.address), entry]
+    for (const s of servers.filter((s) => s.address !== entry.address && entry.pin && s.pin === entry.pin)) conns[s.address]?.close()
+    servers = [...servers.filter((s) => s.address !== entry.address && !(entry.pin && s.pin === entry.pin)), entry]
     await saveList()
     conns[entry.address]?.close()
     connect(entry)
