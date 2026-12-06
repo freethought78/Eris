@@ -102,6 +102,7 @@ type Hub struct {
 	doneOnce sync.Once
 
 	address string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
+	via     string // the introducer this server registers with (link.go), or ""
 
 	voice   map[int64]int64     // member id -> the room whose voice they're in
 	voiceAt map[int64]time.Time // when that last changed (callcheck.go leaves changes this new alone)
@@ -213,7 +214,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address}}), nil
+		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via}}), nil
 }
 
 func (h *Hub) add(c *client) {

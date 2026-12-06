@@ -256,12 +256,39 @@
         <b class="bad">This PC's internet goes through a VPN ({st.vpn}): friends outside your home can't reach your server while it's on. Turn the VPN off while you host (or, if your VPN can, leave eris-server out of it: split tunnelling).</b>
       {/if}
       {#if st.router}
-        <span class="muted">Router</span>
-        <b>
-          {#if !st.router.on}not asked (forward the ports by hand)
-          {:else if st.router.ports?.length}{st.router.kind} forwards {st.router.ports.join(' and ')}: friends can join without port forwarding{#if st.router.error}<span class="bad"> · {st.router.error}</span>{/if}
-          {:else}<span class="bad">{st.router.error || 'no answer'}</span><span class="muted"> · forward TCP and UDP ports to this PC by hand, or turn on UPnP in the router</span>{/if}
-        </b>
+        {@const r = st.router}
+        <!-- Can friends get in? One line per step, each with what to do
+             (DESIGN.md 16.23). -->
+        <span class="muted">Friends getting in</span>
+        <div class="checks">
+          {#if !r.on}
+            <div class="ck"><span class="x">–</span> The router isn't asked to open ports (turned off). Forward {(r.need || []).join(', ') || 'the ports'} to this PC by hand.</div>
+          {:else}
+            <div class="ck">
+              {#if r.ports?.length === r.need?.length}<span class="ok">✓</span> {r.kind} opened {r.ports.join(', ')} on your router.
+              {:else if r.ports?.length}<span class="warn">!</span> {r.kind} opened {r.ports.join(', ')}; {r.error}
+              {:else}<span class="x">✗</span> The router didn't open the ports: {r.error || 'no answer'}. Turn on UPnP (sometimes called "UPnP IGD" or "NAT-PMP/PCP") in the router's settings, or forward {(r.need || []).join(', ')} to this PC{r.lan ? ` (${r.lan})` : ''} by hand.{/if}
+            </div>
+            <div class="ck">
+              {#if r.ip}<span class="ok">✓</span> Your internet address is {r.ip}, one friends can reach.
+              {:else if r.behind === 'provider'}<span class="x">✗</span> Your provider shares one internet address among many homes, so no router setting can let friends in over IPv4. {r.ip6 ? 'IPv6 can (below).' : 'Ask your provider for a public IPv4 address (often free or cheap), or host on a rented server.'}
+              {:else if r.behind === 'router'}<span class="x">✗</span> Another router sits in front of yours (often the provider's box). Turn on UPnP on that one too, or set it to bridge mode, or forward the ports on both.
+              {:else}<span class="warn">?</span> The router didn't say your internet address.{/if}
+            </div>
+            {#if st.link?.on}
+              <div class="ck">
+                {#if st.link.registered}<span class="ok">✓</span> Registered with the introducer {st.link.via}: friends who can't reach you straight get in through it (chat, files and tables; voice through it comes next), with no router setup.
+                {:else}<span class="warn">!</span> Not registered with the introducer {st.link.via}{st.link.error ? ` (${st.link.error})` : ''}: trying again every 20 seconds.{/if}
+              </div>
+            {/if}
+            {#if r.ip6}
+              <div class="ck">
+                {#if r.open6?.length === r.need?.length}<span class="ok">✓</span> IPv6: {r.ip6}, and the router's firewall lets the server through. Friends with IPv6 can join even without the ports above.
+                {:else}<span class="warn">!</span> IPv6: {r.ip6}, but {r.error6 || 'the router was not asked'}. Friends with IPv6 get in only if the router's IPv6 firewall allows it (look for "IPv6 firewall" or "inbound IPv6" in its settings).{/if}
+              </div>
+            {/if}
+          {/if}
+        </div>
       {/if}
       {#if local && api.setPublic}
         <span class="muted">Address</span>
@@ -299,7 +326,8 @@
         <b><select value={st.checks.report_room} onchange={(e) => saveCheck({ report_room: Number(e.target.value) })}>
           <option value={0}>nowhere (the log only)</option>
           {#each api.rooms() as r}<option value={r.id}>{r.name}</option>{/each}
-        </select> <span class="muted small">Once a day the server checks its name, disk, voice, updates and backups, and posts there when something goes wrong, and when it's fixed.</span></b>
+        </select> <span class="muted small">Once a day the server checks its name, disk, voice, updates and backups, and posts there when something goes wrong, and when it's fixed.</span>
+          {#if !st.checks.report_room}<span class="bad small">Pick a room (a private one for you and your admins is best): until then problems go only to the server's log, where nobody sees them.</span>{/if}</b>
         {#if st.checks.no_ip}
           <span class="muted">Name confirmed</span>
           <b>{#if st.checks.name_confirmed}{st.checks.name_confirmed} ({daysSince(st.checks.name_confirmed)} days ago){:else}<span class="bad">not marked yet</span>{/if}
@@ -321,6 +349,11 @@
 </section>
 
 <style>
+  .checks { display: grid; gap: 4px; font-weight: normal; }
+  .ck { line-height: 1.4; }
+  .ck .ok { color: var(--good); font-weight: 700; }
+  .ck .x { color: var(--danger, #e66); font-weight: 700; }
+  .ck .warn { color: #e6b450; font-weight: 700; }
   .panel { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px 22px; min-width: 0; overflow-y: auto; }
   header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }

@@ -4,6 +4,8 @@
   // speakers and camera Eris uses, and how much noise is taken out of your
   // microphone (kept on this PC). Echo cancellation is on.
   import { onMount } from 'svelte'
+  // part: 'devices' (Voice & video) or 'sounds' (Settings' Sounds section).
+  let { part = 'devices' } = $props()
   import { voice } from './voice.svelte.js'
   import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn, EVENTS, eventOn, setEventOn, hear, soundVolume, setSoundVolume } from './sounds.js'
 
@@ -83,7 +85,34 @@
 </script>
 
 <div class="devices">
-  <h2>Voice & video</h2>
+  <h2>{part === 'sounds' ? 'Sounds' : 'Voice & video'}</h2>
+  {#if part === 'sounds'}
+      <label>
+        Ringtone (what you hear when someone calls you)
+        <span class="tone">
+          <select value={tone} onchange={(e) => ((tone = e.target.value), setRingtoneChoice(tone))}>
+            {#each Object.entries(RINGTONES) as [k, r] (k)}<option value={k}>{r.name}</option>{/each}
+            <option value="own">My own sound</option>
+          </select>
+          <button type="button" onclick={tryTone}>▶ Try</button>
+          <button type="button" onclick={ownTone}>Choose a sound file...</button>
+        </span>
+        {#if toneNote}<span class="muted small hint">{toneNote}</span>{/if}
+      </label>
+      <div class="group">
+        <span class="title">Sounds</span>
+        <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Play sounds for these (all of them on or off)</label>
+        <label class="choice">Volume <input type="range" min="0" max="100" step="5" value={soundVol} disabled={!sounds} oninput={(e) => ((soundVol = Number(e.target.value)), setSoundVolume(soundVol / 100))} onchange={() => hear('mention')} /> {soundVol}%</label>
+        <div class="events" class:off={!sounds}>
+          {#each EVENTS as [e, label] (e)}
+            <span class="event">
+              <label class="choice"><input type="checkbox" checked={events[e]} disabled={!sounds} onchange={(ev) => ((events[e] = ev.target.checked), setEventOn(e, ev.target.checked))} /> {label}</label>
+              <button class="try" title="Hear it" disabled={!sounds || !events[e]} onclick={() => hear(e)}>▶</button>
+            </span>
+          {/each}
+        </div>
+      </div>
+  {:else}
     {#if !devices}
       <p class="muted">Looking for your devices...</p>
     {:else}
@@ -143,33 +172,9 @@
           {/if}
         {/if}
       </div>
-      <label>
-        Ringtone (what you hear when someone calls you)
-        <span class="tone">
-          <select value={tone} onchange={(e) => ((tone = e.target.value), setRingtoneChoice(tone))}>
-            {#each Object.entries(RINGTONES) as [k, r] (k)}<option value={k}>{r.name}</option>{/each}
-            <option value="own">My own sound</option>
-          </select>
-          <button type="button" onclick={tryTone}>▶ Try</button>
-          <button type="button" onclick={ownTone}>Choose a sound file...</button>
-        </span>
-        {#if toneNote}<span class="muted small hint">{toneNote}</span>{/if}
-      </label>
-      <div class="group">
-        <span class="title">Sounds</span>
-        <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Play sounds for these (all of them on or off)</label>
-        <label class="choice">Volume <input type="range" min="0" max="100" step="5" value={soundVol} disabled={!sounds} oninput={(e) => ((soundVol = Number(e.target.value)), setSoundVolume(soundVol / 100))} onchange={() => hear('mention')} /> {soundVol}%</label>
-        <div class="events" class:off={!sounds}>
-          {#each EVENTS as [e, label] (e)}
-            <span class="event">
-              <label class="choice"><input type="checkbox" checked={events[e]} disabled={!sounds} onchange={(ev) => ((events[e] = ev.target.checked), setEventOn(e, ev.target.checked))} /> {label}</label>
-              <button class="try" title="Hear it" disabled={!sounds || !events[e]} onclick={() => hear(e)}>▶</button>
-            </span>
-          {/each}
-        </div>
-      </div>
       <p class="muted small">Echo cancellation is on. Changes apply straight away, also in a call.</p>
     {/if}
+  {/if}
 </div>
 
 <style>

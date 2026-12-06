@@ -3,7 +3,7 @@
 # A test never waits a fixed time "to be safe" (the owner's rule,
 # 2026-12-06): each wait checks for its own result several times a second
 # and goes on the moment it's there. It gives up only when nothing moves:
-# none of the logs in WATCH has grown for its stall time (STALL, 60 s by
+# none of the logs in WATCH has shown a new kind of line for its stall time (STALL, 60 s by
 # default; a step that is quiet by design, like the server's 2-minute wait
 # before a call's room goes, says how long it may be quiet). Then it says
 # which step stalled, and the test's checks report the rest.
@@ -11,8 +11,9 @@
 WATCH=()     # logs whose growth counts as progress
 STALLED=""   # the steps that stalled, for the final report
 
-# moved: the total size of the WATCH logs (any growth is progress).
-moved() { stat -c %s "${WATCH[@]}" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
+# moved: how many different lines the WATCH logs hold. A new kind of line
+# is progress; the same line again and again (a periodic report) isn't.
+moved() { [ ${#WATCH[@]} -gt 0 ] || { echo 0; return; }; cat "${WATCH[@]}" </dev/null 2>/dev/null | sed 's/[0-9]\+/N/g' | sort -u | wc -l; }
 
 # waitfor "step" [quiet seconds] -- command...: until the command succeeds.
 waitfor() {
@@ -20,9 +21,9 @@ waitfor() {
   shift
   if [ "$1" != "--" ]; then stall=$1; shift; fi
   shift
-  local last=-1 since=$SECONDS size
+  local last=-1 since=$SECONDS size n=0
   until "$@" >/dev/null 2>&1; do
-    size=$(moved)
+    ((n++ % 5 == 0)) && size=$(moved) # (once a second)
     if [ "$size" != "$last" ]; then last=$size; since=$SECONDS; fi
     if ((SECONDS - since >= stall)); then
       echo "== stalled: $what (nothing moved for $stall s)"

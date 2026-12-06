@@ -1,5 +1,5 @@
 <script>
-  // Your VPN (Settings, Voice & video; DESIGN.md 16.19): whether a VPN
+  // Your VPN (Settings, Network; DESIGN.md 16.19): whether a VPN
   // carries Eris's traffic, how to leave Eris outside it (that VPN's own
   // steps, or one click where it allows), and a check that it worked.
   import { platform } from './platform.js'

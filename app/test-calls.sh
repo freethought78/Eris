@@ -18,6 +18,7 @@ P=~/.config/Eris-calls-player/logs/app.log
 WATCH=($T/server.log $H $P)
 cleanup() { stopall "${pids[@]}"; waitport 7398; rm -rf ~/.config/Eris-calls-host ~/.config/Eris-calls-player; }
 trap cleanup EXIT
+rm -rf ~/.config/Eris-calls-host ~/.config/Eris-calls-player # (a stopped run may have left its logs behind)
 waitport 7398
 $R/server/bin/eris-server -addr 127.0.0.1:7398 -media-port 7322 -data $T/data -no-update-check -router no > $T/server.log 2>&1 & pids+=($!)
 serverready $T/server.log

@@ -567,6 +567,68 @@ ipcMain.handle('share-picked', (_e, { n, id, audio }) => {
 })
 
 // HTTP to a server, from here rather than the window (no cross-origin limits).
+// Links to servers through an introducer (DESIGN.md 16.23; server/link.go):
+// eris-server -link offers the server on a local port, under a name of its
+// own (Chromium sends *.localhost to this PC), pinned to the server's
+// fingerprint like any server's address.
+const links = new Map() // fingerprint -> Promise of {ok, address, server} or {ok: false, error}
+function linkStart(fp, via) {
+  if (links.has(fp)) return links.get(fp)
+  const p = new Promise((resolve) => {
+    let exe
+    try {
+      exe = host.serverProgram()
+    } catch (err) {
+      return resolve({ ok: false, error: String(err.message || err) })
+    }
+    const child = spawn(exe, ['-link', fp, '-via', via], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    let buf = ''
+    let done = false
+    const finish = (r) => {
+      if (done) return
+      done = true
+      if (!r.ok) {
+        links.delete(fp)
+        child.kill()
+      }
+      resolve(r)
+    }
+    child.stdout.on('data', (d) => {
+      buf += d
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i)
+        buf = buf.slice(i + 1)
+        let m
+        try {
+          m = JSON.parse(line)
+        } catch {
+          continue
+        }
+        if (m.type === 'ready') {
+          const name = 'l' + fp.slice(0, 16).toLowerCase().replace(/[^a-z0-9]/g, 'x') + '.localhost'
+          pins[name] = fp
+          knownHosts.add(name)
+          refused.delete(name)
+          console.info(`link: ${fp.slice(0, 8)}… through ${via}, server at ${m.server}, here on port ${m.port}`)
+          finish({ ok: true, address: `${name}:${m.port}`, server: m.server })
+        } else if (m.type === 'error') {
+          console.info(`link: ${fp.slice(0, 8)}…: ${m.error}`)
+          finish({ ok: false, error: m.error })
+        } else if (m.type === 'lost') console.info(`link: ${fp.slice(0, 8)}… lost; reconnecting`)
+      }
+    })
+    child.on('exit', () => {
+      links.delete(fp)
+      finish({ ok: false, error: 'the link stopped' })
+    })
+    setTimeout(() => finish({ ok: false, error: 'no answer in 30 s' }), 30000)
+  })
+  links.set(fp, p)
+  return p
+}
+ipcMain.handle('link-start', (_e, { fp, via }) => linkStart(String(fp), String(via)))
+
 ipcMain.handle('api', async (_e, { method, url, token, body }) => {
   try {
     const res = await net.fetch(url, {

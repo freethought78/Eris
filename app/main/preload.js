@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('eris', {
     return () => ipcRenderer.removeListener('net-change', h)
   },
   vpnStatus: () => ipcRenderer.invoke('vpn-status'),
+  linkStart: (fp, via) => ipcRenderer.invoke('link-start', { fp, via }),
   vpnBypass: (on) => ipcRenderer.invoke('vpn-bypass', on),
   pcSound: (on) => ipcRenderer.invoke('pc-sound', on),
   onPcSound: (fn, end) => {

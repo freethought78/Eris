@@ -32,7 +32,7 @@ func TestStunServe(t *testing.T) {
 	l, _ := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	port := l.LocalAddr().(*net.UDPAddr).Port
 	l.Close()
-	stunServe(port)
+	stunServe(port, nil)
 	c, err := net.DialUDP("udp", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
 	if err != nil {
 		t.Fatal(err)

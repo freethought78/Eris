@@ -724,9 +724,17 @@
       // cameras are flowing both ways, this side acts as if its VPN had been
       // switched; both sides must reconnect by themselves.
       if (a.netChange) {
+        // Both ways first: we receive theirs, and they say they receive ours.
         await until(() => voice.cams.size > 0 && [...voice.cams.values()].every((p) => p.state === 'on'))
+        await until(() => c.chat[r.id]?.messages.some((m) => m.text === 'receiving your camera'))
         voice.netChanged()
         console.info('auto test: network change simulated')
+      }
+      // The other side's network-change step waits for our word that its
+      // camera reaches us.
+      // (In the background: in some tests no camera ever comes.)
+      if (a.camOn && !a.netChange && !a.privateMode) {
+        until(() => voice.cams.size > 0 && [...voice.cams.values()].every((p) => p.state === 'on')).then(() => c.sendMessage(r.id, 'receiving your camera', []))
       }
       // PC sound (Dev Notes #220): the host mixes its PC's sound into its
       // microphone.

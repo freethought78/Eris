@@ -19,7 +19,35 @@ function linkPreview(url) {
 // same-origin gateway, with the fingerprint bound to this server entry.
 export function httpBase(entry) {
   if (isBrowser) return browserBase(entry)
-  return 'https://' + entry.address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
+  return 'https://' + (routes.get(entry.address) || entry.address).replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
+}
+
+// Reaching a server through an introducer (DESIGN.md 16.23): when it
+// can't be reached straight, the app asks the introducer the server
+// registers with, and a link on this PC (eris-server -link) carries the
+// usual connection to it; routes holds where (server address -> a local
+// name and port). The server's certificate is checked as always.
+const routes = new Map()
+
+// reach: before a first join, a server that doesn't answer straight is
+// tried through its introducer (a friend adding a server at home).
+async function reach(entry) {
+  if (isBrowser || routes.has(entry.address) || !entry.pin || !platform.linkStart) return
+  const info = await platform.api({ method: 'GET', url: httpBase(entry) + '/api/info' })
+  if (info.status !== 0) return
+  const via = viaOf(entry.address) || VIA_DEFAULT
+  const r = await platform.linkStart(entry.pin, via)
+  if (r?.ok) {
+    routes.set(entry.address, r.address)
+    console.info(`server ${entry.address}: not reachable straight; joining through the introducer ${via} (${r.server})`)
+  }
+}
+const VIA_DEFAULT = 'ft.zapto.org:7303' // Eris's own (server/link.go)
+const viaOf = (address) => localStorage.getItem('eris-via:' + address) || ''
+function setVia(address, via) {
+  try {
+    localStorage.setItem('eris-via:' + address, via)
+  } catch {}
 }
 
 // parseLink splits a join link (eris://host:port#fingerprint, or just
@@ -42,8 +70,17 @@ export function parseLink(text) {
     pin = t.slice(hash + 1).trim()
     t = t.slice(0, hash)
   }
+  // ?via=host:port: the introducer to ask when the server can't be reached
+  // straight (DESIGN.md 16.23); kept on this PC for the server's address.
+  const q = t.indexOf('?')
+  let via = ''
+  if (q >= 0) {
+    via = new URLSearchParams(t.slice(q + 1)).get('via') || ''
+    t = t.slice(0, q)
+  }
   t = t.replace(/\/+$/, '')
   if (t && !/:\d+$/.test(t)) t += ':7300'
+  if (via && t) setVia(t, via)
   return room ? { address: t, pin, room, msg } : { address: t, pin }
 }
 
@@ -114,10 +151,16 @@ export class Conn {
 
   async connect() {
     clearTimeout(this.#retry)
+    this.via = routes.has(this.entry.address)
     this.status = 'connecting'
     const info = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/info' })
     if (this.#closed) return
     if (info.status === 200) this.identityNote = ''
+    if (info.status === 200) this.#fails = 0
+    else if (info.status === 0 && !isBrowser) {
+      this.#fails++
+      if (await this.#viaIntroducer()) return this.connect()
+    }
     if (info.status !== 200) {
       this.status = 'offline'
       this.error = this.identityNote || (info.status === 0 || isBrowser
@@ -177,6 +220,35 @@ export class Conn {
       this.status = 'offline'
       this.#later()
     }
+  }
+
+  // #viaIntroducer: after two tries that got no answer, reach the server
+  // through its introducer instead (and after three more on that road, try
+  // straight again). True when there's a new road to try now.
+  #fails = 0
+  via = $state(false) // connected through an introducer
+  async #viaIntroducer() {
+    const address = this.entry.address
+    if (routes.has(address)) {
+      if (this.#fails < 3) return false
+      routes.delete(address)
+      this.via = false
+      this.#fails = 0
+      console.info(`server ${address}: the introducer's road stopped answering; trying straight again`)
+      return true
+    }
+    if (this.#fails < 2 || !this.entry.pin || !platform.linkStart) return false
+    const via = viaOf(address) || VIA_DEFAULT
+    const r = await platform.linkStart(this.entry.pin, via)
+    if (!r?.ok) {
+      console.info(`server ${address}: not reachable straight, nor through the introducer ${via} (${r?.error || 'no answer'})`)
+      return false
+    }
+    routes.set(address, r.address)
+    this.via = true
+    this.#fails = 0
+    console.info(`server ${address}: not reachable straight; through the introducer ${via} (${r.server})`)
+    return true
   }
 
   #later() {
@@ -653,6 +725,7 @@ export class Conn {
         this.error = ''
         this.serverVersion = m.server?.version || this.serverVersion
         this.homeAddress = m.server?.address || ''
+        if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
         this.serverName = m.server?.name || ''
         this.members = m.members
@@ -827,6 +900,7 @@ export class Conn {
 
 // join asks a server for a member token.
 export async function join(entry, name, password, ownerCode) {
+  await reach(entry)
   const r = await platform.api({
     method: 'POST',
     url: httpBase(entry) + '/api/join',

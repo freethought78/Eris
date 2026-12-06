@@ -84,7 +84,7 @@ type lkPlayer struct {
 	since   time.Time
 	// How long each input took here, from its message arriving to the
 	// virtual controller having it (microseconds), the last 512.
-	took [512]int32
+	took  [512]int32
 	nTook int
 	maxUs int32
 }
@@ -103,27 +103,33 @@ func (pl *lkPlayer) inputTimes() (med, p95, max float64) {
 }
 
 type lkPub struct {
-	ops     sync.Mutex // one join or leave at a time
-	sound   *lkSound   // the game's sound, published by us (Windows)
-	mu      sync.Mutex
-	room    *lksdk.Room
-	track   *lksdk.LocalTrack
-	cancel  context.CancelFunc
-	enc     *avenc.Encoder
-	kbps    int
-	maxKbps int
-	rung    lkRung
-	rungs   []lkRung
-	fps     int
-	lastCut time.Time
-	lastUp  time.Time
-	calm    time.Time // since when no watcher has had trouble
-	reports map[string]lkStats
-	players map[string]*lkPlayer // member id -> their controller
-	changes []string
-	started time.Time
-	frames  int64
-	bytes   int64
+	// A shared window that stops drawing (Windows can't capture some
+	// minimised windows and fullscreen games on their own): the sharer is
+	// told, and offered the whole screen (the app; never switched by
+	// itself, which could show more than they meant to share).
+	lastFrameAt time.Time
+	stalled     bool
+	ops         sync.Mutex // one join or leave at a time
+	sound       *lkSound   // the game's sound, published by us (Windows)
+	mu          sync.Mutex
+	room        *lksdk.Room
+	track       *lksdk.LocalTrack
+	cancel      context.CancelFunc
+	enc         *avenc.Encoder
+	kbps        int
+	maxKbps     int
+	rung        lkRung
+	rungs       []lkRung
+	fps         int
+	lastCut     time.Time
+	lastUp      time.Time
+	calm        time.Time // since when no watcher has had trouble
+	reports     map[string]lkStats
+	players     map[string]*lkPlayer // member id -> their controller
+	changes     []string
+	started     time.Time
+	frames      int64
+	bytes       int64
 
 	// Steady jitter isn't congestion: each watcher's usual smoothing wait,
 	// so only a wait that grows counts as trouble (a tester whose connection
@@ -162,7 +168,7 @@ type lkPub struct {
 	upfront                  map[string]any
 	planIn                   upInputs // what the settings were worked out from, for re-planning (DESIGN.md 16.2)
 	planLine                 float64  // the tested line, kbps (0: no test)
-	encR                     lkRung // what the running encoder makes
+	encR                     lkRung   // what the running encoder makes
 	encF                     int
 }
 
@@ -665,6 +671,9 @@ func (p *lkPub) stream(ctx context.Context) {
 		}
 		if err != nil {
 			log.Printf("call: %v", err)
+			if avenc.Window != 0 {
+				emit(stdioMsg{Type: "window-failed", Error: err.Error()})
+			}
 			emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
 			return
 		}
@@ -692,6 +701,9 @@ func (p *lkPub) stream(ctx context.Context) {
 		p.mu.Lock()
 		p.enc = enc
 		p.encR, p.encF = r, fps
+		if p.lastFrameAt.IsZero() {
+			p.lastFrameAt = time.Now()
+		}
 		if enc.Name != p.encName {
 			p.encName = enc.Name
 			where := "the graphics card"
@@ -737,6 +749,7 @@ func (p *lkPub) stream(ctx context.Context) {
 			}
 			p.mu.Lock()
 			p.frames++
+			p.lastFrameAt = time.Now()
 			p.bytes += int64(len(au))
 			if p.encMs == 0 {
 				p.encMs = ms
@@ -774,6 +787,18 @@ func (p *lkPub) control(ctx context.Context) {
 		}
 		if first := p.fpsWin[0]; now.Sub(first.at) >= 2*time.Second {
 			p.encFPS = float64(p.frames-first.frames) / now.Sub(first.at).Seconds()
+		}
+		if avenc.Window != 0 && !p.lastFrameAt.IsZero() && len(p.reports) > 0 {
+			quiet := now.Sub(p.lastFrameAt)
+			if quiet > windowStall && !p.stalled {
+				p.stalled = true
+				p.note("the shared window hasn't drawn for %.0f s", quiet.Seconds())
+				emit(stdioMsg{Type: "window-stalled"})
+			} else if quiet < 2*time.Second && p.stalled {
+				p.stalled = false
+				p.note("the shared window draws again")
+				emit(stdioMsg{Type: "window-drawing"})
+			}
 		}
 		made := float64(p.fps)
 		if p.encFPS > 0 {
@@ -906,6 +931,11 @@ func (p *lkPub) control(ctx context.Context) {
 		p.mu.Unlock()
 	}
 }
+
+// windowStall: how long a watched window may show nothing new before the
+// sharer is asked about it (a still window, a page being read, is fine for
+// a while).
+const windowStall = 20 * time.Second
 
 // windowResized checks whether the shared window changed size (its capture
 // then fails at the old one) and starts again at the new one.

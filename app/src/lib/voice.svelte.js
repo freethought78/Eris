@@ -274,6 +274,9 @@ class Voice {
     this.#ctx?.resume().catch(() => {})
     this.state = 'connected'
     conn.send({ type: 'voice', room_id: roomId })
+    // A camera turned on while the call was still connecting was announced
+    // before the server knew we were in the call (it ignores those): again.
+    if (this.camera) conn.send({ type: 'camera', on: true, room_id: roomId })
     console.info(`voice: joined room ${roomId} on ${conn.entry.address}`)
     try {
       await room.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
@@ -403,7 +406,7 @@ class Voice {
   // #vpnHint: when our VPN carries Eris's traffic, it's the likely reason a
   // direct connection fails (DESIGN.md 16.19).
   #vpnHint() {
-    return netState.verdict === 'through' ? ` Your VPN (${netState.vpn?.name || 'VPN'}) carries Eris's traffic: Settings, Voice & video, Your VPN shows how to leave Eris outside it.` : ''
+    return netState.verdict === 'through' ? ` Your VPN (${netState.vpn?.name || 'VPN'}) carries Eris's traffic: Settings, Network shows how to leave Eris outside it.` : ''
   }
 
   // camNote: why someone's camera isn't showing for us, if it should be.
@@ -524,6 +527,15 @@ class Voice {
 
   shareWindow(windowId, sound) {
     return this.#helperShareStart('window', { windowId, noSound: !sound })
+  }
+
+  // windowToScreen: a shared window Windows can't capture (or that stopped
+  // drawing) becomes a share of the whole (main) screen, at the sharer's
+  // word (helper livekit.go: never by itself).
+  async windowToScreen() {
+    if (this.#kind !== 'window') return
+    await this.#stopGame()
+    await this.shareScreen(undefined)
   }
 
   async #helperShareStart(kind, opts) {

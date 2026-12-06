@@ -30,6 +30,8 @@
 
   let sections = $derived([
     ['voice', 'Voice & video'],
+    ['sounds', 'Sounds'],
+    ...(!isBrowser ? [['network', 'Network']] : []),
     ...(!isBrowser ? [['stream', 'Your stream']] : []),
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner && !isBrowser ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
@@ -64,7 +66,10 @@
           Make no direct connections from this PC, so nobody in a call learns your internet address.</label>
         <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). With this on you chat, talk and listen as usual, but you don't send or see cameras, share, watch or play. Kept on this PC.</p>
       </div>
-      {#if !isBrowser}<VpnPanel />{/if}
+    {:else if current === 'sounds'}
+      <DeviceSettings part="sounds" />
+    {:else if current === 'network'}
+      <VpnPanel />
     {:else if current === 'bans' && conn}
       <BansPanel {conn} />
     {:else if current === 'look'}

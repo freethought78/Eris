@@ -242,4 +242,7 @@ async function log() {
   return r.status === 200 && Array.isArray(r.json) ? r.json : []
 }
 
-module.exports = { status, start, action, log, settings, setPublic }
+// serverProgram: this app's own eris-server (it also makes links: main.js linkStart).
+const serverProgram = () => carriedServer()
+
+module.exports = { status, start, action, log, settings, setPublic, serverProgram }

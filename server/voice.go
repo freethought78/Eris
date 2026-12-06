@@ -213,8 +213,15 @@ room:
 // (0.10.0, and very likely 0.7.0) while nothing in the code had changed.
 func onlyLines(nodeIP string, stunPort int) string {
 	var b strings.Builder
+	var inc []string
 	if ip := outboundIP(nodeIP); ip != "" {
-		fmt.Fprintf(&b, "\n  ips:\n    includes: [\"%s/32\"]", ip)
+		inc = append(inc, fmt.Sprintf("%q", ip+"/32"))
+	}
+	if ip6 := stableIPv6(); ip6 != "" && len(inc) > 0 {
+		inc = append(inc, fmt.Sprintf("%q", ip6+"/128")) // friends with IPv6 (ipv6.go)
+	}
+	if len(inc) > 0 {
+		fmt.Fprintf(&b, "\n  ips:\n    includes: [%s]", strings.Join(inc, ", "))
 	}
 	if nodeIP != "" && stunPort > 0 {
 		fmt.Fprintf(&b, "\n  stun_servers: [\"%s\"]", net.JoinHostPort(nodeIP, strconv.Itoa(stunPort)))

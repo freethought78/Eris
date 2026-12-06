@@ -434,7 +434,7 @@ export function ring(choice = ringtoneChoice()) {
 }
 
 // --- Sounds for events (Dev Notes #123, #125) ---
-// Each can be switched off on its own (Settings, Voice & video), and the
+// Each can be switched off on its own (Settings, Sounds), and the
 // master switch (soundsOn) silences them all. Kept on this PC.
 export const EVENTS = [
   ['dm', 'A private message to you'],

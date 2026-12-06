@@ -1487,6 +1487,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
 | 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
+| 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer step A (chat, files, tables): built on next; step B (voice through it) next; Eris's introducer not yet running on the owner's server |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -2214,6 +2215,76 @@ are unchanged.
   the last 10 s is left alone: an app goes in a moment before it says so.
 - **Electron 45 and livekit-client 2.26**, right after a release as planned.
 - **Ringtones** on the new instrument (16.21), with a new one, "Eris".
+
+### 16.23 Hosting at home without touching the router (2026-12-06)
+
+The owner's aim: anyone can host a private server at home, with no router skills and
+nothing to pay. What stops a home server today, and what Eris does about each:
+
+1. **The router won't open ports by itself.** The server already asks by UPnP and
+   NAT-PMP; now also by **PCP** (newer routers, and some providers' shared-address
+   equipment). Server: nat.go, pcp.go.
+2. **The provider shares one IPv4 address among many homes** (carrier-grade NAT:
+   Starlink, T-Mobile Home Internet, many mobile and some fibre providers). No router
+   setting helps. Eris now recognises those addresses (100.64.0.0/10: they used to go
+   into the join link as if public) and says so plainly.
+3. **IPv6.** Most such providers give every home real IPv6 addresses, which need no
+   port forwarding: the server finds this PC's lasting IPv6 address, asks the router's
+   IPv6 firewall (UPnP IGDv2 pinholes) to let its ports through, and the join link names
+   it when no IPv4 address can work. Voice offers it too. Works for friends with IPv6
+   (about half of home connections). ipv6.go. *Untested on a real IPv6 network yet: this
+   PC has none.*
+4. **The Host panel says what's going on** (the Server view's "Friends getting in"):
+   router asked, ports opened, the kind of internet address, IPv6, each with ✓/!/✗ and
+   one sentence on what to do.
+5. **The introducer: no router needed at all.** The general answer, the way Tailscale,
+   Parsec and Steam do it, and the way Eris's own shares and cameras already connect:
+   - A home server keeps a small conversation going with an **introducer** (a public
+     machine: Eris's own runs on the owner's VPS; anyone can run one: `eris-server
+     -introducer`, which shares the server's STUN port, UDP 7300: no new port). Outgoing
+     traffic needs no router setup.
+   - A friend's app that can't reach the server directly asks the introducer for it. The
+     introducer tells each side the other's outside address, and both send at once
+     ("hole punching"): most home routers then let the conversation through.
+   - From then on everything goes **straight between the friend and the server**, over
+     QUIC (encrypted UDP). The introducer carries only the introduction (a few hundred
+     bytes): no relay, no cost to speak of, in keeping with "the server never relays".
+   - The app's usual connection runs inside, untouched: the server's certificate is
+     still checked against the join link's fingerprint, end to end, so the introducer
+     can't listen in or pretend to be the server. A server registers with a signature
+     from its certificate's key, so nobody else can register under its fingerprint.
+   - Tunnelled connections reach the server labelled with the friend's real address
+     (never as local ones, which the server trusts more), so bans and local-only
+     controls keep working.
+   - The introducer learns which addresses connect to which server (not what they say).
+     A host can turn it off, or name their own.
+   - Where both sides' routers are strict (some mobile and shared-address setups), hole
+     punching fails: IPv6 or forwarding by hand remain.
+   - **Steps:** (A) the introducer, registration, hole punching and the tunnel for the
+     server connection (chat, files, tables); (B) voice and cameras' signalling through
+     it, and the call's media through LiveKit's own relay *on the host* over the tunnel
+     (still nothing on any third machine); (C) the join link carries the introducer, and
+     the Host panel shows "friends can reach you through the introducer".
+   - Tested with Docker (app/test-introducer.sh): a server and a friend each behind their
+     own simulated home router, and an introducer on the "internet" between them; and
+     with the real app on one PC (app/test-link.sh, in the release check). Found on the
+     way: a router that accepts stray packets to itself keeps a record that blocks the
+     punched road (real home routers drop them; the test's routers do too), and a friend
+     that fails tries again from a new port.
+   - **Its cost on the owner's VPS** (the owner's rule: the VPS is the business, kept as
+     slim as possible). A home server sends a 2-byte heartbeat every 20 s (to keep its
+     router's way open) and a full signed registration every 15 minutes; per server
+     about 2.6 bytes a second and ~250 bytes of memory: at 100,000 home servers about
+     2 Mbit/s, ~0.7 TB a month and ~25 MB, and a signature check every ~9 ms. An
+     introduction is ~300 bytes, once per friend connecting. Nothing else, ever.
+   - **Why not just STUN:** STUN tells a PC its own outside address, but it can't tell a
+     server at home that a friend is coming, or from where, so the server's router
+     would still turn the friend away. The introducer is STUN plus that one message,
+     and it runs on the STUN port.
+   - **Running Eris's own:** the owner's server needs `-introducer` (its STUN port, UDP
+     7300, is already open; the owner's go-ahead: it's the live server). Home servers
+     register with it (`-via auto`; `-via off` turns it off, `-via host:port` names
+     another), and their join links carry it (`?via=`).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

@@ -146,11 +146,11 @@ link, and you join as a new member.
   either of you writes in it again.
 - **Whisper:** from someone's menu, **Whisper...**: a private message that makes a soft sound
   for them. Private messages to you sound like that, and mentions chime (unless you're
-  looking at them; Settings, Voice & video turns sounds off).
+  looking at them; Settings, Sounds turns sounds off).
 - **Calls:** from someone's menu or card, **Call**: a private room for the two of you opens
   (it disappears a minute after you've both left its call) and they hear their ringtone,
   with **Accept** or **Decline** (joining the room's call by hand answers it too). Add more people from the room's ⚙. Your ringtone (what you hear when called)
-  is in Settings, Voice & video: try the built-in ones, or choose a sound file of your own.
+  is in Settings, Sounds: try the built-in ones, or choose a sound file of your own.
 - **Emoji:** 😀 beside **Send** opens them all, with search. The ★ tab is the server's own
   emoji: anyone can add a picture (any size, moving GIFs too) and use it as `:name:` in
   messages and as a reaction. Right-click yours to remove it (the owner and admins can
@@ -243,7 +243,7 @@ link, and you join as a new member.
   switched on or off, Wi-Fi to a cable) it reconnects cameras and shares at once, on both
   sides, with no restart. A VPN that lets nothing in can still stop your own camera and
   share reaching others: see **Your VPN** below.
-- **Your VPN** (Settings, Voice & video): Eris tells whether a VPN carries its traffic, and
+- **Your VPN** (Settings, Network): Eris tells whether a VPN carries its traffic, and
   which one, and shows how to leave Eris outside it (split tunnelling) while your other
   apps stay inside: that VPN's own steps (NordVPN, ExpressVPN, Proton VPN, Surfshark,
   Private Internet Access, Windscribe, IPVanish, Norton, Hotspot Shield, TunnelBear), or
@@ -338,11 +338,14 @@ link, and you join as a new member.
   size apart from Eris.
 
 - **Voice & video:** your microphone, speakers and camera, how your voice is sent, noise
-  reduction, your ringtone (five built in, Eris's own among them, or a sound file of yours), and **Sounds**: a sound for each kind of event (messages and
-  mentions for you, people joining or leaving your call, someone sharing or going live,
-  someone starting or stopping watching your stream, someone asking to play, being let in
-  to play, muting, and the server connection dropping or coming back), each with its own
-  switch and a ▶ to hear it, one switch for all of them, and their volume.
+  reduction, and private mode.
+- **Sounds:** your ringtone (five built in, Eris's own among them, or a sound file of
+  yours), and a sound for each kind of event (messages and mentions for you, people
+  joining or leaving your call, someone sharing or going live, someone starting or
+  stopping watching your stream, someone asking to play, being let in to play, muting,
+  and the server connection dropping or coming back), each with its own switch and a ▶
+  to hear it, one switch for all of them, and their volume.
+- **Network:** whether a VPN carries Eris's traffic, and how to leave Eris outside it.
 - **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Your stream:** the picture your whole-screen share or Go Live sends: **resolution**,
@@ -378,15 +381,25 @@ The server comes with the app, on Linux and Windows.
 2. Copy the **join link** there and give it to your friends. The first time, press
    **Join it** yourself: the **owner code** is filled in, and whoever joins with it first
    becomes the owner.
-3. Your friends need to reach your PC. The server asks your router to let them in (UPnP or
-   NAT-PMP, which most home routers have on), and puts your internet address in the join
-   link; the *Router* line on its page says whether that worked. If it didn't (UPnP is off
-   in the router, or your provider shares one internet address among many homes), forward
-   **TCP 7300** and, for voice, cameras and screen sharing, **UDP 7301** (and **UDP 7300**,
-   which helps Play Together connect players straight to their host) on your router to
-   your PC, or put it in your
-   router's DMZ. On Windows, the first time, Windows asks whether to let the server (and
-   LiveKit, for voice) use the network: allow it, for private and public networks.
+3. Your friends need to reach your PC. Eris tries, by itself, every way there is, and the
+   **Friends getting in** list on the server's page shows each with ✓ or ✗ and what to do:
+   - **Your router:** the server asks it to let friends in (UPnP, PCP or NAT-PMP, which
+     most home routers have on), and puts your internet address in the join link.
+   - **IPv6:** if your provider gives you IPv6 (most that share one IPv4 address among
+     many homes do), the server asks the router's IPv6 firewall to let friends in, and
+     friends who have IPv6 too get in with no port forwarding at all.
+   - **The introducer:** the server keeps in touch with Eris's introducer, so friends who
+     can't reach it straight are introduced and then connect **straight to your PC**,
+     whatever the routers on either side (most home routers allow it). The introducer
+     only introduces: it never carries your chat, and the server's certificate is checked
+     end to end. For now this carries chat, files and tables; voice through it comes
+     next.
+   - **By hand,** if none of those work: forward **TCP 7300** and, for voice, cameras and
+     screen sharing, **UDP 7301** (and **UDP 7300**, which helps Play Together connect
+     players straight to their host) on your router to your PC, or put it in your
+     router's DMZ.
+   On Windows, the first time, Windows asks whether to let the server (and LiveKit, for
+   voice) use the network: allow it, for private and public networks.
    **Address** on the same page sets what the join link points to: leave it empty for your
    internet address, or give a dynamic DNS name (like `myname.ddns.net`) that keeps working
    when your address changes.

@@ -24,6 +24,7 @@ P=~/.config/Eris-keys-b/logs/app.log
 WATCH=($T/server.log $H $P)
 cleanup() { stopall "${pids[@]}"; waitport 7396; rm -rf ~/.config/Eris-keys-a ~/.config/Eris-keys-b; }
 trap cleanup EXIT
+rm -rf ~/.config/Eris-keys-a ~/.config/Eris-keys-b # (a stopped run may have left its logs behind)
 waitport 7396
 $R/server/bin/eris-server -addr 127.0.0.1:7396 -media-port 7324 -data $T/data -no-update-check -router no > $T/server.log 2>&1 & pids+=($!)
 serverready $T/server.log

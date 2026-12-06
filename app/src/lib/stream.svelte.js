@@ -542,6 +542,16 @@ class Stream {
       return
     }
     if (msg.type === 'p2p-on') return
+    // A shared window that stopped drawing, or that Windows can't capture
+    // on its own (helper livekit.go): offer the whole screen instead.
+    if (msg.type === 'window-stalled' || msg.type === 'window-failed') {
+      const why = msg.type === 'window-failed'
+        ? `Windows couldn't capture that window on its own (${msg.error}). Some games and protected windows can only be shared as part of the whole screen.`
+        : "Your shared window hasn't changed for 20 seconds while people watch. If it should be moving, Windows may not be able to capture it on its own (a minimised window, or a game in fullscreen)."
+      notes.post(why, { key: 'window-stalled', actions: [{ label: 'Share the whole screen instead', primary: true, run: () => voice.windowToScreen() }, { label: 'Keep the window', run: () => {} }] })
+      if (msg.type === 'window-stalled') return
+    }
+    if (msg.type === 'window-drawing') return notes.over('window-stalled', 'it draws again')
     // Someone started or stopped watching our picture in the call.
     if (msg.type === 'watcher') play(msg.on ? 'watch' : 'unwatch')
     if (this.sharingScreen) {

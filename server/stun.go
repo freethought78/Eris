@@ -15,8 +15,10 @@ import (
 
 const stunCookie = 0x2112A442
 
-// stunServe answers on UDP port until the server stops.
-func stunServe(port int) {
+// stunServe answers on UDP port until the server stops. With intro, the
+// same port also introduces friends to servers at home (link.go): its
+// packets never look like STUN's.
+func stunServe(port int, intro *introducer) {
 	c, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
 	if err != nil {
 		log.Printf("stun: UDP %d: %v (the direct road for Play Together needs forwarded ports instead)", port, err)
@@ -31,6 +33,8 @@ func stunServe(port int) {
 			}
 			if resp := stunAnswer(buf[:n], from); resp != nil {
 				_, _ = c.WriteToUDP(resp, from)
+			} else if intro != nil {
+				intro.packet(c, buf[:n], from)
 			}
 		}
 	}()
