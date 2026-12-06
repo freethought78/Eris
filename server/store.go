@@ -46,6 +46,15 @@ type Settings struct {
 	ReportRoom    int64  `json:"report_room,omitempty"`
 	ReportMember  int64  `json:"report_member,omitempty"`
 	NameConfirmed string `json:"name_confirmed,omitempty"` // YYYY-MM-DD
+
+	// New members only with an invite (invites.go).
+	InviteOnly bool `json:"invite_only,omitempty"`
+
+	// Voice through LiveKit (DESIGN.md 16.25): off (the default), every
+	// call's voices go straight between the members' PCs and LiveKit isn't
+	// even started; on, the old way: through this server's LiveKit (a
+	// switch back, from the server's next start).
+	VoiceLiveKit bool `json:"voice_livekit,omitempty"`
 }
 
 func orDefault(p *int, d int) int {
@@ -137,6 +146,7 @@ type TestResult struct {
 type Store struct {
 	dir string
 	db  *sql.DB
+	use usageCounter // what this server uses, counted until written down (usage.go)
 
 	mu       sync.Mutex
 	settings Settings
@@ -253,6 +263,12 @@ var (
 // Join adds a member and returns their token (shown once; only its hash is
 // kept). The owner code, while unused, makes them the owner.
 func (s *Store) Join(name, password, ownerCode string) (Member, string, error) {
+	return s.JoinWith(name, password, ownerCode, "")
+}
+
+// JoinWith: joining with an invite (invites.go), needed when the server
+// takes new members by invite only (the owner code always works).
+func (s *Store) JoinWith(name, password, ownerCode, invite string) (Member, string, error) {
 	if l := len([]rune(name)); l < 1 || l > 32 {
 		return Member{}, "", errName
 	}
@@ -264,6 +280,9 @@ func (s *Store) Join(name, password, ownerCode string) (Member, string, error) {
 	role := "member"
 	if s.settings.OwnerCode != "" && ownerCode == s.settings.OwnerCode {
 		role = "owner"
+	}
+	if role != "owner" && s.settings.InviteOnly && !s.useInvite(invite) {
+		return Member{}, "", errInvite
 	}
 	token := randomToken(24)
 	m := Member{Name: name, Role: role, Joined: time.Now().Unix(), Status: "online"}

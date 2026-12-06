@@ -146,7 +146,7 @@
           // server knows of but whose sound never connected isn't in it.
           ...voice.people.filter((p) => p.local || conn.voice[Number(p.id)] === room.id).map((p) => {
             const cam = voice.tiles.find((t) => t.id === p.id)
-            return { key: 'p:' + p.id, kind: 'person', id: p.id, name: p.name, local: p.local, speaking: p.speaking, muted: p.muted, label: p.local ? `${p.name} (You)` : p.name, track: cam?.track || null, mirror: !!cam?.local, camNote: p.local ? '' : voice.camNote(p.id) }
+            return { key: 'p:' + p.id, kind: 'person', id: p.id, name: p.name, local: p.local, speaking: p.speaking, muted: p.muted, label: p.local ? `${p.name} (You)` : p.name, track: cam?.track || null, mirror: !!cam?.local, camNote: p.local ? '' : voice.camNote(p.id), voiceNote: p.voiceNote || '' }
           }),
         ]
       : [],
@@ -939,7 +939,7 @@
 
 {#snippet tileBar(t)}
   <div class="stagebar" role="presentation" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-    <span class="tlabel">{t.label}</span>
+    {#if t.kind !== 'person'}<span class="tlabel">{t.label}</span>{/if}
     <span class="grow"></span>
     {#if t.kind === 'share' && !t.local && t.watching}
       <button title="The stream's sound: volume and evening-out" class:on={soundOpen === t.id} onclick={() => (soundOpen = soundOpen === t.id ? '' : t.id)}>🔊 {Math.round(voice.streamVolume(t.id) * 100)}%</button>
@@ -995,7 +995,11 @@
             {#if info?.key === t.key}{@render infoBox()}{/if}
             {#if t.kind === 'person'}
               <span class="tname">{#if t.muted}<MicOff size={12} />{/if}{t.label}</span>
-              {#if t.camNote}<span class="tinfo" title={t.camNote}>Camera can't reach you directly</span>{/if}
+              <!-- A camera has the shares' buttons: pop out, fullscreen (Dev Notes #249). -->
+              {#if t.track}{@render tileBar(t)}{/if}
+            {/if}
+            {#if t.kind === 'person'}
+              {#if t.voiceNote}<span class="tinfo bad" title={t.voiceNote}>Can't hear each other</span>{:else if t.camNote}<span class="tinfo" title={t.camNote}>Camera can't reach you directly</span>{/if}
             {:else}
               {@render tileBar(t)}
               {#if t.local && (stream.encoder || stream.settled)}
@@ -1295,6 +1299,7 @@
   .mtile:hover .stagebar, .mtile:focus-within .stagebar, .mtile.solo .stagebar { opacity: 1; }
   .tlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .stagebar button { padding: 3px 8px; font-size: 12px; display: inline-grid; place-items: center; background: rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.15); color: #fff; }
+  .tinfo.bad { color: #ffb0b0; }
   .tinfo { position: absolute; left: 6px; top: 6px; background: rgba(0, 0, 0, 0.6); color: #ddd; padding: 1px 6px; border-radius: 4px; font-size: 11px; pointer-events: none; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .noprev.offer { cursor: pointer; background: var(--surface); }
   .noprev.offer span { font-size: 13px; text-align: center; padding: 0 8px; }

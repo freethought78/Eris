@@ -48,7 +48,7 @@ waitfor "the message to arrive" -- eval '[ "$(posted)" = 1 ]'
 posted=$(posted)
 echo "== its message arrived: ${posted:-0} of 1"
 waitfor "both to hear each other" -- eval 'grep -q "auto test: hearing Direct" $A && grep -q "auto test: hearing Linked" $B'
-relayed=$(grep -c "voice: through the introducer's tunnel" $A 2>/dev/null)
+relayed=$(grep -c "voice: through the introducer's tunnel\|direct: straight between PCs" $A 2>/dev/null)
 heard=$( (grep -c "auto test: hearing Direct" $A; grep -c "auto test: hearing Linked" $B) 2>/dev/null | awk '{s+=$1} END {print s+0}')
-echo "== the call went through the server's relay: $relayed of 1; they hear each other: $heard of 2"
+echo "== the call went straight between the PCs (or, with LiveKit switched back on, through the server's relay): $relayed of 1; they hear each other: $heard of 2"
 if [ "$road" -ge 1 ] && [ "$joined" -ge 1 ] && [ "$conn" -ge 1 ] && [ "${posted:-0}" -ge 1 ] && [ "$relayed" -ge 1 ] && [ "$heard" -ge 2 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; cp -r ~/.config/Eris-link-a/logs $T/logs-app 2>/dev/null; cp -r ~/.config/Eris-link-b/logs $T/logs-b 2>/dev/null; exit 1; fi

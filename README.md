@@ -203,7 +203,8 @@ link, and you join as a new member.
   watch several at once. Each new one's settings leave room for the ones you already
   watch: all of them together stay within three quarters of your line. Click a tile to see only it, and click it again
   (or the minimise button) to see everyone; double-click (or the rightmost button) for
-  fullscreen. The whole picture always shows, with black bars where its shape differs.
+  fullscreen, and ⧉ pops it out into a window of its own. Cameras have the same buttons.
+  The whole picture always shows, with black bars where its shape differs.
   Your own share has a tile too, as others see it (for a whole screen, press *Show
   preview*: it's off to spare your graphics card), with what encodes it and the settings
   picked. **Right-click a video** for *Media info*: its size, frame rate, bitrate, codec,
@@ -214,7 +215,8 @@ link, and you join as a new member.
   corner that goes by itself (click it to go sooner). Anything you need to answer, or may
   want to come back to (a controller offered to you, a missed call, a driver to install),
   goes to **@Eris**, a conversation of the app's own under *Direct messages*, with a count
-  when there's something new. Its buttons work there until what they answer is over;
+  when there's something new. Each server's @Eris has only what came from that server
+  (plus the app's own, like a driver to install). Its buttons work there until what they answer is over;
   remove each note with × when you're done. It's kept on your PC only.
 - **Sharing your screen:** pick a whole screen or one window. Either goes through Eris's
   streaming helper: encoded on your graphics card (NVIDIA's NVENC, or AMD's or Intel's;
@@ -326,7 +328,8 @@ link, and you join as a new member.
   the members list, Shift+wheel sizes just the list. The window opens again where and how
   you left it (maximized too).
 - **Appearance:** the colour palette on this PC: Classic, Slate (darker), Light, Midnight,
-  Forest, Plum, Ember, Nord, Dracula, Solarized (dark and light) and Gruvbox, or start from
+  Forest, Plum, Ember, Nord, Dracula, Solarized (dark and light), Gruvbox, Sakura, Sumi-e,
+  Kyoto Night, Noir, Film Noir, Winter Holiday and Halloween, or start from
   one and change any of its colours; and whether links show previews.
 - **Side panels:** the two buttons at the top right of a server hide or show the server
   list (left) and the members list (right); Eris remembers your choice.
@@ -392,15 +395,14 @@ The server comes with the app, on Linux and Windows.
      can't reach it straight are introduced and then connect **straight to your PC**,
      whatever the routers on either side (most home routers allow it). The introducer
      only introduces: it never carries your chat, and the server's certificate is checked
-     end to end. It carries chat, files, tables and voice (calls go through a relay
-     inside your server, over the same direct connection); cameras and screen sharing
-     for friends who came in this way come later.
-   - **By hand,** if none of those work: forward **TCP 7300** and, for voice, cameras and
-     screen sharing, **UDP 7301** (and **UDP 7300**, which helps Play Together connect
-     players straight to their host) on your router to your PC, or put it in your
-     router's DMZ.
-   On Windows, the first time, Windows asks whether to let the server (and LiveKit, for
-   voice) use the network: allow it, for private and public networks.
+     end to end. Calls, cameras and screen shares then connect straight between the
+     members' PCs, as everywhere.
+   - **By hand,** if none of those work: forward **TCP 7300** (and **UDP 7300**, which
+     helps calls, cameras, shares and Play Together find the way straight between PCs)
+     on your router to your PC, or put it in your router's DMZ. (With voice switched back
+     to the server, its LiveKit needs **UDP 7301** too.)
+   On Windows, the first time, Windows asks whether to let the server use the network:
+   allow it, for private and public networks.
    **Address** on the same page sets what the join link points to: leave it empty for your
    internet address, or give a dynamic DNS name (like `myname.ddns.net`) that keeps working
    when your address changes.
@@ -408,6 +410,23 @@ The server comes with the app, on Linux and Windows.
    your PC, so with it on nobody can join your server or your Play Together stream.
    (Joining other people's servers, talking and watching work with a VPN on.) The Host
    page warns you when this PC's internet goes through a VPN.
+
+**Invites:** on the server's page, **Invites** makes join links that run out (after an
+hour, a day, a week, or never; after 1, 5, 25 uses or any number), and takes them back.
+Tick **Only people with an invite** and new members need one; members already in are
+unaffected.
+
+**Voice goes straight between the members' PCs** in every call: the server carries none of
+it. Each person uploads a copy of their voice for each listener (about 35 kbit/s each
+while talking). If two people's PCs can't connect, the call shows "can't hear each other"
+on that person: if either uses a VPN, leave Eris outside it (Settings, **Network**); if
+not, one of the networks is too strict for Eris (some workplaces, schools and mobile
+networks). Private mode means no voice on such a server (it makes no direct
+connections). The server's page (**Calls**) can switch back to voice through the server
+(LiveKit), from its next start.
+
+**Usage:** the server's page shows what it used today, in the last 7 and 30 days:
+messages, files sent and fetched, time in calls, and the most people online at once.
 
 **Roles** (Settings, **Roles**), as on Discord: what members may do. Every member has the
 **everyone** role (sending messages, files, reactions, making rooms, joining calls,

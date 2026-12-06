@@ -29,6 +29,14 @@ export const PRESETS = {
   dracula: { name: 'Dracula', bg: '#282a36', surface: '#21222c', 'surface-2': '#343746', border: '#44475a', text: '#f8f8f2', muted: '#a4a8c5', accent: '#44475a', highlight: '#ff79c6', good: '#50fa7b', warn: '#f1fa8c', focus: '#bd93f9' },
   'solarized-dark': { name: 'Solarized Dark', bg: '#002b36', surface: '#073642', 'surface-2': '#0b4452', border: '#1c5563', text: '#eee8d5', muted: '#93a1a1', accent: '#145f73', highlight: '#dc322f', good: '#859900', warn: '#b58900', focus: '#268bd2' },
   'solarized-light': { name: 'Solarized Light', bg: '#fdf6e3', surface: '#eee8d5', 'surface-2': '#e4ddc8', border: '#d3cbb4', text: '#073642', muted: '#657b83', accent: '#e0d8c0', highlight: '#dc322f', good: '#859900', warn: '#b58900', focus: '#268bd2' },
+  // Chunkatuff's ideas (Dev Notes #251): Japanese culture, noir, holidays.
+  sakura: { name: 'Sakura', bg: '#1f1a1d', surface: '#2a2226', 'surface-2': '#352a30', border: '#4a3940', text: '#f6e9ee', muted: '#bfa3ad', accent: '#5c2f3f', highlight: '#f4a7bb', good: '#8fd3a8', warn: '#f2c879', focus: '#e88aa4' },
+  sumi: { name: 'Sumi-e', bg: '#f3efe6', surface: '#fbf8f1', 'surface-2': '#ebe5d8', border: '#d6cebd', text: '#1c1a17', muted: '#6e675c', accent: '#e4ddcd', highlight: '#b7282e', good: '#4f7a4a', warn: '#a8761c', focus: '#2f4f6f' },
+  kyoto: { name: 'Kyoto Night', bg: '#12131c', surface: '#191b27', 'surface-2': '#222536', border: '#2f3348', text: '#ece6d6', muted: '#9d98a8', accent: '#3a1f24', highlight: '#d9433b', good: '#7fbf8e', warn: '#e0a84f', focus: '#c9a45c' },
+  noir: { name: 'Noir', bg: '#0b0b0b', surface: '#141414', 'surface-2': '#1d1d1d', border: '#2c2c2c', text: '#e8e8e8', muted: '#8e8e8e', accent: '#262626', highlight: '#c1121f', good: '#b9b9b9', warn: '#d4d4d4', focus: '#ffffff' },
+  'noir-film': { name: 'Film Noir', bg: '#e9e6df', surface: '#f5f3ee', 'surface-2': '#dedad1', border: '#c4beb2', text: '#111111', muted: '#5a5650', accent: '#d2ccc0', highlight: '#7a0b12', good: '#3d3d3d', warn: '#5c5c5c', focus: '#000000' },
+  winter: { name: 'Winter Holiday', bg: '#0f1b1a', surface: '#15241f', 'surface-2': '#1c3029', border: '#284236', text: '#f3efe2', muted: '#a9b8ad', accent: '#5a1a1f', highlight: '#d7263d', good: '#4fbf73', warn: '#f2c14e', focus: '#e8d27a' },
+  spooky: { name: 'Halloween', bg: '#141016', surface: '#1c1620', 'surface-2': '#261d2b', border: '#3a2c40', text: '#f2e8de', muted: '#ab9aa6', accent: '#3d2246', highlight: '#ff7518', good: '#9bd35a', warn: '#ffb347', focus: '#b58cff' },
   gruvbox: { name: 'Gruvbox', bg: '#282828', surface: '#32302f', 'surface-2': '#3c3836', border: '#504945', text: '#ebdbb2', muted: '#a89984', accent: '#504945', highlight: '#fb4934', good: '#b8bb26', warn: '#fabd2f', focus: '#83a598' },
 }
 

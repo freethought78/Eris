@@ -8,6 +8,9 @@
 //   direct messages. It stays until you remove it; its buttons work until
 //   what they answer is over. Kept on this PC (the buttons aren't: after a
 //   restart an old offer shows without them).
+//   Each note belongs to the server it came from (Dev Notes #250): it shows
+//   only under that server (and its unread count only there); notes about
+//   the app itself (a driver to install) show under every server.
 const KEY = 'eris-inbox'
 const KEEP = 50
 
@@ -24,8 +27,9 @@ let seq = 0
 
 class Notes {
   toasts = $state([]) // {id, text, bad}
-  inbox = $state(load()) // {id, key, at, text, link, actions: [{label, primary}], outcome}
-  unread = $state(0)
+  inbox = $state(load()) // {id, key, server, at, text, link, actions: [{label, primary}], outcome}
+  unreadBy = $state({}) // server address ('' for the app's own) -> notes not seen yet
+  #openFor = '' // the server whose Eris conversation is shown
   open = $state(false) // the Eris conversation is shown
   #runs = new Map() // note id -> [functions], by action index
 
@@ -46,15 +50,15 @@ class Notes {
   // post: into the Eris conversation. key: a later post with the same key
   // replaces the earlier one. actions: [{label, primary, run}]; one being
   // pressed ends them all (run's answer, if any, is written under it).
-  post(text, { key = '', link = '', actions = [], quiet = false } = {}) {
+  post(text, { key = '', link = '', actions = [], quiet = false, server = '' } = {}) {
     const id = `${Date.now()}-${++seq}`
     const old = key ? this.inbox.find((n) => n.key === key) : null
     if (old) this.#runs.delete(old.id)
     // asked: it had buttons (after a restart, they're gone: it says so).
-    const note = { id, key, at: Date.now(), text, link, actions: actions.map(({ label, primary }) => ({ label, primary: !!primary })), asked: actions.length > 0, outcome: '' }
+    const note = { id, key, server, at: Date.now(), text, link, actions: actions.map(({ label, primary }) => ({ label, primary: !!primary })), asked: actions.length > 0, outcome: '' }
     this.inbox = [note, ...this.inbox.filter((n) => n !== old)].slice(0, KEEP)
     if (actions.length) this.#runs.set(id, actions.map((a) => a.run))
-    if (!this.open) this.unread++
+    if (!this.open || (server && server !== this.#openFor)) this.unreadBy = { ...this.unreadBy, [server]: (this.unreadBy[server] || 0) + 1 }
     this.#save()
     if (!quiet) this.say(`${firstLine(text)} · see @Eris`)
     return id
@@ -93,9 +97,20 @@ class Notes {
     this.#save()
   }
 
-  show(on = true) {
+  // for: the notes a server's Eris conversation shows (its own and the app's).
+  for(server) {
+    return this.inbox.filter((n) => !n.server || n.server === server)
+  }
+
+  unreadFor(server) {
+    return (this.unreadBy[server] || 0) + (this.unreadBy[''] || 0)
+  }
+
+  show(on = true, server = '') {
     this.open = on
-    if (on) this.unread = 0
+    if (!on) return
+    this.#openFor = server
+    this.unreadBy = { ...this.unreadBy, [server]: 0, '': 0 }
   }
 
   #save() {

@@ -20,7 +20,7 @@ cleanup() { stopall "${pids[@]}"; waitport 7398; rm -rf ~/.config/Eris-calls-hos
 trap cleanup EXIT
 rm -rf ~/.config/Eris-calls-host ~/.config/Eris-calls-player # (a stopped run may have left its logs behind)
 waitport 7398
-$R/server/bin/eris-server -addr 127.0.0.1:7398 -media-port 7322 -data $T/data -no-update-check -router no > $T/server.log 2>&1 & pids+=($!)
+$R/server/bin/eris-server -addr 127.0.0.1:7398 -media-port 7322 -data $T/data -voice livekit -no-update-check -router no > $T/server.log 2>&1 & pids+=($!)
 serverready $T/server.log
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//')
@@ -48,7 +48,9 @@ echo "== private mode: no camera either way: $priv of 2"
 # silent) and mixed into its microphone, in a room that allows it.
 waitfor "PC sound mixed" -- grep -q "auto test: pc sound: mixed" $H
 pcs=$(grep -c "auto test: pc sound: mixed true" $H 2>/dev/null)
-echo "== PC sound mixed into the Host's voice: $pcs of 1"
+waitfor "the Player to learn about the PC sound" -- grep -q "sends PC sound: their voice is left unlevelled" $P
+unlev=$(grep -c "sends PC sound: their voice is left unlevelled" $P 2>/dev/null)
+echo "== PC sound mixed into the Host's voice: $pcs of 1; the Player leaves it unlevelled: $unlev of 1"
 # The server checks who is really in each call (server/callcheck.go): it
 # must reach LiveKit, and two well-behaved apps never need correcting.
 cc=$(grep -c "calls: " $T/server.log)
@@ -59,4 +61,4 @@ stopall "${apps[@]}"
 gone=0
 waitfor "the call's room to go" 200 -- grep -q "everyone had left, so it went" $T/server.log && gone=1
 echo "== the call's room vanished once everyone left: $gone of 1"
-if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "$priv" -ge 2 ] && [ "$pcs" -ge 1 ] && [ "$gone" -ge 1 ] && [ "$cc" = 0 ] && [ "$hook" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi
+if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "$priv" -ge 2 ] && [ "$pcs" -ge 1 ] && [ "${unlev:-0}" -ge 1 ] && [ "$gone" -ge 1 ] && [ "$cc" = 0 ] && [ "$hook" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi

@@ -15,7 +15,7 @@ import { platform, isBrowser } from './platform.js'
 // (a screen, a window, a game) don't go through the call at all: each goes
 // peer to peer, straight from the sharer's PC to those who press Watch
 // (peer.svelte.js, DESIGN.md 15.6); the server only says who shares what.
-import { Room, RoomEvent, Track } from 'livekit-client'
+import { Room, RoomEvent, Track, AudioPresets, createLocalAudioTrack } from 'livekit-client'
 import { PcSound } from './pcsound.js'
 import { netState } from './netstate.svelte.js'
 import { httpBase, wsBase, relayFor } from './conn.svelte.js'
@@ -26,6 +26,7 @@ import { SvelteMap } from 'svelte/reactivity'
 import { untrack } from 'svelte'
 import { viewerSpecs } from './upfront.js'
 import { diag } from './diag.svelte.js'
+import { DirectVoice } from './directvoice.svelte.js'
 
 // A member's streaming helper in a call (Go Live, and whole-screen shares)
 // is its own participant, "<id>~live" (server/voice.go): the picture,
@@ -97,6 +98,36 @@ class Voice {
   streamEven = $state(store.get('streamEven', {}))
   #streamTracks = new Map() // track sid -> {track, owner}: streams' sound, to re-plug
   #voiceTracks = new Map() // track sid -> track: voices, to re-plug when evenOut changes
+  #voiceOwner = new Map() // track sid -> its participant's identity
+  #pcSoundFrom = new Set() // identities sending PC sound now: their voice isn't levelled (Dev Notes #239)
+  // Direct voice (Option B, directvoice.svelte.js, DESIGN.md 16.25): in a
+  // small call, voices come straight from each PC; LiveKit forwards a voice
+  // only while its direct link isn't carrying it.
+  #dv = new DirectVoice({
+    signal: (to, data) => this.conn?.signal(to, data),
+    onChange: (id) => (this.#replanVoice(id), this.#pcs && this.#dv.on(id) && this.#tellPcSound(id)),
+    onTrack: (id, track) => this.#directTrack(id, track),
+    accepts: (id) => this.#directWanted().includes(String(id)),
+  })
+  #direct = new Map() // member id -> {stop, setVolume, setEven}: voices playing straight from their PC
+  #directMode = false // this call's voices go only straight between PCs: no LiveKit at all (DESIGN.md 16.25)
+  #mic = null // our microphone, made by us when there's no LiveKit (direct calls)
+
+  // #micTrack: our microphone, wherever it is (LiveKit's, or our own).
+  #micTrack() {
+    return this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track || this.#mic
+  }
+
+  // #tellMute: the others in our call see whether we're muted (direct calls
+  // have no LiveKit to show it; it's said through the server).
+  #tellMute() {
+    const muted = this.muted || this.deafened || this.held || (this.inputMode === 'ptm' && this.pttDown)
+    if (this.state === 'connected' && muted !== this.#saidMuted) {
+      this.#saidMuted = muted
+      this.conn?.send({ type: 'voice-mute', on: muted })
+    }
+  }
+  #saidMuted = null
   // How your voice goes out: 'voice' (whenever you speak, above
   // `sensitivity` dB) or 'ptt' (push-to-talk: while `pttKey` is held).
   inputMode = $state(store.get('inputMode', 'voice'))
@@ -174,6 +205,16 @@ class Voice {
         const want = this.#camsWanted()
         untrack(() => this.#syncCams(want))
       })
+      $effect(() => {
+        const ids = this.#directWanted()
+        const me = this.conn?.you?.id
+        for (const id in this.conn?.voiceMuted || {}) this.conn.voiceMuted[id] // (shown in direct calls)
+        untrack(() => {
+          if (me) this.#dv.want(me, ids, this.conn ? stunFor(this.conn) : '')
+          this.#directOut()
+          if (this.#directMode) this.#refresh()
+        })
+      })
     })
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     platform.onPtt?.((down) => this.setPtt(down))
@@ -209,7 +250,13 @@ class Voice {
 
   // micOpen: whether our microphone goes into the call now (tests).
   micOpen() {
+    if (this.#directMode) return !!this.#mic && !this.#mic.isMuted
     return !!this.#room?.localParticipant.isMicrophoneEnabled
+  }
+
+  // #inCall: we're in a call (with LiveKit, or a direct one: no LiveKit).
+  #inCall() {
+    return !!this.#room || (this.#directMode && this.state === 'connected')
   }
 
   isIn(conn, roomId) {
@@ -217,6 +264,7 @@ class Voice {
   }
 
   async join(conn, roomId) {
+    if (this.#lost?.conn !== conn || this.#lost?.roomId !== roomId) this.#lost = null
     await this.stopMicTest() // the call has the microphone now
     if (this.isIn(conn, roomId)) return
     if (this.state) await this.leave()
@@ -224,6 +272,16 @@ class Voice {
     this.conn = conn
     this.roomId = roomId
     this.state = 'connecting'
+    if (conn.voiceMode === 'direct') {
+      // Direct voice: straight to the others' PCs, so private mode (no direct
+      // connections) means no voice here.
+      if (this.privateMode) {
+        this.#reset()
+        return this.#privateNote('voice in this server (its calls go straight between PCs)')
+      }
+      this.#ctx = new AudioContext()
+      return this.#joinDirect(conn, roomId)
+    }
     const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
     if (r.status !== 200) {
       this.error = r.json?.error || `Couldn't join the voice (${r.status}).`
@@ -234,6 +292,12 @@ class Voice {
     // go up to 300%, with a limiter on each so loud moments don't crackle.
     this.#ctx = new AudioContext()
     const room = new Room({
+      // Voice at speech quality (24 kbps), sent once: Opus's own loss
+      // protection (in-band FEC) instead of sending every packet twice
+      // (RED). About a quarter of LiveKit's music defaults on the wire,
+      // sounding the same for voice; music quality while PC sound is on
+      // (#musicQuality). DESIGN.md 16.24, audit 1.
+      publishDefaults: { audioPreset: AudioPresets.speech, red: false, dtx: true },
       webAudioMix: { audioContext: this.#ctx },
       adaptiveStream: true,
       dynacast: true,
@@ -242,11 +306,17 @@ class Voice {
     })
     this.#room = room
     room
-      .on(RoomEvent.TrackPublished, (pub) => (this.#policy(pub), this.#refresh()))
+      .on(RoomEvent.TrackPublished, (pub, p) => (this.#policy(pub, p), this.#refresh()))
       .on(RoomEvent.TrackUnpublished, () => this.#refresh())
       .on(RoomEvent.TrackSubscribed, (track, pub, p) => this.#subscribed(track, pub, p))
       .on(RoomEvent.TrackUnsubscribed, (track) => this.#unsubscribed(track))
-      .on(RoomEvent.ParticipantConnected, () => this.#refresh())
+      .on(RoomEvent.ParticipantConnected, (p) => (this.#refresh(), this.#pcs && this.#tellPcSound(p.identity)))
+      .on(RoomEvent.DataReceived, (data, p, _kind, topic) => {
+        if (topic !== 'eris-pcsound' || !p) return
+        try {
+          this.#pcSoundHeard(p.identity, !!JSON.parse(new TextDecoder().decode(data)).on)
+        } catch {}
+      })
       .on(RoomEvent.ParticipantDisconnected, () => this.#refresh())
       .on(RoomEvent.TrackMuted, () => this.#refresh())
       .on(RoomEvent.TrackUnmuted, () => (this.#meterMic(), this.#refresh()))
@@ -255,9 +325,18 @@ class Voice {
       // Unmuting or another microphone can mean a new track to measure.
       .on(RoomEvent.ActiveDeviceChanged, () => this.#meterMic())
       .on(RoomEvent.Reconnecting, () => (this.state = 'reconnecting'))
-      .on(RoomEvent.Reconnected, () => ((this.state = 'connected'), this.#refresh()))
+      .on(RoomEvent.Reconnected, () => {
+        // Back after a drop (the server restarted, say): our microphone again,
+        // as it was (it came back unheard otherwise: Dev Notes #246).
+        this.state = 'connected'
+        this.#afterReconnect(room)
+      })
       .on(RoomEvent.Disconnected, () => {
         if (this.#room === room) {
+          // Not by our leaving: the call went with the server (a restart or an
+          // update). Rejoin it once the server is back (rejoined).
+          this.#lost = { conn: this.conn, roomId: this.roomId, at: Date.now() }
+          console.info(`voice: the call dropped (room ${this.roomId}); rejoining when the server is back`)
           this.conn?.send({ type: 'voice', room_id: 0 })
           this.#reset()
         }
@@ -272,7 +351,7 @@ class Voice {
         : undefined
       if (rtcConfig) console.info('voice: through the introducer\'s tunnel (the server\'s relay)')
       await room.connect(wsBase(conn.entry), r.json.token, { autoSubscribe: false, ...(rtcConfig ? { rtcConfig } : {}) })
-      for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) this.#policy(pub)
+      for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) this.#policy(pub, p)
     } catch (err) {
       this.error = `Couldn't connect to the voice: ${err.message || err}`
       this.#reset()
@@ -295,7 +374,48 @@ class Voice {
     this.#refresh()
   }
 
+  #lost = null // a call that dropped by itself: {conn, roomId, at}
+
+  async #afterReconnect(room) {
+    if (this.#room !== room) return
+    try {
+      await room.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
+      await this.#applyNoise()
+      await this.#applyMic()
+    } catch (err) {
+      console.info(`voice: microphone after reconnecting: ${err.message || err}`)
+    }
+    console.info('voice: back in the call')
+    this.#refresh()
+  }
+
+  // #joinDirect: a call whose voices go only straight between the PCs in it
+  // (DESIGN.md 16.25): our own microphone (the same processing as with
+  // LiveKit: noise reduction, the gate, PC sound), the server told we're in
+  // the call, and a direct link to each person in it (#dv, kept in step by
+  // the effect in the constructor). No LiveKit, and nothing through any server.
+  async #joinDirect(conn, roomId) {
+    this.#directMode = true
+    try {
+      const mic = await createLocalAudioTrack({ ...this.#capture(), deviceId: this.devices.audioinput || undefined })
+      mic.setAudioContext?.(this.#ctx)
+      this.#mic = mic
+    } catch (err) {
+      this.error = `Your microphone couldn't be used (${err.message || err}); you can still listen.`
+    }
+    if (this.conn !== conn || this.roomId !== roomId || this.state !== 'connecting') return this.#mic?.stop() // left meanwhile
+    this.#ctx?.resume().catch(() => {})
+    this.state = 'connected'
+    conn.send({ type: 'voice', room_id: roomId })
+    if (this.camera) conn.send({ type: 'camera', on: true, room_id: roomId })
+    console.info(`voice: joined room ${roomId} on ${conn.entry.address} (direct: straight between PCs, no LiveKit)`)
+    this.#saidMuted = null
+    await this.#applyMic()
+    this.#refresh()
+  }
+
   async leave() {
+    this.#lost = null
     const room = this.#room
     const conn = this.conn
     this.#reset()
@@ -306,8 +426,16 @@ class Voice {
   // After the server connection comes back (its restart, say): say again
   // which voice we're in.
   rejoined(conn) {
+    const lost = this.#lost
+    if (lost && lost.conn === conn && !this.state && Date.now() - lost.at < 10 * 60 * 1000) {
+      this.#lost = null
+      console.info(`voice: the server is back: rejoining room ${lost.roomId}`)
+      return this.join(conn, lost.roomId)
+    }
     if (this.conn !== conn || !this.state) return
     conn.send({ type: 'voice', room_id: this.roomId })
+    this.#saidMuted = null
+    this.#tellMute()
     if (this.camera) conn.send({ type: 'camera', on: true, room_id: this.roomId })
   }
 
@@ -330,6 +458,8 @@ class Voice {
     this.held = on
     if (on) this.sending = false // the light goes off at once, not at the next level check
     if (this.state === 'connected') await this.#applyMic()
+    this.#directOut() // (direct calls: no server to take the microphone away)
+    this.#tellMute()
   }
 
   async toggleDeafen() {
@@ -355,12 +485,12 @@ class Voice {
   // Our camera goes straight to each person in the call (DESIGN.md 16.1):
   // never through the server.
   async toggleCamera() {
-    if (!this.#room) return
+    if (!this.#inCall()) return
     if (this.camera) return this.#camOff()
     if (this.privateMode) return this.#privateNote('camera')
     try {
       const media = await this.#openCamera()
-      if (!this.#room) return media.getTracks().forEach((t) => t.stop())
+      if (!this.#inCall()) return media.getTracks().forEach((t) => t.stop())
       this.#cam?.stop()
       this.#cam = new CamSend(media)
       this.#camTrack = this.#cam.track
@@ -486,7 +616,7 @@ class Voice {
   // each watcher, with this PC's sound. The browser client, which has no
   // helper, sends a share from the app itself, also peer to peer.
   async toggleShare() {
-    if (!this.#room) return
+    if (!this.#inCall()) return
     if (this.#kind && this.#kind !== 'game') return this.#stopGame()
     if (this.privateMode) return this.#privateNote('sharing')
     if (this.game) {
@@ -505,7 +635,7 @@ class Voice {
       if (!stream.sharingScreen && !this.#kind && !/denied|cancel|abort|permission/i.test(String(err.message || err))) this.error = `Couldn't share your screen (${err.message || err}).`
       return
     }
-    if (!media || !this.#room || this.#kind) return media?.getTracks().forEach((t) => t.stop())
+    if (!media || !this.#inCall() || this.#kind) return media?.getTracks().forEach((t) => t.stop())
     this.#appShare = new AppShare(media)
     media.getVideoTracks()[0]?.addEventListener('ended', () => this.#kind === 'app' && this.#stopGame())
     this.#kind = 'app'
@@ -523,7 +653,7 @@ class Voice {
       if (this.#kind === 'game') await this.#stopGame()
       return
     }
-    if (!this.#room || this.#kind || this.#gameDeclined || !stream.hosting || this.privateMode) return
+    if (!this.#inCall() || this.#kind || this.#gameDeclined || !stream.hosting || this.privateMode) return
     this.game = true
     await this.#p2pStart('game')
   }
@@ -548,11 +678,12 @@ class Voice {
 
   async #helperShareStart(kind, opts) {
     const room = this.#room
-    if (!room || stream.hosting || this.#kind) return
+    const call = `${this.conn?.entry.address}#${this.roomId}`
+    if (!this.#inCall() || stream.hosting || this.#kind) return
     if (this.privateMode) return this.#privateNote('sharing')
     try {
       await stream.startShare(this.conn, opts)
-      if (this.#room !== room) return stream.stopShare()
+      if (this.#room !== room || `${this.conn?.entry.address}#${this.roomId}` !== call || !this.#inCall()) return stream.stopShare()
       await this.#p2pStart(kind)
     } catch (err) {
       this.error = `Couldn't share your ${kind === 'window' ? 'window' : 'screen'} (${err.message || err}).`
@@ -624,7 +755,7 @@ class Voice {
     if (this.privateMode) return this.#privateNote('watching')
     const conn = this.conn
     const s = this.shares.find((x) => x.id === String(id))
-    if (!this.#room || !conn || !s || s.local || watchers.has(s.id)) return
+    if (!this.#inCall() || !conn || !s || s.local || watchers.has(s.id)) return
     this.#watchWanted.add(s.id)
     const peer = new Peer()
     watchers.set(s.id, peer)
@@ -693,6 +824,7 @@ class Voice {
   netChanged() {
     const conn = this.conn
     if (!conn || this.state !== 'connected') return
+    if (this.#directMode) this.#dv.relink() // direct voices: new links at once
     console.info(`network changed: reconnecting ${this.cams.size} camera(s), ${watchers.size} share(s); telling ${new Set([...(this.#cam?.ids || []), ...this.#shareWatchers]).size} other(s)`)
     for (const [id, p] of [...this.cams]) {
       this.cams.delete(id)
@@ -701,12 +833,13 @@ class Voice {
       this.#receiveCam(id)
     }
     for (const id of [...watchers.keys()]) this.#rewatch(id)
-    for (const id of new Set([...(this.#cam?.ids || []).map(String), ...this.#shareWatchers])) conn.signal(Number(id), { kind: 'net-change' })
+    for (const id of new Set([...(this.#cam?.ids || []).map(String), ...this.#shareWatchers, ...this.#directWanted()])) conn.signal(Number(id), { kind: 'net-change' })
   }
 
   // theirNetChanged: someone we connect to directly changed network.
   theirNetChanged(from) {
     from = String(from)
+    if (this.#directMode) this.#dv.relink(from)
     const p = this.cams.get(from)
     if (p) {
       this.cams.delete(from)
@@ -767,6 +900,8 @@ class Voice {
         this.#pcSoundStop()
       })
       console.info('pc sound: mixed into the microphone')
+      this.#musicQuality(true)
+      this.#tellPcSound()
     } catch (err) {
       console.info(`pc sound: couldn't start (${err.message || err})`)
       this.#pcs = null
@@ -779,11 +914,116 @@ class Voice {
     this.#pcs?.stop()
     this.#pcs = null
     this.pcSound = false
+    this.#musicQuality(false)
+    this.#tellPcSound()
   }
 
-  #policy(pub) {
+  // #musicQuality: the microphone's bitrate, music quality (48 kbps) while
+  // PC sound is mixed in, speech quality (24 kbps) otherwise.
+  async #musicQuality(on) {
+    this.#dv.setBitrate(on ? AudioPresets.music.maxBitrate : AudioPresets.speech.maxBitrate)
+    const sender = this.#micTrack()?.sender
+    if (!sender) return
+    try {
+      const p = sender.getParameters()
+      if (!p.encodings?.length) p.encodings = [{}]
+      p.encodings[0].maxBitrate = on ? AudioPresets.music.maxBitrate : AudioPresets.speech.maxBitrate
+      await sender.setParameters(p)
+      console.info(`voice: ${on ? 'music' : 'speech'} quality (${p.encodings[0].maxBitrate / 1000} kbps)`)
+    } catch (err) {
+      console.info(`voice: couldn't change the bitrate (${err.message || err})`)
+    }
+  }
+
+  #policy(pub, p) {
     if (!pub.setSubscribed) return // our own
-    pub.setSubscribed(pub.source === Track.Source.Microphone)
+    // A voice through LiveKit unless it comes to us straight (direct voice).
+    pub.setSubscribed(pub.source === Track.Source.Microphone && !(p && this.#dv.on(p.identity)))
+  }
+
+  // #directWanted: the others in our call to link with directly: when the
+  // server allows direct voice, the call is small enough (its limit, us
+  // included), and we aren't in private mode (which never connects
+  // directly: everyone's voice comes to us through the server).
+  #directWanted() {
+    const conn = this.conn
+    if (!conn || !this.#directMode || this.state !== 'connected' || !this.roomId) return []
+    return Object.entries(conn.voice).filter(([id, room]) => room === this.roomId && id !== String(conn.you?.id)).map(([id]) => id)
+  }
+
+  // #replanVoice: whether LiveKit sends us someone's voice, after their
+  // direct link changed.
+  #replanVoice(id) {
+    const p = this.#room?.remoteParticipants.get(String(id))
+    if (p) for (const pub of p.trackPublications.values()) if (pub.source === Track.Source.Microphone) this.#policy(pub, p)
+    this.#refresh()
+  }
+
+  // #directOut: what our direct links send: our processed microphone, while
+  // we're sending at all (not muted, deafened or waiting our turn).
+  #directOut() {
+    const track = this.#micTrack()
+    const t = track?.getProcessor?.()?.processedTrack || track?.mediaStreamTrack
+    if (t) this.#dv.setOut(t, !this.muted && !this.deafened && !this.held)
+  }
+
+  // #directTrack: someone's voice straight from their PC (or gone): played
+  // through the same engine as a share's sound (volume, evening out, a
+  // limiter), and measured for their speaking light.
+  #directTrack(id, track) {
+    id = String(id)
+    this.#direct.get(id)?.stop()
+    this.#direct.delete(id)
+    this.#unmeter('dv:' + id)
+    if (track && this.#ctx) {
+      const play = this.#playSound(track, this.volume(id), this.#levelVoice(id))
+      this.#direct.set(id, play)
+      this.#meter('dv:' + id, id, track)
+    }
+    this.hearing = this.#audio.size + this.#direct.size
+    this.#refresh()
+  }
+
+  // routes: how the voices we hear come (tests, diagnostics): straight from
+  // their PCs, or through the server.
+  routes() {
+    return { direct: this.#direct.size, server: this.#voiceTracks.size }
+  }
+
+  // #refreshDirect: who's in a direct call, from the server's list (there's
+  // no LiveKit): their mute as their apps say it, their speaking lights from
+  // our own meters, and whether our direct link with them works.
+  #refreshDirect() {
+    const conn = this.conn
+    if (!conn || !this.roomId) return (this.people = [])
+    const me = String(conn.you?.id || '')
+    const ids = Object.entries(conn.voice).filter(([, room]) => room === this.roomId).map(([id]) => String(id))
+    if (this.state === 'connected' && !ids.includes(me)) ids.push(me)
+    this.people = ids.map((id) => {
+      const local = id === me
+      const link = local ? null : this.#dv.links.get(id)
+      return {
+        id,
+        name: conn.member(Number(id))?.name || id,
+        speaking: this.#talking.has(id),
+        muted: local ? this.muted || this.deafened : !!conn.voiceMuted[id],
+        camera: conn.cameras[id] === this.roomId,
+        sharing: !!conn.shares?.[id],
+        local,
+        // The owner's rule (2026-12-06): VPNs go around (split tunnelling),
+        // difficult routers through the introducer; past those, a network is
+        // too strict for Eris.
+        voiceNote: link?.state === 'failed' ? "You can't hear each other: Eris can't connect your PCs straight. If either of you uses a VPN, leave Eris outside it (Settings, Network). If not, one of your networks is too strict for Eris (some workplaces, schools and mobile networks). Trying again every 30 seconds." : '',
+      }
+    })
+  }
+
+  // dvSignal: a direct-voice link's signal from someone (stream.svelte.js),
+  // or whether their voice carries PC sound (direct calls have no LiveKit
+  // data to say it).
+  dvSignal(from, data) {
+    if (data.kind === 'dv-pcsound') return this.#pcSoundHeard(String(from), !!data.on)
+    this.#dv.signal(from, data)
   }
 
   // stats: the call's connection, for diagnostics (diag.svelte.js): round
@@ -791,8 +1031,18 @@ class Voice {
   // picture size and frame rate, bytes, and what limits our sending.
   async stats() {
     const room = this.#room
+    if (!room && this.#directMode) {
+      return {
+        room: this.roomId, people: this.people.length, mode: 'direct', muted: this.muted, deafened: this.deafened, noise: this.noise, direct: this.#dv.counts(), tracks: [],
+        cameras: {
+          sending_to: this.#cam?.viewers || 0,
+          receiving: [...this.cams].map(([id, p]) => ({ from: this.conn?.member(Number(id))?.name || id, state: p.state, route: p.route || undefined, error: p.error || undefined })),
+        },
+        mic_lift_db: this.#mic?.getProcessor?.()?.levelDb,
+      }
+    }
     if (!room) return null
-    const out = { room: this.roomId, people: room.numParticipants, quality: room.localParticipant.connectionQuality, muted: this.muted, deafened: this.deafened, noise: this.noise, tracks: [] }
+    const out = { room: this.roomId, people: room.numParticipants, quality: room.localParticipant.connectionQuality, muted: this.muted, deafened: this.deafened, noise: this.noise, direct: this.#dv.counts(), tracks: [] }
     const read = async (track, from, source, dir) => {
       if (!track?.getRTCStatsReport) return
       const rep = await track.getRTCStatsReport()
@@ -911,6 +1161,7 @@ class Voice {
     store.set('volumes', $state.snapshot(this.volumes))
     const p = this.#room?.remoteParticipants.get(String(id))
     p?.setVolume(v)
+    this.#direct.get(String(id))?.setVolume(v)
   }
 
   volume(id) {
@@ -993,7 +1244,7 @@ class Voice {
   }
 
   async #applyNoise() {
-    const track = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    const track = this.#micTrack()
     if (!track) return
     const p = track.getProcessor()
     const want = this.noise === 'strong'
@@ -1019,7 +1270,7 @@ class Voice {
   #watchMic() {
     if (this.#micTimer) return
     this.#micTimer = setInterval(() => {
-      const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
+      const p = this.#micTrack()?.getProcessor()
       if (!p || p.name !== 'eris-mic') return
       this.micLevel = Math.round(p.level)
       this.sending = p.open && !this.muted && !this.deafened && !this.held
@@ -1116,7 +1367,7 @@ class Voice {
       if (this.pttDown === down) return
       this.pttDown = down
     }
-    const p = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.getProcessor()
+    const p = this.#micTrack()?.getProcessor()
     if (p?.name === 'eris-mic') p.setGate(this.#gate())
     this.#keyMute()
   }
@@ -1126,20 +1377,21 @@ class Voice {
   // track itself is muted, which everyone's member list shows. The gate has
   // already silenced it; this is the sign. Push-to-talk at rest isn't muting.
   #keyMute() {
-    const track = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    const track = this.#micTrack()
     if (!track) return
     const keyMuted = this.inputMode === 'ptm' && this.pttDown
     const open = !this.muted && !this.deafened && !this.held
     const done = () => this.#refresh()
     if (keyMuted && !track.isMuted) track.mute().then(done, () => {})
     else if (!keyMuted && open && track.isMuted) track.unmute().then(done, () => {})
+    this.#tellMute()
   }
 
   async setNoise(mode) {
     this.noise = mode
     store.set('noise', mode)
     if (this.#room) this.#room.options.audioCaptureDefaults = { ...this.#room.options.audioCaptureDefaults, ...this.#capture() }
-    const track = this.#room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    const track = this.#micTrack()
     if (!track) return
     try {
       await track.restartTrack(this.#capture()) // the browser engine's suppression on or off
@@ -1156,9 +1408,11 @@ class Voice {
     // for a few seconds before saying anything.
     for (let tries = 0; ; tries++) {
       try {
-        await this.#room?.localParticipant.setMicrophoneEnabled(want())
+        if (this.#room) await this.#room.localParticipant.setMicrophoneEnabled(want())
+        else if (this.#mic) await (want() ? this.#mic.unmute() : this.#mic.mute())
         await this.#applyNoise()
         this.#keyMute()
+        this.#tellMute()
         break
       } catch (err) {
         if (want() && tries < 8 && /permission/i.test(String(err?.message || err))) {
@@ -1190,14 +1444,14 @@ class Voice {
     if (track.kind === Track.Kind.Audio) {
       const isVoice = pub.source === Track.Source.Microphone
       const owner = baseOf(p.identity)
-      if (isVoice) this.#voiceTracks.set(track.sid, track)
+      if (isVoice) this.#voiceTracks.set(track.sid, track), this.#voiceOwner.set(track.sid, p.identity)
       else this.#streamTracks.set(track.sid, { track, owner })
-      this.#plug(track, isVoice ? this.evenOut : !!this.streamEven[owner])
+      this.#plug(track, isVoice ? this.#levelVoice(p.identity) : !!this.streamEven[owner])
       const el = track.attach()
       el.muted = this.deafened
       this.#container().appendChild(el)
       this.#audio.set(track.sid, el)
-      this.hearing = this.#audio.size
+      this.hearing = this.#audio.size + this.#direct.size
       if (isVoice) p.setVolume(this.volume(p.identity))
       else p.setVolume(this.streamVolume(owner), Track.Source.ScreenShareAudio)
     }
@@ -1207,6 +1461,35 @@ class Voice {
   // #plug sets a received sound's chain, before its person's volume: voices
   // are evened out (when on), and everything gets a limiter, which leaves
   // normal sound alone and holds peaks below clipping.
+  // #levelVoice: whether someone's voice gets the leveller: when Even out
+  // voices is on, and they aren't sending their PC's sound (music isn't
+  // squashed; they tell us: eris-pcsound).
+  #levelVoice(identity) {
+    return this.evenOut && !this.#pcSoundFrom.has(identity)
+  }
+
+  #pcSoundHeard(identity, on) {
+    if (on === this.#pcSoundFrom.has(identity)) return
+    if (on) this.#pcSoundFrom.add(identity)
+    else this.#pcSoundFrom.delete(identity)
+    console.info(`voice: ${identity} ${on ? 'sends PC sound: their voice is left unlevelled' : 'stopped sending PC sound'}`)
+    for (const [sid, t] of this.#voiceTracks) if (this.#voiceOwner.get(sid) === identity) this.#plug(t, this.#levelVoice(identity))
+    this.#direct.get(String(identity))?.setEven(this.#levelVoice(identity))
+  }
+
+  // #tellPcSound: everyone in the call (or one newcomer) learns whether our
+  // voice carries PC sound.
+  #tellPcSound(to) {
+    if (this.#directMode) {
+      for (const id of to ? [String(to)] : this.#directWanted()) this.conn?.signal(Number(id), { kind: 'dv-pcsound', on: !!this.#pcs })
+      return
+    }
+    const room = this.#room
+    if (!room || this.state !== 'connected') return
+    const bytes = new TextEncoder().encode(JSON.stringify({ on: !!this.#pcs }))
+    room.localParticipant.publishData(bytes, { reliable: true, topic: 'eris-pcsound', ...(to ? { destinationIdentities: [to] } : {}) }).catch(() => {})
+  }
+
   #plug(track, level) {
     if (!this.#ctx || !track.setWebAudioPlugins) return
     track.setWebAudioPlugins([...(level ? this.#evenNodes() : []), this.#limiter()])
@@ -1244,6 +1527,13 @@ class Voice {
   // slider did nothing above it), evening out when asked, and a limiter.
   // Deafening silences it with the voices.
   #shareSound(track, id) {
+    return this.#playSound(track, this.streamVolume(id), !!this.streamEven[id])
+  }
+
+  // #playSound: a sound that came straight from someone's PC (a share's, or
+  // a direct voice), through the call's audio engine: its volume, evening
+  // out when asked, and a limiter. Deafening silences it with the voices.
+  #playSound(track, volume, even) {
     const ctx = this.#ctx
     if (!ctx) return null
     // Chromium only lets a received track's sound into an audio engine
@@ -1254,7 +1544,7 @@ class Voice {
     el.play().catch(() => {})
     const src = ctx.createMediaStreamSource(new MediaStream([track]))
     const vol = ctx.createGain()
-    vol.gain.value = this.streamVolume(id)
+    vol.gain.value = volume
     const lim = this.#limiter()
     vol.connect(lim)
     lim.connect(ctx.destination)
@@ -1268,7 +1558,7 @@ class Voice {
         mid[mid.length - 1].connect(vol)
       } else src.connect(vol)
     }
-    wire(!!this.streamEven[id])
+    wire(even)
     return {
       setVolume: (v) => vol.gain.setTargetAtTime(v, ctx.currentTime, 0.02),
       setEven: wire,
@@ -1286,7 +1576,8 @@ class Voice {
   setEvenOut(on) {
     this.evenOut = on
     store.set('evenOut', on)
-    for (const t of this.#voiceTracks.values()) this.#plug(t, on)
+    for (const [sid, t] of this.#voiceTracks) this.#plug(t, this.#levelVoice(this.#voiceOwner.get(sid)))
+    for (const [id, d] of this.#direct) d.setEven(this.#levelVoice(id))
   }
 
   streamVolume(id) {
@@ -1311,6 +1602,7 @@ class Voice {
 
   #unsubscribed(track) {
     this.#voiceTracks.delete(track.sid)
+    this.#voiceOwner.delete(track.sid)
     this.#streamTracks.delete(track.sid)
     this.#unmeter(track.sid)
     const el = this.#audio.get(track.sid)
@@ -1318,7 +1610,7 @@ class Voice {
       track.detach(el)
       el.remove()
       this.#audio.delete(track.sid)
-      this.hearing = this.#audio.size
+      this.hearing = this.#audio.size + this.#direct.size
     }
     this.#refresh()
   }
@@ -1348,12 +1640,12 @@ class Voice {
 
   // #meterMic measures our own microphone's current track, if any.
   #meterMic() {
-    const lp = this.#room?.localParticipant
-    const track = lp?.getTrackPublication(Track.Source.Microphone)?.track
+    const me = this.#room?.localParticipant.identity || String(this.conn?.you?.id || '')
+    const track = this.#micTrack()
     const t = track?.getProcessor()?.processedTrack || track?.mediaStreamTrack // what others hear
     const m = this.#meters.get('mic')
     if (m?.mst === t) return
-    if (t) this.#meter('mic', lp.identity, t)
+    if (t) this.#meter('mic', me, t)
     else this.#unmeter('mic')
   }
 
@@ -1392,6 +1684,8 @@ class Voice {
   // #refresh copies the room's state into what the window shows.
   #refresh() {
     const room = this.#room
+    this.#directOut()
+    if (this.#directMode) return this.#refreshDirect()
     if (!room) return
     const me = room.localParticipant.identity
     const all = [room.localParticipant, ...room.remoteParticipants.values()]
@@ -1418,6 +1712,11 @@ class Voice {
   }
 
   #reset() {
+    this.#dv.stop() // direct voice links end with the call
+    this.#mic?.stop()
+    this.#mic = null
+    this.#directMode = false
+    for (const id of [...this.#direct.keys()]) this.#directTrack(id, null)
     if (this.#kind) this.#stopGame() // a share ends with leaving its call
     if (this.#pcs) this.#pcSoundStop() // so does PC sound
     this.#camOff(false) // so does a camera (the server knows: we left the call)
@@ -1442,6 +1741,8 @@ class Voice {
     for (const el of this.#audio.values()) el.remove()
     this.#audio.clear()
     this.#voiceTracks.clear()
+    this.#voiceOwner.clear()
+    this.#pcSoundFrom.clear()
     this.#streamTracks.clear()
     this.#ctx?.close().catch(() => {})
     this.#ctx = null

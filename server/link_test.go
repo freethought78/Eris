@@ -95,6 +95,17 @@ func TestIntroducer(t *testing.T) {
 		t.Fatalf("registered again, but: %v", err)
 	}
 
+	// A faked sender gets only a cookie (to the address it claimed), and
+	// nobody is told about it.
+	victim := &net.UDPAddr{IP: net.IPv4(198, 51, 100, 7), Port: 4444}
+	outs := in.handle(linkMsg{T: "find", ID: id}, victim, time.Now())
+	if len(outs) != 1 || outs[0].to != victim {
+		t.Fatalf("an unproven asker was introduced: %d packets", len(outs))
+	}
+	if m, _ := linkDecode(outs[0].b); m.T != "cookie" {
+		t.Fatalf("an unproven asker got %q", m.T)
+	}
+
 	// Someone else's certificate under this fingerprint: refused.
 	other, _, _ := loadCert(t.TempDir())
 	if err := checkReg(linkMsg{T: "reg", ID: id, Cert: other.Certificate[0], TS: time.Now().Unix()}, time.Now()); err == nil {

@@ -2,6 +2,8 @@
   // "Eris": the app's own conversation (notes.svelte.js), in place of a
   // room's chat. Things to answer or come back to; each can be removed.
   import { notes } from './notes.svelte.js'
+  let { server = '' } = $props() // the server whose notes these are (Dev Notes #250)
+  let list = $derived(notes.for(server))
 
   const when = (ms) => {
     const d = new Date(ms)
@@ -15,10 +17,10 @@
     <h2>@Eris</h2>
     <span class="muted">Things from this app to answer or come back to. Only on this PC.</span>
     <span class="grow"></span>
-    {#if notes.inbox.some((n) => !n.actions.length)}<button class="clear" onclick={() => notes.inbox.filter((n) => !n.actions.length).forEach((n) => notes.remove(n.id))} title="Remove everything that's been answered">Clear answered</button>{/if}
+    {#if list.some((n) => !n.actions.length)}<button class="clear" onclick={() => list.filter((n) => !n.actions.length).forEach((n) => notes.remove(n.id))} title="Remove everything that's been answered">Clear answered</button>{/if}
   </header>
   <div class="list">
-    {#each notes.inbox as n (n.id)}
+    {#each list as n (n.id)}
       <div class="note">
         <div class="top"><b>Eris</b> <span class="muted small">{when(n.at)}</span>
           <span class="grow"></span>

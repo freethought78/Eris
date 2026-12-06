@@ -44,6 +44,8 @@ type liveKit struct {
 	key      string
 	secret   string
 	httpPort int
+	base     string        // where its HTTP (signalling and admin) answers: http://127.0.0.1:httpPort, or a shared one's
+	shared   bool          // a LiveKit shared with other Eris servers on this machine (started elsewhere)
 	hookPort int           // where LiveKit tells us who joined and left its calls (callcheck.go)
 	events   chan struct{} // a call changed (from LiveKit's word)
 	heard    sync.Once     // logs LiveKit's first word
@@ -107,6 +109,7 @@ func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveK
 		lk.why = err.Error()
 		return lk
 	}
+	lk.base = fmt.Sprintf("http://127.0.0.1:%d", lk.httpPort)
 	nodeIP := ""
 	if public != "" {
 		if ips, err := net.LookupIP(public); err == nil {
@@ -151,7 +154,7 @@ func startLiveKit(dir string, mediaPort int, public string, stunPort int) *liveK
 	}()
 	// Ready when it answers on its port.
 	for i := 0; i < 50; i++ {
-		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", lk.httpPort))
+		resp, err := http.Get(lk.base + "/")
 		if err == nil {
 			resp.Body.Close()
 			lk.mu.Lock()
@@ -279,6 +282,9 @@ func loadLiveKitKeys(dir string) (liveKitKeys, error) {
 }
 
 func (lk *liveKit) stop() {
+	if lk.shared {
+		return // (not ours to stop)
+	}
 	lk.mu.Lock()
 	cmd := lk.cmd
 	lk.on = false
@@ -369,7 +375,7 @@ func (lk *liveKit) admin(method string, body any, grant map[string]any, out any)
 		return err
 	}
 	b, _ := json.Marshal(body)
-	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/twirp/livekit.RoomService/%s", lk.httpPort, method), bytes.NewReader(b))
+	req, _ := http.NewRequest("POST", lk.base+"/twirp/livekit.RoomService/"+method, bytes.NewReader(b))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
@@ -394,7 +400,42 @@ var voiceRelay *tunnelTurn
 // liveSuffix marks a member's streaming helper in a call.
 const liveSuffix = "~live"
 
-func voiceRoom(roomID int64) string { return fmt.Sprintf("room-%d", roomID) }
+func voiceRoom(roomID int64) string { return fmt.Sprintf("%sroom-%d", roomPrefix, roomID) }
+
+// roomPrefix keeps this server's calls apart from other servers' in a shared
+// LiveKit ("" with a LiveKit of its own).
+var roomPrefix = ""
+
+// useSharedLiveKit: a LiveKit shared by several Eris servers on one machine
+// (DESIGN.md 16.24, audit 5), started elsewhere, at addr (its HTTP), with
+// the API key and secret in keysFile. One LiveKit costs 47-80 MB doing
+// nothing; shared, that's paid once. This server's calls are named with
+// its own prefix (from its certificate), and it never touches others'.
+func useSharedLiveKit(addr, keysFile, fingerprint string) *liveKit {
+	lk := &liveKit{events: make(chan struct{}, 1), shared: true, base: "http://" + addr}
+	var keys liveKitKeys
+	b, err := os.ReadFile(keysFile)
+	if err == nil {
+		err = json.Unmarshal(b, &keys)
+	}
+	if err != nil || keys.Key == "" || keys.Secret == "" {
+		lk.why = fmt.Sprintf("the shared LiveKit's keys (%s) can't be read", keysFile)
+		log.Printf("voice: off (%s)", lk.why)
+		return lk
+	}
+	lk.key, lk.secret = keys.Key, keys.Secret
+	roomPrefix = "s" + strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(fingerprint))[:10] + "-"
+	if resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(lk.base + "/"); err != nil {
+		lk.why = "the shared LiveKit at " + addr + " doesn't answer"
+		log.Printf("voice: off (%s)", lk.why)
+		return lk
+	} else {
+		resp.Body.Close()
+	}
+	lk.on = true
+	log.Printf("voice: on (a LiveKit shared with other servers, at %s; this server's calls are %s*)", addr, roomPrefix)
+	return lk
+}
 
 func signJWT(claims map[string]any, secret string) (string, error) {
 	enc := base64.RawURLEncoding
@@ -455,7 +496,7 @@ func voiceRoutes(mux *http.ServeMux, store *Store, lk *liveKit) {
 	})
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			target, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", lk.httpPort))
+			target, _ := url.Parse(lk.base)
 			pr.SetURL(target)
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {

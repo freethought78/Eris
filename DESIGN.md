@@ -1487,6 +1487,8 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
 | 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
+| 16.25 | Voice only straight between PCs (Option C); LiveKit kept as a switch back | built on next; the default for every server |
+| 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | built on next (all but audit 3, backups off the machine, which waits for the external storage, and 7, the domain) |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): built on next; Eris's introducer not yet running on the owner's server |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
@@ -2295,6 +2297,125 @@ nothing to pay. What stops a home server today, and what Eris does about each:
      7300, is already open; the owner's go-ahead: it's the live server). Home servers
      register with it (`-via auto`; `-via off` turns it off, `-via host:port` names
      another), and their join links carry it (`?via=`).
+
+### 16.24 After 0.15.0: Dev Notes #238-253, and an audit (2026-12-06; built on next)
+
+**Seen in real use:** a friend joined Chunkatuff's server at home through the introducer
+(16.23), chat and voice worked; screen shares and Play Together on it timed out.
+
+**The fix pass (decided):**
+1. **Cameras, shares and Play Together across routers.** They go straight between two
+   PCs and nothing carries them; but to connect, each PC asks "what's my outside
+   address?" (STUN), and Eris asked the server. A server at home can't answer that for
+   friends outside (its router blocks it), nor usefully for its own PC (it sees the home
+   address). Those apps ask the introducer's STUN instead (same port); servers with a
+   public address keep answering for their own members. Cost on the introducer's
+   machine: ~110 bytes a question, ~0.4 KB per connection set up, nothing kept.
+2. **Join links always carry the real outside address** (#241): learnt from the
+   introducer's answer when the router doesn't say it; never "this-pc's-address".
+3. **Voice comes back after a server restart** (#246: saving the Address restarted the
+   server and the host's call came back without sound; updates restart it too).
+4. **Camera tiles get fullscreen and pop-out**, as shares have (#249).
+5. **Eris's own messages belong to one server** (#250): missed calls, controller offers
+   and the like show under the server they came from, never under another.
+6. **PC sound untouched by filters** (#239): the listeners' voice leveller and anything
+   else after the mix leave it alone.
+7. **More palettes** (#251): Japanese culture, noir, holidays.
+
+**Audit (Claude's own; the owner wants all of it):**
+1. **Voice at speech quality.** The app used LiveKit's defaults: music quality (48 kbps)
+   with every packet sent twice (RED), up to ~130 kbps on the wire per speaker, times
+   every listener. Speech quality (24 kbps) with Opus's own loss protection sounds the
+   same for voice and costs about a quarter; music quality only while someone shares PC
+   sound.
+2. **Introducer abuse.** UDP senders can be faked: someone could make the introducer, and
+   a home server's punches, hit a victim's address. Introductions get a return check
+   (the asker proves it's at its address first), and unknown heartbeats are answered
+   within the rate limit only.
+3. **Backups off the machine.** Nightly backups sit on the same disk as the server; they
+   go to the external file storage too, once it's set up.
+4. **Usage per server**, for owners: storage, voice and file traffic, recorded over time.
+5. **One LiveKit for several servers on one machine**, when one machine hosts several:
+   each idle LiveKit costs ~47-80 MB (measured), a shared one ~0.2 MB per open call
+   room. Needs call names kept apart per server (16.6, modules).
+6. **Join links that expire or work once**, as Discord's invites.
+7. **A domain of its own** for the owner's server (no more monthly No-IP confirmation),
+   and files in external storage behind signed, expiring links (next, after this pass).
+8. **Dependency updates** (Svelte, Vite, PixiJS, a few Go libraries): routine.
+9. **Tests:** the router test also checks that a pair too strict for hole punching fails
+   with a clear message.
+
+**How each was built:**
+- *STUN* (fix 1): app stream.svelte.js stunFor asks conn.svelte.js introducerFor: the
+  introducer when the server was reached through it or sits at a home-network address.
+- *Join link* (fix 2): server control.go currentLink fills in the outside address the
+  introducer saw (link.go publicIP). This PC's own app always joins at 127.0.0.1.
+- *Restart* (fix 3): a call that drops by itself is rejoined when the server is back
+  (voice.svelte.js #lost, rejoined); after LiveKit's own reconnect the microphone is set up
+  again. app/test-restart.sh (in the release check) stops and starts the server mid-call.
+- *Camera buttons* (fix 4): camera tiles get the shares' bar (pop out, fullscreen).
+- *Eris's messages* (fix 5): each note has its server; the @Eris conversation and its count
+  show only that server's (and the app's own, like a driver to install).
+- *PC sound* (fix 6): the sender tells the call (LiveKit data, "eris-pcsound") while PC
+  sound is on; listeners leave that voice out of their leveller. Checked in test-calls.sh.
+- *Palettes* (fix 7): Sakura, Sumi-e, Kyoto Night, Noir, Film Noir, Winter Holiday,
+  Halloween.
+- *Voice* (audit 1): publishDefaults speech preset, RED off, DTX on; the sender's bitrate goes
+  to music quality (48 kbps) while PC sound is on.
+- *Introducer* (audit 2): find needs a cookie (HMAC of the asker's address and the minute)
+  first; unknown heartbeats are answered within the rate limit. Apps from 0.15.0 don't know
+  cookies: they reach home servers through the introducer again once updated.
+- *Usage* (audit 4): server usage.go counts messages, files up and down, person-minutes in
+  calls and the peak online per day (one row a day, a year kept); Server view, Usage.
+- *Shared LiveKit* (audit 5): `-livekit-shared host:port -livekit-keys FILE` uses a LiveKit
+  started elsewhere; calls are named with the server's own prefix and the call check never
+  looks at others' (no webhook then: it checks every 15 s). app/test-shared-livekit.sh: two
+  servers, one LiveKit, calls kept apart.
+- *Invites* (audit 6): server invites.go; Server view, Invites: "only people with an
+  invite", links for 1 hour to no limit and 1 use to any; `?invite=` in the join link.
+- *Dependencies* (audit 8): Svelte 5.60, Vite 8.4, PixiJS 8.23, Lucide 1.88, goupnp 1.3.1,
+  gateway 1.2.2, go-nat-pmp 1.1.0.
+
+### 16.25 Voice only straight between PCs (the owner's Option C, 2026-12-06)
+
+**The owner's decision:** every call's voices go straight between the PCs in it, on every
+server, and **no server relays voice or any media for anyone**. LiveKit stays in the
+program as a switch back (Server view, Calls, "Through this server (LiveKit)";
+settings voice_livekit; from the server's next start), but it isn't started or used.
+(Earlier the same day the owner chose Option B, direct only in small calls with LiveKit
+as a fallback; a first build kept everyone connected to LiveKit as a standby, against the
+owner's own rule that nobody sits on the relay as a standby, and saved only traffic. It
+was replaced by this.)
+
+**Connectivity rule (the owner):** VPN users leave Eris outside their VPN (split
+tunnelling, 16.19); difficult routers are got through by the introducer (16.23) and its
+STUN (16.24). If neither gets a pair through, the network is too strict for Eris, and
+that pair can't hear each other: the call says so on that person (with what to do), and
+the link is tried again every 30 seconds. No relay, ever.
+
+**How it works** (app/src/lib/directvoice.svelte.js, voice.svelte.js #joinDirect):
+- Joining a call: the app makes its own microphone (the same processing as before:
+  noise reduction, the gate, PC sound mixed in), tells the server it's in the call, and
+  links straight to each person in it (one link per pair, set up through the Eris server
+  like cameras: signal kinds dv-offer, dv-answer, dv-no; the lower member id offers).
+- Who's in the call is the server's list; mute is told through the server (voice-mute,
+  in hello's voice list too); speaking lights come from the app's own meters; whether
+  someone's voice carries PC sound is told to each person (dv-pcsound), so their
+  leveller leaves it alone.
+- Joining needs the room's Connect permission (the server checks it on "voice");
+  Speak and the mic queue are kept by the apps (the server has no voice to hold back).
+- A network change (ours or theirs: a VPN switched, Wi-Fi to cable) makes new links at
+  once, as for cameras (16.3 B), instead of waiting for the old ones to fail.
+- Private mode makes no direct connections, so it means no voice on such a server: the
+  app says so.
+- Each talker uploads a copy for each listener (~35 kbit/s each while talking, speech
+  quality; music quality while sharing PC sound).
+- The server doesn't start LiveKit (saving its 47-80 MB, the 1-3 MB per person in a call,
+  and every voice packet); the daily check doesn't warn about it.
+
+**Tests:** app/test-direct-voice.sh (three apps, each hearing the other two straight, no
+LiveKit on the server; in the release check). The tests of the LiveKit path (calls,
+restart, shared LiveKit, voice from outside) switch it back on for their servers.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

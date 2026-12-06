@@ -106,6 +106,7 @@
       if (age > 30000 || gone) {
         const { c, from } = incoming
         notes.post(`📞 Missed call from ${c.member(from)?.name || 'someone'}.`, {
+          server: c.entry.address,
           actions: [{ label: 'Call back', primary: true, run: () => (c.call(from), 'Called back') }],
         })
         stopRing?.()
@@ -893,11 +894,32 @@
         voice.setKeyStyle('toggle')
         voice.setPttKey(a.muteKey)
       }
+      if (a.privateMode) await voice.setPrivate(true) // (direct voice test: its pairs fall back to the server)
       await voice.join(c, c.rooms[0].id)
       if (voice.error) console.error('auto test: voice:', voice.error)
+      // How the voices we hear come, whenever that changes (direct voice).
+      $effect.root(() => {
+        let was = ''
+        $effect(() => {
+          voice.hearing
+          const r = voice.routes()
+          const now = `direct ${r.direct}, through the server ${r.server}`
+          if (now !== was) console.info(`auto test: voices: ${now}`)
+          was = now
+        })
+      })
       if (a.camera) await voice.toggleCamera()
       await until(() => voice.hearing > 0)
       console.info(`auto test: hearing ${voice.people.filter((p) => !p.local).map((p) => p.name).join(', ')}`)
+      // After a drop (a server restart), say when we hear them again.
+      $effect.root(() => {
+        let was = true
+        $effect(() => {
+          const now = voice.hearing > 0
+          if (now && !was) console.info(`auto test: hearing again ${voice.people.filter((p) => !p.local).map((p) => p.name).join(', ')}`)
+          was = now
+        })
+      })
       console.info(`auto test: call server addresses: ${(await voice.callAddresses()).join(' ') || 'none'}`)
       if (a.muteKey) {
         await until(() => voice.keyWatched || voice.keyProblem)
@@ -943,7 +965,7 @@
         notes.post('🎮 Host offers you their controller: you play what they share, from your own controller.', { actions: [{ label: 'Accept', primary: true, run: () => 'Accepted' }, { label: 'Decline', run: () => 'Declined' }] })
         await new Promise((r) => setTimeout(r, 600))
         await platform.testShot('media-notes')
-        notes.show(true)
+        notes.show(true, c.entry.address)
         await new Promise((r) => setTimeout(r, 600))
         await platform.testShot('eris-inbox')
         notes.show(false)
@@ -1118,6 +1140,22 @@
         const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/settings', token: c.entry.token, body })
         return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
+      usage: async () => {
+        const r = await platform.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/usage', token: c.entry.token })
+        return r.status === 200 ? r.json : null
+      },
+      // Invites (server invites.go): the owner's.
+      invites: async () => {
+        const r = await platform.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token })
+        return r.status === 200 && Array.isArray(r.json) ? r.json : []
+      },
+      makeInvite: async (hours, uses) => {
+        const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token, body: { hours, uses } })
+        return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
+      },
+      revokeInvite: async (code) => {
+        await platform.api({ method: 'DELETE', url: httpBase(c.entry) + '/api/admin/invites/' + encodeURIComponent(code), token: c.entry.token })
+      },
       check: async () => {
         const r = await call('POST', '/api/admin/check')
         return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
@@ -1130,8 +1168,10 @@
   }
 
   // The Host view offers to join this PC's server when it isn't listed yet.
+  // This PC joins its own server at 127.0.0.1 whatever the link names (its
+  // outside address may not lead back in from inside the home).
   function ownLink(st) {
-    return String(st.join_link || '').replace("this-pc's-address", '127.0.0.1')
+    return String(st.join_link || '').replace(/^(\w+:\/\/)?(\[[^\]]+\]|[^:/?#]+)/, '$1127.0.0.1')
   }
 
   function ownListed(st) {
@@ -1306,7 +1346,7 @@
           canHost={info.canHost}
         />
         {#if notes.open}
-          <ErisInbox />
+          <ErisInbox server={conn?.entry.address || ''} />
         {:else if room}
           {#key room.id}<Chat {conn} {room} />{/key}
         {:else}

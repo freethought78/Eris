@@ -44,6 +44,12 @@ func (s *Store) initMembers() error {
 	if err := s.initRoomPerms(); err != nil {
 		return err
 	}
+	if err := s.initUsage(); err != nil {
+		return err
+	}
+	if err := s.initInvites(); err != nil {
+		return err
+	}
 	if err := s.initPolls(); err != nil {
 		return err
 	}

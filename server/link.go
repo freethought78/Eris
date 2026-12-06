@@ -28,6 +28,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -69,12 +70,13 @@ const (
 )
 
 type linkMsg struct {
-	T    string `json:"t"`              // reg, ok, find, at, knock, punch, err
-	ID   string `json:"id,omitempty"`   // a server's certificate fingerprint
-	Cert []byte `json:"cert,omitempty"` // reg: the server's certificate (DER)
-	TS   int64  `json:"ts,omitempty"`   // reg: when (Unix seconds)
-	Sig  []byte `json:"sig,omitempty"`  // reg: signed with the certificate's key
-	Addr string `json:"addr,omitempty"` // ok: yours; at: the server's; knock: the friend's
+	T    string `json:"t"`                // reg, ok, find, at, knock, punch, err
+	ID   string `json:"id,omitempty"`     // a server's certificate fingerprint
+	Cert []byte `json:"cert,omitempty"`   // reg: the server's certificate (DER)
+	TS   int64  `json:"ts,omitempty"`     // reg: when (Unix seconds)
+	Sig  []byte `json:"sig,omitempty"`    // reg: signed with the certificate's key
+	Addr string `json:"addr,omitempty"`   // ok: yours; at: the server's; knock: the friend's
+	Ckie string `json:"cookie,omitempty"` // find: the introducer's proof you're at your address
 	Err  string `json:"err,omitempty"`
 }
 
@@ -101,6 +103,7 @@ func regText(id string, ts int64) []byte { return []byte(fmt.Sprintf("eris-reg|%
 // ---- the introducer ----
 
 type introducer struct {
+	secret  []byte // for return-address cookies
 	mu      sync.Mutex
 	servers map[string]introEntry // fingerprint -> where
 	byAddr  map[string]string     // where -> fingerprint (heartbeats)
@@ -125,7 +128,9 @@ func startIntroducer() *introducer {
 }
 
 func newIntroducer() *introducer {
-	return &introducer{servers: map[string]introEntry{}, byAddr: map[string]string{}, asks: map[string][]time.Time{}}
+	secret := make([]byte, 32)
+	rand.Read(secret)
+	return &introducer{secret: secret, servers: map[string]introEntry{}, byAddr: map[string]string{}, asks: map[string][]time.Time{}}
 }
 
 func (in *introducer) sweep(now time.Time) {
@@ -195,7 +200,9 @@ func (in *introducer) serve(pc net.PacketConn) {
 func (in *introducer) packet(pc net.PacketConn, b []byte, ua *net.UDPAddr) {
 	now := time.Now()
 	if string(b) == linkBeat { // (before the rate limit: every home server sends them)
-		if !in.beat(ua, now) {
+		// An unknown one is answered within the rate limit only: senders can be
+		// faked, and the answer is bigger than the heartbeat.
+		if !in.beat(ua, now) && !in.tooMany(ua.IP.String(), now) {
 			pc.WriteTo(linkEncode(linkMsg{T: "who"}), ua)
 		}
 		return
@@ -234,6 +241,13 @@ func (in *introducer) handle(m linkMsg, from *net.UDPAddr, now time.Time) []link
 		in.mu.Unlock()
 		return reply(linkMsg{T: "ok", Addr: from.String()})
 	case "find":
+		// The asker proves it's really at its address (a cookie only it could
+		// have received) before anyone is told about it: otherwise a faked
+		// sender could aim the introducer's answer and the server's punches at
+		// someone else.
+		if !in.cookieOK(m.Ckie, from, now) {
+			return reply(linkMsg{T: "cookie", Ckie: in.cookie(from, now.Unix()/60)})
+		}
 		in.mu.Lock()
 		e, ok := in.servers[m.ID]
 		in.mu.Unlock()
@@ -246,6 +260,19 @@ func (in *introducer) handle(m linkMsg, from *net.UDPAddr, now time.Time) []link
 		}
 	}
 	return nil
+}
+
+// cookie: proof of an address for a minute or two (HMAC of the address and
+// the minute).
+func (in *introducer) cookie(addr *net.UDPAddr, minute int64) string {
+	mac := hmac.New(sha256.New, in.secret)
+	fmt.Fprintf(mac, "%s|%d", addr.String(), minute)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
+}
+
+func (in *introducer) cookieOK(c string, addr *net.UDPAddr, now time.Time) bool {
+	m := now.Unix() / 60
+	return c != "" && (hmac.Equal([]byte(c), []byte(in.cookie(addr, m))) || hmac.Equal([]byte(c), []byte(in.cookie(addr, m-1))))
 }
 
 // checkReg: the certificate is the fingerprint's, the time is now, and the
@@ -438,6 +465,24 @@ func (h *linkHost) accept(ln *quic.Listener) {
 	}
 }
 
+// publicIP: this PC's outside address as the introducer saw it ("" until
+// it answered).
+func (h *linkHost) publicIP() string {
+	if h == nil {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	host, _, err := net.SplitHostPort(h.public)
+	if err != nil || addrKind(host) != "public" {
+		return ""
+	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
+	}
+	return host
+}
+
 // status: for the Host panel.
 func (h *linkHost) status() map[string]any {
 	if h == nil {
@@ -613,8 +658,9 @@ func linkDial(id, via string) (*quic.Conn, error) {
 	fail := func(err error) (*quic.Conn, error) { tr.Close(); pc.Close(); return nil, err }
 	var at *net.UDPAddr
 	buf := make([]byte, 2048)
-	for try := 0; try < 4 && at == nil; try++ {
-		tr.WriteTo(linkEncode(linkMsg{T: "find", ID: id}), to)
+	cookie := ""
+	for try := 0; try < 5 && at == nil; try++ {
+		tr.WriteTo(linkEncode(linkMsg{T: "find", ID: id, Ckie: cookie}), to)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second+time.Duration(try)*time.Second)
 		for at == nil {
 			n, _, err := tr.ReadNonQUICPacket(ctx, buf)
@@ -631,6 +677,11 @@ func linkDial(id, via string) (*quic.Conn, error) {
 			}
 			if m.T == "at" && m.ID == id {
 				at, _ = net.ResolveUDPAddr("udp", m.Addr)
+			}
+			if m.T == "cookie" && cookie == "" { // ask again, with the proof
+				cookie = m.Ckie
+				try--
+				break
 			}
 		}
 		cancel()

@@ -107,7 +107,7 @@ var logFileWriter io.Writer
 type control struct {
 	token    string
 	started  time.Time
-	joinLink string
+	joinLink string    // with unknownHost when the outside address isn't known (yet)
 	router   *router   // the router's forwards (nat.go), or nil
 	link     *linkHost // registered with an introducer (link.go), or nil
 	dataDir  string
@@ -155,9 +155,53 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name": st.Name, "version": version, "started": c.started.UnixMilli(),
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
-			"join_link": c.joinLink, "router": c.router.status(), "link": c.link.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
+			"join_link": c.currentLink(), "router": c.router.status(), "link": c.link.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
 			"vpn": vpnGuess(), "storage": storageView(store), "checks": checksView(store, c),
+			"invite_only": st.InviteOnly, "voice_livekit": st.VoiceLiveKit,
 		})
+	}))
+	// Usage (usage.go): the last 30 days, and the files stored now.
+	mux.HandleFunc("GET /api/admin/usage", guard(func(w http.ResponseWriter, r *http.Request) {
+		store.flushUsage(time.Now())
+		days, err := store.Usage(30)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"days": days, "stored_bytes": store.filesSize()})
+	}))
+	// Invites (invites.go): made, listed and taken back by the owner and admins.
+	mux.HandleFunc("GET /api/admin/invites", guard(func(w http.ResponseWriter, r *http.Request) {
+		list, err := store.Invites()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	}))
+	mux.HandleFunc("POST /api/admin/invites", guard(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Hours int `json:"hours"`
+			Uses  int `json:"uses"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&in) != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send hours and uses as JSON"})
+			return
+		}
+		m, _ := authed(store, r)
+		inv, err := store.CreateInvite(m, in.Hours, in.Uses)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, inv)
+	}))
+	mux.HandleFunc("DELETE /api/admin/invites/{code}", guard(func(w http.ResponseWriter, r *http.Request) {
+		if err := store.RevokeInvite(r.PathValue("code")); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{})
 	}))
 	mux.HandleFunc("POST /api/admin/settings", guard(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -167,6 +211,8 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			MaxStorageGB  *int    `json:"max_storage_gb"`
 			ReportRoom    *int64  `json:"report_room"`
 			NameConfirmed *string `json:"name_confirmed"`
+			InviteOnly    *bool   `json:"invite_only"`
+			VoiceLiveKit  *bool   `json:"voice_livekit"`
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send the settings as JSON"})
@@ -209,6 +255,12 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 					}
 				}
 				s.NameConfirmed = *in.NameConfirmed
+			}
+			if in.InviteOnly != nil {
+				s.InviteOnly = *in.InviteOnly
+			}
+			if in.VoiceLiveKit != nil {
+				s.VoiceLiveKit = *in.VoiceLiveKit
 			}
 			return nil
 		})
@@ -356,4 +408,19 @@ func (h *Hub) onlineNames() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// unknownHost stands in the join link until the outside address is known.
+const unknownHost = "this-pc's-address"
+
+// currentLink: the join link, with this PC's real outside address once the
+// introducer has told it (link.go) where the router didn't (Dev Notes #241).
+func (c *control) currentLink() string {
+	if !strings.Contains(c.joinLink, unknownHost) {
+		return c.joinLink
+	}
+	if ip := c.link.publicIP(); ip != "" {
+		return strings.Replace(c.joinLink, unknownHost, ip, 1)
+	}
+	return c.joinLink
 }

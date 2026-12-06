@@ -491,6 +491,7 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
+		store.use.fileUp.Add(f.Size)
 		writeJSON(w, http.StatusOK, f)
 	})
 	mux.HandleFunc("GET /api/files/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -509,7 +510,9 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename*=UTF-8''%s", disp, urlEscape(f.Name)))
 		w.Header().Set("Cache-Control", "private, max-age=86400")
-		http.ServeFile(w, r, path)
+		cw := &countingWriter{ResponseWriter: w}
+		http.ServeFile(cw, r, path)
+		store.use.fileDown.Add(cw.n)
 	})
 	go func() {
 		for range time.Tick(time.Hour) {

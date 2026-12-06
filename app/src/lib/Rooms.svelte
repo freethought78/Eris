@@ -117,10 +117,10 @@
 
 {#snippet eris()}
   <!-- The app's own conversation (Dev Notes #188): things to answer or come back to. -->
-  <div class="room" class:sel={notes.open} class:unread={notes.unread > 0} role="listitem">
-    <button class="name" onclick={() => notes.show(true)} title="Eris: things from this app to answer or come back to">
+  <div class="room" class:sel={notes.open} class:unread={notes.unreadFor(conn.entry.address) > 0} role="listitem">
+    <button class="name" onclick={() => notes.show(true, conn.entry.address)} title="Eris: things from this app to answer or come back to">
       <span class="mark">@</span><span class="text">Eris</span>
-      {#if notes.unread && !notes.open}<span class="badge">{notes.unread}</span>{/if}
+      {#if notes.unreadFor(conn.entry.address) && !notes.open}<span class="badge">{notes.unreadFor(conn.entry.address)}</span>{/if}
     </button>
   </div>
 {/snippet}
@@ -169,6 +169,7 @@
           {:else}<span class="icon hand" title={n === 0 ? 'Speaking now' : `${n + 1} in line`}>✋{n === 0 ? '' : n + 1}</span>{/if}
         {/if}
         {#if l?.muted}<span class="icon" title="Muted"><MicOff size={13} /></span>{/if}
+        {#if l?.voiceNote}<span class="icon warn" title={l.voiceNote}>⚠</span>{/if}
         {#if conn.cameras[m.id] === r.id}<span class="icon" title="Camera on"><Video size={13} /></span>{/if}
         {#if l && voice.shares.some((s) => s.id === String(m.id))}
           {#if l.local}<span class="icon" title="You're sharing your screen"><MonitorUp size={13} /></span>

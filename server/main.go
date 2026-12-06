@@ -36,24 +36,27 @@ import (
 var version = "0.1.0-dev"
 
 var (
-	addr    = flag.String("addr", ":7300", "address to listen on (HTTP and WebSocket)")
-	data    = flag.String("data", "", "data folder (default: eris-data next to the program)")
-	public  = flag.String("public", "", "this server's internet address or name, for the join link it prints")
-	update  = flag.Bool("update", false, "update this program to the latest release on GitHub, then exit")
-	noCheck = flag.Bool("no-update-check", false, "don't check GitHub for newer servers at all")
-	autoUpd = flag.Bool("auto-update", false, "install a newer server and restart into it by itself (off: the hourly check only says one is out; Check for updates in the app installs it)")
-	noAuto  = flag.Bool("no-auto-update", false, "the default now; kept so older service files still start")
-	every   = flag.Duration("update-every", time.Hour, "how often to check for a newer server (it only says one is out, unless -auto-update)")
-	showVer = flag.Bool("version", false, "print the version and exit")
-	media   = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
-	routerF = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
-	owned   = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
-	webDir  = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
-	introF  = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
-	viaF    = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.zapto.org:7300, except for development builds)")
-	linkF   = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
-	linkLn  = flag.String("link-listen", "127.0.0.1:0", "where -link offers the server")
-	limitsF = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
+	addr     = flag.String("addr", ":7300", "address to listen on (HTTP and WebSocket)")
+	data     = flag.String("data", "", "data folder (default: eris-data next to the program)")
+	public   = flag.String("public", "", "this server's internet address or name, for the join link it prints")
+	update   = flag.Bool("update", false, "update this program to the latest release on GitHub, then exit")
+	noCheck  = flag.Bool("no-update-check", false, "don't check GitHub for newer servers at all")
+	autoUpd  = flag.Bool("auto-update", false, "install a newer server and restart into it by itself (off: the hourly check only says one is out; Check for updates in the app installs it)")
+	noAuto   = flag.Bool("no-auto-update", false, "the default now; kept so older service files still start")
+	every    = flag.Duration("update-every", time.Hour, "how often to check for a newer server (it only says one is out, unless -auto-update)")
+	showVer  = flag.Bool("version", false, "print the version and exit")
+	media    = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
+	routerF  = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
+	owned    = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
+	webDir   = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
+	introF   = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
+	viaF     = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.zapto.org:7300, except for development builds)")
+	linkF    = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
+	linkLn   = flag.String("link-listen", "127.0.0.1:0", "where -link offers the server")
+	voiceF   = flag.String("voice", "", "how calls' voices go, saved in the settings: direct (straight between the members' PCs, the default) or livekit (through this server's LiveKit)")
+	lkShared = flag.String("livekit-shared", "", "use a LiveKit shared with other Eris servers on this machine, at this address (host:port of its HTTP), instead of starting one")
+	lkKeys   = flag.String("livekit-keys", "", "with -livekit-shared: a JSON file with its api_key and api_secret")
+	limitsF  = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
 )
 
 func main() {
@@ -205,9 +208,24 @@ func main() {
 	if !browserMode {
 		stunPort = tcpPort // stun.go answers on UDP at the TCP port's number
 	}
-	lk := startLiveKit(dir, *media, pub, stunPort)
+	// Voice goes straight between the members' PCs (DESIGN.md 16.25):
+	// LiveKit is started only when the owner switched back to it.
+	if *voiceF == "livekit" || *voiceF == "direct" {
+		store.UpdateSettings(func(s *Settings) error { s.VoiceLiveKit = *voiceF == "livekit"; return nil })
+	}
+	var lk *liveKit
+	switch {
+	case !store.Settings().VoiceLiveKit:
+		lk = &liveKit{events: make(chan struct{}, 1), why: "voice goes straight between the members' PCs (LiveKit not in use)"}
+		log.Printf("voice: straight between the members' PCs (LiveKit not started)")
+	case *lkShared != "":
+		lk = useSharedLiveKit(*lkShared, *lkKeys, fingerprint)
+	default:
+		lk = startLiveKit(dir, *media, pub, stunPort)
+	}
 	hub.lk = lk
 	go hub.watchCalls() // who is in a call is what the call says (callcheck.go)
+	go hub.countUsage() // what this server uses, day by day (usage.go)
 	// The daily self-check (health.go), reported in the room the owner picks.
 	ctl.health = newHealth(hub, store, dir, *public, func() string {
 		if rt == nil {
@@ -228,7 +246,7 @@ func main() {
 	log.Printf("eris-server %s: %q, data in %s, listening on %s", version, st.Name, dir, listenAddr)
 	host := pub
 	if host == "" {
-		host = "this-pc's-address"
+		host = unknownHost
 	}
 	port := strconv.Itoa(tcpPort)
 	if browserMode {
@@ -410,6 +428,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 			Name      string `json:"name"`
 			Password  string `json:"password"`
 			OwnerCode string `json:"owner_code"`
+			Invite    string `json:"invite"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
@@ -419,9 +438,9 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": errBanned.Error()})
 			return
 		}
-		m, token, err := store.Join(strings.TrimSpace(in.Name), in.Password, strings.TrimSpace(in.OwnerCode))
+		m, token, err := store.JoinWith(strings.TrimSpace(in.Name), in.Password, strings.TrimSpace(in.OwnerCode), strings.TrimSpace(in.Invite))
 		switch {
-		case errors.Is(err, errPassword):
+		case errors.Is(err, errPassword), errors.Is(err, errInvite):
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
 			return
 		case errors.Is(err, errName):

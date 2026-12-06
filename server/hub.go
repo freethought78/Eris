@@ -105,6 +105,7 @@ type Hub struct {
 	via     string // the introducer this server registers with (link.go), or ""
 
 	voice   map[int64]int64     // member id -> the room whose voice they're in
+	muted   map[int64]bool      // members muted in their call (said by their app: direct voice has no LiveKit to show it)
 	voiceAt map[int64]time.Time // when that last changed (callcheck.go leaves changes this new alone)
 	byCheck map[int64]int64     // shown in a call by callcheck.go, not by their app: member id -> room
 	lk      *liveKit
@@ -114,7 +115,7 @@ type Hub struct {
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, cameras: map[int64]int64{}, done: make(chan struct{}),
-		voice: map[int64]int64{}, voiceAt: map[int64]time.Time{}, byCheck: map[int64]int64{}}
+		voice: map[int64]int64{}, voiceAt: map[int64]time.Time{}, byCheck: map[int64]int64{}, muted: map[int64]bool{}}
 }
 
 // liveCount is how many members are streaming.
@@ -200,21 +201,27 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	voice := []map[string]int64{}
+	voice := []map[string]any{}
 	for mid, rid := range h.voice {
 		if h.store.CanAccess(you, rid) {
-			voice = append(voice, map[string]int64{"member_id": mid, "room_id": rid})
+			voice = append(voice, map[string]any{"member_id": mid, "room_id": rid, "muted": h.muted[mid]})
 		}
 	}
-	voiceOn := false
-	if h.lk != nil {
-		voiceOn, _ = h.lk.enabled()
+	// Voice: straight between the members' PCs (DESIGN.md 16.25), or
+	// through LiveKit when the owner switched back to it.
+	voiceOn, voiceMode := true, "direct"
+	if st.VoiceLiveKit {
+		voiceMode = "livekit"
+		voiceOn = false
+		if h.lk != nil {
+			voiceOn, _ = h.lk.enabled()
+		}
 	}
 	emoji, _ := h.store.Emojis()
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via}}), nil
+		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode}}), nil
 }
 
 func (h *Hub) add(c *client) {
@@ -292,6 +299,7 @@ func (h *Hub) remove(c *client) {
 		delete(h.cameras, c.who().ID)
 		voiceRoom = h.voice[c.who().ID]
 		delete(h.voice, c.who().ID)
+		delete(h.muted, c.who().ID)
 		h.voiceAt[c.who().ID] = time.Now()
 	}
 	h.mu.Unlock()
@@ -347,12 +355,15 @@ type inMsg struct {
 // setVoice notes that m is in a room's voice (roomID 0: in none), and tells
 // those who can see that room.
 func (h *Hub) setVoice(m Member, roomID int64) {
-	if roomID != 0 && (!h.store.roomExists(roomID) || !h.store.CanAccess(m, roomID)) {
+	if roomID != 0 && (!h.store.roomExists(roomID) || !h.store.CanAccess(m, roomID) || h.store.callPerms(m, roomID)&PermConnect == 0) {
 		return
 	}
 	h.mu.Lock()
 	old := h.voice[m.ID]
 	h.voiceAt[m.ID] = time.Now()
+	if roomID != old {
+		delete(h.muted, m.ID)
+	}
 	if roomID == 0 {
 		delete(h.voice, m.ID)
 	} else {
@@ -515,6 +526,7 @@ func (h *Hub) chat(c *client, in inMsg) {
 			fail(err)
 			return
 		}
+		h.store.use.messages.Add(1)
 		if in.Poll != nil {
 			if err := h.store.AddPoll(m.ID, *in.Poll); err != nil {
 				h.store.DeleteMessage(c.who(), m.ID)
@@ -679,6 +691,16 @@ func (h *Hub) handle(c *client, in inMsg) {
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
 		h.setVoice(c.who(), in.RoomID)
+	case "voice-mute": // muted or not in our call: shown to the others in it (direct voice)
+		h.mu.Lock()
+		room := h.voice[c.who().ID]
+		if room != 0 {
+			h.muted[c.who().ID] = in.On
+		}
+		h.mu.Unlock()
+		if room != 0 {
+			h.toRoom(room, encode(map[string]any{"type": "voice-mute", "member_id": c.who().ID, "muted": in.On}))
+		}
 	case "wallet-get", "wallet-reset", "wallet-ask", "wallet-refill", "wallet-asks", "wallet-rules": // chips (chips.go)
 		h.walletMsg(c, in)
 	case "queue-raise", "queue-lower", "queue-next", "queue-remove": // the mic queue (queue.go)

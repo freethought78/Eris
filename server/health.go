@@ -161,8 +161,8 @@ func (h *health) check() []checkProblem {
 		}
 	}
 
-	// Voice.
-	if h.hub.lk != nil {
+	// Voice (only when it goes through LiveKit: direct voice needs nothing here).
+	if h.hub.lk != nil && h.store.Settings().VoiceLiveKit {
 		if on, why := h.hub.lk.enabled(); !on {
 			add("voice", "Voice is off: %s.", why)
 		}

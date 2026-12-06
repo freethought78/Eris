@@ -50,7 +50,7 @@ fi
 # Its own ports (7399, and UDP 7321 for voice), so a real or dev server can run meanwhile.
 waitport 7399 # (a run just before may still be closing its server)
 LK=$($R/tools/livekit.sh linux) && cp -f "$LK" $R/server/bin/livekit-server.new && mv -f $R/server/bin/livekit-server.new $R/server/bin/livekit-server
-$R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data -router no -no-update-check > $T/server.log 2>&1 & pids+=($!)
+$R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data -voice livekit -router no -no-update-check > $T/server.log 2>&1 & pids+=($!)
 serverready $T/server.log
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//') # the certificate's fingerprint

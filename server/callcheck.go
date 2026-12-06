@@ -115,8 +115,13 @@ func (lk *liveKit) callers() (map[int64]int64, map[int64][]string, error) {
 	in := map[int64]int64{}
 	odd := map[int64][]string{}
 	for _, r := range rooms.Rooms {
-		roomID, err := strconv.ParseInt(strings.TrimPrefix(r.Name, "room-"), 10, 64)
-		if err != nil || !strings.HasPrefix(r.Name, "room-") {
+		// Only this server's calls: a shared LiveKit (roomPrefix) also holds
+		// other servers', which are never looked at, let alone touched.
+		if !strings.HasPrefix(r.Name, roomPrefix+"room-") {
+			continue
+		}
+		roomID, err := strconv.ParseInt(strings.TrimPrefix(r.Name, roomPrefix+"room-"), 10, 64)
+		if err != nil {
 			continue
 		}
 		var ps struct {
@@ -151,7 +156,11 @@ func (lk *liveKit) kick(roomID int64, identity string) error {
 // watchCalls checks the calls whenever LiveKit says one changed, again
 // once that change has settled, and every minute regardless.
 func (h *Hub) watchCalls() {
-	t := time.NewTicker(callCheckEvery)
+	every := callCheckEvery
+	if h.lk.shared { // no webhook from a shared LiveKit: look more often
+		every = 15 * time.Second
+	}
+	t := time.NewTicker(every)
 	defer t.Stop()
 	settled := time.NewTimer(time.Hour)
 	settled.Stop()

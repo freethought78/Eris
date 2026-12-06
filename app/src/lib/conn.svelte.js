@@ -34,6 +34,19 @@ const relays = new Map() // server address -> the local port of the call's relay
 // through an introducer (the call goes through the tunnel too), or 0.
 export const relayFor = (entry) => (routes.has(entry.address) && relays.get(entry.address)) || 0
 
+// introducerFor: where an app on this server should ask "what's my outside
+// address?" (STUN) for direct connections (cameras, shares, Play Together):
+// the introducer's (same port) when the server can't answer that usefully:
+// reached through the introducer (its router blocks the question), or at a
+// home-network or this-PC address (it would see the home address). Servers
+// with a public address answer for their own members: "" (DESIGN.md 16.24).
+export function introducerFor(entry) {
+  const host = entry.address.replace(/^\w+:\/\//, '').replace(/[/#?].*$/, '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase()
+  const local = host === 'localhost' || host.endsWith('.localhost') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|169\.254\.)/.test(host) || /^(::1|f[cd]|fe80)/.test(host) || !host.includes('.') && !host.includes(':')
+  if (!routes.has(entry.address) && !local) return ''
+  return viaOf(entry.address) || VIA_DEFAULT
+}
+
 // reach: before a first join, a server that doesn't answer straight is
 // tried through its introducer (a friend adding a server at home).
 async function reach(entry) {
@@ -78,16 +91,23 @@ export function parseLink(text) {
   }
   // ?via=host:port: the introducer to ask when the server can't be reached
   // straight (DESIGN.md 16.23); kept on this PC for the server's address.
+  // ?invite=CODE: an invite (server invites.go), for a server that takes new
+  // members by invite only.
   const q = t.indexOf('?')
   let via = ''
+  let invite = ''
   if (q >= 0) {
-    via = new URLSearchParams(t.slice(q + 1)).get('via') || ''
+    const ps = new URLSearchParams(t.slice(q + 1))
+    via = ps.get('via') || ''
+    invite = ps.get('invite') || ''
     t = t.slice(0, q)
   }
   t = t.replace(/\/+$/, '')
   if (t && !/:\d+$/.test(t)) t += ':7300'
   if (via && t) setVia(t, via)
-  return room ? { address: t, pin, room, msg } : { address: t, pin }
+  const out = room ? { address: t, pin, room, msg } : { address: t, pin }
+  if (invite) out.invite = invite
+  return out
 }
 
 export function wsUrl(entry) {
@@ -167,6 +187,7 @@ export class Conn {
       this.#fails++
       if (await this.#viaIntroducer()) return this.connect()
     }
+    if (info.status === 0 && this.#viaWhy) info.json = { ...(info.json || {}), error: this.#viaWhy }
     if (info.status !== 200) {
       this.status = 'offline'
       this.error = this.identityNote || (info.status === 0 || isBrowser
@@ -232,7 +253,10 @@ export class Conn {
   // through its introducer instead (and after three more on that road, try
   // straight again). True when there's a new road to try now.
   #fails = 0
+  #viaWhy = '' // why the introducer's road didn't work either, when it's worth saying
   via = $state(false) // connected through an introducer
+  voiceMode = $state('livekit') // 'direct': calls' voices go straight between PCs (DESIGN.md 16.25); 'livekit': through the server's LiveKit
+  voiceMuted = $state({}) // member id -> true: muted in their call (as their app says)
   async #viaIntroducer() {
     const address = this.entry.address
     if (routes.has(address)) {
@@ -248,8 +272,12 @@ export class Conn {
     const r = await platform.linkStart(this.entry.pin, via)
     if (!r?.ok) {
       console.info(`server ${address}: not reachable straight, nor through the introducer ${via} (${r?.error || 'no answer'})`)
+      this.#viaWhy = /get through/.test(r?.error || '')
+        ? "its home router and yours are both too strict for a direct connection; its owner can forward TCP 7300 to their PC (Settings, Your server shows how)"
+        : ''
       return false
     }
+    this.#viaWhy = ''
     routes.set(address, r.address)
     if (r.turn) relays.set(address, r.turn)
     this.via = true
@@ -732,6 +760,7 @@ export class Conn {
         this.error = ''
         this.serverVersion = m.server?.version || this.serverVersion
         this.homeAddress = m.server?.address || ''
+        this.voiceMode = m.server?.voice_mode === 'direct' ? 'direct' : 'livekit' // (servers from before: LiveKit)
         if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
         this.serverName = m.server?.name || ''
@@ -748,6 +777,7 @@ export class Conn {
         this.#setRooms(m.rooms || [])
         this.chat = {} // reloaded when shown: messages may have come and gone while away
         this.voice = Object.fromEntries((m.voice || []).map((v) => [v.member_id, v.room_id]))
+        this.voiceMuted = Object.fromEntries((m.voice || []).filter((v) => v.muted).map((v) => [v.member_id, true]))
         this.voiceOn = !!m.server?.voice
         this.queues = m.queues || {}
         this.icon = m.server?.icon || ''
@@ -758,10 +788,16 @@ export class Conn {
         this.icon = m.server?.icon || ''
         if (m.server?.name) this.serverName = m.server.name
         if (m.server?.max_file_mb) this.maxFileMB = m.server.max_file_mb
+
         break
       case 'voice':
         if (m.room_id) this.voice[m.member_id] = m.room_id
         else delete this.voice[m.member_id]
+        delete this.voiceMuted[m.member_id]
+        break
+      case 'voice-mute': // someone's mute in a call (shown in direct-voice calls, which have no LiveKit)
+        if (m.muted) this.voiceMuted[m.member_id] = true
+        else delete this.voiceMuted[m.member_id]
         break
       case 'rooms':
         this.#setRooms(m.rooms)
@@ -911,7 +947,7 @@ export async function join(entry, name, password, ownerCode) {
   const r = await platform.api({
     method: 'POST',
     url: httpBase(entry) + '/api/join',
-    body: { name, password, owner_code: ownerCode },
+    body: { name, password, owner_code: ownerCode, invite: entry.invite || '' },
   })
   if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
   return r.json // {token, member}

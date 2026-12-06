@@ -23,6 +23,7 @@ import { startPads, stopPads } from './pads.js'
 import { watchers, playingPeer } from './peer.svelte.js'
 import { play } from './sounds.js'
 import { notes } from './notes.svelte.js'
+import { introducerFor } from './conn.svelte.js'
 
 // How a player gets the host's game: through the call (LiveKit), watching
 // the helper's picture with no smoothing wait and sending the controller
@@ -62,7 +63,7 @@ export function sendQuality() {
 // stunFor: the Eris server's own STUN answer (server/stun.go), at its
 // address on UDP, for hole punching between two PCs.
 export function stunFor(conn) {
-  const hp = conn.entry.address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
+  const hp = introducerFor(conn.entry) || conn.entry.address.replace(/^\w+:\/\//, '').replace(/[/#?].*$/, '')
   const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(hp)
   return m ? `stun:${m[1]}:${m[2] || 7300}` : ''
 }
@@ -433,6 +434,13 @@ class Stream {
         if (conn === voice.conn) voice.camOffer(from, data.sdp)
         else conn.signal(from, { kind: 'cam-answer', error: "isn't in your call" })
         break
+      case 'dv-offer': // direct voice (directvoice.svelte.js): a link from someone in our small call
+      case 'dv-answer':
+      case 'dv-no':
+      case 'dv-pcsound':
+        if (conn === voice.conn) voice.dvSignal(from, data)
+        else if (data.kind === 'dv-offer') conn.signal(from, { kind: 'dv-no', error: "isn't in your call" })
+        break
       case 'cam-answer': // a camera's owner answered ours
         if (conn === voice.conn) voice.camAnswer(from, data.sdp, data.error)
         break
@@ -454,6 +462,7 @@ class Stream {
           play('ask')
           notes.post(`🎮 ${host} offers you their controller: you play what they share, from your own controller.`, {
             key: `pad-offer-${from}`,
+            server: conn.entry.address,
             actions: [
               { label: 'Accept', primary: true, run: () => (this.join(conn, from), 'Accepted') },
               { label: 'Decline', run: () => (conn.signal(from, { kind: 'controller-declined' }), 'Declined') },
@@ -548,7 +557,7 @@ class Stream {
       const why = msg.type === 'window-failed'
         ? `Windows couldn't capture that window on its own (${msg.error}). Some games and protected windows can only be shared as part of the whole screen.`
         : "Your shared window hasn't changed for 20 seconds while people watch. If it should be moving, Windows may not be able to capture it on its own (a minimised window, or a game in fullscreen)."
-      notes.post(why, { key: 'window-stalled', actions: [{ label: 'Share the whole screen instead', primary: true, run: () => voice.windowToScreen() }, { label: 'Keep the window', run: () => {} }] })
+      notes.post(why, { key: 'window-stalled', server: voice.conn?.entry.address || '', actions: [{ label: 'Share the whole screen instead', primary: true, run: () => voice.windowToScreen() }, { label: 'Keep the window', run: () => {} }] })
       if (msg.type === 'window-stalled') return
     }
     if (msg.type === 'window-drawing') return notes.over('window-stalled', 'it draws again')

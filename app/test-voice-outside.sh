@@ -50,7 +50,7 @@ FW="tc qdisc add dev eth0 root netem delay ${DELAY}ms && iptables -A OUTPUT -o l
 docker rm -f $NAME >/dev/null 2>&1
 docker run -d --name $NAME --cap-add NET_ADMIN -p 127.0.0.1:7497:7497 -p 172.17.0.1:7497:7497 -p 7332:7332/udp \
   -v "$T/srv:/srv:ro" -v "$T/data:/data" $IMG \
-  sh -c "$FW && exec /srv/eris-server -addr :7497 -media-port 7332 -public 172.17.0.1 -data /data -router no -no-update-check" >/dev/null || exit 1
+  sh -c "$FW && exec /srv/eris-server -addr :7497 -media-port 7332 -public 172.17.0.1 -data /data -voice livekit -router no -no-update-check" >/dev/null || exit 1
 waitfor "the server to start" 30 -- eval 'docker logs $NAME 2>&1 | grep -q "Owner code"' 
 docker logs $NAME 2>&1 | grep "voice:" | sed 's/^/  /'
 CODE=$(docker logs $NAME 2>&1 | grep -oE "Owner code \(first join only\): \S+" | awk '{print $NF}')

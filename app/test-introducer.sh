@@ -26,8 +26,8 @@ if ! docker image inspect $IMG >/dev/null 2>&1; then
 fi
 T=$(mktemp -d)
 cleanup() {
-  docker rm -f $P-intro $P-routera $P-server $P-routerb $P-friend >/dev/null 2>&1
-  docker network rm $P-wan $P-lana $P-lanb >/dev/null 2>&1
+  docker rm -f $P-intro $P-routera $P-server $P-routerb $P-friend $P-routerc $P-strict >/dev/null 2>&1
+  docker network rm $P-wan $P-lana $P-lanb $P-lanc >/dev/null 2>&1
   [ -n "${KEEP:-}" ] || rm -rf "$T"
 }
 trap cleanup EXIT
@@ -38,6 +38,7 @@ cp "$R/server/bin/eris-server" "$T/srv/"
 docker network create --subnet 10.231.0.0/24 $P-wan >/dev/null || exit 1
 docker network create --internal --subnet 10.231.1.0/24 $P-lana >/dev/null || exit 1
 docker network create --internal --subnet 10.231.2.0/24 $P-lanb >/dev/null || exit 1
+docker network create --internal --subnet 10.231.3.0/24 $P-lanc >/dev/null || exit 1
 run() { # run NAME NETWORK IP command...
   local name=$1 net=$2 ip=$3; shift 3
   docker run -d --name $name --network $net --ip $ip --cap-add NET_ADMIN --sysctl net.ipv4.ip_forward=1 \
@@ -46,11 +47,11 @@ run() { # run NAME NETWORK IP command...
 # A home router: out through NAT, answers back in, nothing new in, and
 # nothing unasked for to the router itself either (as real ones: that also
 # keeps a stray early packet from leaving a record that would block the way).
-router() { # router NAME LAN-NET LAN-IP WAN-IP
+router() { # router NAME LAN-NET LAN-IP WAN-IP [strict]
   run $1 $2 $3 "sleep infinity"
   docker network connect --ip $4 $P-wan $1 || exit 1
   docker exec $1 sh -c "W=\$(ip -o -4 addr | awk '/$4/ {print \$2}'); \
-    iptables -t nat -A POSTROUTING -o \$W -j MASQUERADE && \
+    iptables -t nat -A POSTROUTING -o \$W -j MASQUERADE ${5:+--random-fully} && \
     iptables -A FORWARD -i \$W -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT && \
     iptables -A FORWARD -i \$W -j DROP && \
     iptables -A INPUT -i \$W -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT && \
@@ -59,8 +60,10 @@ router() { # router NAME LAN-NET LAN-IP WAN-IP
 run $P-intro $P-wan 10.231.0.10 "exec /srv/eris-server -addr :7300 -data /tmp/d -router no -no-update-check -via off -introducer"
 router $P-routera $P-lana 10.231.1.2 10.231.0.21
 router $P-routerb $P-lanb 10.231.2.2 10.231.0.22
+router $P-routerc $P-lanc 10.231.3.2 10.231.0.23 strict # a new outside port for every destination
 run $P-server $P-lana 10.231.1.10 "ip route replace default via 10.231.1.2 && exec /srv/eris-server -addr :7300 -data /tmp/d -router no -no-update-check -via 10.231.0.10:7300"
 run $P-friend $P-lanb 10.231.2.10 "ip route replace default via 10.231.2.2 && sleep infinity"
+run $P-strict $P-lanc 10.231.3.10 "ip route replace default via 10.231.3.2 && sleep infinity"
 logs() { docker logs $P-server 2>&1; }
 WATCH=() # (container logs: the waits below have their own stall times)
 waitfor "the server to start" 30 -- eval 'logs | grep -q "Owner code"'
@@ -83,7 +86,14 @@ echo "== through the introducer, the server answered: $got of 1 ($info)"
 from=$(docker exec $P-friend curl -sk -m 8 -X POST https://127.0.0.1:7500/api/join -d '{"name":"Friend"}' >/dev/null; logs | grep -o "Friend joined.*from [0-9.]*" | tail -1)
 echo "== the server saw: ${from:-nothing}"
 seen=$(echo "$from" | grep -c "from 10.231.0.22")
-if [ "$reg" -ge 1 ] && [ "$direct" = 0 ] && [ "$got" -ge 1 ] && [ "$seen" -ge 1 ]; then
+# A friend behind a strict router (and the server behind its own): hole
+# punching can't work; it must say so plainly, not hang.
+docker exec -d $P-strict sh -c "sleep infinity | /srv/eris-server -link $FP -via 10.231.0.10:7300 -link-listen 127.0.0.1:7500 > /tmp/link.log 2>&1"
+waitfor "the strict friend's answer" 40 -- eval 'docker exec $P-strict grep -q "\"error\"\|\"ready\"" /tmp/link.log'
+strict=$(docker exec $P-strict head -1 /tmp/link.log)
+said=$(echo "$strict" | grep -c "couldn't get through to the server")
+echo "== behind a strict router, it says so: $said of 1 ($strict)"
+if [ "$reg" -ge 1 ] && [ "$direct" = 0 ] && [ "$got" -ge 1 ] && [ "$seen" -ge 1 ] && [ "$said" -ge 1 ]; then
   echo "PASS: friends get in through the introducer with no router setup"
 else
   echo "FAIL${STALLED:+ (stalled:$STALLED)} (logs: KEEP=1 to keep $T)"
