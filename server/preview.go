@@ -14,6 +14,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"html"
 	"io"
@@ -204,7 +205,33 @@ var (
 	titleTag = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 )
 
+// YouTube's watch pages are too big to read for their tags, so a video's
+// title and channel come from YouTube's own oEmbed answer (Dev Notes #228).
+var youtubeLink = regexp.MustCompile(`(?i)^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch|shorts/|live/|embed/)|youtu\.be/)`)
+
+func (pv *previews) youtube(raw string) (Preview, error) {
+	resp, err := pv.request("https://www.youtube.com/oembed?format=json&url="+url.QueryEscape(raw), "application/json")
+	if err != nil {
+		return Preview{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return Preview{}, errors.New(resp.Status)
+	}
+	var j struct {
+		Title  string `json:"title"`
+		Author string `json:"author_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&j); err != nil || strings.TrimSpace(j.Title) == "" {
+		return Preview{}, errors.New("no preview")
+	}
+	return Preview{URL: raw, Site: "YouTube", Title: clip(strings.Join(strings.Fields(j.Title), " "), 200), Description: clip(strings.Join(strings.Fields(j.Author), " "), 120)}, nil
+}
+
 func (pv *previews) page(raw string) (Preview, error) {
+	if youtubeLink.MatchString(raw) {
+		return pv.youtube(raw)
+	}
 	resp, err := pv.request(raw, "text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5")
 	if err != nil {
 		return Preview{}, err

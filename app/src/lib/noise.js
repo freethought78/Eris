@@ -30,7 +30,7 @@ function wasmBinary() {
 
 let ctx = null
 let ready = null
-async function engine() {
+export async function engine() {
   if (!ctx || ctx.state === 'closed') {
     ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' })
     ready = ctx.audioWorklet.addModule(workletUrl)
@@ -57,6 +57,17 @@ let lastLevelDb = 0 // carried over when the processor restarts (a setting chang
 // push-to-talk, while your key is down; with push-to-mute, while you speak
 // and your key isn't down. The gate opens at once and closes
 // 300 ms after the last loud moment, so words aren't cut between them.
+// PC sound (Dev Notes #220, pcsound.js) mixed into the microphone's track:
+// after the noise reduction and the gate, so neither touches the music and
+// it doesn't cut out between words. One mix for every live processor (a
+// new one is made when the noise setting changes).
+let mixNode = null
+const live = new Set()
+export function setMicMix(node) {
+  for (const p of live) p.mix(node)
+  mixNode = node
+}
+
 export class MicProcessor {
   name = 'eris-mic'
   processedTrack = undefined
@@ -130,6 +141,8 @@ export class MicProcessor {
     this.#lvl.connect(this.#lim)
     this.#lim.connect(this.#gain)
     this.#gain.connect(this.#dest)
+    live.add(this)
+    this.mix(mixNode)
     this.processedTrack = this.#dest.stream.getAudioTracks()[0]
     const buf = new Float32Array(this.#an.fftSize)
     this.#buf = buf
@@ -186,7 +199,16 @@ export class MicProcessor {
     await this.init(opts)
   }
 
+  #mixed = null
+  mix(node) {
+    if (this.#mixed && this.#dest) this.#mixed.disconnect(this.#dest)
+    this.#mixed = node && this.#dest ? node : null
+    this.#mixed?.connect(this.#dest)
+  }
+
   async destroy() {
+    this.mix(null)
+    live.delete(this)
     clearInterval(this.#timer)
     this.#timer = 0
     this.#src?.disconnect()

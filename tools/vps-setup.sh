@@ -18,7 +18,7 @@
 #     settings in the app can't exceed (so the disk, and the cost, stay put);
 #   - runs it as a systemd service, started at boot and again if it stops,
 #     with no router ports (-router no);
-#   - opens only SSH and Eris's ports in the firewall (TCP 7300, UDP 7300 for
+#   - opens only SSH and Eris's ports in the firewall (TCP 7300, UDP 7300 and 7302 for
 #     its STUN, UDP 7301 for voice);
 #   - raises the UDP buffer ceiling LiveKit asks for (voice bursts);
 #   - turns on automatic security updates;
@@ -127,10 +127,10 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-echo "== firewall: SSH, TCP 7300, UDP 7300-7301"
+echo "== firewall: SSH, TCP 7300, UDP 7300-7302"
 ufw allow OpenSSH >/dev/null
 ufw allow 7300/tcp >/dev/null
-ufw allow 7300:7301/udp >/dev/null
+ufw allow 7300:7302/udp >/dev/null # 7302: the apps' network check
 ufw --force enable >/dev/null
 
 echo "== UDP buffers for voice"
@@ -161,5 +161,9 @@ systemctl enable --now eris.service eris-backup.timer >/dev/null
 sleep 5
 echo "== running"
 systemctl --no-pager --lines=0 status eris.service | head -3
-journalctl -u eris.service --no-pager -n 40 | grep -E 'join link|eris://|owner code|voice:|limits:' || true
-echo "Done. Point $NAME at this machine's address, then open the server in the app."
+journalctl -u eris.service --no-pager -n 40 | grep -iE 'join link|owner code|voice:|limits:' || true
+if [[ "$NAME" =~ ^[0-9.]+$|: ]]; then
+  echo "Done. Join with the link above (it uses this machine's address)."
+else
+  echo "Done. Point $NAME at this machine's address ($(ip -4 route get 192.0.2.1 2>/dev/null | grep -oP 'src \K[0-9.]+' || echo 'its public IP')), then join with the link above."
+fi

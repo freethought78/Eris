@@ -92,6 +92,10 @@ var (
 
 func main() {
 	flag.Parse()
+	if *pcSound {
+		pcSoundOnly()
+		return
+	}
 	padsOn.Store(*usePad)
 	playersMax.Store(int32(*maxPlayers))
 	if _, err := fmt.Sscanf(strings.NewReplacer("x", " ", "+", " ").Replace(*region), "%d %d %d %d",
@@ -554,6 +558,8 @@ func (h *host) startSession(offerSDP string, peer int64, ended func(map[string]a
 }
 
 type session struct {
+	grabFailedAt time.Time // when the capture first failed in a row (zero: working)
+
 	// For the session's summary (whole session, not reset by the 2 s log).
 	started             time.Time
 	sumFrames, sumBytes int64
@@ -932,6 +938,7 @@ func (s *session) streamLib(ctx context.Context) {
 	}
 	defer func() { s.mu.Lock(); s.enc = nil; s.mu.Unlock() }()
 	rung := s.lad.Rung()
+	started := false
 	for ctx.Err() == nil {
 		// One encoder per rung: a new picture size or frame rate needs a new
 		// capture and encoder (it starts with a keyframe carrying the new size).
@@ -939,10 +946,24 @@ func (s *session) streamLib(ctx context.Context) {
 		videoKbps := s.videoKbps
 		s.mu.Unlock()
 		enc, err := avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder)
+		if err != nil && started {
+			// Once the share is going, a capture that won't reopen (a window
+			// minimised, a game switching to fullscreen) gets 20 seconds to
+			// come back before the share ends (danny's dropped shares).
+			log.Printf("%v: trying again for 20 s", err)
+			for deadline := time.Now().Add(20 * time.Second); err != nil && ctx.Err() == nil && time.Now().Before(deadline); {
+				time.Sleep(time.Second)
+				enc, err = avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder)
+			}
+			if err == nil {
+				log.Printf("capture back")
+			}
+		}
 		if err != nil {
 			log.Printf("%v", err)
 			return
 		}
+		started = true
 		s.mu.Lock()
 		s.enc = enc
 		s.curFPS = rung.FPS
@@ -966,10 +987,20 @@ func (s *session) encodeUntilRungChanges(ctx context.Context, enc *avenc.Encoder
 		default:
 		}
 		if err := enc.Grab(); err != nil {
-			log.Printf("%v", err)
-			s.cancel()
-			break
+			// A capture that fails mid-share is reopened (above) rather than
+			// ending the share.
+			if s.grabFailedAt.IsZero() {
+				s.grabFailedAt = time.Now()
+			} else if time.Since(s.grabFailedAt) > 20*time.Second {
+				log.Printf("%v: the capture didn't come back in 20 s", err)
+				s.cancel()
+				break
+			}
+			log.Printf("%v: reopening the capture", err)
+			time.Sleep(time.Second)
+			return s.lad.Rung()
 		}
+		s.grabFailedAt = time.Time{}
 		capNs := mono.Now()
 		au, key, err := enc.Encode()
 		if err != nil {

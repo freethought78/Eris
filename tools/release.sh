@@ -30,6 +30,15 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 echo "== server tests"
 (cd "$R/server" && go test ./... >/dev/null) || { echo "the server's tests fail: no release (cd server && go test ./...)" >&2; exit 1; }
 
+# The app must build, and a real call must work end to end on this PC
+# (silent, its own ports, never the live server's): 0.7.0 broke calls while
+# every server test passed. About three minutes.
+echo "== app build and the call test"
+(cd "$R/app" && npx vite build >/dev/null 2>&1) || { echo "the app doesn't build: no release (cd app && npx vite build)" >&2; exit 1; }
+(cd "$R/server" && go build -o bin/eris-server . ) || { echo "the server doesn't build: no release" >&2; exit 1; }
+(cd "$R/helper" && go build -o bin/ ./cmd/...) || { echo "the helper doesn't build: no release" >&2; exit 1; }
+"$R/app/test-calls.sh" > "$R/dist/release-calls.log" 2>&1 || { echo "the call test fails: no release (see dist/release-calls.log)" >&2; exit 1; }
+
 START=$(git -C "$R" branch --show-current)
 if [ "$PUBLISH" = "--publish" ]; then
   git -C "$R" diff --quiet && git -C "$R" diff --cached --quiet || { echo "commit your changes first" >&2; exit 1; }

@@ -28,12 +28,24 @@ func (s *Store) initMicQueue() error {
 		!strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
+	// PC sound (Dev Notes #220): members may mix their PC's sound into their
+	// voice in the room's call (the app honours it; it rides on the voice).
+	if _, err := s.db.Exec(`ALTER TABLE rooms ADD COLUMN pc_sound INTEGER NOT NULL DEFAULT 0`); err != nil &&
+		!strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
 	// A room's topic, under its name (shown to everyone who can see the room).
 	if _, err := s.db.Exec(`ALTER TABLE rooms ADD COLUMN topic TEXT NOT NULL DEFAULT ''`); err != nil &&
 		!strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
 	return nil
+}
+
+func (s *Store) pcSound(room int64) bool {
+	var n int
+	_ = s.db.QueryRow(`SELECT pc_sound FROM rooms WHERE id = ?`, room).Scan(&n)
+	return n == 1
 }
 
 func (s *Store) micQueue(room int64) bool {

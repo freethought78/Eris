@@ -13,6 +13,7 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up'
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
+  import Music from '@lucide/svelte/icons/disc-3'
   import Settings from '@lucide/svelte/icons/settings'
   import { menu } from './menu.svelte.js'
   import { ask } from './ask.svelte.js'
@@ -33,6 +34,11 @@
   let line = $derived(turns ? voice.conn.queue(voice.roomId) : [])
   let place = $derived(line.indexOf(voice.conn?.you?.id)) // -1: hand down
   let runs = $derived(turns && voice.conn.runsRoom(qRoom))
+  // PC sound (Dev Notes #220): in rooms that allow it, on the desktop app.
+  let pcSoundHere = $derived(!!qRoom?.pc_sound && voice.state !== '' && canHost)
+  $effect(() => {
+    if (!pcSoundHere && voice.pcSound) voice.setPcSound(false) // the room stopped allowing it
+  })
   const nth = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th')
 
   let editProfile = $state(false)
@@ -87,6 +93,11 @@
         <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
           <MonitorUp size={I} />
         </button>
+        {#if pcSoundHere || voice.pcSound}
+          <button class:lit={voice.pcSound}
+            title={voice.pcSound ? "Stop mixing your PC's sound into your voice" : "Mix your PC's sound (music, a video) into your voice. Eris's own sound is left out; it goes when your voice goes (muting stops both)."}
+            onclick={() => voice.setPcSound(!voice.pcSound)}><Music size={I} /></button>
+        {/if}
         {#if canHost && conn && (stream.players.length || stream.offered.length)}
           <!-- Controllers (Dev Notes #188): offered by right-clicking someone in the call; this only takes them back. -->
           <button class="lit" title={`Take your controller back from ${[...stream.players.map((p) => p.name), ...stream.offered.map((id) => conn.member(id)?.name || '?')].join(', ')} (your share goes on)`}

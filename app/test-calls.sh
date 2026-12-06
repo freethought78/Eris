@@ -28,7 +28,7 @@ Xvfb :96 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
 sleep 1
 cd $R/app
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=calls-host DISPLAY=:95 $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
-  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"answerCalls\":true,\"camOn\":true}" > $T/app-host.log 2>&1 & pids+=($!)
+  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"answerCalls\":true,\"camOn\":true,\"pcSound\":\"send\"}" > $T/app-host.log 2>&1 & pids+=($!)
 sleep 2
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=calls-player DISPLAY=:96 $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Player\"},\"call\":\"Host\",\"privateMode\":true}" > $T/app-player.log 2>&1 & pids+=($!)
@@ -45,9 +45,14 @@ echo "== the Host was rung: $ring of 1; both in the call's private, vanishing ro
 for i in $(seq 1 30); do grep -q "auto test: private mode:" ~/.config/Eris-calls-player/logs/app.log 2>/dev/null && grep -q "auto test: camera on:" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null && break; sleep 1; done
 priv=$( (grep -c "auto test: private mode: cameras received 0, own camera refused: true" ~/.config/Eris-calls-player/logs/app.log; grep -c "auto test: camera on: true, sending to 0" ~/.config/Eris-calls-host/logs/app.log) 2>/dev/null | awk '{s+=$1} END {print s+0}')
 echo "== private mode: no camera either way: $priv of 2"
+# PC sound (Dev Notes #220): the Host's PC's sound is captured (never played:
+# silent) and mixed into its microphone, in a room that allows it.
+for i in $(seq 1 30); do grep -q "auto test: pc sound: mixed" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null && break; sleep 1; done
+pcs=$(grep -c "auto test: pc sound: mixed true" ~/.config/Eris-calls-host/logs/app.log 2>/dev/null)
+echo "== PC sound mixed into the Host's voice: $pcs of 1"
 # Everyone leaves: the room must go (after the server's 2-minute wait).
 for p in "${pids[@]:3}"; do kill $p 2>/dev/null; done
 gone=0
 for i in $(seq 1 40); do grep -q "everyone had left, so it went" $T/server.log && { gone=1; break; }; sleep 5; done
 echo "== the call's room vanished once everyone left: $gone of 1"
-if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "$priv" -ge 2 ] && [ "$gone" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi
+if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "$priv" -ge 2 ] && [ "$pcs" -ge 1 ] && [ "$gone" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi

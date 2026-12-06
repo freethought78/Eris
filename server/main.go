@@ -142,6 +142,10 @@ func main() {
 	tcpPort := ln.Addr().(*net.TCPAddr).Port
 	if !browserMode {
 		stunServe(tcpPort) // the direct road's hole punching (stun.go)
+		// A second port, only for the apps' network check (app netcheck.js):
+		// a router that gives one PC a different outside port for each place
+		// it talks to shows up as two answers that differ (DESIGN.md 16.3 A).
+		stunServe(tcpPort + 2)
 	}
 	var rt *router
 	if !browserMode && (*routerF == "yes" || (*routerF == "auto" && !devBuild())) {

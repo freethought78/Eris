@@ -29,6 +29,9 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: mode === 'browser' ? '/web-dist' : '../dist',
     emptyOutDir: true,
+    // Audio worklets are always files of their own: the window refuses a
+    // worklet module from a data: or blob: URL (src/lib/pcsound.js).
+    assetsInlineLimit: (file) => (/worklet/i.test(file) ? false : undefined),
     ...(mode === 'browser' && process.env.ERIS_BROWSER_WATCH === '1' ? {
       watch: { chokidar: { usePolling: true, interval: 500 } },
     } : {}),

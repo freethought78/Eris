@@ -17,6 +17,7 @@
   let staff = $derived(conn.can('rooms'))
   let temporary = $state(room ? !!room.temporary : false)
   let micQueue = $state(!!room?.mic_queue)
+  let pcSound = $state(!!room?.pc_sound) // Dev Notes #220
   // Its table (Dev Notes #165): one switch; on puts a table in, off takes it
   // away with what's on it. For whoever may change the room or manage tables.
   let table = $state(!!room?.table)
@@ -50,7 +51,7 @@
     error = ''
     if (!name.trim()) return (error = 'Give the room a name.')
     if (privacy === 'password' && !password && room?.private !== 'password') return (error = 'Set a password for the room.')
-    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue, topic: topic.trim() }
+    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue, pc_sound: pcSound, topic: topic.trim() }
     if (conn.roomPermList.length) settings.perms = Object.entries(perms).map(([role, p]) => ({ role: Number(role), allow: p.allow, deny: p.deny })).filter((p) => p.allow || p.deny)
     if (room && room.table && !table && !confirm(`Take the table out of #${room.name}? Everything on it goes too.`)) return
     if (room) {
@@ -106,6 +107,7 @@
     {/if}
     {#if room?.private !== 'dm'}
       <label class="opt" title="Raise your hand to speak; only the first in line (and whoever runs the room) can speak, and passes on with Done"><input type="checkbox" bind:checked={micQueue} /> Its call takes turns: people raise their hand to speak</label>
+      <label class="opt" title="Members can send what their PC plays (music, a video) into the call beside their voice, from the 🎵 button in the call. With taking turns, only whoever has the floor."><input type="checkbox" bind:checked={pcSound} /> Members can play their PC's sound into its call</label>
     {/if}
     {#if room?.private !== 'dm' && tableRights}
       <label class="opt" title="Cards, dice, tokens and board games to play with together, beside the room's messages"><input type="checkbox" bind:checked={table} /> It has a table (cards, dice, board games)</label>

@@ -16,6 +16,7 @@ import { platform, isBrowser } from './platform.js'
 // peer to peer, straight from the sharer's PC to those who press Watch
 // (peer.svelte.js, DESIGN.md 15.6); the server only says who shares what.
 import { Room, RoomEvent, Track } from 'livekit-client'
+import { PcSound } from './pcsound.js'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
@@ -68,6 +69,10 @@ class Voice {
   #kind = $state('') // what we share: 'screen', 'window', 'game' (our helper) or 'app' (the browser client's own)
   #appShare = $state(null) // the browser client's own share (AppShare)
   error = $state('')
+  // PC sound (Dev Notes #220): what this PC plays, mixed into our voice, in
+  // rooms that allow it (pcsound.js).
+  pcSound = $state(false)
+  #pcs = null
   hearing = $state(0) // others' audio tracks being played
   volumes = $state(store.get('volumes', {})) // member id -> 0..1
   devices = $state(store.get('devices', {})) // audioinput, audiooutput, videoinput -> device id
@@ -650,6 +655,33 @@ class Voice {
 
   // #policy: only voices come through the call. Cameras and shares go peer
   // to peer (the server refuses them in the call anyway, DESIGN.md 16.1).
+  // PC sound (#220): on or off, mixed into our microphone (pcsound.js).
+  async setPcSound(on) {
+    if (on === this.pcSound) return
+    this.pcSound = on
+    if (!on) return this.#pcSoundStop()
+    this.#pcs = new PcSound()
+    try {
+      await this.#pcs.start((why) => {
+        console.info(`pc sound: stopped (${why})`)
+        this.error = `Your PC's sound stopped (${why}).`
+        this.#pcSoundStop()
+      })
+      console.info('pc sound: mixed into the microphone')
+    } catch (err) {
+      console.info(`pc sound: couldn't start (${err.message || err})`)
+      this.#pcs = null
+      this.pcSound = false
+      this.error = `Your PC's sound couldn't be sent (${err.message || err}).`
+    }
+  }
+
+  #pcSoundStop() {
+    this.#pcs?.stop()
+    this.#pcs = null
+    this.pcSound = false
+  }
+
   #policy(pub) {
     if (!pub.setSubscribed) return // our own
     pub.setSubscribed(pub.source === Track.Source.Microphone)
@@ -1281,6 +1313,7 @@ class Voice {
 
   #reset() {
     if (this.#kind) this.#stopGame() // a share ends with leaving its call
+    if (this.#pcs) this.#pcSoundStop() // so does PC sound
     this.#camOff(false) // so does a camera (the server knows: we left the call)
     for (const [id, p] of [...this.cams]) {
       p.stop()

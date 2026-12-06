@@ -659,7 +659,23 @@ ipcMain.handle('helper-send', (_e, { role, msg }) => {
   }
   child.stdin.write(JSON.stringify(msg) + '\n')
 })
-ipcMain.handle('info', () => ({
+// The graphics card(s) and driver, for diagnostics: a share's encoder and
+// capture depend on them (danny's NVENC wouldn't open; driver crashes).
+let gpuText = null
+async function gpu() {
+  if (gpuText !== null) return gpuText
+  try {
+    const g = await Promise.race([app.getGPUInfo('basic'), new Promise((r) => setTimeout(() => r(null), 3000))])
+    const hex = (n) => '0x' + Number(n || 0).toString(16).padStart(4, '0')
+    gpuText = (g?.gpuDevice || []).map((d) => `${hex(d.vendorId)}:${hex(d.deviceId)}${d.driverVersion ? ' driver ' + d.driverVersion : ''}${d.active ? ' (in use)' : ''}`).join(', ')
+  } catch {
+    gpuText = ''
+  }
+  return gpuText
+}
+
+ipcMain.handle('info', async () => ({
+  gpu: await gpu(),
   version: app.getVersion(),
   platform: process.platform,
   canHost: process.platform === 'linux' || process.platform === 'win32', // Go Live (Play Together hosting)
@@ -688,6 +704,44 @@ function watchPads() {
   child.on('error', () => {})
   app.on('will-quit', () => child.kill())
 }
+// PC sound into the call (Dev Notes #220): the share helper captures what this
+// PC plays, without Eris's own sound (ptsend -pc-sound), as raw 48 kHz stereo
+// 16-bit PCM; it goes to the window, which sends it into the call.
+let pcSound = null
+ipcMain.handle('pc-sound', (_e, on) => {
+  if (pcSound) {
+    pcSound.stdin.end()
+    const old = pcSound
+    setTimeout(() => old.kill(), 2000)
+    pcSound = null
+  }
+  if (!on) return { ok: true }
+  const exe = helperExe('ptsend')
+  if (!fs.existsSync(exe)) return { ok: false, error: "this PC's Eris has no sound helper" }
+  return new Promise((resolve) => {
+    const child = spawn(exe, ['-pc-sound', '-exclude-pid', String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    pcSound = child
+    let err = ''
+    let answered = false
+    const answer = (v) => !answered && ((answered = true), resolve(v))
+    child.stdout.on('data', (b) => {
+      answer({ ok: true })
+      if (child === pcSound) send('pc-sound', b)
+    })
+    child.stderr.on('data', (b) => (err = (err + b).slice(-400)))
+    child.on('error', (e) => answer({ ok: false, error: String(e.message || e) }))
+    child.on('exit', () => {
+      answer({ ok: false, error: err.trim().replace(/^pc sound: /, '') || 'the sound capture stopped' })
+      if (child === pcSound) {
+        pcSound = null
+        send('pc-sound-end', err.trim())
+      }
+    })
+    setTimeout(() => answer({ ok: false, error: 'no sound came from the capture in 5 seconds' }), 5000)
+  })
+})
+app.on('will-quit', () => pcSound?.kill())
+
 // The player's controller, read natively while playing through the call
 // (eris-keys -padstate; the browser's own reading missed a player's
 // controller: Dev Notes #72). Lines go to the window as they come.

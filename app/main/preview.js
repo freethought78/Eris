@@ -162,8 +162,20 @@ function clip(s, n) {
 }
 
 // page: the preview of one link, or null.
+// YouTube's watch pages are too big to read for their tags, so a video's
+// title and channel come from YouTube's own oEmbed answer (Dev Notes #228).
+const YT = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts\/|live\/|embed\/)|youtu\.be\/)/i
+async function youtube(raw, deadline) {
+  const r = await get('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(raw), 'application/json', 64 << 10, deadline)
+  if (r.res.statusCode !== 200 || !r.body) return null
+  const j = JSON.parse(r.body.toString('utf8'))
+  if (!j || typeof j.title !== 'string' || !j.title.trim()) return null
+  return { url: raw, site: 'YouTube', title: clip(squash(j.title), 200), description: clip(squash(String(j.author_name || '')), 120) }
+}
+
 async function page(raw) {
   const deadline = Date.now() + 10000
+  if (YT.test(raw)) return youtube(raw, deadline)
   const r = await get(raw, 'text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5', MAX_PAGE, deadline)
   if (r.res.statusCode !== 200) return null
   const site = r.url.hostname.replace(/^www\./, '')

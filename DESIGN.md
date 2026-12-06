@@ -762,6 +762,79 @@ Men's Morris, Mancala, Chinese Checkers, Ludo, Snakes and Ladders, Shogi, Xiangq
 Hnefatafl, Four in a Row, Dominoes, Yacht, Poker, Mahjong, and card packs (Hearts, Spades,
 Euchre, Crazy Eights).
 
+### 12.9 Planned later: Werewolf and Mafia decks (owner's request, 2026-12-05; not started)
+
+The owner wants social deduction games on the table: classic Mafia/Werewolf with a
+moderator, and a one-night style with more roles. Eris's own card art and its own wording
+of the rules, so nothing is copied from any commercial edition. Researched, not decided.
+
+**The goal (owner, 2026-12-05):** open, free versions of these games inside Eris, not a
+product to sell, and no need to stop others reusing the art. The quick legal and art notes
+below are a starting point only. Still to do, when this work starts, as its own thorough
+research pass:
+- *The games in depth:* every notable edition and variant of Mafia and Werewolf (classic,
+  one-night, daybreak-style, online versions), their roles, how roles balance against each
+  other at each player count, what makes a game tense and thematic rather than a list of
+  powers, and good set-ups for small and large groups. Then a design for rich, themed Eris
+  versions, not a handful of popular roles.
+- *Other party games:* folk and public-domain party games, and published ones that can be
+  remade recognisably without copying protected material (word, drawing, bluffing,
+  deduction and team games), and which of them suit voice plus the table.
+
+**What's free to use (not legal advice; worth a short check with an IP lawyer before
+selling anything built on it):**
+- *The games themselves:* Mafia (Dimitry Davidoff, Moscow, 1986–87) and its Werewolf
+  retheme (Andrew Plotkin, 1997) are folk games now played everywhere. In the US a game's
+  ideas, rules and ways of playing aren't protected by copyright (17 U.S.C. 102(b); the
+  Copyright Office's games factsheet FL-108 and Circular 33). What *is* protected: the
+  wording of a rulebook, its card art and graphic design. So: mechanics and roles from any
+  edition are fair game, written fresh in our own words, with our own art.
+- *Names (trademarks):* "Werewolf" and "Mafia" are generic. Edition titles are not:
+  Ultimate Werewolf (US reg. 5824446), One Night Ultimate Werewolf (registered at least in
+  Australia, Bézier Games), The Werewolves of Millers Hollow, Are You a Werewolf?, Town of
+  Salem. Never use those names, their logos or their look. Ordinary role words (Seer,
+  Villager, Doctor, Hunter, Robber...) are fine; for a one-night set, don't copy one
+  edition's exact line-up, names and order as a whole: rename the distinctive roles and
+  mix in our own.
+- *Not usable:* Secret Hitler's material (CC BY-NC-SA: non-commercial); any edition's art
+  or rulebook text.
+
+**How it fits the table (12.1–12.5) and what's missing:**
+- Works today: a deck of role cards, dealt one to each hand (hands are really secret,
+  12.3); one-night "centre" cards face down on the table; chat polls for the vote; voice
+  for the talking.
+- *Private peek:* a move that shows a face-down card's face to one person only (a Seer
+  looking at a centre card, or at someone's role). The table can't do this yet.
+- *Swap unseen:* move two face-down cards without anyone seeing them (one-night roles).
+- *Moderator view:* a seat that sees every hand and card (classic games need one who
+  isn't playing).
+- *Night in a call:* the room mutes everyone while it's night, unmuting roles in turn
+  (or just one narrator).
+- *Secret vote:* a poll whose results stay hidden until everyone has voted, then shown
+  together.
+- *Narrator (with rules modules, 12.5):* a script that runs the night in order, tells each
+  role when to act, times the day and counts the vote, so no one has to sit out as
+  moderator. Its spoken lines could be made once with a local open voice model (Kokoro,
+  Apache 2.0, already used on the owner's PC) and shipped in the pack.
+
+Order when it starts: the pack and peek, swap and moderator view first (enough to play with
+a human moderator), then the secret vote and night muting, then the narrator.
+
+**Art: options (to decide later)**
+- *Local image models* on the owner's PC (RTX 4070, 12 GB), through ComfyUI: FLUX.1
+  [schnell] (Apache 2.0, commercial use allowed); SDXL (OpenRAIL++, commercial use allowed
+  within its use rules); Stable Diffusion 3.5 (free commercially under the Stability
+  community licence's revenue limit). Not FLUX.1 [dev] or models built on it (non-commercial
+  licence). Check each model's licence again at the time.
+- *What AI pictures can and can't do:* the US Copyright Office (Jan 2025) says pictures made
+  from prompts alone aren't protected, so others could copy them; our layout, frames,
+  editing and text on the cards are. Never prompt for a named artist's style or an
+  edition's look.
+- *Consistency:* one style prompt and seed per deck, a small style model (LoRA) trained on
+  our first approved cards, and a card frame made by hand around every picture.
+- *Without AI:* game-icons.net (4,000+ matching icons, CC BY 3.0: credit needed) for role
+  icons; Kenney's assets (CC0); or a commissioned artist for a premium deck.
+
 ## 13. The Arcade (built in 0.8.0, removed 2026-11-30)
 
 Built in 0.8.0 and taken out again at the owner's request: it didn't land (its own window
@@ -1853,6 +1926,37 @@ thing it would have caught.
 - **System error logs** in diagnostics, when a share drops or a helper ends badly
   (16.16).
 
+### 16.18 After the move to the VPS (2026-12-05)
+
+The server moved to the VPS on 2026-12-03 (16.4): ft.zapto.org points at it, the home
+copy is kept for testing. Then, at the owner's word:
+- **Dev Notes #228:** a YouTube link shows as the video's title and channel (in place of its address) (YouTube's oEmbed,
+  read by each app, or the browser client's own local server, as any preview).
+- **Dev Notes #220, PC sound:** a room option lets members mix what their PC plays into
+  their voice, from a 💿 button in the call. The share helper captures the PC's sound
+  without Eris's own (ptsend -pc-sound), a small worklet feeds it into the microphone's
+  audio engine after noise reduction and the gate, so it goes and stops with the voice
+  (mute, deafen, taking turns). Mixed, not a second track: nothing new for the server
+  or LiveKit to allow. Desktop app only; the app honours the room's setting.
+- **danny's dropped shares:** both ended with the window capture failing to reopen
+  ("Generic error in an external library"). A capture that fails mid-share is now
+  reopened for up to 20 s before the share ends. His encoder was Windows' Media
+  Foundation, not NVENC, and the game froze while the encoder made 21–42 of 60 fps:
+  the helper now logs why each encoder didn't open, and diagnostics say which graphics
+  card and driver each app has, to find out why NVENC wasn't used.
+- **16.3 step A, measuring:** the server answers STUN on a second port (its TCP port + 2,
+  UDP 7302) only for a network check: each app asks both once a session and records in
+  diagnostics whether its router keeps one outside port ("easy") or gives a new one per
+  destination ("strict"), its IPv6 and its outside address. Direct connections log how
+  long they took or failed after. A home-hosted server needs UDP 7302 forwarded for the
+  check (the router forwarding doesn't ask for it); without it the result is "unknown".
+- **Release safety (the owner's audit picks):** GitHub Actions checks every push to next
+  and master (server vet and tests, helper and app builds); a release also builds the
+  app and helper and runs the silent call test (app/test-calls.sh, now with PC sound),
+  or doesn't happen; the nightly backup was restored once into a throwaway server on the
+  VPS (all members, rooms and messages to that night, the same identity) and removed.
+- **VPS:** UDP buffers raised to 5 MB (LiveKit's ask), UDP 7302 opened.
+
 ### 16.9 Changes to this plan
 
 - 2026-12-01: the plan written. Order changed the same day at the owner's word: cameras
@@ -1888,3 +1992,4 @@ thing it would have caught.
   are close (the owner: no cost yet).
 - 2026-12-03: 16.3: a proposal for reliable direct connections without a relay server, at
   the owner's request. Voice stays on the server until there is a better way.
+- 2026-12-05: 16.18: the first update after the move to the VPS.

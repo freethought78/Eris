@@ -5,6 +5,7 @@ import { platform } from './platform.js'
 // every 10 s; Play Together sessions' summaries and helper logs. Never
 // messages. Settings (About Eris) can turn it off on this PC.
 import { voice } from './voice.svelte.js'
+import { checkNetwork } from './netcheck.svelte.js'
 
 const KEY = 'eris-diagnostics'
 
@@ -41,14 +42,24 @@ class Diag {
     if (!on) this.#buf.clear()
   }
 
+  #netChecked = new WeakSet()
+
   setInfo(info) {
-    this.#info = { version: info.version, platform: info.platform, dev: !!info.dev }
+    this.#info = { version: info.version, platform: info.platform, dev: !!info.dev, gpu: info.gpu || '' }
   }
 
   // attach: a server connection; on each (re)connection it gets who we are.
   attach(conn) {
     this.#conns.add(conn)
-    conn.on('hello', () => this.add({ kind: 'app', ...this.#info, server_version: conn.serverVersion }, conn))
+    conn.on('hello', () => {
+      this.add({ kind: 'app', ...this.#info, server_version: conn.serverVersion }, conn)
+      // What this PC's network is like for direct connections (netcheck),
+      // once per server a session, a little after joining.
+      if (this.enabled && !this.#netChecked.has(conn)) {
+        this.#netChecked.add(conn)
+        setTimeout(() => checkNetwork(conn).then((r) => r && this.add({ kind: 'network', ...r }, conn)).catch(() => {}), 8000)
+      }
+    })
   }
 
   detach(conn) {

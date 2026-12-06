@@ -32,6 +32,7 @@ export class Peer {
   error = $state('')
 
   #pc = null
+  #t0 = 0 // when this connection was first tried
   #dc = {}
   #audio = null
   #video = null
@@ -99,6 +100,7 @@ export class Peer {
       else if (st === 'failed' || st === 'closed') this.#fail(st === 'failed' ? "the two PCs couldn't reach each other" : 'closed')
       else if (st === 'disconnected') setTimeout(() => pc === this.#pc && pc.connectionState === 'disconnected' && this.#fail('the connection dropped'), 3000)
     }
+    this.#t0 = performance.now()
     setTimeout(() => pc === this.#pc && this.state === 'connecting' && this.#fail("the two PCs couldn't reach each other in 15 seconds"), 15000)
     await pc.setLocalDescription(await pc.createOffer())
     await new Promise((res) => {
@@ -136,14 +138,14 @@ export class Peer {
     this.route = await routeOf(pc)
     this.track = this.#video
     this.state = 'on'
-    console.info(`peer to peer: on (${this.route})`)
+    console.info(`peer to peer: on (${this.route}) after ${((performance.now() - this.#t0) / 1000).toFixed(1)} s`)
     this.#timer = setInterval(() => this.#report(), 1000)
     this.#onState?.('on')
   }
 
   #fail(why) {
     const was = this.state
-    console.info(`peer to peer: ${was === 'on' ? 'dropped' : 'no connection'} (${why})`)
+    console.info(`peer to peer: ${was === 'on' ? 'dropped' : 'no connection'} (${why}) after ${((performance.now() - this.#t0) / 1000).toFixed(1)} s`)
     const cb = this.#onState
     this.#close()
     this.state = 'failed'

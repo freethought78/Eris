@@ -1,0 +1,47 @@
+# Checks every push and pull request to next and master: the server's tests,
+# the helper and the app build. Releases are still made by tools/release.sh.
+name: checks
+on:
+  push:
+    branches: [next, master]
+  pull_request:
+    branches: [next, master]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: go vet ./...
+        working-directory: server
+      - run: go test ./...
+        working-directory: server
+  helper:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libavdevice-dev libavformat-dev libavfilter-dev libavcodec-dev libavutil-dev libx11-dev pkg-config
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+      - run: go vet ./... && go build ./...
+        working-directory: helper
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: app
+      - run: npx vite build
+        working-directory: app

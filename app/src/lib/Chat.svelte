@@ -7,7 +7,7 @@
 </script>
 
 <!-- Plain text with its links, join links, @mentions and server emoji. -->
-{#snippet seg(t)}{#each parts(t) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{/snippet}
+{#snippet seg(t)}{#each parts(t) as p}{#if p.link && ytTitle(ytId(p.link))}{@const yi = ytInfo[ytId(p.link)]}<a class="ytlink" href={p.link} target="_blank" rel="noreferrer" title={p.link}><b>{yi.title}</b>{#if yi.description}<span class="ytch">{yi.description}</span>{/if}</a>{:else if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{/snippet}
 
 <script>
   import { isBrowser, platform } from './platform.js'
@@ -851,6 +851,23 @@
     return out.slice(0, 3)
   }
   let playing = $state({}) // message id + video id -> playing
+  // A video's title and channel (Dev Notes #228), read by this app from
+  // YouTube itself like any link preview, and only when previews are on.
+  // Shown in place of the link's address in the message (Dev Notes #228).
+  // (Asked once each; state isn't changed while drawing, only when it comes.)
+  let ytInfo = $state({}) // video id -> {title, description}
+  const ytAsked = new Set()
+  function ytId(url) {
+    return /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(url || '')?.[1] || ''
+  }
+  function ytTitle(id) {
+    if (!showPreviews || !id) return null
+    if (!ytAsked.has(id)) {
+      ytAsked.add(id)
+      conn.preview('https://www.youtube.com/watch?v=' + id).then((p) => p?.title && (ytInfo[id] = p))
+    }
+    return ytInfo[id]
+  }
 
   // Link previews (not YouTube's: those play here), up to two a message,
   // unless switched off in Settings, Appearance. A link in <angle brackets>
@@ -1338,6 +1355,10 @@
   .ytcard img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .ytplay { position: absolute; inset: 0; margin: auto; width: 64px; height: 44px; border-radius: 12px; background: rgba(230, 30, 30, 0.9); color: #fff; font-size: 22px; display: grid; place-items: center; }
   .ytcard:hover .ytplay { background: #f00; }
+  .ytlink { text-decoration: none; display: inline-block; }
+  .ytlink b { font-size: 1.5em; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .ytlink:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .ytlink .ytch { display: block; color: var(--muted); font-size: 0.92em; }
   .yt { display: block; width: min(560px, 100%); aspect-ratio: 16 / 9; border: none; border-radius: 8px; margin-top: 4px; background: #000; }
   .newline { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--highlight); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
   .newline::before, .newline::after { content: ''; flex: 1; height: 1px; background: var(--highlight); opacity: 0.6; }

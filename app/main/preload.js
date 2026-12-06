@@ -37,6 +37,17 @@ contextBridge.exposeInMainWorld('eris', {
   padDriver: () => ipcRenderer.invoke('pad-driver'),
   installPadDriver: () => ipcRenderer.invoke('pad-driver-install'),
   screenSpecs: () => ipcRenderer.invoke('screen-specs'),
+  pcSound: (on) => ipcRenderer.invoke('pc-sound', on),
+  onPcSound: (fn, end) => {
+    const h = (_e, b) => fn(b)
+    const e = (_e, why) => end(why)
+    ipcRenderer.on('pc-sound', h)
+    ipcRenderer.on('pc-sound-end', e)
+    return () => {
+      ipcRenderer.removeListener('pc-sound', h)
+      ipcRenderer.removeListener('pc-sound-end', e)
+    }
+  },
   onPadState: (fn) => {
     const h = (_e, line) => fn(line)
     ipcRenderer.on('pad-state', h)

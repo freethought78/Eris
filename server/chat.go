@@ -48,6 +48,7 @@ type Room struct {
 	Temporary bool       `json:"temporary,omitempty"` // it vanishes when everyone has left
 	Table     bool       `json:"table,omitempty"`     // its owner put a table in it
 	MicQueue  bool       `json:"mic_queue,omitempty"` // its call takes turns (queue.go)
+	PcSound   bool       `json:"pc_sound,omitempty"`  // members may send their PC's sound into its call (#220)
 	Topic     string     `json:"topic,omitempty"`     // a line under its name
 	MyPerms   Perm       `json:"my_perms"`            // what the member this view is for may do in it (perms.go)
 	Perms     []RoomPerm `json:"perms,omitempty"`     // its own permissions, for those who can change it

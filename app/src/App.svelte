@@ -158,7 +158,7 @@
     c.saveRole({ id: 0, name: 'Mods', color: '#3fa7d6', icon: '🛡️', perms: 0 })
     await until(() => c.roles.some((x) => x.name === 'Mods'))
     c.setMemberRoles(c.you.id, [c.roles.find((x) => x.name === 'Mods').id])
-    c.updateRoom(r0.id, { name: r0.name, private: '', password: '', allowed: [], temporary: !!r0.temporary, mic_queue: !!r0.mic_queue, topic: 'Board games, card games and the odd chat' })
+    c.updateRoom(r0.id, { name: r0.name, private: '', password: '', allowed: [], temporary: !!r0.temporary, mic_queue: !!r0.mic_queue, pc_sound: !!r0.pc_sound, topic: 'Board games, card games and the odd chat' })
     await until(() => c.chat[r0.id]?.messages.some((m) => m.poll))
     const pm = c.chat[r0.id].messages.find((m) => m.poll)
     c.vote(pm.id, 1, true)
@@ -670,6 +670,16 @@
           console.info(`auto test: private mode: cameras received ${voice.cams.size}, own camera refused: ${!voice.camera}`)
         }
       }
+      // PC sound (Dev Notes #220): the host lets the room take it and mixes
+      // its PC's sound into its microphone.
+      if (a.pcSound === 'send') {
+        c.updateRoom(r.id, { name: r.name, private: r.private, password: '', allowed: r.allowed || [], temporary: !!r.temporary, mic_queue: !!r.mic_queue, pc_sound: true })
+        const upto = async (f, ms) => { for (let t = 0; t < ms && !f(); t += 250) await new Promise((res) => setTimeout(res, 250)) }
+        await upto(() => c.room(r.id)?.pc_sound, 10000)
+        console.info(`auto test: pc sound: room allows it: ${!!c.room(r.id)?.pc_sound} (${c.error || 'no error'})`)
+        await voice.setPcSound(true)
+        console.info(`auto test: pc sound: mixed ${voice.pcSound}${voice.error ? ' (' + voice.error + ')' : ''}`)
+      }
     }
     if (a.shots && platform.testShot) {
       // Screenshots of the table's games and panels (for checking by eye).
@@ -890,7 +900,7 @@
         const p = c.members.find((m) => m.id !== c.you.id)
         if (p?.role === 'admin') c.setRole(p.id, 'member')
         await until(() => c.members.find((m) => m.id === p.id)?.role === 'member')
-        c.updateRoom(qr.id, { name: qr.name, private: qr.private, password: '', allowed: qr.allowed || [], temporary: !!qr.temporary, mic_queue: true })
+        c.updateRoom(qr.id, { name: qr.name, private: qr.private, password: '', allowed: qr.allowed || [], temporary: !!qr.temporary, mic_queue: true, pc_sound: !!qr.pc_sound })
         await until(() => c.room(qr.id)?.mic_queue)
         console.info('auto test: mic queue on')
       } else if (a.queue === 'player') {

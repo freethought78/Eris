@@ -157,7 +157,7 @@ link, and you join as a new member.
   first. **Your own emoji** (the ♥ tab) go with you to every server: right-click a
   server's emoji and **Keep it**, or **+ Add** a picture; using one on a server that hasn't
   got it adds it there.
-- **YouTube links** show the video's picture; click ▶ to play it right in the chat. Other
+- **YouTube links** show as the video's title and channel, with its picture; click ▶ to play it right in the chat. Other
   links show a **preview** (the page's title, a few words and its picture). Your own app
   reads the page, as when you open the link (the site sees your address, never the
   server's host); put a link in `<angle brackets>` for no preview, or switch previews off
@@ -288,6 +288,11 @@ link, and you join as a new member.
   **Done** passes the turn on. Those who run the room can always speak, press **Next** to
   pass the turn on, and click someone's ✋ under the room to take them out of the line.
   Leaving the call takes you out of the line.
+- **PC sound** (💿 in the voice buttons): a room's owner can let members mix what their PC
+  plays (music, a video) into their voice (its ⚙, *Members can play their PC's sound into
+  its call*), say for taking turns at DJing. Eris's own sound is left out, so nobody hears
+  the call back, and noise reduction and the voice gate don't touch it. It goes with your
+  voice: muting, deafening or waiting for your turn stops both. Desktop app only.
 
 ## Settings
 

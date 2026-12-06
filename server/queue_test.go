@@ -94,3 +94,22 @@ func TestMoveVoice(t *testing.T) {
 		t.Fatal("moved the owner")
 	}
 }
+
+// PC sound (Dev Notes #220): the room's setting is kept and shown.
+func TestPcSoundSetting(t *testing.T) {
+	s, owner, other := chatStore(t)
+	dj, _ := s.CreateRoom(owner, RoomSettings{Name: "dj", PcSound: true})
+	shown := false
+	rooms, _ := s.Rooms(other)
+	for _, r := range rooms {
+		if r.ID == dj {
+			shown = r.PcSound
+		}
+	}
+	if !shown || !s.pcSound(dj) {
+		t.Fatal("the room doesn't say it allows PC sound")
+	}
+	if err := s.UpdateRoom(dj, RoomSettings{Name: "dj"}); err != nil || s.pcSound(dj) {
+		t.Fatalf("switching it off: %v", err)
+	}
+}

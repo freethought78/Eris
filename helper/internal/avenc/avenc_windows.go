@@ -239,6 +239,9 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 		C.free(unsafe.Pointer(cname))
 		if err < 0 {
 			last = fmt.Errorf("%s: %w", name, averr(err))
+			if seen[name] == 1 {
+				log.Printf("encoder %s didn't open: %v", name, averr(err)) // why NVENC wasn't used, in diagnostics
+			}
 			C.eris_close(e)
 			C.free(unsafe.Pointer(e))
 			if seen[name] < 3 && (Hardware(chosen) || name == "h264_nvenc") {
