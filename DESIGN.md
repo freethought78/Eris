@@ -1349,21 +1349,22 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | # | What | Status |
 |---|---|---|
 | 16.1 | The server carries only voices; cameras go peer to peer | released in 0.11.0; not yet tried between two homes |
-| 16.2 | Watch-only streams re-planned when viewers come and go | built on next (helper test passes) |
-| 16.3 | Direct connections for practically everyone (no relay) | planned; a proposal written 2026-12-03, to be decided |
-| 16.4 | The owner's server on a rented machine (VPS) | in progress: setup script, ceilings and owner settings built on next; waiting for the VPS |
+| 16.2 | Watch-only streams re-planned when viewers come and go | released in 0.13.0 |
+| 16.3 | Direct connections for practically everyone (no relay) | steps A (measuring) and B (recovering by themselves) built on next (16.18); C–E to be decided |
+| 16.4 | The owner's server on a rented machine (VPS) | done: moved to a VPS on 2026-12-03 (ft.zapto.org points there); backups restored once to check |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
 | 16.6 | Modules, then bots, then plugins | planned |
 | 16.7 | OBS: the first module, making Eris a streamer's single tool | planned |
 | 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
 | 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
-| 16.12 | The server's daily self-check, reported in Dev Notes | built on next (server tests pass; tried on a throwaway server) |
-| 16.13 | A server moving to a new name without breaking anyone's links | built on next (tried both ways on a throwaway server) |
-| 16.14 | Everyone always on the newest Eris: updating is compulsory | built on next (server test passes; the app's side not yet tried with a real update) |
-| 16.15 | Calls from outside never break again the way they did twice | built on next (a server test and an e2e check, both shown to fail without the fix; releases stop on failing server tests) |
-| 16.16 | Temporary: system error logs in diagnostics (until commercial use) | built on next (Linux command checked here; Windows untested) |
-| 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | committed on next (bd1e5a1), not released |
+| 16.12 | The server's daily self-check, reported in Dev Notes | released in 0.13.0, running on the VPS; its report room is still to be picked in the app |
+| 16.13 | A server moving to a new name without breaking anyone's links | released in 0.13.0 |
+| 16.14 | Everyone always on the newest Eris: updating is compulsory | released in 0.12.0 |
+| 16.15 | Calls from outside never break again the way they did twice | released in 0.12.0; releases also stop on the call and network-change tests (16.18) |
+| 16.16 | Temporary: system error logs in diagnostics (until commercial use) | released in 0.13.0 (Windows untested) |
+| 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | released in 0.13.0 |
+| 16.18 | After the move: YouTube titles, PC sound, share fixes, measuring and recovering direct connections, release checks | on next, not released |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
 pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
@@ -1956,6 +1957,53 @@ copy is kept for testing. Then, at the owner's word:
   or doesn't happen; the nightly backup was restored once into a throwaway server on the
   VPS (all members, rooms and messages to that night, the same identity) and removed.
 - **VPS:** UDP buffers raised to 5 MB (LiveKit's ask), UDP 7302 opened.
+- **The table (12.9's first tools):** a private peek (the server sends the face to that
+  player only; everyone sees "X looked at a card"), an unseen swap, and a moderator seat
+  (Table.Moderator: their views carry face-down faces, marked "seen", and every hand's
+  faces; picked by themselves when free, or by whoever runs the table). Hidden-until-ended
+  polls still to do: polls are sent the same to everyone today, and would need sending
+  per person. The nudge (it's your turn) never reached the table in the app: fixed.
+- **Smaller:** PC sound always for the server's owner (any room); a posted picture keeps
+  the chat at the bottom (its height arriving late no longer counts as scrolling up); a
+  server whose certificate stopped matching says so ("its identity has changed") instead
+  of retrying in silence; call stats in diagnostics once a minute or on a change, not
+  every 10 s.
+- **16.3 step B, recovering by themselves:** the app watches the PC's network addresses
+  (every 3 s, nothing sent) and, when they change (a VPN switched on or off, Wi-Fi to a
+  cable), remakes every camera and watched share at once and tells the other side to do
+  the same (signal "net-change"; the server passes it on, so 0.13 servers already do).
+  Cameras and watched shares that fail or drop are tried again while still wanted:
+  after 2, 5, 10, 20 and 30 s, then every 30 s, for about 10 minutes. The voice
+  reconnects by itself (LiveKit). Checked by app/test-netchange.sh (in the release gate).
+  Not fixed by this: a VPN that won't let anything in (the strict kind) still stops
+  cameras and shares going out; the network check (step A) shows when that's the case.
+
+### 16.19 Going around a VPN, for every VPN (2026-12-05)
+
+The owner's case, made general (never only for one PC or one VPN): with a VPN on, cameras
+and shares often can't reach anyone (no relay, 16.3). The answer is the VPN apps' own split
+tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything else inside.
+- **Found the same way for any VPN** (app/main/vpn.js): the route to the internet goes
+  through a virtual adapter (Linux: no device behind it; Windows: not a hardware adapter;
+  macOS: utun/ipsec/ppp). Named by the adapter, else by its running app: Mullvad,
+  NordVPN, ExpressVPN, Proton VPN, Surfshark, Private Internet Access, CyberGhost,
+  Windscribe, IPVanish, Norton, Hotspot Shield, TunnelBear, and plain WireGuard/OpenVPN.
+- **Steps per VPN and system** (src/lib/vpnguide.js), from each vendor's help pages
+  (December 2026), saying plainly where a VPN can't (NordVPN on Mac and Linux, CyberGhost
+  and TunnelBear on Mac, most on Linux) or calls it a test version (Proton on Mac/Linux).
+  Eris's program paths are shown to copy (Windows: the app and its share/play helpers).
+- **One click for Mullvad**, the one VPN with a documented command line for it: Linux, Eris
+  starts again through mullvad-exclude (and does at every start while chosen; its control
+  group shows it's excluded); Windows and macOS, its programs go on Mullvad's split
+  tunnelling list. Others: their steps.
+- **Checked, not trusted** (src/lib/netstate.svelte.js): Eris learns this PC's home
+  address while no VPN carries the traffic, and with one on compares the address it comes
+  out from (the server's STUN): the same means it goes around the VPN. So wrong or stale
+  steps show as "still through your VPN", never as silence. Failed cameras and shares
+  point to the section when the VPN is the likely reason.
+- **Not tested with other VPNs** (no accounts): built from their documentation; the
+  check above is what keeps it honest. A home address that changed (moving house, a new
+  ISP address) reads as "through" until Eris sees the PC once with no VPN on.
 
 ### 16.9 Changes to this plan
 
@@ -1993,3 +2041,35 @@ copy is kept for testing. Then, at the owner's word:
 - 2026-12-03: 16.3: a proposal for reliable direct connections without a relay server, at
   the owner's request. Voice stays on the server until there is a better way.
 - 2026-12-05: 16.18: the first update after the move to the VPS.
+
+## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
+
+Not started, and not for a while: only once Eris is stable and feature complete, so that
+every platform isn't being kept up to date while features still change weekly. The model
+is Discord's: the same Eris on the desktop, in any browser, and on phones, all joining the
+same servers.
+
+What it changes, to keep in mind until then:
+- **One shared app.** The interface (Svelte, app/src) is already the same code in Electron
+  and in the local browser client, with platform.js between it and the PC. Keep new
+  features in the shared code and anything PC-only behind platform.js, so the web and
+  phone apps get them for free. Phones would most likely wrap the same code (Capacitor or
+  similar) rather than be rewritten.
+- **Desktop-only things stay desktop-only:** the helper (Go Live, Play Together,
+  controllers, PC sound, push-to-talk outside the window, NVENC). Web and phones get chat,
+  voice, cameras, watching shares and the table; phones may share their screen later.
+- **Certificates.** Today each server makes its own certificate and join links pin it;
+  a browser can't accept that (the local browser client gets round it with its loopback
+  gateway). A web app reached from anywhere needs servers with a real name and a normal
+  certificate (Let's Encrypt), or a gateway that does what the local one does.
+- **Compulsory updates (16.14)** assume every app updates itself at once. App stores
+  review each version first (hours to days), so the server must let a phone app one
+  version behind connect for a while, and features must work with it.
+- **Phones sleep.** Calls in the background, and notifications when the app is closed,
+  need Apple's and Google's push services, which only a central service can send through:
+  a small push relay (notifications only, never messages' contents), and a cost.
+- **Direct connections** (cameras and shares, 16.3) work on phones too, but mobile networks
+  are often the strict kind, so more pairs will fail without a relay.
+- **The browser client already exists** (the local one, by tinducvo): the web app grows
+  from it.
+- 2026-12-05: 16.19: going around any VPN by its own split tunnelling, checked by Eris.

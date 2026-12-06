@@ -33,6 +33,7 @@
   import { goToMessage } from './lib/goto.js'
   import { savePalette } from './lib/palette.js'
   import logo from '../build/icon.svg'
+  import { netState } from './lib/netstate.svelte.js'
 
   let servers = $state([]) // saved: {address, token, name, role}
   let conns = $state({}) // address -> Conn
@@ -271,10 +272,20 @@
     await platform.saveServers($state.snapshot(servers).map((s) => (movedTo.has(s.address) ? { ...s, address: movedTo.get(s.address) } : s)))
   }
 
+  // A server whose certificate no longer matches its join link (it was set
+  // up again, or the address now leads to another server): the app refuses
+  // it (main.js) and says so, instead of trying in silence.
+  platform.onCertRefused?.((host) => {
+    for (const [address, c] of Object.entries(conns)) {
+      if (address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '') !== host) continue
+      c.identityNote = c.error = `This server's identity has changed: it isn't the server your join link was made for (it was set up again, or ${host} now leads to another one). Ask its owner for a new join link, or remove it from your list (right-click its icon).`
+    }
+  })
+
   function connect(entry) {
     const c = new Conn(entry)
     if (!isBrowser) stream.attach(c)
-    c.on('hello', () => (voice.rejoined(c), followMove(c)))
+    c.on('hello', () => (voice.rejoined(c), followMove(c), netState.watch(c)))
     // Calls: ours starts (we join its voice), someone's rings, a decline.
     c.on('call', (m) => {
       if (m.type === 'call-started') {
@@ -669,6 +680,15 @@
           await voice.toggleCamera()
           console.info(`auto test: private mode: cameras received ${voice.cams.size}, own camera refused: ${!voice.camera}`)
         }
+      }
+      // A network change (DESIGN.md 16.3 B, app/test-netchange.sh): once the
+      // cameras are flowing both ways, this side acts as if its VPN had been
+      // switched; both sides must reconnect by themselves.
+      if (a.netChange) {
+        await until(() => voice.cams.size > 0 && [...voice.cams.values()].every((p) => p.state === 'on'))
+        await new Promise((res) => setTimeout(res, 2000))
+        voice.netChanged()
+        console.info('auto test: network change simulated')
       }
       // PC sound (Dev Notes #220): the host lets the room take it and mixes
       // its PC's sound into its microphone.

@@ -125,11 +125,21 @@ class Diag {
     } catch {}
   }
 
+  // The call's stats are read every 10 s but kept only once a minute, or at
+  // once when something worth seeing changed: sound lost, the quality, the
+  // route, who's there, mute or deafen, cameras. Calls were most of the logs.
+  #lastVoice = { at: 0, key: '', lost: 0 }
   async #voiceStats() {
     if (!this.enabled || voice.state !== 'connected' || !voice.conn) return
     try {
       const s = await voice.stats()
-      if (s) this.add({ kind: 'voice', ...s }, voice.conn)
+      if (!s) return
+      const lost = (s.tracks || []).reduce((n, t) => n + (t.lost || 0), 0)
+      const key = JSON.stringify([s.quality, s.route, s.people, s.muted, s.deafened, s.room, s.cameras?.sending_to, (s.cameras?.receiving || []).map((c) => c.state)])
+      const last = this.#lastVoice
+      if (Date.now() - last.at < 60000 && key === last.key && lost <= last.lost) return
+      this.#lastVoice = { at: Date.now(), key, lost }
+      this.add({ kind: 'voice', ...s }, voice.conn)
     } catch {}
   }
 }

@@ -17,6 +17,7 @@ import { platform, isBrowser } from './platform.js'
 // (peer.svelte.js, DESIGN.md 15.6); the server only says who shares what.
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { PcSound } from './pcsound.js'
+import { netState } from './netstate.svelte.js'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
@@ -48,6 +49,13 @@ const store = {
     } catch {}
   },
 }
+
+// Direct connections that fail or drop are tried again while they're still
+// wanted, sooner at first, then every 30 s, for about 10 minutes (DESIGN.md
+// 16.3 B); a network change tries again at once.
+const RETRY_S = [2, 5, 10, 20, 30]
+const RETRY_MAX = 24
+const retryDelay = (tries) => (RETRY_S[tries] ?? 30) * 1000
 
 class Voice {
   conn = $state(null) // the server we're in voice on
@@ -169,6 +177,7 @@ class Voice {
     })
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     platform.onPtt?.((down) => this.setPtt(down))
+    platform.onNetChange?.(() => this.netChanged())
     // The key reader's own words (which key codes it watches, or why it
     // can't), for the diagnostics, and for Settings: a key it can't watch
     // works only while Eris has focus, and Settings says so.
@@ -391,10 +400,16 @@ class Voice {
     this.#cam?.end(from)
   }
 
+  // #vpnHint: when our VPN carries Eris's traffic, it's the likely reason a
+  // direct connection fails (DESIGN.md 16.19).
+  #vpnHint() {
+    return netState.verdict === 'through' ? ` Your VPN (${netState.vpn?.name || 'VPN'}) carries Eris's traffic: Settings, Voice & video, Your VPN shows how to leave Eris outside it.` : ''
+  }
+
   // camNote: why someone's camera isn't showing for us, if it should be.
   camNote(id) {
     const p = this.cams.get(String(id))
-    return p?.state === 'failed' ? `Their camera can't reach you directly (${p.error}).` : ''
+    return p?.state === 'failed' ? `Their camera can't reach you directly (${p.error})${p.retrying ? '; trying again' : ''}.${this.#vpnHint()}` : ''
   }
 
   // #camsWanted: whose cameras we should be receiving now.
@@ -424,8 +439,8 @@ class Voice {
   }
 
   // #receiveCam connects straight to someone's camera; when that fails or
-  // drops, it tries again twice, a few seconds apart, and otherwise their
-  // tile says why.
+  // drops, it tries again while their camera is on (retryDelay), and their
+  // tile says why meanwhile.
   #receiveCam(id, tries = 0) {
     const conn = this.conn
     const peer = new Peer()
@@ -437,15 +452,19 @@ class Voice {
       sound: false,
       channels: false,
       onState: (st, why) => {
-        if (st === 'on') return console.info(`camera: receiving ${name()}'s (${peer.route})`)
+        if (st === 'on') {
+          tries = -1 // a drop after this starts the waits again from the shortest
+          return console.info(`camera: receiving ${name()}'s (${peer.route})`)
+        }
         if (this.cams.get(id) !== peer) return
-        console.info(`camera: ${name()}'s ${st === 'off' ? 'dropped' : "couldn't connect"} (${why})`)
-        if (tries >= 2) return
+        console.info(`camera: ${name()}'s ${st === 'off' ? 'dropped' : "couldn't connect"} (${why})${tries + 1 < RETRY_MAX ? `; trying again in ${retryDelay(tries + 1) / 1000} s` : ''}`)
+        if (tries + 1 >= RETRY_MAX) return
+        peer.retrying = true
         setTimeout(() => {
-          if (this.cams.get(id) !== peer || conn.cameras[id] !== this.roomId) return
+          if (this.cams.get(id) !== peer || conn.cameras[id] !== this.roomId || this.conn !== conn) return
           this.cams.delete(id)
           this.#receiveCam(id, tries + 1)
-        }, 5000)
+        }, retryDelay(tries + 1))
       },
     })
   }
@@ -555,9 +574,11 @@ class Voice {
 
   // A watcher's offer for our share (stream.svelte.js passes it on): our
   // helper answers (through stream.svelte.js), or the app itself.
+  #shareWatchers = new Set() // who watches our share (told when our network changes)
   async shareOffer(from, sdp, specs) {
     const conn = this.conn
     if (!this.#kind || conn?.voice[from] !== this.roomId) return conn?.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
+    this.#shareWatchers.add(String(from))
     if (this.#appShare) {
       try {
         conn.signal(from, { kind: 'watch-answer', sdp: await this.#appShare.offer(from, sdp, stunFor(conn)) })
@@ -570,6 +591,7 @@ class Voice {
   }
 
   shareEnded(from) {
+    this.#shareWatchers.delete(String(from))
     if (this.#appShare) this.#appShare.end(from)
     else if (this.#kind) platform.sendHelper('host', { type: 'direct-end', peer: from })
   }
@@ -577,11 +599,13 @@ class Voice {
   // watch receives a share, straight from the sharer's PC, beside any
   // others we watch. No other way: if the two PCs can't reach each other, it
   // says so.
-  watch(id) {
+  #watchWanted = new Set() // shares we chose to watch (until Unwatch): tried again when they drop
+  watch(id, tries = 0) {
     if (this.privateMode) return this.#privateNote('watching')
     const conn = this.conn
     const s = this.shares.find((x) => x.id === String(id))
     if (!this.#room || !conn || !s || s.local || watchers.has(s.id)) return
+    this.#watchWanted.add(s.id)
     const peer = new Peer()
     watchers.set(s.id, peer)
     // This PC's specs go with the offer: the sharer's helper works out the
@@ -596,13 +620,27 @@ class Voice {
       play: (t) => this.#shareSound(t, s.id),
       reports: s.helper,
       onState: (st, why) => {
-        if (st === 'on' || watchers.get(s.id) !== peer) return
+        if (st === 'on') {
+          tries = -1 // a drop after this starts the waits again from the shortest
+          return
+        }
+        if (watchers.get(s.id) !== peer) return
         watchers.delete(s.id)
         if (st === 'off') diag.systemEvents(conn, `${s.name}'s share dropped (${why})`)
-        // Said only if their share goes on (when it ended, that's why).
+        const again = tries + 1 < RETRY_MAX
+        console.info(`watch: ${s.name}'s share ${st === 'off' ? 'dropped' : "couldn't connect"} (${why})${again ? `; trying again in ${retryDelay(tries + 1) / 1000} s` : ''}`)
+        // Said only if their share goes on (when it ended, that's why), and
+        // only the first time, not at every try.
+        if (tries <= 0) {
+          setTimeout(() => {
+            if (this.shares.some((x) => x.id === s.id)) this.error = (st === 'off' ? `The connection to ${s.name}'s PC dropped (${why})` : `Couldn't connect straight to ${s.name}'s PC (${why})`) + (again ? '; trying again.' : '.') + this.#vpnHint()
+          }, 1500)
+        }
+        if (!again) return
         setTimeout(() => {
-          if (this.shares.some((x) => x.id === s.id)) this.error = st === 'off' ? `The connection to ${s.name}'s PC dropped (${why}).` : `Couldn't connect straight to ${s.name}'s PC (${why}).`
-        }, 1500)
+          if (!this.#watchWanted.has(s.id) || watchers.has(s.id) || this.conn !== conn) return
+          if (this.shares.some((x) => x.id === s.id)) this.watch(s.id, tries + 1)
+        }, retryDelay(tries + 1))
       },
     })
     peer.playing = !!stream.playing?.lk && String(stream.playing.hostId) === s.id
@@ -610,11 +648,52 @@ class Voice {
 
   unwatch(id) {
     id = String(id)
+    this.#watchWanted.delete(id)
     const peer = watchers.get(id)
     if (!peer) return
     watchers.delete(id)
     peer.stop()
     this.conn?.signal(Number(id), { kind: 'watch-end' })
+  }
+
+  // #rewatch: connect to a share we watch again (a network changed).
+  #rewatch(id) {
+    const peer = watchers.get(id)
+    if (!peer) return
+    watchers.delete(id)
+    peer.stop()
+    this.conn?.signal(Number(id), { kind: 'watch-end' })
+    this.watch(id)
+  }
+
+  // Network changes (DESIGN.md 16.3 B): ours (the app's main process says,
+  // a VPN switched on or off, say) or theirs (they tell us). Direct
+  // connections made before it are stale: each is made again at once, on
+  // both sides; the voice reconnects by itself (LiveKit).
+  netChanged() {
+    const conn = this.conn
+    if (!conn || this.state !== 'connected') return
+    console.info(`network changed: reconnecting ${this.cams.size} camera(s), ${watchers.size} share(s); telling ${new Set([...(this.#cam?.ids || []), ...this.#shareWatchers]).size} other(s)`)
+    for (const [id, p] of [...this.cams]) {
+      this.cams.delete(id)
+      p.stop()
+      conn.signal(Number(id), { kind: 'cam-end' })
+      this.#receiveCam(id)
+    }
+    for (const id of [...watchers.keys()]) this.#rewatch(id)
+    for (const id of new Set([...(this.#cam?.ids || []).map(String), ...this.#shareWatchers])) conn.signal(Number(id), { kind: 'net-change' })
+  }
+
+  // theirNetChanged: someone we connect to directly changed network.
+  theirNetChanged(from) {
+    from = String(from)
+    const p = this.cams.get(from)
+    if (p) {
+      this.cams.delete(from)
+      p.stop()
+      this.#receiveCam(from)
+    }
+    if (watchers.has(from)) this.#rewatch(from)
   }
 
   unwatchAll() {
@@ -1321,6 +1400,8 @@ class Voice {
     }
     this.cams.clear()
     this.unwatchAll()
+    this.#watchWanted.clear()
+    this.#shareWatchers.clear()
     this.ownPreview = false
     clearInterval(this.#micTimer)
     this.#micTimer = 0

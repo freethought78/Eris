@@ -189,7 +189,7 @@ func (t *Table) tableState() map[string]any {
 	if seats == nil {
 		seats = []Seat{}
 	}
-	return map[string]any{"seats": seats, "turn": t.Turn, "lock": t.TurnLock, "games": t.Games, "chips": t.chipsSeen, "pack_rules": t.PackRules}
+	return map[string]any{"seats": seats, "turn": t.Turn, "lock": t.TurnLock, "games": t.Games, "chips": t.chipsSeen, "pack_rules": t.PackRules, "moderator": t.Moderator}
 }
 
 // withState adds the table's seats and turns to a message.

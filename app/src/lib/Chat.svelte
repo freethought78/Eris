@@ -395,9 +395,15 @@
       if (settling()) atBottom = true
       if (atBottom) pin()
     }
+    // Each message is watched for growing too: a picture gets its height
+    // when its size is known, before its load event, with nothing else said.
     const ro = new ResizeObserver(again)
     ro.observe(el)
-    const mo = new MutationObserver(again)
+    for (const c of el.children) ro.observe(c)
+    const mo = new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) if (n.parentNode === el && n.nodeType === 1) ro.observe(n)
+      again()
+    })
     mo.observe(el, { childList: true, subtree: true }) // messages and their parts coming and going
     el.addEventListener('load', again, true) // pictures (load doesn't bubble: caught on the way down)
     el.addEventListener('loadedmetadata', again, true) // videos and audio players
@@ -416,9 +422,16 @@
     conn.markRead(room.id)
   }
 
+  // Only scrolling up leaves the bottom: content growing under us (a picture
+  // posted, its size arriving) also fires this, and must keep us there.
+  let lastTop = 0
   async function scrolled() {
     if (settling()) return pin()
-    if (list) atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40
+    if (list) {
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight - 40) atBottom = true
+      else if (list.scrollTop < lastTop - 2) atBottom = false
+      lastTop = list.scrollTop
+    }
     if (!list || list.scrollTop > 60 || chat?.done || chat?.loading) return
     const before = list.scrollHeight
     await conn.loadMore(room.id)

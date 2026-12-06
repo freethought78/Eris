@@ -37,6 +37,18 @@ contextBridge.exposeInMainWorld('eris', {
   padDriver: () => ipcRenderer.invoke('pad-driver'),
   installPadDriver: () => ipcRenderer.invoke('pad-driver-install'),
   screenSpecs: () => ipcRenderer.invoke('screen-specs'),
+  onCertRefused: (fn) => {
+    const h = (_e, host) => fn(host)
+    ipcRenderer.on('cert-refused', h)
+    return () => ipcRenderer.removeListener('cert-refused', h)
+  },
+  onNetChange: (fn) => {
+    const h = () => fn()
+    ipcRenderer.on('net-change', h)
+    return () => ipcRenderer.removeListener('net-change', h)
+  },
+  vpnStatus: () => ipcRenderer.invoke('vpn-status'),
+  vpnBypass: (on) => ipcRenderer.invoke('vpn-bypass', on),
   pcSound: (on) => ipcRenderer.invoke('pc-sound', on),
   onPcSound: (fn, end) => {
     const h = (_e, b) => fn(b)

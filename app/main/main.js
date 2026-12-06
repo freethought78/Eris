@@ -14,6 +14,7 @@ const contextMenu = require('./contextmenu')
 const windowState = require('./windowstate')
 const trayIcon = require('./tray')
 const linkPreview = require('./preview')
+const vpn = require('./vpn')
 
 // `Eris --server` only starts this PC's server in its own window (host.js)
 // and exits: for a desktop shortcut that starts the server without the app.
@@ -436,6 +437,7 @@ function verifyCertificate(req, done) {
     savePins()
     return done(0)
   }
+  if (!refused.has(host)) send('cert-refused', host) // the window says why it can't connect
   refused.add(host)
   done(-2)
 }
@@ -704,6 +706,63 @@ function watchPads() {
   child.on('error', () => {})
   app.on('will-quit', () => child.kill())
 }
+// Network changes (DESIGN.md 16.3 B): a VPN switched on or off, Wi-Fi to a
+// cable, a new address. Direct connections (cameras, shares) made before it
+// go stale, so the window is told and reconnects them. Checked every 3 s by
+// the PC's addresses (no outside traffic); said once things have settled.
+let netSig = ''
+let netTimer = 0
+function netSignature() {
+  const out = []
+  for (const [name, list] of Object.entries(require('node:os').networkInterfaces())) {
+    for (const a of list || []) if (!a.internal) out.push(`${name}=${a.address}`)
+  }
+  return out.sort().join(',')
+}
+app.whenReady().then(() => {
+  netSig = netSignature()
+  setInterval(() => {
+    const now = netSignature()
+    if (now === netSig) return
+    netSig = now
+    clearTimeout(netTimer)
+    netTimer = setTimeout(() => send('net-change', now.split(',').filter(Boolean).length), 2500)
+  }, 3000)
+})
+
+// Going around a VPN (vpn.js, DESIGN.md 16.19).
+function startExcluded() {
+  const exe = process.env.APPIMAGE || process.execPath
+  // After a moment, so this one has gone and let go of the one-Eris lock.
+  const child = spawn('/bin/sh', ['-c', 'sleep 1.5; exec "$0" "$@"', vpn.mullvadExclude(), exe, ...process.argv.slice(1)], {
+    detached: true, stdio: 'ignore', cwd: process.cwd(), env: { ...process.env, ERIS_VPN_EXCLUDED: '1' },
+  })
+  child.unref()
+}
+ipcMain.handle('vpn-status', async () => ({ ...(await vpn.status(helperExe)), chosen: appSettings().vpnBypass || '' }))
+ipcMain.handle('vpn-bypass', async (_e, on) => {
+  const st = await vpn.status(helperExe)
+  if (!on) {
+    saveAppSettings({ ...appSettings(), vpnBypass: '' })
+    if (st.id === 'mullvad' && process.platform !== 'linux' && vpn.mullvadCli()) {
+      for (const p of st.paths) await vpn.run(vpn.mullvadCli(), ['split-tunnel', 'app', 'remove', p])
+    }
+    return { ok: true, next: process.platform === 'linux' }
+  }
+  if (st.id !== 'mullvad' || !st.oneClick) return { ok: false, error: `${st.name || 'This VPN'} can't be set from Eris: follow its steps instead` }
+  const r = await vpn.mullvadOn(helperExe)
+  if (!r.ok) return r
+  saveAppSettings({ ...appSettings(), vpnBypass: 'mullvad' })
+  // Starting again makes every connection afresh, outside the tunnel.
+  setTimeout(() => {
+    app.isQuitting = true
+    if (r.relaunch === 'exclude') startExcluded()
+    else app.relaunch()
+    app.exit(0)
+  }, 600)
+  return { ok: true, restarting: true }
+})
+
 // PC sound into the call (Dev Notes #220): the share helper captures what this
 // PC plays, without Eris's own sound (ptsend -pc-sound), as raw 48 kHz stereo
 // 16-bit PCM; it goes to the window, which sends it into the call.
@@ -792,6 +851,14 @@ if (serverMode) {
     app.quit()
   })
 } else {
+  // Going around Mullvad on Linux (vpn.js, DESIGN.md 16.19): its exclusion
+  // is by process, so while it's chosen, Eris starts itself again through
+  // mullvad-exclude (once: the new start is marked).
+  if (process.platform === 'linux' && appSettings().vpnBypass === 'mullvad' && !process.env.ERIS_VPN_EXCLUDED && !process.env.ERIS_FAKE_MEDIA && vpn.mullvadExclude()) {
+    startExcluded()
+    app.exit(0)
+    return // (CommonJS: the rest of this file is skipped; the new start takes over)
+  }
   // One Eris at a time (per data folder): starting it again shows the window.
   if (!app.requestSingleInstanceLock()) {
     app.quit()

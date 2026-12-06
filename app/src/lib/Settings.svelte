@@ -16,6 +16,7 @@
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
   import StreamQuality from './StreamQuality.svelte'
+  import VpnPanel from './VpnPanel.svelte'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
   let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
@@ -63,6 +64,7 @@
           Make no direct connections from this PC, so nobody in a call learns your internet address.</label>
         <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). With this on you chat, talk and listen as usual, but you don't send or see cameras, share, watch or play. Kept on this PC.</p>
       </div>
+      {#if !isBrowser}<VpnPanel />{/if}
     {:else if current === 'bans' && conn}
       <BansPanel {conn} />
     {:else if current === 'look'}

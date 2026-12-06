@@ -77,6 +77,10 @@ type Table struct {
 	backNext  string            // the back colour for decks being set out
 	chipsSeen map[string]any    // the chips as sent (chips.go chipsView), set before each send
 	PackRules map[string]string `json:"pack_rules,omitempty"` // game packs' rules, by the pack's name (the Rules panel)
+	// Moderator: the member who runs a hidden-information game (Werewolf,
+	// Mafia) without playing: they see every face-down card on the table and
+	// every hand (DESIGN.md 12.9).
+	Moderator int64 `json:"moderator,omitempty"`
 }
 
 // View is how one object looks to one player (no hidden faces, no deck
@@ -90,6 +94,7 @@ type View struct {
 	Z      int64          `json:"z"`
 	Locked bool           `json:"locked,omitempty"`
 	Face   string         `json:"face,omitempty"` // only when they may see it
+	Seen   bool           `json:"seen,omitempty"` // a face-down card's face, shown only to the moderator
 	Back   string         `json:"back,omitempty"`
 	Up     bool           `json:"up,omitempty"`
 	Hand   bool           `json:"hand,omitempty"`  // in their own hand
@@ -284,6 +289,23 @@ func (t *Table) apply(by Member, op Op, players []int64, canClear bool) (changed
 			}
 		}
 		changed = append(changed, bag.ID)
+	case "swap": // two things trade places, unseen (face-down cards stay face down)
+		if len(ids) != 2 {
+			return nil, nil, "", errors.New("pick two to swap")
+		}
+		a, err := get(ids[0])
+		if err != nil {
+			return nil, nil, "", err
+		}
+		b, err := get(ids[1])
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if a.Owner != 0 || b.Owner != 0 || a.Locked || b.Locked {
+			return nil, nil, "", errors.New("only things on the table that aren't locked swap")
+		}
+		a.X, b.X, a.Y, b.Y, a.R, b.R = b.X, a.X, b.Y, a.Y, b.R, a.R
+		return []int64{a.ID, b.ID}, nil, by.Name + " swapped two", nil
 	case "rotate":
 		for _, id := range ids {
 			if o, err := get(id); err == nil && !o.Locked {
@@ -616,10 +638,40 @@ func (t *Table) hands() map[int64]int {
 	return out
 }
 
+// view: an object as a player sees it; the moderator also sees face-down
+// cards' faces (marked, so their app shows them as still face down).
+func (t *Table) view(o *Obj, viewer int64) (View, bool) {
+	v, ok := o.view(viewer)
+	if ok && viewer != 0 && viewer == t.Moderator && o.Kind == "card" && v.Face == "" {
+		v.Face, v.Seen = o.Face, true
+	}
+	return v, ok
+}
+
+// handFaces: every hand's cards, for the moderator only.
+func (t *Table) handFaces() map[string][]string {
+	out := map[string][]string{}
+	for _, o := range t.Objs {
+		if o.Owner != 0 && o.Kind == "card" {
+			k := strconv.FormatInt(o.Owner, 10)
+			out[k] = append(out[k], o.Face)
+		}
+	}
+	return out
+}
+
+// forViewer adds what only the moderator gets to a table message.
+func (t *Table) forViewer(viewer int64, m map[string]any) map[string]any {
+	if viewer != 0 && viewer == t.Moderator {
+		m["mod_hands"] = t.handFaces()
+	}
+	return m
+}
+
 func (t *Table) views(viewer int64) []View {
 	out := make([]View, 0, len(t.Objs))
 	for _, o := range t.Objs {
-		if v, ok := o.view(viewer); ok {
+		if v, ok := t.view(o, viewer); ok {
 			out = append(out, v)
 		}
 	}
@@ -810,7 +862,7 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 		}
 		h.tb.at[room][c] = true
 		t.chipsSeen = h.chipsView(t)
-		c.send <- encode(withState(t, map[string]any{"type": "table", "room_id": room, "objs": t.views(m.ID), "hands": t.hands(), "players": h.players(room)}))
+		c.send <- encode(t.forViewer(m.ID, withState(t, map[string]any{"type": "table", "room_id": room, "objs": t.views(m.ID), "hands": t.hands(), "players": h.players(room)})))
 		h.tablePlayers(room)
 	case "table-close":
 		h.leaveTable(c, room)
@@ -847,6 +899,39 @@ func (h *Hub) tableMsg(c *client, in inMsg) {
 				return
 			}
 			c.send <- encode(map[string]any{"type": "table-pack", "room_id": room, "pack": t.export(op.Text)})
+			return
+		case "peek": // look at a face-down card on the table, only you (DESIGN.md 12.9)
+			o := t.Objs[op.ID]
+			if o == nil || o.Kind != "card" || o.Owner != 0 || o.Up {
+				fail(errors.New("only a face-down card on the table can be looked at"))
+				return
+			}
+			c.send <- encode(map[string]any{"type": "table-peek", "room_id": room, "id": o.ID, "face": o.Face})
+			// Everyone sees that someone looked, as at a real table.
+			h.tableUpdate(room, t, []int64{o.ID}, nil, m.Name+" looked at a card", "peek", m.ID)
+			return
+		case "moderator": // someone runs the game without playing, seeing everything (DESIGN.md 12.9)
+			to := op.To
+			if !op.On {
+				to = 0
+			} else if to == 0 {
+				to = m.ID
+			}
+			if !runs && !(to == m.ID && t.Moderator == 0) && !(to == 0 && t.Moderator == m.ID) {
+				fail(errors.New("only whoever runs the table picks someone else as moderator, or replaces one"))
+				return
+			}
+			t.Moderator = to
+			say := m.Name + " stopped moderating"
+			if to != 0 {
+				name := m.Name
+				if mm, ok := h.store.ByID(to); ok {
+					name = mm.Name
+				}
+				say = name + " is the moderator: they see every card, face down or in a hand"
+			}
+			h.tableAll(room, t, say)
+			h.tableDirty(room)
 			return
 		case "nudge": // remind the player whose turn it is
 			who := t.whoseTurn()
@@ -943,7 +1028,7 @@ func (h *Hub) tableAll(room int64, t *Table, say string) {
 	t.chipsSeen = h.chipsView(t)
 	hands := t.hands()
 	for c := range h.tb.at[room] {
-		msg := encode(withState(t, map[string]any{"type": "table", "room_id": room, "objs": t.views(c.who().ID), "hands": hands, "players": h.players(room), "say": say, "keep": true}))
+		msg := encode(t.forViewer(c.who().ID, withState(t, map[string]any{"type": "table", "room_id": room, "objs": t.views(c.who().ID), "hands": hands, "players": h.players(room), "say": say, "keep": true})))
 		select {
 		case c.send <- msg:
 		default:
@@ -965,13 +1050,13 @@ func (h *Hub) tableUpdate(room int64, t *Table, changed, removed []int64, say, o
 				gone = append(gone, id)
 				continue
 			}
-			if v, ok := o.view(viewer); ok {
+			if v, ok := t.view(o, viewer); ok {
 				views = append(views, v)
 			} else {
 				gone = append(gone, id) // went into someone else's hand
 			}
 		}
-		msg := encode(withState(t, map[string]any{"type": "table-update", "room_id": room, "objs": views, "removed": gone, "hands": hands, "say": say, "op": op, "by": by}))
+		msg := encode(t.forViewer(viewer, withState(t, map[string]any{"type": "table-update", "room_id": room, "objs": views, "removed": gone, "hands": hands, "say": say, "op": op, "by": by})))
 		select {
 		case c.send <- msg:
 		default:

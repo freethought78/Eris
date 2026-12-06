@@ -234,7 +234,20 @@ link, and you join as a new member.
   cameras. Nothing to set up for most homes: your Eris asks your router to let
   watchers in (as a server does), and both PCs ask the server which way their routers
   open. When two PCs can't reach each other, Watch says so (and a camera's tile says
-  *Camera can't reach you directly*); there's no other way round.
+  *Camera can't reach you directly*); there's no other way round. Eris keeps trying
+  again by itself while the camera or share is still on (after a few seconds at first,
+  then every 30 seconds, for about ten minutes), and when your network changes (a VPN
+  switched on or off, Wi-Fi to a cable) it reconnects cameras and shares at once, on both
+  sides, with no restart. A VPN that lets nothing in can still stop your own camera and
+  share reaching others: see **Your VPN** below.
+- **Your VPN** (Settings, Voice & video): Eris tells whether a VPN carries its traffic, and
+  which one, and shows how to leave Eris outside it (split tunnelling) while your other
+  apps stay inside: that VPN's own steps (NordVPN, ExpressVPN, Proton VPN, Surfshark,
+  Private Internet Access, Windscribe, IPVanish, Norton, Hotspot Shield, TunnelBear), or
+  one click with Mullvad. Some VPNs can't do it on some systems, and it says so. **Check
+  again** shows whether it worked: Eris compares the address it comes out from with your
+  home address (learnt while no VPN is on). Outside the VPN, the server and the people you
+  connect to straight see your home address, as with no VPN.
 - **Private mode** (Settings, Voice & video): when two PCs connect directly, each can
   learn the other's internet address (a rough location; it doesn't open your PC). With
   private mode on, your PC makes no direct connections at all, so nobody in a call learns
@@ -292,7 +305,8 @@ link, and you join as a new member.
   plays (music, a video) into their voice (its ⚙, *Members can play their PC's sound into
   its call*), say for taking turns at DJing. Eris's own sound is left out, so nobody hears
   the call back, and noise reduction and the voice gate don't touch it. It goes with your
-  voice: muting, deafening or waiting for your turn stops both. Desktop app only.
+  voice: muting, deafening or waiting for your turn stops both. Desktop app only. The
+  server's owner can use it in any room.
 
 ## Settings
 
@@ -514,6 +528,13 @@ by the rules, as at a real table.
   server never sends them to anyone else, and shuffles and dice are rolled by the server, so
   they're fair); others see how many you hold. Drag one from your hand onto the table to play
   it (hold Shift to play it face down).
+- **Hidden cards** (for Werewolf-style games): right-click a face-down card and **Look at
+  it**: only you see its face, for a few seconds, and the others see that you looked.
+  Select two things and **Swap these two**: they trade places, face-down cards staying face
+  down. **Be the moderator** (right-click the table) to run a game without playing: you see
+  every face-down card (dimmed: still face down for everyone else) and everyone's hand.
+  Whoever runs the table can also pick or stop a moderator. If it's someone's turn,
+  **Nudge** now really reaches them.
 - **Dice:** double-click (or R) to roll: the die tumbles and lands on its number; roll
   several at once for their total.
 - **Keys:** F turn over or flip, R roll, Q and E turn (by the **Turn by** steps), Delete,

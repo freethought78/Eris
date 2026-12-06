@@ -107,6 +107,12 @@
     } catch {}
   })
   // Resetting the table: the room's owner, the server's owner and admins.
+  // Hidden-information games (DESIGN.md 12.9): a card only you looked at,
+  // shown for a few seconds; the moderator, who sees every face-down card
+  // (dimmed: still face down for everyone else) and every hand.
+  const peeked = new Map() // card id -> face
+  let moderator = $state(0)
+  let modHands = $state(null) // member id -> faces, for the moderator only
   let canReset = $derived(conn.canIn('tables', room) || conn.can('rooms') || room.owner === conn.you?.id)
   const name = (id) => conn.member(id)?.name || '?'
   const hue = (id) => (id * 137) % 360
@@ -151,7 +157,12 @@
       nodes.set(v.id, n)
     }
     n.removeChildren().forEach((c) => c.destroy())
-    if (v.kind === 'card') n.addChild(cardSprite(v.up && v.face ? v.face : v.back || 'std:back:1'))
+    if (v.kind === 'card') {
+      const shown = !v.up ? peeked.get(v.id) || (v.seen ? v.face : '') : ''
+      const sp = cardSprite(v.up && v.face ? v.face : shown || v.back || 'std:back:1')
+      if (shown) sp.alpha = 0.78 // seen by you only: still face down for the others
+      n.addChild(sp)
+    }
     else if (v.kind === 'deck') {
       const layers = Math.min(4, Math.ceil((v.count || 0) / 13))
       for (let i = layers; i > 0; i--) {
@@ -460,7 +471,20 @@
       seatState(m)
       if (m.say) say(m.say)
     } else if (m.type === 'table-pack') savePack(m.pack)
-    if (m.type === 'table' || m.type === 'table-update') recount()
+    else if (m.type === 'table-peek') {
+      peeked.set(m.id, m.face)
+      if (objs.get(m.id)) apply(objs.get(m.id))
+      setTimeout(() => {
+        peeked.delete(m.id)
+        if (objs.get(m.id)) apply(objs.get(m.id))
+        version++
+      }, 4000)
+    }
+    if (m.type === 'table' || m.type === 'table-update') {
+      moderator = m.moderator || 0
+      modHands = m.mod_hands || null
+      recount()
+    }
     else if (m.type === 'table-players') players = m.players || []
     else if (m.type === 'table-nudge') {
       play('nudge')
@@ -917,6 +941,12 @@
       { label: 'Load a game pack...', onclick: () => loadPack(c) },
       canReset ? { label: 'Save the table as a game pack...', onclick: exportPack } : null,
       'sep',
+      moderator === conn.you?.id
+        ? { label: 'Stop being the moderator', onclick: () => op({ op: 'moderator', on: false }) }
+        : !moderator
+          ? { label: "Be the moderator (see every card and hand; you don't play)", onclick: () => op({ op: 'moderator', on: true }) }
+          : canReset ? { label: `Stop ${name(moderator)} moderating`, onclick: () => op({ op: 'moderator', on: false }) } : null,
+      'sep',
       { label: 'Undo the last move (Ctrl+Z)', onclick: () => op({ op: 'undo' }) },
       { label: 'Redo (Ctrl+Y)', onclick: () => op({ op: 'redo' }) },
       'sep',
@@ -943,6 +973,7 @@
     const cards = ids.filter((i) => objs.get(i)?.kind === 'card')
     const items = []
     if (v.kind === 'card') {
+      if (!v.up && !v.hand) items.push({ label: 'Look at it (only you; the others see that you looked)', onclick: () => op({ op: 'peek', id }) })
       items.push({ label: v.up ? 'Turn face down (F)' : 'Turn face up (F)', onclick: () => op({ op: 'flip', ids: cards }) })
       items.push({ label: 'Take into my hand', onclick: () => op({ op: 'hand', ids: cards }) })
       if (cards.length > 1) items.push({ label: `Stack ${cards.length} cards into a deck`, onclick: () => op({ op: 'stack', ids: cards }) })
@@ -987,6 +1018,7 @@
       items.push({ label: 'Reset to...', onclick: async () => { const n = Number(await ask('Minutes for each player:', '10')); if (n > 0) op({ op: 'clock', id, n, on: true }) } })
     }
     if (v.kind === 'note' || v.kind === 'token') items.push({ label: v.kind === 'note' ? 'Edit...' : 'Label...', onclick: async () => { const t = await ask(v.kind === 'note' ? 'The note says:' : 'Label:', v.text || ''); if (t != null) op({ op: 'set', id, text: t }) } })
+    if (ids.length === 2 && ids.every((i) => objs.get(i) && !objs.get(i).hand && !objs.get(i).locked)) items.push({ label: 'Swap these two (face-down cards stay face down)', onclick: () => op({ op: 'swap', ids }) })
     items.push('sep')
     items.push({ label: `Turn left ${step}° (Q)`, onclick: () => op({ op: 'rotate', ids, by: -step }) })
     items.push({ label: `Turn right ${step}° (E)`, onclick: () => op({ op: 'rotate', ids, by: step }) })
@@ -1173,6 +1205,14 @@
     <span class="help muted" title="Drag things, and the table to look around. Wheel: zoom. Double-click: flip a card, draw from a deck, roll a die. Right-click: everything else. Keys: F flip, R roll, Q/E turn, Delete, WASD look around, + and - zoom, C centre. Drag a card onto a deck to put it on top, onto your hand to take it; drag from your hand to play it (hold Shift: face down). Pieces dropped on a board land on its squares; boards come locked in place (right-click to unlock and move one). Ctrl+Z: undo the last move. Game packs: + Add loads one from a file, and the room's owner can save the table as one.">?</span>
   </div>
   {#if toast}<div class="toast">{toast}</div>{/if}
+  {#if modHands}
+    <div class="modhands" title="You're the moderator: everyone's hand (only you see this)">
+      <b>Hands</b>
+      {#each Object.entries(modHands) as [who, faces] (who)}
+        <div class="mh"><span>{name(Number(who))}</span>{#each faces as f, i (i)}<img src={cardImage(f)} alt="" />{/each}</div>
+      {:else}<div class="muted">Nobody has cards in hand.</div>{/each}
+    </div>
+  {:else if moderator}<div class="modnote">{name(moderator)} is the moderator</div>{/if}
   {#if chips}
     {@const mine = chips.balances?.[me] ?? null}
     <div class="chips" title={chips.mode === 'wallet' ? "Everyone's server-wide wallet" : "This table's own chips"}>
@@ -1323,6 +1363,11 @@
   .step { background: rgba(0, 0, 0, 0.45); padding: 2px 4px 2px 10px; border-radius: 12px; display: flex; align-items: center; gap: 6px; }
   .step select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 1px 4px; }
   .help { cursor: help; background: rgba(0, 0, 0, 0.45); border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; }
+  .modhands { position: absolute; top: 44px; right: 8px; z-index: 6; max-width: 46%; max-height: 50%; overflow: auto; background: rgba(0, 0, 0, 0.72); padding: 6px 10px; border-radius: 8px; font-size: 12px; }
+  .modhands .mh { display: flex; align-items: center; gap: 3px; margin-top: 4px; }
+  .modhands .mh span { min-width: 70px; margin-right: 4px; }
+  .modhands img { height: 44px; border-radius: 3px; }
+  .modnote { position: absolute; top: 44px; right: 8px; z-index: 6; background: rgba(0, 0, 0, 0.6); padding: 3px 10px; border-radius: 10px; font-size: 12px; }
   .toast { position: absolute; bottom: 132px; z-index: 6; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.7); padding: 6px 14px; border-radius: 14px; font-size: 13px; pointer-events: none; }
   .toast.bad { background: var(--highlight); }
   .chips { position: absolute; left: 10px; bottom: 128px; z-index: 6; background: rgba(0, 0, 0, 0.62); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; display: grid; gap: 4px; min-width: 230px; max-width: 300px; }

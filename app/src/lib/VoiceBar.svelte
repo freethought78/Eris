@@ -35,7 +35,8 @@
   let place = $derived(line.indexOf(voice.conn?.you?.id)) // -1: hand down
   let runs = $derived(turns && voice.conn.runsRoom(qRoom))
   // PC sound (Dev Notes #220): in rooms that allow it, on the desktop app.
-  let pcSoundHere = $derived(!!qRoom?.pc_sound && voice.state !== '' && canHost)
+  // The server's owner can always (the owner's word, 2026-12-05).
+  let pcSoundHere = $derived((!!qRoom?.pc_sound || voice.conn?.you?.role === 'owner') && voice.state !== '' && canHost)
   $effect(() => {
     if (!pcSoundHere && voice.pcSound) voice.setPcSound(false) // the room stopped allowing it
   })

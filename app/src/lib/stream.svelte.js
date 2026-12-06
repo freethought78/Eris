@@ -436,6 +436,9 @@ class Stream {
       case 'cam-answer': // a camera's owner answered ours
         if (conn === voice.conn) voice.camAnswer(from, data.sdp, data.error)
         break
+      case 'net-change': // their network changed: our direct connections to them are stale (DESIGN.md 16.3 B)
+        if (conn === voice.conn) voice.theirNetChanged(from)
+        break
       case 'cam-end': // they stopped receiving our camera
         if (conn === voice.conn) voice.camEnded(from)
         break

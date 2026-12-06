@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -390,5 +391,68 @@ func TestRemoveSeat(t *testing.T) {
 	say, _ := tb.seatOp(owner, Op{Op: "seat-remove", N: 1}, true, name)
 	if say != "Owner took away Other's seat" || len(tb.Seats) != 1 || tb.seatOf(other.ID) >= 0 {
 		t.Fatalf("removing a taken seat: %q", say)
+	}
+}
+
+// Hidden-information games (DESIGN.md 12.9): two face-down cards swap places
+// unseen; only the moderator sees face-down faces and everyone's hands.
+func TestTableSwapAndModerator(t *testing.T) {
+	s, owner, other := chatStore(t)
+	tb := s.loadTable(1)
+	players := []int64{owner.ID, other.ID}
+	do := func(by Member, op Op) []int64 {
+		t.Helper()
+		ch, _, _, err := tb.apply(by, op, players, true)
+		if err != nil {
+			t.Fatalf("%s: %v", op.Op, err)
+		}
+		return ch
+	}
+	deck := do(owner, Op{Op: "setup", Pack: "cards"})[0]
+	// One card into the owner's hand, then played face down on the table.
+	do(owner, Op{Op: "draw", ID: deck, N: 1})
+	for _, o := range tb.Objs {
+		if o.Kind == "card" && o.Owner == owner.ID {
+			do(owner, Op{Op: "play", ID: o.ID, X: 50, Y: 50})
+		}
+	}
+	var down []*Obj
+	for _, o := range tb.Objs {
+		if o.Kind == "card" && o.Owner == 0 && !o.Up {
+			down = append(down, o)
+		}
+	}
+	if len(down) == 0 {
+		t.Fatal("no face-down card on the table")
+	}
+	c := down[0]
+	// A second thing to swap with: a die.
+	die := do(owner, Op{Op: "add", Kind: "die", Sides: 6, X: 200, Y: 200})[0]
+	cx, cy := c.X, c.Y
+	do(other, Op{Op: "swap", IDs: []int64{c.ID, die}})
+	if c.X != 200 || c.Y != 200 || tb.Objs[die].X != cx || tb.Objs[die].Y != cy || c.Up {
+		t.Fatalf("swap: card at %v,%v up %v", c.X, c.Y, c.Up)
+	}
+	seen := func(viewer int64) string {
+		for _, v := range tb.views(viewer) {
+			if v.ID == c.ID {
+				return v.Face
+			}
+		}
+		return ""
+	}
+	if seen(other.ID) != "" || seen(owner.ID) != "" {
+		t.Fatal("a face-down card shows its face to players")
+	}
+	tb.Moderator = other.ID
+	if seen(other.ID) != c.Face || seen(owner.ID) != "" {
+		t.Fatal("only the moderator sees the face-down card")
+	}
+	do(owner, Op{Op: "draw", ID: deck, N: 2})
+	if h := tb.forViewer(other.ID, map[string]any{})["mod_hands"].(map[string][]string); len(h[strconv.FormatInt(owner.ID, 10)]) == 0 {
+		t.Fatal("the moderator doesn't see the hands")
+	}
+	if _, ok := tb.forViewer(owner.ID, map[string]any{})["mod_hands"]; ok {
+		t.Fatal("a player sees the hands")
 	}
 }

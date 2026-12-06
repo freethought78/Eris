@@ -110,19 +110,22 @@ export class Conn {
     return () => (this.#handlers[kind] = this.#handlers[kind].filter((f) => f !== fn)) // to stop listening
   }
 
+  identityNote = '' // set when this server's certificate stopped matching (App.svelte)
+
   async connect() {
     clearTimeout(this.#retry)
     this.status = 'connecting'
     const info = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/info' })
     if (this.#closed) return
+    if (info.status === 200) this.identityNote = ''
     if (info.status !== 200) {
       this.status = 'offline'
-      this.error = info.status === 0 || isBrowser
-        ? `Can't reach the server (${info.json?.error || 'no answer'}). Trying again...` : ''
+      this.error = this.identityNote || (info.status === 0 || isBrowser
+        ? `Can't reach the server (${info.json?.error || 'no answer'}). Trying again...` : '')
       if (!isBrowser && info.status === 0) {
         // A server from before encryption answers plain HTTP only.
         const old = await platform.api({ method: 'GET', url: httpBase(this.entry).replace(/^https/, 'http') + '/api/info' })
-        if (old.status === 200 && !old.json?.encrypted) {
+        if (old.status === 200 && !old.json?.encrypted && !this.identityNote) {
           this.error = `This server runs Eris ${old.json?.version || '(old)'}, from before encryption. It updates itself within the hour, or its owner can update it now. Trying again...`
         }
       }
@@ -730,6 +733,8 @@ export class Conn {
       case 'table-players':
       case 'table-pointer':
       case 'table-pack':
+      case 'table-peek': // a card only we looked at (DESIGN.md 12.9)
+      case 'table-nudge': // it's our turn, someone reminds us (was never passed on)
         for (const fn of this.#handlers.table) fn(m)
         break
       case 'call-started':
