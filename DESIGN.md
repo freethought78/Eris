@@ -1488,6 +1488,9 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
 | 16.27 | A member as the call's hub for big calls (never the server) | proposed; not built |
+
+**Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
+
 | 16.26 | Direct messages across servers: own identities, introduced, straight between PCs | proposed; the owner likes it; not built |
 | 16.25 | Voice only straight between PCs (Option C); LiveKit kept as a switch back | built on next; the default for every server |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | built on next (all but audit 3, backups off the machine, which waits for the external storage, and 7, the domain) |
@@ -2487,6 +2490,56 @@ pictures: a member as the go-between.)
   arrives, at the cost of some extra download.
 - **Never by default:** the load is never put on the server's owner (their PC hosting a
   server at home isn't made a hub unless they opt in) and never on the owner's VPS.
+
+### 16.28 Files in external storage behind signed links (built on next 2026-12-07; not released)
+
+The owner's server keeps files on its own disk today (server/chat.go: `files/<id>`), and
+every upload and download passes through it. With external storage (Cloudflare R2, which
+the owner turned on 2026-12-07: S3-compatible, no charge for downloads) the files' bytes
+never touch the server:
+
+- **Upload:** the app asks the server for a place (name, size, type). The server checks
+  the member may post there, the size against the file limit and the server's total, and
+  how often they upload, then answers with a link to R2 that allows one upload of exactly
+  that size for 10 minutes. The app sends the file straight to R2 and tells the server it's
+  done; the server checks the stored size before the file can be attached to a message.
+- **Download:** the app asks the server as now (`/api/files/{id}`). The server checks the
+  member may see it and answers with a redirect to a link to R2 good for 5 minutes, naming
+  the file. Old links stop working by themselves.
+- **The bucket is private:** no public address; only links the server signs work. The
+  key lives only on the server, limited to its bucket.
+- **Removal:** retention and deletes remove the stored file through R2's API; a rule on
+  the bucket removes unfinished uploads after a day and anything older than the longest
+  retention, in case a delete is ever missed.
+- **Names inside the bucket:** `<server fingerprint>/<file id>`, so one bucket can hold
+  several servers' files apart.
+- **Servers without it** (home servers) keep files on their disk, as now: the setting is
+  off unless a server is given R2's details (`-files-r2 FILE`).
+- **Files are encrypted before they leave the app** (decided 2026-12-07, the owner left it
+  to Claude's call): each file gets its own key, made by the server and kept in its
+  database, handed to the uploader with the upload link and to members with the download
+  link. The app encrypts in pieces of 1 MiB (AES-GCM, each piece numbered and the last
+  one marked, so pieces can't be swapped, dropped or cut off), decrypting each as it
+  arrives. Pictures decrypt when they come into view; audio and video over 40 MB wait for
+  a click, then play once downloaded (playing while downloading, with skipping ahead,
+  would need the app to serve them itself: a later step if wanted). R2 only ever holds
+  unreadable data; a leaked R2 key alone reads nothing. The server can still read files, as today. It costs app work once (the
+  browser app too, with the browser's own encryption) and nothing on the server.
+- **Backups off the machine (audit item 3):** once a night the server copies its database
+  (`VACUUM INTO`) to a second private bucket, keeping 30 days; a few MB each. The database
+  holds the files' keys, so backups are encrypted with the server's own backup key
+  (`backup.key` in its data folder, never sent to the storage; the owner keeps a copy
+  elsewhere). `-open-backup` decrypts one.
+- **Built:** server/r2.go (signing, checked against AWS's published example), efile.go
+  (the format; app/src/lib/efile.js makes the same bytes), backup.go, chat.go's routes
+  (`POST /api/files/new`, `POST /api/files/{id}/done`, `GET /api/files/{id}/link`), the
+  browser gateway's allow-list, and app/test-files.sh against the real storage (in the
+  release gate when ERIS_R2 is set). The browser client's path is the same code but not yet
+  tested end to end.
+- **Cost:** R2's free tier (10 GB stored, 1 million uploads and 10 million downloads a
+  month) covers the owner's server; past it, $0.015 per GB a month. The server's own
+  limits (total size, per file, uploads per member) cap what can be stored. Cloudflare's
+  spend limits don't cover R2 yet, so the account has a billing alert at $5 a month.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

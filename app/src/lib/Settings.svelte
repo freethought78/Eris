@@ -98,10 +98,12 @@
         <p>Version <b>{info.version}</b>{info.dev ? ' (a dev build)' : ''}.</p>
         {#if !isBrowser}
         <p>
-          {#if update.state === 'available'}Eris {update.version} is out. <button class="primary" onclick={() => update.download()}>Update</button>
-          {:else if update.state === 'downloading'}Downloading {update.version}... {update.percent}%
-          {:else if update.state === 'ready'}Eris {update.version} is ready. <button class="primary" onclick={() => update.install()}>Restart and update</button>
-          {:else if update.state === 'latest'}You have the latest version. <button onclick={() => update.check()}>Check again</button>
+          <!-- Updates go by themselves (the owner's rule): status only, no
+               choices; one "Check for updates" for a PC not on any server. -->
+          {#if update.state === 'available'}Eris {update.version} is out: updating...
+          {:else if update.state === 'downloading'}Downloading Eris {update.version}... {update.percent}%
+          {:else if update.state === 'ready'}Eris {update.version} is ready: restarting to update...
+          {:else if update.state === 'latest'}You have the latest version.
           {:else if update.state === 'dev'}A dev build doesn't update itself.
           {:else if update.state === 'checking'}Checking for updates...
           {:else}<button onclick={() => update.check()}>Check for updates</button>{/if}

@@ -147,6 +147,7 @@ type Store struct {
 	dir string
 	db  *sql.DB
 	use usageCounter // what this server uses, counted until written down (usage.go)
+	r2  *r2Store     // files kept in outside storage, encrypted (r2.go; nil: on this disk)
 
 	mu       sync.Mutex
 	settings Settings

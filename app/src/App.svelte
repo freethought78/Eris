@@ -409,8 +409,11 @@
   // A server newer than this app: Eris updates itself at once, with no way
   // round it, so everyone stays on the newest version (DESIGN.md 16.14).
   let mustUpdate = $derived(Object.values(conns).some((c) => c.status === 'outdated'))
+  // Any update found goes ahead by itself (the owner's rule, 2026-12-07):
+  // forced by a newer server, or found by Check for updates; there are no
+  // buttons to press, only what's happening.
   $effect(() => {
-    if (!mustUpdate || info?.test) return
+    if (info?.test) return
     if (update.state === 'available') update.download()
     else if (update.state === 'ready') update.install()
   })
@@ -595,6 +598,40 @@
         await until(() => c.chat[r.id]?.messages.some((m) => m.text === a.expect && m.files.length === 3))
         console.info(`auto test: got "${a.expect}" with its file`)
       }
+    }
+    if (a.filesOut) {
+      // Files in outside storage (DESIGN.md 16.28, app/test-files.sh): a file
+      // of several pieces and a picture go up, encrypted, straight to it.
+      const r = c.roomList[0]
+      const big = Uint8Array.from({ length: 2621445 }, (_, i) => i % 251)
+      const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 48 })
+      cv.getContext('2d').fillRect(0, 0, 64, 48)
+      const png = await new Promise((res) => cv.toBlob(res, 'image/png'))
+      const ids = []
+      for (const f of [new File([big], 'big.bin', { type: 'application/octet-stream' }), new File([png], 'pic.png', { type: 'image/png' })]) {
+        const info = await c.upload(f)
+        ids.push(info.id)
+        console.info(`auto test: uploaded ${f.name}: ${info.key ? 'encrypted, in outside storage' : 'kept by the server'}`)
+      }
+      c.sendMessage(r.id, a.filesOut, ids)
+    }
+    if (a.filesIn) {
+      // ...and the other app gets them back whole, and the picture shows.
+      const r = c.roomList[0]
+      await until(() => c.chat[r.id]?.messages.some((m) => m.text === a.filesIn))
+      const m = c.chat[r.id].messages.find((m) => m.text === a.filesIn)
+      let ok = 0
+      for (const f of m.files) {
+        try {
+          const bytes = new Uint8Array(await (await c.fileBlob(f)).arrayBuffer())
+          if (f.key && bytes.length === f.size && (f.name !== 'big.bin' || bytes.every((x, i) => x === i % 251))) ok++
+        } catch (err) {
+          console.info(`auto test: ${f.name} didn't open: ${err.message || err}`)
+        }
+      }
+      console.info(`auto test: encrypted files opened ${ok} of ${m.files.length}`)
+      await until(() => [...document.querySelectorAll('.pic img')].some((i) => i.src.startsWith('blob:') && i.naturalWidth === 64))
+      console.info('auto test: the picture shows in the chat')
     }
     if (a.social) {
       // Everyday chat, the sending side: answer the other copy's message
@@ -1233,19 +1270,11 @@
   }
 </script>
 
-<!-- Not while a server makes this app update: that happens by itself, with
-     nothing to press (the notice over the window says so). -->
-{#if !mustUpdate && (update.state === 'available' || update.state === 'downloading' || update.state === 'ready')}
+<!-- An update going ahead by itself (status only, nothing to press). Not
+     while a server makes this app update: its notice says so already. -->
+{#if !mustUpdate && (update.state === 'downloading' || update.state === 'ready')}
   <div class="updatebar">
-    {#if update.state === 'available'}
-      Eris {update.version} is available (you have {info.version}).
-      <button class="primary" onclick={() => update.download()}>Update</button>
-    {:else if update.state === 'downloading'}
-      Downloading Eris {update.version}... {update.percent}%
-    {:else}
-      Eris {update.version} is ready.
-      <button class="primary" onclick={() => update.install()}>Restart and update</button>
-    {/if}
+    {#if update.state === 'downloading'}Updating Eris to {update.version}... {update.percent}%{:else}Eris {update.version} is ready: restarting to update...{/if}
   </div>
 {/if}
 

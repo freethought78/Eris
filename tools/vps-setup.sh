@@ -5,7 +5,7 @@
 #
 #   sudo bash vps-setup.sh NAME [MAX_STORAGE_GB] [MAX_FILE_MB]
 #
-#   NAME            the name in join links, pointed at this machine (ft.zapto.org)
+#   NAME            the name in join links, pointed at this machine (ft.erischat.net)
 #   MAX_STORAGE_GB  the machine's ceiling for files in total (default 25)
 #   MAX_FILE_MB     the ceiling for one file (default 250)
 #

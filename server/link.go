@@ -66,7 +66,7 @@ const (
 	linkPunches   = 8
 	linkPunchGap  = 80 * time.Millisecond
 	// Eris's own introducer, on the owner's server (DESIGN.md 16.23).
-	defaultIntroducer = "ft.zapto.org:7300"
+	defaultIntroducer = "ft.erischat.net:7300"
 )
 
 type linkMsg struct {

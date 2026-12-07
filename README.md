@@ -114,6 +114,10 @@ link, and you join as a new member.
   above the box (pictures with a small preview) until you press **Enter** or **Send**, so
   you can add words first; **×** takes one off. Pictures show in the chat (click one to
   see it full size), audio and videos play in it, and other files get a *Save* button.
+  On a server that keeps files in outside storage (below), your app encrypts each file
+  before it leaves your PC and decrypts it when it comes back, so the storage company
+  can't read it; audio and videos over 40 MB wait for a click (*Load*) before they
+  download.
 - **Right-click** in a text box for cut, copy, paste and spelling suggestions (or to add a
   word to the dictionary); elsewhere to copy text, links and pictures.
 - What you've typed but not sent stays with its room while you look at another. Above the
@@ -487,6 +491,21 @@ and **limits** in `/etc/eris/limits.json` (25 GB of files, 250 MB each, by defau
 the settings in the app can't go above, so the disk never fills. Any server takes such a
 file with `-limits FILE`.
 
+**Files in outside storage** (optional): a server started with `-files-r2 FILE` keeps new
+files in Cloudflare R2 (or another S3-compatible storage) instead of on its own disk.
+Members' apps send and fetch them straight there through short-lived links the server
+signs, so files never use the server's own traffic, and each file is encrypted by the app
+with its own key, kept by the server: the storage only ever holds unreadable data. FILE
+holds the storage's details, one `key = value` per line: `endpoint` (for R2,
+`https://ACCOUNT.r2.cloudflarestorage.com`), `files_bucket`, `access_key_id` and
+`secret_access_key` (a key limited to the buckets), and optionally `backups_bucket`. With a
+backups bucket the server also sends a copy of its database there each night, encrypted
+with its own backup key (`backup.key` in its data folder: keep a copy somewhere else;
+`eris-server -open-backup NAME.db.enc -backup-key backup.key` opens one). The buckets should
+be private, with a CORS rule allowing GET, PUT and HEAD from any origin (the links are the
+lock), and the backups bucket should delete copies after 30 days. Files sent before stay on
+the server's disk until they expire.
+
 **A new address:** when you give the server an address (*Address*, or `-public`), members'
 apps that joined by another one (an old name, an IP) move to it by themselves, as soon as
 it leads to your server. They check it's the same server first.
@@ -644,7 +663,8 @@ can't take controllers: share the whole screen.)
   dev app with its own dev server (a copy of your real server's data), without touching
   your installed Eris. A dev server never installs a release over itself.
 - **Tests:** `go test ./...` in `server/` and `helper/`; `app/test-e2e.sh` runs a server
-  and two apps end to end on one PC (chat, files and a stream test); `app/test-calls.sh`
+  and two apps end to end on one PC (chat, files and a stream test); `ERIS_R2=FILE
+  app/test-files.sh` sends files through real outside storage and back; `app/test-calls.sh`
   tests calling, ringing and the call's room vanishing; `app/test-voice-outside.sh` has the
   app join a voice room as a member outside the server's home would (the server in a
   Docker container behind port forwarding and a router-like firewall, with a real delay).

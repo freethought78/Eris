@@ -51,6 +51,14 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
   ]
 }
 
+// controllerAction: the controller choice for someone, as a button on their
+// call tile (Dev Notes #262): share it, take it back, or offered. null when
+// there's nothing to offer (we aren't sharing, they aren't in our call).
+export function controllerAction(conn, m) {
+  if (!m) return null
+  return controllerItems(conn, m, m.id === conn.you?.id)[0] || null
+}
+
 function controllerItems(conn, m, me) {
   if (me || !voice.isIn(conn, voice.roomId) || conn.voice[m.id] !== voice.roomId) return []
   if (stream.players.some((p) => p.id === m.id)) return [{ label: 'Take your controller back', onclick: () => stream.takeBack(m.id) }]

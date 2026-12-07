@@ -15,7 +15,9 @@ package main
 // limit.
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -60,6 +62,9 @@ type FileInfo struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 	Size int64  `json:"size"`
+	// Key: the file is in outside storage, encrypted with this key (efile.go).
+	Key    string `json:"key,omitempty"`
+	stored string // "" on this disk, "r2" outside, "wait" while its upload is on the way
 }
 
 // Message is one chat message.
@@ -102,6 +107,19 @@ func (s *Store) initChat() error {
 			name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);
 		CREATE INDEX IF NOT EXISTS files_message ON files(message_id);
 	`); err != nil {
+		return err
+	}
+	// Files in outside storage (r2.go): where each is, its key, and deletes
+	// that failed, tried again each hour.
+	for _, q := range []string{
+		`ALTER TABLE files ADD COLUMN stored TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE files ADD COLUMN fkey TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := s.db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return err
+		}
+	}
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS r2_trash (object TEXT PRIMARY KEY, at INTEGER NOT NULL)`); err != nil {
 		return err
 	}
 	if err := s.initSocial(); err != nil {
@@ -182,8 +200,8 @@ func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string
 	msg := Message{RoomID: roomID, MemberID: m.ID, Member: m.Name, Text: text, At: time.Now().UnixMilli(), Files: []FileInfo{}, ReplyTo: reply, Reactions: []Reaction{}}
 	for _, id := range fileIDs {
 		var f FileInfo
-		if err := s.db.QueryRow(`SELECT id, name, type, size FROM files WHERE id = ? AND member_id = ? AND message_id IS NULL`,
-			id, m.ID).Scan(&f.ID, &f.Name, &f.Type, &f.Size); err != nil {
+		if err := s.db.QueryRow(`SELECT id, name, type, size, fkey FROM files WHERE id = ? AND member_id = ? AND message_id IS NULL AND stored != 'wait'`,
+			id, m.ID).Scan(&f.ID, &f.Name, &f.Type, &f.Size, &f.Key); err != nil {
 			return Message{}, fmt.Errorf("an attached file is gone; attach it again")
 		}
 		msg.Files = append(msg.Files, f)
@@ -301,13 +319,13 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 		return nil, err
 	}
 	for i := range out {
-		fr, err := s.db.Query(`SELECT id, name, type, size FROM files WHERE message_id = ? ORDER BY at`, out[i].ID)
+		fr, err := s.db.Query(`SELECT id, name, type, size, fkey FROM files WHERE message_id = ? ORDER BY at`, out[i].ID)
 		if err != nil {
 			return nil, err
 		}
 		for fr.Next() {
 			var f FileInfo
-			if err := fr.Scan(&f.ID, &f.Name, &f.Type, &f.Size); err == nil {
+			if err := fr.Scan(&f.ID, &f.Name, &f.Type, &f.Size, &f.Key); err == nil {
 				out[i].Files = append(out[i].Files, f)
 			}
 		}
@@ -354,8 +372,8 @@ func (s *Store) AddFile(m Member, name, typ string, body io.Reader, max int64) (
 // File finds a file that was sent with a message.
 func (s *Store) File(id string) (FileInfo, string, error) {
 	var f FileInfo
-	err := s.db.QueryRow(`SELECT id, name, type, size FROM files WHERE id = ? AND message_id IS NOT NULL`, id).
-		Scan(&f.ID, &f.Name, &f.Type, &f.Size)
+	err := s.db.QueryRow(`SELECT id, name, type, size, fkey, stored FROM files WHERE id = ? AND message_id IS NOT NULL`, id).
+		Scan(&f.ID, &f.Name, &f.Type, &f.Size, &f.Key, &f.stored)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, "", errNotFound
 	}
@@ -382,6 +400,86 @@ func (s *Store) removeFiles(ids []string) {
 	for _, id := range ids {
 		os.Remove(filepath.Join(s.dir, "files", id))
 	}
+	if s.r2 == nil || len(ids) == 0 {
+		return
+	}
+	// In outside storage too (a file that was never there costs one request).
+	go func() {
+		for _, id := range ids {
+			s.removeOutside(s.r2.object(id))
+		}
+	}()
+}
+
+// removeOutside deletes a stored object; one that fails is tried again in
+// an hour (Cleanup), so nothing is left behind to pay for.
+func (s *Store) removeOutside(object string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.r2.remove(ctx, s.r2.bucket, object); err != nil {
+		log.Printf("files: couldn't remove %s from storage (trying again in an hour): %v", object, err)
+		s.db.Exec(`INSERT OR IGNORE INTO r2_trash (object, at) VALUES (?, ?)`, object, time.Now().Unix())
+		return false
+	}
+	s.db.Exec(`DELETE FROM r2_trash WHERE object = ?`, object)
+	return true
+}
+
+// Files sent straight to outside storage (DESIGN.md 16.28). maxWaiting:
+// uploads one member can have on the way at once.
+const maxWaiting = 20
+
+// NewOutsideFile makes a place for an upload the app sends straight to
+// storage, encrypted with the key made here: the file and how many bytes
+// the storage must get.
+func (s *Store) NewOutsideFile(m Member, name, typ string, size, max int64) (FileInfo, error) {
+	if s.r2 == nil {
+		return FileInfo{}, errNotFound
+	}
+	if size < 0 || size > max {
+		return FileInfo{}, fmt.Errorf("files are up to %d MB on this server", max>>20)
+	}
+	var waiting int
+	s.db.QueryRow(`SELECT COUNT(*) FROM files WHERE member_id = ? AND stored = 'wait'`, m.ID).Scan(&waiting)
+	if waiting >= maxWaiting {
+		return FileInfo{}, errors.New("too many uploads at once: wait for some to finish")
+	}
+	name = filepath.Base(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/"))
+	if name == "" || name == "." || name == "/" || utf8.RuneCountInString(name) > 200 {
+		name = "file"
+	}
+	if typ == "" || len(typ) > 100 {
+		typ = "application/octet-stream"
+	}
+	f := FileInfo{ID: randomToken(18), Name: name, Type: typ, Size: size, Key: newFileKey(), stored: "wait"}
+	_, err := s.db.Exec(`INSERT INTO files (id, member_id, name, type, size, at, stored, fkey) VALUES (?, ?, ?, ?, ?, ?, 'wait', ?)`,
+		f.ID, m.ID, f.Name, f.Type, f.Size, time.Now().Unix(), f.Key)
+	return f, err
+}
+
+// FinishOutsideFile: the app says its upload is done; the storage must hold
+// exactly the encrypted size, or the upload is thrown away.
+func (s *Store) FinishOutsideFile(ctx context.Context, m Member, id string) (FileInfo, error) {
+	var f FileInfo
+	err := s.db.QueryRow(`SELECT id, name, type, size, fkey FROM files WHERE id = ? AND member_id = ? AND stored = 'wait'`, id, m.ID).
+		Scan(&f.ID, &f.Name, &f.Type, &f.Size, &f.Key)
+	if err != nil || s.r2 == nil {
+		return FileInfo{}, errNotFound
+	}
+	n, err := s.r2.size(ctx, s.r2.object(id))
+	if err != nil {
+		return FileInfo{}, fmt.Errorf("couldn't check the upload: %v", err)
+	}
+	if n != efileSize(f.Size) {
+		s.db.Exec(`DELETE FROM files WHERE id = ?`, id)
+		s.removeFiles([]string{id})
+		return FileInfo{}, errors.New("the upload didn't arrive whole: send it again")
+	}
+	if _, err := s.db.Exec(`UPDATE files SET stored = 'r2' WHERE id = ?`, id); err != nil {
+		return FileInfo{}, err
+	}
+	f.stored = "r2"
+	return f, nil
 }
 
 // Cleanup applies the retention settings; it returns the ids of messages
@@ -416,6 +514,13 @@ func (s *Store) Cleanup(now time.Time) ([]Message, error) {
 		}
 		s.removeFiles(ids)
 		return nil
+	}
+	// Deletes in outside storage that failed before.
+	if s.r2 != nil {
+		objs, _ := s.fileIDs(`SELECT object FROM r2_trash`)
+		for _, o := range objs {
+			s.removeOutside(o)
+		}
 	}
 	// Uploads never sent, after an hour.
 	if err := drop(`SELECT id FROM files WHERE message_id IS NULL AND at < ?`, now.Add(-time.Hour).Unix()); err != nil {
@@ -494,10 +599,75 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		store.use.fileUp.Add(f.Size)
 		writeJSON(w, http.StatusOK, f)
 	})
+	// Files sent straight to outside storage, encrypted by the app
+	// (DESIGN.md 16.28). A server without it answers 404: the app sends the
+	// file here instead (POST /api/files).
+	mux.HandleFunc("POST /api/files/new", func(w http.ResponseWriter, r *http.Request) {
+		m, ok := authed(store, r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
+			return
+		}
+		if store.r2 == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "this server keeps files itself"})
+			return
+		}
+		var req struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+			Size int64  `json:"size"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
+			return
+		}
+		f, err := store.NewOutsideFile(m, req.Name, req.Type, req.Size, store.Settings().maxFile())
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		size := efileSize(f.Size)
+		writeJSON(w, http.StatusOK, map[string]any{"file": f, "size": size,
+			"url": store.r2.presign(http.MethodPut, store.r2.bucket, store.r2.object(f.ID), 15*time.Minute, size, time.Now())})
+	})
+	mux.HandleFunc("POST /api/files/{id}/done", func(w http.ResponseWriter, r *http.Request) {
+		m, ok := authed(store, r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
+			return
+		}
+		f, err := store.FinishOutsideFile(r.Context(), m, r.PathValue("id"))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		store.use.fileUp.Add(f.Size)
+		writeJSON(w, http.StatusOK, f)
+	})
+	// A member's link to fetch a file from outside storage, for 10 minutes.
+	mux.HandleFunc("GET /api/files/{id}/link", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := authed(store, r); !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
+			return
+		}
+		f, _, err := store.File(r.PathValue("id"))
+		if err != nil || f.stored != "r2" || store.r2 == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "this file is gone (files are kept for a while, then removed)"})
+			return
+		}
+		store.use.fileDown.Add(f.Size)
+		writeJSON(w, http.StatusOK, map[string]any{"size": efileSize(f.Size),
+			"url": store.r2.presign(http.MethodGet, store.r2.bucket, store.r2.object(f.ID), 10*time.Minute, -1, time.Now())})
+	})
 	mux.HandleFunc("GET /api/files/{id}", func(w http.ResponseWriter, r *http.Request) {
 		f, path, err := store.File(r.PathValue("id"))
 		if err != nil {
 			http.Error(w, "this file is gone (files are kept for a while, then removed)", http.StatusNotFound)
+			return
+		}
+		if f.stored == "r2" && store.r2 != nil { // (encrypted: only the apps can read it)
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, store.r2.presign(http.MethodGet, store.r2.bucket, store.r2.object(f.ID), 10*time.Minute, -1, time.Now()), http.StatusFound)
 			return
 		}
 		// Common pictures, audio and video are shown in place; everything else

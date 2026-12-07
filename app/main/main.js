@@ -629,7 +629,7 @@ function linkStart(fp, via) {
 }
 ipcMain.handle('link-start', (_e, { fp, via }) => linkStart(String(fp), String(via)))
 
-ipcMain.handle('api', async (_e, { method, url, token, body }) => {
+ipcMain.handle('api', async (_e, { method, url, token, body, timeout }) => {
   try {
     const res = await net.fetch(url, {
       method,
@@ -638,7 +638,7 @@ ipcMain.handle('api', async (_e, { method, url, token, body }) => {
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(timeout || 10000),
     })
     let json = null
     try {

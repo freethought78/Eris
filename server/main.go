@@ -36,27 +36,30 @@ import (
 var version = "0.1.0-dev"
 
 var (
-	addr     = flag.String("addr", ":7300", "address to listen on (HTTP and WebSocket)")
-	data     = flag.String("data", "", "data folder (default: eris-data next to the program)")
-	public   = flag.String("public", "", "this server's internet address or name, for the join link it prints")
-	update   = flag.Bool("update", false, "update this program to the latest release on GitHub, then exit")
-	noCheck  = flag.Bool("no-update-check", false, "don't check GitHub for newer servers at all")
-	autoUpd  = flag.Bool("auto-update", false, "install a newer server and restart into it by itself (off: the hourly check only says one is out; Check for updates in the app installs it)")
-	noAuto   = flag.Bool("no-auto-update", false, "the default now; kept so older service files still start")
-	every    = flag.Duration("update-every", time.Hour, "how often to check for a newer server (it only says one is out, unless -auto-update)")
-	showVer  = flag.Bool("version", false, "print the version and exit")
-	media    = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
-	routerF  = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
-	owned    = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
-	webDir   = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
-	introF   = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
-	viaF     = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.zapto.org:7300, except for development builds)")
-	linkF    = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
-	linkLn   = flag.String("link-listen", "127.0.0.1:0", "where -link offers the server")
-	voiceF   = flag.String("voice", "", "how calls' voices go, saved in the settings: direct (straight between the members' PCs, the default) or livekit (through this server's LiveKit)")
-	lkShared = flag.String("livekit-shared", "", "use a LiveKit shared with other Eris servers on this machine, at this address (host:port of its HTTP), instead of starting one")
-	lkKeys   = flag.String("livekit-keys", "", "with -livekit-shared: a JSON file with its api_key and api_secret")
-	limitsF  = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
+	addr        = flag.String("addr", ":7300", "address to listen on (HTTP and WebSocket)")
+	data        = flag.String("data", "", "data folder (default: eris-data next to the program)")
+	public      = flag.String("public", "", "this server's internet address or name, for the join link it prints")
+	update      = flag.Bool("update", false, "update this program to the latest release on GitHub, then exit")
+	noCheck     = flag.Bool("no-update-check", false, "don't check GitHub for newer servers at all")
+	autoUpd     = flag.Bool("auto-update", false, "install a newer server and restart into it by itself (off: the hourly check only says one is out; Check for updates in the app installs it)")
+	noAuto      = flag.Bool("no-auto-update", false, "the default now; kept so older service files still start")
+	every       = flag.Duration("update-every", time.Hour, "how often to check for a newer server (it only says one is out, unless -auto-update)")
+	showVer     = flag.Bool("version", false, "print the version and exit")
+	media       = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
+	routerF     = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
+	owned       = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
+	webDir      = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
+	introF      = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
+	viaF        = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.erischat.net:7300, except for development builds)")
+	linkF       = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
+	linkLn      = flag.String("link-listen", "127.0.0.1:0", "where -link offers the server")
+	voiceF      = flag.String("voice", "", "how calls' voices go, saved in the settings: direct (straight between the members' PCs, the default) or livekit (through this server's LiveKit)")
+	lkShared    = flag.String("livekit-shared", "", "use a LiveKit shared with other Eris servers on this machine, at this address (host:port of its HTTP), instead of starting one")
+	lkKeys      = flag.String("livekit-keys", "", "with -livekit-shared: a JSON file with its api_key and api_secret")
+	limitsF     = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
+	filesR2F    = flag.String("files-r2", "", "keep files in outside storage (Cloudflare R2 or another S3), encrypted by the apps: the file with its details (DESIGN.md 16.28); nightly backups go there too")
+	openBackupF = flag.String("open-backup", "", "decrypt a nightly backup (NAME.db.enc) into NAME.db, with -backup-key, and stop")
+	backupKeyF  = flag.String("backup-key", "", "the backup key file for -open-backup (a copy of the data folder's backup.key)")
 )
 
 func main() {
@@ -71,6 +74,14 @@ func main() {
 	}
 	if *update {
 		runUpdate()
+		return
+	}
+	if *openBackupF != "" {
+		out, err := openBackup(*openBackupF, *backupKeyF)
+		if err != nil {
+			fatal("opening the backup: %v", err)
+		}
+		fmt.Println("opened:", out)
 		return
 	}
 	if *linkF != "" { // a friend's app reaching a server through an introducer
@@ -138,6 +149,17 @@ func main() {
 		cert, fingerprint, err = loadCert(dir)
 		if err != nil {
 			fatal("certificate: %v", err)
+		}
+	}
+	if *filesR2F != "" && !browserMode {
+		r2, err := loadR2(*filesR2F, fingerprint)
+		if err != nil {
+			fatal("files in outside storage: %v", err)
+		}
+		store.r2 = r2
+		log.Printf("files: kept in outside storage (%s, bucket %s), encrypted by the apps", r2.endpoint.Host, r2.bucket)
+		if r2.backups != "" {
+			go store.backupNightly(r2)
 		}
 	}
 	ln, err := net.Listen("tcp", listenAddr)

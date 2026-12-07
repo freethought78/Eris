@@ -43,6 +43,10 @@ echo "== app build and the call test"
 "$R/app/test-link.sh" > "$R/dist/release-link.log" 2>&1 || { echo "the introducer test fails: no release (see dist/release-link.log)" >&2; exit 1; }
 "$R/app/test-restart.sh" > "$R/dist/release-restart.log" 2>&1 || { echo "the restart test fails: no release (see dist/release-restart.log)" >&2; exit 1; }
 "$R/app/test-direct-voice.sh" > "$R/dist/release-direct-voice.log" 2>&1 || { echo "the direct voice test fails: no release (see dist/release-direct-voice.log)" >&2; exit 1; }
+# Files through real outside storage, when its details are at hand (ERIS_R2=FILE).
+if [ -n "${ERIS_R2:-}" ]; then
+  ERIS_R2="$ERIS_R2" "$R/app/test-files.sh" > "$R/dist/release-files.log" 2>&1 || { echo "the outside storage files test fails: no release (see dist/release-files.log)" >&2; exit 1; }
+fi
 
 START=$(git -C "$R" branch --show-current)
 if [ "$PUBLISH" = "--publish" ]; then

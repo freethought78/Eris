@@ -281,9 +281,9 @@
       <span class="muted">Updates</span><b>{upd}</b>
       <span class="muted">This app</span>
       <b>
-        {#if update.state === 'available'}{update.version} is out <button class="mini primary" onclick={() => update.download()}>Update the app</button>
+        {#if update.state === 'available'}{update.version} is out: updating...
         {:else if update.state === 'downloading'}downloading {update.version}... {update.percent}%
-        {:else if update.state === 'ready'}{update.version} is ready <button class="mini primary" onclick={() => update.install()}>Restart and update</button>
+        {:else if update.state === 'ready'}{update.version} is ready: restarting to update...
         {:else if update.state === 'latest'}up to date
         {:else if update.state === 'dev'}a dev build (doesn't update itself)
         {:else if update.state === 'checking'}checking...

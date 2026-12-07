@@ -7,6 +7,7 @@ import { browserBase, isBrowser, platform } from './platform.js'
 // connecting with an older app, so everyone stays on the newest Eris
 // (DESIGN.md 16.14). The server turns older apps away too (code 4004).
 import { newer } from './version.js'
+import { seal as sealFile, open as openFile } from './efile.js'
 
 // Link previews, asked once per link for every server.
 const previews = new Map()
@@ -51,7 +52,7 @@ export function introducerFor(entry) {
 // tried through its introducer (a friend adding a server at home).
 async function reach(entry) {
   if (isBrowser || routes.has(entry.address) || !entry.pin || !platform.linkStart) return
-  const info = await platform.api({ method: 'GET', url: httpBase(entry) + '/api/info' })
+  const info = await platform.api({ method: 'GET', url: httpBase(entry) + '/api/info', timeout: viaOf(entry.address) ? 3000 : undefined })
   if (info.status !== 0) return
   const via = viaOf(entry.address) || VIA_DEFAULT
   const r = await platform.linkStart(entry.pin, via)
@@ -61,8 +62,18 @@ async function reach(entry) {
     console.info(`server ${entry.address}: not reachable straight; joining through the introducer ${via} (${r.server})`)
   }
 }
-const VIA_DEFAULT = 'ft.zapto.org:7303' // Eris's own (server/link.go)
+const VIA_DEFAULT = 'ft.erischat.net:7300' // Eris's own (server/link.go)
 const viaOf = (address) => localStorage.getItem('eris-via:' + address) || ''
+// A server last reached through its introducer is reached that way first
+// next time (its router still blocks the way in, most likely), instead of
+// waiting out two direct tries first (~25 s).
+const wentVia = (address) => localStorage.getItem('eris-went-via:' + address) === '1'
+function noteVia(address, on) {
+  try {
+    if (on) localStorage.setItem('eris-went-via:' + address, '1')
+    else localStorage.removeItem('eris-went-via:' + address)
+  } catch {}
+}
 function setVia(address, via) {
   try {
     localStorage.setItem('eris-via:' + address, via)
@@ -177,12 +188,21 @@ export class Conn {
 
   async connect() {
     clearTimeout(this.#retry)
-    this.via = routes.has(this.entry.address)
+    const address = this.entry.address
+    if (!routes.has(address) && wentVia(address) && !isBrowser) await this.#viaIntroducer(true)
+    this.via = routes.has(address)
     this.status = 'connecting'
-    const info = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/info' })
+    // Straight there: a server with an introducer gets 3 s to answer before
+    // the introducer is asked (an unreachable address doesn't refuse, it
+    // just never answers).
+    const quick = !routes.has(address) && !!viaOf(address)
+    const info = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/info', timeout: quick ? 3000 : undefined })
     if (this.#closed) return
     if (info.status === 200) this.identityNote = ''
-    if (info.status === 200) this.#fails = 0
+    if (info.status === 200) {
+      this.#fails = 0
+      noteVia(address, routes.has(address))
+    }
     else if (info.status === 0 && !isBrowser) {
       this.#fails++
       if (await this.#viaIntroducer()) return this.connect()
@@ -257,7 +277,7 @@ export class Conn {
   via = $state(false) // connected through an introducer
   voiceMode = $state('livekit') // 'direct': calls' voices go straight between PCs (DESIGN.md 16.25); 'livekit': through the server's LiveKit
   voiceMuted = $state({}) // member id -> true: muted in their call (as their app says)
-  async #viaIntroducer() {
+  async #viaIntroducer(now = false) {
     const address = this.entry.address
     if (routes.has(address)) {
       if (this.#fails < 3) return false
@@ -267,7 +287,7 @@ export class Conn {
       console.info(`server ${address}: the introducer's road stopped answering; trying straight again`)
       return true
     }
-    if (this.#fails < 2 || !this.entry.pin || !platform.linkStart) return false
+    if ((!now && this.#fails < 1) || !this.entry.pin || !platform.linkStart) return false
     const via = viaOf(address) || VIA_DEFAULT
     const r = await platform.linkStart(this.entry.pin, via)
     if (!r?.ok) {
@@ -582,6 +602,49 @@ export class Conn {
     return `${httpBase(this.entry)}/api/files/${id}`
   }
 
+  // Files in a server's outside storage come encrypted (f.key; efile.js):
+  // fetched with a member's link, decrypted here, shown from this PC.
+  #fileBlobs = new Map() // id -> Promise<Blob>
+  #fileSrcs = new Map() // id -> Promise<object URL>
+  fileBlob(f) {
+    let p = this.#fileBlobs.get(f.id)
+    if (!p) {
+      p = (async () => {
+        const r = await platform.api({ method: 'GET', url: `${httpBase(this.entry)}/api/files/${f.id}/link`, token: this.entry.token })
+        if (r.status !== 200) throw new Error(r.json?.error || `couldn't get the file (${r.status})`)
+        let res
+        try {
+          res = await fetch(r.json.url)
+        } catch (err) {
+          throw new Error(`the file storage couldn't be reached (${err.message || err})`)
+        }
+        if (!res.ok) throw new Error(`the file storage answered ${res.status}`)
+        return openFile(res, f.key, f.size, /^(image|audio|video)\//.test(f.type) ? f.type : 'application/octet-stream')
+      })()
+      p.catch(() => (this.#fileBlobs.delete(f.id), this.#fileSrcs.delete(f.id)))
+      this.#fileBlobs.set(f.id, p)
+    }
+    return p
+  }
+  // fileSrc: a file to show (pictures, sound, video): its address on this PC.
+  fileSrc(f) {
+    if (!f.key) return Promise.resolve(this.fileUrl(f.id))
+    let p = this.#fileSrcs.get(f.id)
+    if (!p) {
+      p = this.fileBlob(f).then((b) => URL.createObjectURL(b))
+      this.#fileSrcs.set(f.id, p)
+    }
+    return p
+  }
+  // saveFile: the usual save, under the file's own name.
+  async saveFile(f) {
+    if (!f.key) return platform.download(this.fileUrl(f.id))
+    const a = document.createElement('a')
+    a.href = await this.fileSrc(f)
+    a.download = f.name
+    a.click()
+  }
+
   // --- Profiles and moderation ---
 
   avatarUrl(m) {
@@ -728,9 +791,28 @@ export class Conn {
     this.send({ type: 'unban', text: ip })
   }
 
-  // upload sends a file to the server, for a message; it gives back its info.
+  // upload sends a file for a message; it gives back its info. A server
+  // with outside storage gives a place there and a key: the file goes
+  // there encrypted, never through the server (DESIGN.md 16.28).
   async upload(file) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
+    const base = httpBase(this.entry)
+    const slot = await platform.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size } })
+    if (slot.status === 200) {
+      const body = await sealFile(file, slot.json.file.key)
+      let put
+      try {
+        put = await fetch(slot.json.url, { method: 'PUT', body })
+      } catch (err) {
+        throw new Error(`The upload couldn't reach the file storage (${err.message || err}).`)
+      }
+      if (!put.ok) throw new Error(`The file storage refused the upload (${put.status}).`)
+      const done = await platform.api({ method: 'POST', url: `${base}/api/files/${slot.json.file.id}/done`, token: this.entry.token })
+      if (done.status !== 200) throw new Error(done.json?.error || `The upload failed (${done.status}).`)
+      return done.json
+    }
+    // (404: the server keeps files itself; 405: one from before this.)
+    if (slot.status !== 404 && slot.status !== 405) throw new Error(slot.json?.error || `The upload failed (${slot.status}).`)
     const r = await platform.upload({
       url: `${httpBase(this.entry)}/api/files?name=${encodeURIComponent(file.name)}`,
       token: this.entry.token,

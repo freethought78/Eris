@@ -23,7 +23,7 @@
   import { mediaInfo } from './mediainfo.js'
   import Avatar from './Avatar.svelte'
   import StreamQuality from './StreamQuality.svelte'
-  import { memberActions } from './memberMenu.js'
+  import { memberActions, controllerAction } from './memberMenu.js'
   import MicOff from '@lucide/svelte/icons/mic-off'
   import Table from './Table.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
@@ -52,10 +52,34 @@
     showTable = !showTable
     tableOpen.set(conn.entry.address + '#' + room.id, showTable)
   }
+  // Files from a server's outside storage come encrypted (f.key): each is
+  // fetched and decrypted once it's in view (conn.fileSrc). Big sound and
+  // video wait for a click instead of downloading as you scroll past.
+  const BIG = 40 * 1024 * 1024
+  let wanted = $state({}) // file id -> asked for (big ones)
+  function filesrc(el, f) {
+    if (!f.key) {
+      el.src = conn.fileUrl(f.id)
+      return
+    }
+    let gone = false
+    const io = new IntersectionObserver((seen) => {
+      if (!seen.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      conn.fileSrc(f).then(
+        (u) => !gone && (el.src = u),
+        (err) => !gone && (el.title = `${f.name}: ${err.message || err}`),
+      )
+    })
+    io.observe(el)
+    return { destroy: () => ((gone = true), io.disconnect()) }
+  }
+  const fileText = async (f) => (f.key ? (await conn.fileBlob(f)).text() : (await fetch(conn.fileUrl(f.id))).text())
+
   // A game pack attached to a message, kept in your own games (packstore.js).
   async function keepGame(f) {
     try {
-      const pack = await (await fetch(conn.fileUrl(f.id))).json()
+      const pack = JSON.parse(await fileText(f))
       if (!Array.isArray(pack?.items)) throw new Error("it isn't an Eris game pack")
       pack.name ||= f.name.replace(/\.eris-game\.json$/i, '')
       await keepPack(pack)
@@ -994,6 +1018,8 @@
             {/if}
             {#if info?.key === t.key}{@render infoBox()}{/if}
             {#if t.kind === 'person'}
+              {@const ca = controllerAction(conn, conn.member(Number(t.id)))}
+              {#if ca}<button class="padbtn" disabled={ca.disabled} title={ca.label} onclick={(e) => (e.stopPropagation(), ca.onclick?.())}>🎮 {ca.disabled ? 'Offered' : /back/.test(ca.label) ? 'Take back' : 'Share controller'}</button>{/if}
               <span class="tname">{#if t.muted}<MicOff size={12} />{/if}{t.label}</span>
               <!-- A camera has the shares' buttons: pop out, fullscreen (Dev Notes #249). -->
               {#if t.track}{@render tileBar(t)}{/if}
@@ -1141,22 +1167,30 @@
           {/each}
           {#each m.files as f (f.id)}
             {#if isImage(f)}
-              <button class="pic" onclick={() => (preview = conn.fileUrl(f.id))} title={f.name}>
-                <img src={conn.fileUrl(f.id)} alt={f.name} loading="lazy" />
+              <button class="pic" onclick={async () => (preview = await conn.fileSrc(f))} title={f.name}>
+                <img use:filesrc={f} alt={f.name} loading="lazy" />
               </button>
             {:else if isAudio(f)}
               <div class="file media">
                 <div class="fname">{f.name} <span class="muted small">{size(f.size)}</span></div>
                 <div class="row2">
-                  <audio controls preload="metadata" src={conn.fileUrl(f.id)}></audio>
-                  <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button>
+                  {#if f.key && f.size > BIG && !wanted[f.id]}
+                    <button onclick={() => (wanted[f.id] = true)}>▶ Load to play</button>
+                  {:else}
+                    <audio controls preload="metadata" use:filesrc={f}></audio>
+                  {/if}
+                  <button onclick={() => conn.saveFile(f)}>Save</button>
                 </div>
               </div>
             {:else if isVideo(f)}
               <div class="file media">
-                <video controls preload="metadata" src={conn.fileUrl(f.id)}><track kind="captions" /></video>
+                {#if f.key && f.size > BIG && !wanted[f.id]}
+                  <button class="loadvid" onclick={() => (wanted[f.id] = true)}>▶ Load the video ({size(f.size)})</button>
+                {:else}
+                  <video controls preload="metadata" use:filesrc={f}><track kind="captions" /></video>
+                {/if}
                 <div class="row2"><span class="fname">{f.name} <span class="muted small">{size(f.size)}</span></span>
-                  <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button></div>
+                  <button onclick={() => conn.saveFile(f)}>Save</button></div>
               </div>
             {:else}
               <div class="file">
@@ -1164,10 +1198,10 @@
                 <div><div class="fname">{f.name}</div><div class="muted small">{size(f.size)}</div></div>
                 {#if /\.eris-game\.json$/i.test(f.name)}
                   <!-- A game pack: set out on this room's table, or kept in your own games (Table.svelte). -->
-                  {#if room.table && room.access}<button title="Set it out on this room's table" onclick={() => { showTable = true; tableOpen.set(tableKey, true); setTimeout(() => window.dispatchEvent(new CustomEvent('eris-table-pack', { detail: { room: room.id, url: conn.fileUrl(f.id) } })), 600) }}>Set out on the table</button>{/if}
+                  {#if room.table && room.access}<button title="Set it out on this room's table" onclick={async () => { showTable = true; tableOpen.set(tableKey, true); const url = await conn.fileSrc(f); setTimeout(() => window.dispatchEvent(new CustomEvent('eris-table-pack', { detail: { room: room.id, url } })), 600) }}>Set out on the table</button>{/if}
                   <button title="Keep it in your own games, for any table" onclick={() => keepGame(f)}>Add to my games</button>
                 {/if}
-                <button onclick={() => platform.download(conn.fileUrl(f.id))}>Save</button>
+                <button onclick={() => conn.saveFile(f)}>Save</button>
               </div>
             {/if}
           {/each}
@@ -1300,6 +1334,8 @@
   .tlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .stagebar button { padding: 3px 8px; font-size: 12px; display: inline-grid; place-items: center; background: rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.15); color: #fff; }
   .tinfo.bad { color: #ffb0b0; }
+  .padbtn { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 3px 8px; font-size: 12px; background: rgba(0, 0, 0, 0.6); color: #fff; border-color: rgba(255, 255, 255, 0.2); opacity: 0; transition: opacity 0.12s; }
+  .mtile:hover .padbtn, .padbtn:focus-visible, .padbtn:disabled { opacity: 1; }
   .tinfo { position: absolute; left: 6px; top: 6px; background: rgba(0, 0, 0, 0.6); color: #ddd; padding: 1px 6px; border-radius: 4px; font-size: 11px; pointer-events: none; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .noprev.offer { cursor: pointer; background: var(--surface); }
   .noprev.offer span { font-size: 13px; text-align: center; padding: 0 8px; }

@@ -27,6 +27,7 @@ var (
 	remoteMedia    = regexp.MustCompile(`^/api/(icon|(?:files|avatar|emoji|banner|packpics)/[^/]+)$`)
 	remoteRoom     = regexp.MustCompile(`^/api/rooms/[0-9]+/(messages|voice|pins|table/pack)$`)
 	remotePack     = regexp.MustCompile(`^/api/packs/[^/]+$`)
+	remoteOutside  = regexp.MustCompile(`^/api/files/[A-Za-z0-9_-]+/(done|link)$`)
 )
 
 type browserRemote struct {
@@ -105,7 +106,7 @@ func remoteRequestKind(method, route string) string {
 	case "GET /api/ws", "GET /rtc", "GET /rtc/v1":
 		return "signal"
 	case "GET /api/info", "GET /api/tests", "POST /api/join", "POST /api/diag",
-		"POST /api/files", "POST /api/avatar", "POST /api/emoji", "POST /api/banner",
+		"POST /api/files", "POST /api/files/new", "POST /api/avatar", "POST /api/emoji", "POST /api/banner",
 		"GET /api/search", "GET /api/packs", "POST /api/packs",
 		"GET /rtc/validate", "GET /rtc/v1/validate":
 		return "api"
@@ -118,6 +119,10 @@ func remoteRequestKind(method, route string) string {
 		return "api"
 	}
 	if remotePack.MatchString(route) && (method == http.MethodGet || method == http.MethodDelete) {
+		return "api"
+	}
+	// Files in outside storage: the upload's end and a member's link (chat.go).
+	if remoteOutside.MatchString(route) && (method == http.MethodPost && strings.HasSuffix(route, "/done") || method == http.MethodGet && strings.HasSuffix(route, "/link")) {
 		return "api"
 	}
 	return ""
