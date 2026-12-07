@@ -22,7 +22,7 @@
 
 *Not affiliated with Discord, TeamSpeak or Parsec.*
 
-> **Early days.** Eris is at version 0.4. Text chat with replies, reactions, mentions and
+> **Early days.** Eris is at version 0.17. Text chat with replies, reactions, mentions and
 > direct messages, files, private rooms, voice, cameras, screen sharing, hosting and Play
 > Together work, with push-to-talk, and every room has a table for card and board games. Hosting and going live on Windows are new and still
 > being tried out.

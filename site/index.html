@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eris: talk, share and play together, on a server that's yours</title>
+  <meta name="description" content="Talk, share and play together, on a server that's yours. Voice and video go straight between you, games run at the table or over a low-latency stream." />
+  <link rel="canonical" href="https://erischat.net/" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <meta property="og:title" content="Eris" />
+  <meta property="og:description" content="Talk, share and play together, on a server that's yours." />
+  <meta property="og:image" content="https://erischat.net/screenshot.png" />
+  <style>
+    :root {
+      --bg: #1a1a2e; --surface: #16213e; --surface2: #1b2849; --text: #e0e0e0; --muted: #9aa3b8;
+      --highlight: #e94560; --good: #4ecca3; --gold: #f7c22e; --border: #2a2a4a; --focus: #5b7fe0; --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: radial-gradient(ellipse at top, #24244e 0%, var(--bg) 55%) no-repeat, var(--bg);
+      color: var(--text); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { width: min(1040px, 100% - 2.5rem); margin: 0 auto; padding: 4rem 0 2rem; }
+    a { color: var(--good); }
+
+    /* The top: the logo with a soft glow, the line, the ways in. */
+    header { text-align: center; }
+    .logo { position: relative; display: inline-block; }
+    .logo::before {
+      content: ""; position: absolute; inset: -38px; border-radius: 50%; z-index: -1;
+      background: radial-gradient(circle, rgba(247, 194, 46, .28), rgba(233, 69, 96, .12) 45%, transparent 70%);
+    }
+    .logo img { width: 108px; height: 108px; display: block; }
+    h1 { font-size: 3.1rem; margin: .5rem 0 .4rem; letter-spacing: .02em; }
+    .lead { font-size: 1.55rem; font-weight: 650; margin: 0 auto .6rem; max-width: 40rem; line-height: 1.3; }
+    .lead em { font-style: normal; background: linear-gradient(90deg, var(--gold), var(--highlight)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .sub { color: var(--muted); max-width: 38rem; margin: 0 auto; font-size: 1.08rem; }
+    nav { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin: 2.2rem 0 2.8rem; }
+    .btn {
+      display: inline-flex; flex-direction: column; align-items: center; min-width: 12.5rem;
+      padding: .8rem 1.2rem; border-radius: var(--radius); border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600;
+      transition: transform .15s ease, border-color .15s ease;
+    }
+    .btn small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+    .btn:hover { border-color: var(--focus); transform: translateY(-2px); }
+    .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .btn.main { background: var(--highlight); border-color: var(--highlight); color: #fff; box-shadow: 0 6px 24px rgba(233, 69, 96, .3); }
+    .btn.main small { color: #ffe3e8; }
+    .btn.soon { opacity: .55; cursor: default; }
+    .btn.soon:hover { border-color: var(--border); transform: none; }
+
+    /* The app itself. */
+    .shot { margin: 0 auto; max-width: 1000px; }
+    .shot img {
+      width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--border);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .03), 0 0 80px rgba(91, 127, 224, .12);
+    }
+    .shot figcaption { text-align: center; color: var(--muted); font-size: .9rem; margin-top: .7rem; }
+
+    section { margin-top: 4.5rem; }
+    h2 { font-size: 1.7rem; margin: 0 0 1.4rem; text-align: center; }
+    h2::after { content: ""; display: block; width: 56px; height: 3px; margin: .55rem auto 0; border-radius: 2px; background: linear-gradient(90deg, var(--gold), var(--highlight)); }
+
+    /* Why it's different: three short promises. */
+    .why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .why div { padding: 1.1rem 1.2rem; border-left: 3px solid var(--good); background: linear-gradient(90deg, rgba(78, 204, 163, .08), transparent); border-radius: 0 var(--radius) var(--radius) 0; }
+    .why b { display: block; font-size: 1.08rem; margin-bottom: .2rem; }
+    .why span { color: var(--muted); font-size: .95rem; }
+
+    /* What you can do. */
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.15rem 1.25rem 1.2rem;
+      transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: #3a3a6a; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+    .card h3 { margin: 0 0 .5rem; font-size: 1.12rem; display: flex; align-items: center; gap: .55rem; }
+    .card h3 .i { font-size: 1.35rem; width: 2.1rem; height: 2.1rem; display: grid; place-items: center; border-radius: 8px; background: var(--surface2); }
+    .card ul { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: .94rem; }
+    .card li { margin: .2rem 0; }
+    .card li::marker { color: var(--good); }
+
+    /* Coming next. */
+    .next { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; }
+    .next div { border: 1px dashed #3a3a6a; border-radius: var(--radius); padding: .9rem 1rem; }
+    .next b { display: block; font-size: 1rem; }
+    .next span { color: var(--muted); font-size: .88rem; }
+    .next .tag { display: inline-block; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--gold); margin-bottom: .25rem; }
+
+    footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 3.5rem 1rem 2.5rem; }
+    footer a { color: var(--muted); }
+
+    /* Sections ease in as they come into view (not for those who'd rather not). */
+    .rise { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
+    .rise.seen { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; transition: none; } .btn, .card { transition: none; } html { scroll-behavior: auto; } }
+    @media (max-width: 860px) { .grid, .why { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 600px) {
+      main { padding-top: 2.5rem; } h1 { font-size: 2.4rem; } .lead { font-size: 1.3rem; }
+      .grid, .why { grid-template-columns: 1fr; } .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="logo"><img src="icon.svg" alt="" /></div>
+      <h1>Eris</h1>
+      <p class="lead">Talk, share and play together,<br /><em>on a server that's yours.</em></p>
+      <p class="sub">Voice and video go straight between you, games run at the table or over a low-latency stream, and there are no ads, no tracking and nobody selling what you say.</p>
+    </header>
+
+    <nav aria-label="Get Eris">
+      <a class="btn main" href="https://github.com/freethought78/Eris/releases/latest">Download Eris<small>Windows and Linux</small></a>
+      <a class="btn" href="https://github.com/freethought78/Eris#run-the-local-browser-client-from-source">Use it in your browser<small>how to start the browser client</small></a>
+      <a class="btn" href="https://github.com/freethought78/Eris">Eris on GitHub<small>source, manual and updates</small></a>
+      <span class="btn soon" aria-disabled="true">Public servers<small>coming soon</small></span>
+    </nav>
+
+    <figure class="shot rise">
+      <img src="screenshot.png" width="1440" height="900" alt="Eris: a server's rooms down the left, a room's chat with a poll and reactions in the middle, and who's online on the right." />
+      <figcaption>A server: its rooms, a room's chat, and who's around.</figcaption>
+    </figure>
+
+    <section class="rise" aria-labelledby="why">
+      <h2 id="why">Why Eris</h2>
+      <div class="why">
+        <div><b>Direct</b><span>Voice, cameras and screen shares go straight between the people in a call, not through a server.</span></div>
+        <div><b>Yours</b><span>One of you hosts the server: your rooms, your rules, your history, kept as long as you choose. It updates when you say.</span></div>
+        <div><b>Private</b><span>Every connection is encrypted with your server's own certificate, and files kept in outside storage are encrypted before they leave your PC.</span></div>
+      </div>
+    </section>
+
+    <section class="rise" aria-labelledby="what">
+      <h2 id="what">What you can do</h2>
+      <div class="grid">
+        <div class="card"><h3><span class="i">🎙️</span>Talk</h3><ul>
+          <li>Voice in every room, straight between you</li>
+          <li>Push-to-talk or push-to-mute that works outside Eris</li>
+          <li>Noise reduction and a voice leveller</li>
+          <li>Cameras, and a raise-your-hand queue for busy rooms</li>
+        </ul></div>
+        <div class="card"><h3><span class="i">💬</span>Chat</h3><ul>
+          <li>Replies, reactions, @mentions and direct messages</li>
+          <li>Polls, pins, search, spoilers and link previews</li>
+          <li>Your own emoji, profiles, banners and name colours</li>
+          <li>Roles, permissions, and private rooms by password or list</li>
+        </ul></div>
+        <div class="card"><h3><span class="i">🖥️</span>Share</h3><ul>
+          <li>Your screen or one window, with your PC's sound</li>
+          <li>Pictures, audio, video and any file, by drag or paste</li>
+          <li>Play music into a call alongside your voice</li>
+          <li>Pop calls and the table out into their own windows</li>
+        </ul></div>
+        <div class="card"><h3><span class="i">🎮</span>Play together</h3><ul>
+          <li>Stream your game; friends join with their own controllers</li>
+          <li>Low latency, set up from both PCs and the line between them</li>
+          <li>Hardware video encoding where your graphics card has it</li>
+          <li>You decide who gets a controller, and take it back anytime</li>
+        </ul></div>
+        <div class="card"><h3><span class="i">🎲</span>At the table</h3><ul>
+          <li>A table in any room for cards, tiles, dice and chips</li>
+          <li>26 board games set out in a click, chess and go among them</li>
+          <li>Seats, turns, hidden hands and betting</li>
+          <li>Game packs you can make, keep and share</li>
+        </ul></div>
+        <div class="card"><h3><span class="i">🏠</span>Host</h3><ul>
+          <li>Run a server on your own PC, no router setup needed</li>
+          <li>Or on a rented machine, set up with one script</li>
+          <li>A daily self-check that tells you what needs attention</li>
+          <li>Everyone's app updates itself, so all stay compatible</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <section class="rise" aria-labelledby="next">
+      <h2 id="next">Coming next</h2>
+      <div class="next">
+        <div><span class="tag">Planned</span><b>Messages across servers</b><span>Friend codes, and direct messages that go straight between you, whatever server you met on.</span></div>
+        <div><span class="tag">Planned</span><b>Big calls, shared</b><span>Large calls carried by the members' own PCs, spread out, never by a company's server.</span></div>
+        <div><span class="tag">Planned</span><b>Public servers</b><span>A directory of servers that want to be found, to join in one click.</span></div>
+        <div><span class="tag">Planned</span><b>Werewolf and Mafia</b><span>Hidden-role games at the table, with a moderator's view.</span></div>
+        <div><span class="tag">Later</span><b>Web and phone apps</b><span>Eris in a browser tab and on your phone, once things settle.</span></div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    Eris is free to download and use.
+    · <a href="https://github.com/freethought78/Eris">GitHub</a>
+    · <a href="https://github.com/freethought78/Eris/issues">Report a problem</a>
+  </footer>
+  <script>
+    // Sections ease in as they come into view.
+    const io = new IntersectionObserver((seen) => {
+      for (const e of seen) if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target) }
+    }, { threshold: 0.12 })
+    document.querySelectorAll('.rise').forEach((el) => io.observe(el))
+  </script>
+</body>
+</html>
