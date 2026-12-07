@@ -1487,6 +1487,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
 | 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
+| 16.27 | A member as the call's hub for big calls (never the server) | proposed; not built |
 | 16.26 | Direct messages across servers: own identities, introduced, straight between PCs | proposed; the owner likes it; not built |
 | 16.25 | Voice only straight between PCs (Option C); LiveKit kept as a switch back | built on next; the default for every server |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | built on next (all but audit 3, backups off the machine, which waits for the external storage, and 7, the domain) |
@@ -2447,6 +2448,33 @@ straight between the PCs.**
   away. The messages themselves never touch it.
 - **Size:** large (identities and friend codes, friend requests and blocking, encrypted
   direct links, holding messages, mailboxes): several sessions, like direct voice.
+
+### 16.27 A member as the call's hub, when a call gets big (proposed 2026-12-06; not built)
+
+The owner's idea, keeping Option C (16.25: no server ever carries a call): straight
+between the PCs most of the time; but when a call grows big (about 10 or more), or someone
+in it can't upload a copy for everyone, **one of the members becomes the call's hub**:
+the others send their voice to the hub once, and the hub passes each voice on to everyone
+else. Never the server, automatically or otherwise. (16.3 E had the same idea for
+pictures: a member as the go-between.)
+- **Choosing the hub:** the member who can carry it best: most upload to spare (measured
+  from the call's own links), reachable straight by everyone in the call, on a computer
+  rather than a phone, not in private mode. Members can opt out in Settings ("never make
+  me a call's hub").
+- **Mixed, not all-or-nothing:** only those who need it go through the hub (a weak
+  uploader sends once, to the hub); pairs doing fine stay direct.
+- **Rolling over:** if the hub leaves, drops, or runs short of upload, the next best takes
+  over; links are remade at once (as after a network change), a second or two of gap.
+- **What the hub does:** passes on what it receives, without decoding it (WebRTC can send a
+  received track on to other links), so it costs it upload (about 35 kbit/s per voice per
+  listener) and a little processing, not quality. It hears the call anyway, so nothing
+  more is shared with it; it learns the others' internet addresses, as direct links do.
+- **Cost to the owner's servers:** none. A pair that can't reach the hub either is the
+  same case as today: too strict for Eris (the owner's rule, 16.25).
+- **To check first:** how often calls really get big, and how often someone's upload runs
+  short (the diagnostics record each call's links); how well Chromium forwards received
+  audio to many links on an ordinary PC.
+- **Size:** medium to large, after direct voice has had real use.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
