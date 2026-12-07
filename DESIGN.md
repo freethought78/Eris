@@ -1487,6 +1487,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
 | 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
+| 16.26 | Direct messages across servers: own identities, introduced, straight between PCs | proposed; the owner likes it; not built |
 | 16.25 | Voice only straight between PCs (Option C); LiveKit kept as a switch back | built on next; the default for every server |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | built on next (all but audit 3, backups off the machine, which waits for the external storage, and 7, the domain) |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): built on next; Eris's introducer not yet running on the owner's server |
@@ -2416,6 +2417,36 @@ the link is tried again every 30 seconds. No relay, ever.
 **Tests:** app/test-direct-voice.sh (three apps, each hearing the other two straight, no
 LiveKit on the server; in the release check). The tests of the LiveKit path (calls,
 restart, shared LiveKit, voice from outside) switch it back on for their servers.
+
+### 16.26 Direct messages between people on different servers (proposed 2026-12-06; the owner likes it, not built)
+
+Members keep asking to message people they don't share a server with. A central message
+service would carry everyone's messages, its cost growing with use and uncapped, and
+would make Eris one central service, against separate communities. Instead, the same
+pattern as voice (16.25): **an identity of one's own, introductions only, messages
+straight between the PCs.**
+- **Identity:** each person has a key pair on their own PC, shown as a friend code. No
+  central account; it belongs to the person, not to any server, so it works across them.
+- **Online:** while the app is open it checks in with an introducer (16.23's 2-byte
+  heartbeat). To message a friend, the two apps are introduced and connect straight to
+  each other, end-to-end encrypted (texts, pictures, files). The introducer only
+  introduces: ~300 bytes per conversation.
+- **Friends only:** nobody can message you until you accept their friend request; block
+  anyone. (No central moderator: this is the protection.)
+- **Offline:** (1) the sender's app keeps the message and delivers it the next time both
+  are online; and (2) optionally a **mailbox** on a server the recipient already belongs
+  to, chosen by them: on a server at home it costs that host a little disk, on a hosted
+  server it counts against that community's own plan. **Never a mailbox on the owner's
+  machine for free** (that would bring back the uncapped cost); at most a paid extra with
+  a hard size limit.
+- **Several PCs:** without a central server a message read on one PC doesn't appear on
+  another by itself; a mailbox server can keep them in step (the main reason to pick one).
+- **Cost on the introducer's machine:** with 100,000 people online at once, ~2 Mbit/s of
+  heartbeats and ~25 MB of memory; it grows with how many are online, not with how much
+  they write, and the introducer can refuse check-ins past a set limit, so it can't run
+  away. The messages themselves never touch it.
+- **Size:** large (identities and friend codes, friend requests and blocking, encrypted
+  direct links, holding messages, mailboxes): several sessions, like direct voice.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
