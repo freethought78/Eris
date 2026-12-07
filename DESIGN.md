@@ -2475,6 +2475,18 @@ pictures: a member as the go-between.)
   short (the diagnostics record each call's links); how well Chromium forwards received
   audio to many links on an ordinary PC.
 - **Size:** medium to large, after direct voice has had real use.
+- **Spread over several hubs, before it's needed (the owner, 2026-12-06):** as a call
+  reaches medium load (before any one member is near its limit), the work is shared out:
+  several members each relay for a group of the others, and bigger calls can chain hubs
+  (a hub feeding other hubs). Members are moved between hubs, swapped, or taken back to
+  direct links as load and connections change, so no one carries more than their share.
+- **No skip when a hub drops:** each listener has a standby route already connected (a
+  second hub's links set up and idle, or in a small group the direct link kept open), so a
+  drop switches over at once instead of setting up new links; for the most important
+  voices (whoever is talking) a listener can take both routes briefly and play whichever
+  arrives, at the cost of some extra download.
+- **Never by default:** the load is never put on the server's owner (their PC hosting a
+  server at home isn't made a hub unless they opt in) and never on the owner's VPS.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
