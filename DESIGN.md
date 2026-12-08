@@ -2566,6 +2566,12 @@ line losing a little in bursts that was every few seconds. Skipzzz froze the sam
   helper over a simulated line losing 2% in bursts, watched by a second app for 40 s.
   Without re-sends the viewer averaged 9 fps; with them 60 fps and no freezes. In the
   release gate.
+- **Servers that are off are tried less often** (app/src/lib/conn.svelte.js): every 3 s
+  for the first five tries (a restart is back in seconds), then doubling up to once a
+  minute; at once when the network comes back or the server is opened. The same "not
+  reachable" log line is written once, then at most every 10 minutes with a count. A
+  private server switched off for a day had been tried every few seconds all day (3,167
+  log lines in one app, and as many asks to the introducer on the owner's server).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

@@ -63,6 +63,21 @@ async function reach(entry) {
   }
 }
 const VIA_DEFAULT = 'ft.erischat.net:7300' // Eris's own (server/link.go)
+
+// retryWait: how long before the nth try in a row at a server that's off.
+export const retryWait = (n) => (n <= 5 ? 3000 : Math.min(60000, 3000 * 2 ** (n - 5)))
+
+// quietInfo logs a line about a server once, then the same line again at
+// most every 10 minutes, with how many times it came meanwhile.
+const QUIET = 10 * 60 * 1000
+const quiet = new Map() // key -> {text, at, n}
+function quietInfo(key, text) {
+  const q = quiet.get(key)
+  const now = Date.now()
+  if (q && q.text === text && now - q.at < QUIET) return void q.n++
+  console.info(q?.text === text && q.n ? `${text} (and ${q.n} times more in the last ${Math.round((now - q.at) / 60000)} min)` : text)
+  quiet.set(key, { text, at: now, n: 0 })
+}
 const viaOf = (address) => localStorage.getItem('eris-via:' + address) || ''
 // A server last reached through its introducer is reached that way first
 // next time (its router still blocks the way in, most likely), instead of
@@ -176,6 +191,7 @@ export class Conn {
       this.read = JSON.parse(localStorage.getItem('eris-read:' + entry.address) || '{}')
       this.levels = JSON.parse(localStorage.getItem('eris-notify:' + entry.address) || '{}')
     } catch {}
+    window.addEventListener('online', this.#onOnline)
     this.connect()
   }
 
@@ -201,6 +217,7 @@ export class Conn {
     if (info.status === 200) this.identityNote = ''
     if (info.status === 200) {
       this.#fails = 0
+      this.#offline = 0
       noteVia(address, routes.has(address))
     }
     else if (info.status === 0 && !isBrowser) {
@@ -291,7 +308,7 @@ export class Conn {
     const via = viaOf(address) || VIA_DEFAULT
     const r = await platform.linkStart(this.entry.pin, via)
     if (!r?.ok) {
-      console.info(`server ${address}: not reachable straight, nor through the introducer ${via} (${r?.error || 'no answer'})`)
+      quietInfo(address, `server ${address}: not reachable straight, nor through the introducer ${via} (${r?.error || 'no answer'})`)
       this.#viaWhy = /get through/.test(r?.error || '')
         ? "its home router and yours are both too strict for a direct connection; its owner can forward TCP 7300 to their PC (Settings, Your server shows how)"
         : ''
@@ -306,15 +323,32 @@ export class Conn {
     return true
   }
 
+  // #later: try again. A server that's off is tried every 3 s at first (a
+  // restart or an update is back in seconds), then less and less often, at
+  // most once a minute: a private server switched off for a day was tried
+  // every few seconds all day, each try also asking the introducer on Eris's
+  // own server (3,167 lines in one app's log, 2026-12-08). retryNow (the
+  // network back, or the server opened) tries at once.
+  #offline = 0 // tries in a row that found the server off
   #later() {
-    if (!this.#closed) this.#retry = setTimeout(() => this.connect(), 3000)
+    if (this.#closed) return
+    const n = ++this.#offline
+    this.#retry = setTimeout(() => this.connect(), retryWait(n))
+  }
+
+  retryNow() {
+    if (this.#closed || this.status === 'online' || this.status === 'connecting' || this.status === 'outdated' || this.status === 'rejected') return
+    this.#offline = 0
+    this.connect()
   }
 
   close() {
     this.#closed = true
     clearTimeout(this.#retry)
+    window.removeEventListener('online', this.#onOnline)
     this.#ws?.close()
   }
+  #onOnline = () => this.retryNow()
 
   send(msg) {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(msg))

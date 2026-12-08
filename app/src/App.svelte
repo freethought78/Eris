@@ -1,6 +1,6 @@
 <script>
   import { isBrowser, platform } from './lib/platform.js'
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
   import { watchers, statsFor } from './lib/peer.svelte.js'
@@ -118,6 +118,13 @@
   })
 
   let conn = $derived(selected ? conns[selected] : null)
+  // Opening a server that's off tries it at once (between tries it may be
+  // waiting up to a minute: conn.svelte.js).
+  // (Only which server is open counts here, not its status changing.)
+  $effect(() => {
+    const c = conn
+    untrack(() => c?.retryNow())
+  })
   // Passing news goes to the corner as a small line that goes by itself
   // (Dev Notes #188); a connection's trouble stays while it's offline.
   $effect(() => {
