@@ -407,7 +407,8 @@ UDP doesn't lose fewer packets than TCP. What it changes is that a lost packet o
 affects its own frame, and nothing has to wait for it. The player path keeps it that way:
 
 1. **No re-sends.** Waiting for a lost packet costs a full round trip, so the player's
-   stream doesn't ask for them.
+   stream doesn't ask for them. (Someone only *watching* a share does get re-sends: for
+   them a round trip on one frame beats a frozen picture. See 16.29.)
 2. **Recovery packets (forward error correction).** The host sends a few extra packets
    after each frame. The player can rebuild that many lost packets from them without
    waiting. When nothing is lost they are ignored, so they add no delay; when something
@@ -2540,6 +2541,31 @@ never touch the server:
   month) covers the owner's server; past it, $0.015 per GB a month. The server's own
   limits (total size, per file, uploads per member) cap what can be stored. Cloudflare's
   spend limits don't cover R2 yet, so the account has a billing alert at $5 a month.
+
+### 16.29 Re-sends for share viewers (built on next 2026-12-08; not released)
+
+Chunk watched the owner's screen share on 2026-12-08 and the picture froze about every
+8 seconds (36 times in 5 minutes), while 7-10 Mbps kept arriving with 0.2-2% loss. A
+share went to each viewer as a player's stream does: no re-sends, no recovery packets.
+So one lost packet left the picture undecodable until a whole new frame came, and on a
+line losing a little in bursts that was every few seconds. Skipzzz froze the same way.
+
+- **Viewers get re-sends** (helper: sig.NewAPIs, ViewerCodec, cmd/ptsend/direct.go). A
+  viewer's app may ask for a lost packet again (NACK). The helper keeps about the last
+  second of packets for each viewer and sends the asked-for ones again on a stream of
+  their own (RTX, as browsers expect; in the picture's own stream they'd look like a
+  replay to the encryption and be dropped). It costs a round trip on that frame only.
+- **Players don't** (Play Together): their stream stays as 5.6 describes. Both share one
+  UDP port: the helper has two WebRTC setups on it, picked by whether the app said it's
+  a viewer (it sends its screen's specs) or a player.
+- **A lossy line test isn't trusted at its peak.** When more than 10% of the line test
+  is lost, the settings are worked out from its average, not its fastest 200 ms.
+  Skipzzz's test lost 75%; its peak said 33 Mbps and 16.5 Mbps was chosen.
+- **Checked by** helper/internal/sig/sig_test.go (a packet asked for again comes again
+  for a viewer, never for a player) and app/test-share-loss.sh: a real share through the
+  helper over a simulated line losing 2% in bursts, watched by a second app for 40 s.
+  Without re-sends the viewer averaged 9 fps; with them 60 fps and no freezes. In the
+  release gate.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

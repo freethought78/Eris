@@ -59,19 +59,21 @@ type lkDirect struct {
 
 var (
 	directMu   sync.Mutex
-	directAPI  *webrtc.API
+	directAPI  *webrtc.API // players: never a re-send
+	directView *webrtc.API // viewers of a share: lost packets sent again (sig.ViewerCodec)
 	directErr  error
 	directFwd  *portmap.Forward
 	directDone bool
 )
 
 // directSetup makes the direct road's WebRTC setup once: its port, forwarded
-// on the router if it will, and the router's internet address offered.
-func directSetup() (*webrtc.API, error) {
+// on the router if it will, and the router's internet address offered. It
+// gives the players' API and the viewers' (both on that port).
+func directSetup() (*webrtc.API, *webrtc.API, error) {
 	directMu.Lock()
 	defer directMu.Unlock()
 	if directDone {
-		return directAPI, directErr
+		return directAPI, directView, directErr
 	}
 	directDone = true
 	port, addr := 0, ""
@@ -91,8 +93,8 @@ func directSetup() (*webrtc.API, error) {
 	if addr == "" && *public != "" {
 		addr = *public // the app's idea of our address (it may need forwarding by hand)
 	}
-	directAPI, _, directErr = sig.NewAPI(sig.Options{NetProfile: *netSim, UDPPort: port, PublicAddr: addr, Iface: *iface, CallCodec: true})
-	return directAPI, directErr
+	directAPI, directView, _, directErr = sig.NewAPIs(sig.Options{NetProfile: *netSim, UDPPort: port, PublicAddr: addr, Iface: *iface, CallCodec: true})
+	return directAPI, directView, directErr
 }
 
 // directClose takes the router's forward down (the helper is ending).
@@ -110,9 +112,16 @@ func directClose() {
 // this PC also offers the address its router opens for the server, which
 // lets a player through routers that forward nothing (hole punching).
 func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMessage) (string, error) {
-	api, err := directSetup()
+	api, viewAPI, err := directSetup()
 	if err != nil {
 		return "", err
+	}
+	// A viewer (their app sends its screen's specs; a player's doesn't):
+	// their lost packets are sent again when they ask.
+	var specs0 viewerSpecs
+	viewer := len(specs) > 0 && string(specs) != "null" && json.Unmarshal(specs, &specs0) == nil
+	if viewer && *resendF {
+		api = viewAPI
 	}
 	who := strconv.FormatInt(peer, 10)
 	p.mu.Lock()
@@ -131,10 +140,7 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 	if err != nil {
 		return "", err
 	}
-	d := &lkDirect{who: who, pc: pc, probe: make(chan *webrtc.DataChannel, 1), replies: make(chan []byte, 4)}
-	if len(specs) > 0 && string(specs) != "null" && json.Unmarshal(specs, &d.specs) == nil {
-		d.viewer = true
-	}
+	d := &lkDirect{who: who, pc: pc, probe: make(chan *webrtc.DataChannel, 1), replies: make(chan []byte, 4), viewer: viewer, specs: specs0}
 	if d.video, err = webrtc.NewTrackLocalStaticSample(sig.CallCodec, "video", "eris-direct"); err != nil {
 		pc.Close()
 		return "", err
@@ -199,7 +205,13 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 				route = pair
 			}
 			p.mu.Lock()
-			p.note("%s connected directly (%s)", who, route)
+			resends := "no re-sends: a player"
+			if d.viewer && *resendF {
+				resends = "lost packets sent again: a viewer"
+			} else if d.viewer {
+				resends = "no re-sends (-resend=false)"
+			}
+			p.note("%s connected directly (%s; %s)", who, route, resends)
 			// The first watcher of a peer-to-peer share: the line is tested
 			// and the settings worked out before any picture goes to them.
 			test := p.p2p && d.viewer && !p.locked && p.tester == ""
@@ -427,8 +439,9 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 		View: d.specs, MaxKbps: *maxKbps,
 		FixH: p.fixH, FixKbps: p.fixKbps, FixFPS: p.fixFPS,
 	}
+	lossy := ""
 	if lineErr == nil {
-		in.LineKbps = line.Kbps
+		in.LineKbps, lossy = plannedLine(line)
 	}
 	if d.sound != nil {
 		in.SoundKbps = 128
@@ -443,6 +456,9 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 		lineNote += " (" + lineErr.Error() + ")"
 	} else {
 		lineNote = fmt.Sprintf("line %.1f Mbps (%.1f on average), %.1f%% of the test lost", line.Kbps/1000, line.Avg/1000, 100*line.Lost)
+		if lossy != "" {
+			lineNote += " (" + lossy + ")"
+		}
 	}
 	p.note("worked out up front for %s (%s, round trip %.0f ms; %s): %s", d.who, route, rtt, lineNote, strings.Join(c.Why, "; "))
 	p.upfront = map[string]any{

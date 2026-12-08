@@ -74,3 +74,29 @@ func TestUpfront(t *testing.T) {
 		}
 	}
 }
+
+// A line test that lost much of what it sent is planned on its average
+// (Skipzzz's 75%-lost test, 2026-12-08); a clean one on its fastest moment.
+func TestPlannedLine(t *testing.T) {
+	for _, c := range []struct {
+		r    lineResult
+		want float64
+	}{
+		{lineResult{Kbps: 33200, Avg: 17800, Lost: 0.751}, 17800},
+		{lineResult{Kbps: 21800, Avg: 19100, Lost: 0.311}, 19100},
+		{lineResult{Kbps: 22000, Avg: 12500, Lost: 0}, 22000},
+		{lineResult{Kbps: 22000, Avg: 12500, Lost: 0.05}, 22000},
+	} {
+		if got, _ := plannedLine(c.r); got != c.want {
+			t.Errorf("%+v: planned on %.0f kbps, want %.0f", c.r, got, c.want)
+		}
+	}
+	// Skipzzz's case: well under the 16.5 Mbps the fastest moment allowed.
+	yes := true
+	line, _ := plannedLine(lineResult{Kbps: 33200, Avg: 17800, Lost: 0.751})
+	c := upfront(upInputs{CapW: 2560, CapH: 1440, CapFPS: 120, HWEnc: true, LineKbps: line, SoundKbps: 128,
+		View: viewerSpecs{W: 1920, H: 1080, Hz: 120, HW: &yes}})
+	if c.Kbps >= 10000 {
+		t.Errorf("planned %d kbps on a test that lost 75%%", c.Kbps)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/freethought78/eris/helper/internal/netsim"
 	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
+	"github.com/pion/interceptor/pkg/nack"
 	"github.com/pion/transport/v5"
 	"github.com/pion/transport/v5/stdnet"
 	"github.com/pion/webrtc/v4"
@@ -37,6 +38,27 @@ var CallCodec = webrtc.RTPCodecCapability{
 	RTCPFeedback: []webrtc.RTCPFeedback{{Type: "nack", Parameter: "pli"}},
 }
 
+// ViewerCodec is CallCodec for someone watching a share (not playing):
+// their app may also ask for a lost packet again (NACK). For a viewer a
+// re-send costs one round trip on that frame; without it, a single lost
+// packet freezes the picture until a whole new one comes (Chunk's freezes,
+// 2026-12-08: 0.2-2% loss froze it every few seconds).
+var ViewerCodec = webrtc.RTPCodecCapability{
+	MimeType:     CallCodec.MimeType,
+	ClockRate:    CallCodec.ClockRate,
+	SDPFmtpLine:  CallCodec.SDPFmtpLine,
+	RTCPFeedback: []webrtc.RTCPFeedback{{Type: "nack"}, {Type: "nack", Parameter: "pli"}},
+}
+
+// ViewerRTX carries the re-sent packets in a stream of their own (RTX), as
+// browsers expect: re-sent in the picture's own stream, a packet would look
+// like a replay to the receiver's encryption and be dropped.
+var ViewerRTX = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeRTX, ClockRate: 90000, SDPFmtpLine: "apt=103"}
+
+// ResendPackets: how many sent packets are kept for re-sending, per viewer
+// (a power of two): about a second of a 16 Mbps picture.
+const ResendPackets = 2048
+
 // FECCodec is the recovery-packet stream (package fec), sent alongside the
 // video. Only Eris understands it.
 var FECCodec = webrtc.RTPCodecCapability{MimeType: "video/x-eris-fec", ClockRate: 90000}
@@ -55,6 +77,7 @@ const (
 	PayloadVideo = 102
 	PayloadCall  = 103
 	PayloadFEC   = 120
+	PayloadRTX   = 104 // re-sends of PayloadCall, for viewers
 	PayloadAudio = 111
 )
 
@@ -112,43 +135,88 @@ func virtual(name string) bool {
 // sender and receiver reports), without re-sends. When opts.NetProfile is
 // set, the returned Net has the simulated network's counters.
 func NewAPI(o Options) (*webrtc.API, *netsim.Net, error) {
+	se, sim, err := settings(o)
+	if err != nil {
+		return nil, nil, err
+	}
+	api, err := build(o, se, false)
+	return api, sim, err
+}
+
+// NewAPIs builds two APIs on the same network (the same UDP port): plain,
+// as NewAPI (players: never wait for a re-send), and resend, for watchers
+// of a share, whose lost packets are sent again when they ask (ViewerCodec).
+func NewAPIs(o Options) (plain, resend *webrtc.API, sim *netsim.Net, err error) {
+	se, sim, err := settings(o)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if plain, err = build(o, se, false); err != nil {
+		return nil, nil, nil, err
+	}
+	resend, err = build(o, se, true)
+	return plain, resend, sim, err
+}
+
+// build makes one API: our codecs, loss reports, and with resend the
+// re-sending of lost packets (pion's NACK responder).
+func build(o Options, se webrtc.SettingEngine, resend bool) (*webrtc.API, error) {
 	m := &webrtc.MediaEngine{}
 	codecs := []webrtc.RTPCodecParameters{
 		{RTPCodecCapability: Codec, PayloadType: PayloadVideo},
 		{RTPCodecCapability: FECCodec, PayloadType: PayloadFEC},
 	}
 	if o.CallCodec {
-		codecs = append(codecs, webrtc.RTPCodecParameters{RTPCodecCapability: CallCodec, PayloadType: PayloadCall})
+		cc := CallCodec
+		if resend {
+			cc = ViewerCodec
+		}
+		codecs = append(codecs, webrtc.RTPCodecParameters{RTPCodecCapability: cc, PayloadType: PayloadCall})
+		if resend {
+			codecs = append(codecs, webrtc.RTPCodecParameters{RTPCodecCapability: ViewerRTX, PayloadType: PayloadRTX})
+		}
 	}
 	for _, c := range codecs {
 		if err := m.RegisterCodec(c, webrtc.RTPCodecTypeVideo); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	if err := m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: AudioCodec, PayloadType: PayloadAudio},
 		webrtc.RTPCodecTypeAudio); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	ir := &interceptor.Registry{}
 	if err := webrtc.ConfigureRTCPReports(ir); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
+	if resend {
+		r, err := nack.NewResponderInterceptor(nack.ResponderSize(ResendPackets))
+		if err != nil {
+			return nil, err
+		}
+		ir.Add(r)
+	}
+	return webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se)), nil
+}
+
+// settings: how this side uses the network (shared by NewAPIs' two APIs).
+func settings(o Options) (webrtc.SettingEngine, *netsim.Net, error) {
 	var se webrtc.SettingEngine
 	var sim *netsim.Net
 	var tnet transport.Net
 	if o.NetProfile == "" {
 		std, err := stdnet.NewNet()
 		if err != nil {
-			return nil, nil, err
+			return se, nil, err
 		}
 		tnet = bufNet{std}
 	} else {
 		p, err := netsim.Parse(o.NetProfile)
 		if err != nil {
-			return nil, nil, err
+			return se, nil, err
 		}
 		if sim, err = netsim.New(p); err != nil {
-			return nil, nil, err
+			return se, nil, err
 		}
 		sim.OnListen = GrowBuffers
 		tnet = sim
@@ -167,11 +235,11 @@ func NewAPI(o Options) (*webrtc.API, *netsim.Net, error) {
 		// would also be offered on Docker and VPN addresses.
 		ip, err := lanIP(o.Iface)
 		if err != nil {
-			return nil, nil, err
+			return se, nil, err
 		}
 		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: ip, Port: o.UDPPort})
 		if err != nil {
-			return nil, nil, fmt.Errorf("UDP port %d: %w", o.UDPPort, err)
+			return se, nil, fmt.Errorf("UDP port %d: %w", o.UDPPort, err)
 		}
 		GrowBuffers(c)
 		log.Printf("WebRTC on UDP %s:%d", ip, o.UDPPort)
@@ -186,7 +254,7 @@ func NewAPI(o Options) (*webrtc.API, *netsim.Net, error) {
 		if net.ParseIP(ip) == nil {
 			addrs, err := net.LookupHost(o.PublicAddr)
 			if err != nil || len(addrs) == 0 {
-				return nil, nil, fmt.Errorf("public address %q: %v", o.PublicAddr, err)
+				return se, nil, fmt.Errorf("public address %q: %v", o.PublicAddr, err)
 			}
 			ip = addrs[0]
 		}
@@ -195,12 +263,11 @@ func NewAPI(o Options) (*webrtc.API, *netsim.Net, error) {
 		if err := se.SetICEAddressRewriteRules(webrtc.ICEAddressRewriteRule{
 			External: []string{ip}, AsCandidateType: webrtc.ICECandidateTypeHost, Mode: webrtc.ICEAddressRewriteAppend,
 		}); err != nil {
-			return nil, nil, err
+			return se, nil, err
 		}
 		log.Printf("offering public address %s (port forwarding needed on the router)", ip)
 	}
-	api := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir), webrtc.WithSettingEngine(se))
-	return api, sim, nil
+	return se, sim, nil
 }
 
 // ICEServers turns an optional STUN URL into a server list.

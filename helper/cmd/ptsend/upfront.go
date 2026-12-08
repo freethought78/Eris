@@ -297,3 +297,15 @@ func pairRTT(pc *webrtc.PeerConnection) float64 {
 	}
 	return 0
 }
+
+// plannedLine: the line rate the settings are worked out from. A test that
+// lost much of what it sent (over 10%) overflowed somewhere on the way, and
+// its fastest moment isn't what the line keeps carrying: then its average
+// is used instead (Skipzzz, 2026-12-08: 75% lost, the fastest 200 ms said
+// 33 Mbps, and 16.5 Mbps froze the picture again and again).
+func plannedLine(r lineResult) (kbps float64, why string) {
+	if r.Lost > 0.1 && r.Avg > 0 && r.Avg < r.Kbps {
+		return r.Avg, fmt.Sprintf("%.0f%% of the test lost: planned on its average", 100*r.Lost)
+	}
+	return r.Kbps, ""
+}

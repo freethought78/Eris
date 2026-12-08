@@ -1070,6 +1070,12 @@
         await voice.toggleShare()
         console.info(`auto test: sharing ${voice.sharing}`)
       }
+      if (a.shareScreen) {
+        // The whole screen through the streaming helper, as the desktop
+        // app's picker does (app/test-share-loss.sh).
+        await voice.shareScreen(undefined)
+        console.info(`auto test: sharing the screen through the helper: ${voice.sharing}`)
+      }
       if (a.watch) {
         // Opt-in: a share is offered but nothing comes until Watch.
         await until(() => voice.shares.some((s) => !s.local))

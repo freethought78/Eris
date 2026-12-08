@@ -193,6 +193,8 @@ function startHelper(role, opts) {
     if (opts.fakeInput) args.push('-fake-input')
   }
   if (opts.extraArgs) args.push(...opts.extraArgs)
+  // Tests only: more of the helper's flags (a simulated bad network, say).
+  if (process.env.ERIS_FAKE_MEDIA && process.env.ERIS_HELPER_ARGS && role === 'host') args.push(...process.env.ERIS_HELPER_ARGS.split(' ').filter(Boolean))
   const cmd = exe
   fs.mkdirSync(userFile('logs'), { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')

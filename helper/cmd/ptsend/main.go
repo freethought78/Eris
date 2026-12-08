@@ -63,6 +63,7 @@ var (
 	encoder    = flag.String("encoder", "nvenc", "the encoder to try first: nvenc, vaapi (AMD and Intel graphics) or x264 (the processor); the others follow if it doesn't work here")
 	usePad     = flag.Bool("pad", false, "plug in a virtual controller and apply the player's input")
 	stun       = flag.String("stun", "", "optional STUN server, e.g. stun:stun.l.google.com:19302")
+	resendF    = flag.Bool("resend", true, "send lost packets again to share viewers who ask (false: only for comparison tests)")
 	netSim     = flag.String("net", "", "simulate a bad network for what the host sends, e.g. delay=20ms,jitter=5ms,loss=1%,burst=2,kbps=20000 (see netsim)")
 	kbpsAt     = flag.String("kbps-at", "", "for testing the encoder: change the bitrate at set times, e.g. 5s:4000,10s:12000")
 	useLadder  = flag.Bool("ladder", true, "step resolution and frame rate down for a struggling player or link, and back up (package ladder)")
