@@ -238,7 +238,9 @@ link, and you join as a new member.
   the two PCs. Voices go straight between you too (unless the server's owner switched
   calls back to LiveKit). A packet of a share lost on the way is asked for again by the
   watcher's app, so a line that loses a little doesn't freeze the picture (Play Together
-  never waits for one: there the next frame repairs it). Your upload carries one copy per watcher:
+  never waits for one: there the next frame repairs it). Each frame leaves spread out at
+  the speed your line was measured at, not in one burst, since many home uploads drop the
+  end of a burst. Your upload carries one copy per watcher:
   a camera's picture is sharp with one or two people in the call (720p) and gets smaller
   as more join (360p with five to eight, so eight people take about 4 Mbps of your
   upload), set again each time someone joins or leaves. Everyone needs this version of
@@ -669,7 +671,8 @@ can't take controllers: share the whole screen.)
   and two apps end to end on one PC (chat, files and a stream test); `ERIS_R2=FILE
   app/test-files.sh` sends files through real outside storage and back;
   `app/test-share-loss.sh` shares a screen over a simulated lossy line, with and without
-  re-sends; `app/test-calls.sh`
+  re-sends (`PACE=1`: over an upload that drops bursts, with and without pacing);
+  `app/test-calls.sh`
   tests calling, ringing and the call's room vanishing; `app/test-voice-outside.sh` has the
   app join a voice room as a member outside the server's home would (the server in a
   Docker container behind port forwarding and a router-like firewall, with a real delay).

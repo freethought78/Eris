@@ -7,6 +7,12 @@
 #
 #   app/test-share-loss.sh [loss profile] [seconds]   (default loss=2%,burst=3, 40 s)
 #
+# PACE=1 tests pacing instead (DESIGN.md 16.30): an upload that drops bursts
+# (22 Mbps with 2 ms of buffer: each frame overflows it, as on the sharer's
+# cable line on 2026-12-08), a busy moving picture, and the comparison run
+# with -pace off. Paced, the picture must keep its frame rate (once: 60 fps
+# against 17 without).
+#
 # Silent; its own server, profiles (e2e-..., so the helper uses the test
 # port, never the real app's) and displays.
 set -u
@@ -14,9 +20,14 @@ R=$(cd "$(dirname "$0")/.." && pwd)
 . "$R/app/test-lib.sh"
 NET=${1:-loss=2%,burst=3}
 SECS=${2:-40}
+ON="-resend=true" OFF="-resend=false" WHAT="re-sends"
+if [ -n "${PACE:-}" ]; then
+  NET=${1:-kbps=22000,queue=2ms}
+  ON="-pace auto" OFF="-pace off" WHAT="pacing"
+fi
 for d in 94 95; do [ -e /tmp/.X11-unix/X$d ] && { echo "Display :$d is already in use." >&2; exit 1; }; done
-run() { # run RESEND: one share, watched for SECS; prints "freezes reports fps-average"
-  local resend=$1 T; T=$(mktemp -d); mkdir -p $T/data
+run() { # run ARGS: one share, watched for SECS; prints "freezes reports fps-average"
+  local args=$1 T; T=$(mktemp -d); mkdir -p $T/data
   local H=~/.config/Eris-e2e-loss-host V=~/.config/Eris-e2e-loss-viewer
   pids=()
   WATCH=($T/server.log $H/logs/app.log $V/logs/app.log)
@@ -30,7 +41,11 @@ run() { # run RESEND: one share, watched for SECS; prints "freezes reports fps-a
   Xvfb :94 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
   Xvfb :95 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
   xready :94; xready :95
-  (cd $R/app && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-loss-host ERIS_HELPER_ARGS="-net $NET -resend=$resend" DISPLAY=:94 \
+  if [ -n "${PACE:-}" ]; then # a busy moving picture over the whole shared screen, silent
+    SDL_AUDIODRIVER=dummy DISPLAY=:94 ffplay -loglevel quiet -an -noborder -left 0 -top 0 -x 1280 -y 800 \
+      -f lavfi -i "testsrc2=s=1280x800:r=60,noise=alls=30:allf=t" >/dev/null 2>&1 & pids+=($!)
+  fi
+  (cd $R/app && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-loss-host ERIS_HELPER_ARGS="-net $NET $args" DISPLAY=:94 \
     $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
     --auto="{\"join\":{\"link\":\"127.0.0.1:7392#$FP\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"voice\":true,\"shareScreen\":true}" > $T/app-host.log 2>&1) & pids+=($!)
   waitfor "Host to join" -- grep -q "Host joined" $T/server.log
@@ -55,14 +70,19 @@ EOF
 }
 cleanup() { stopall "${pids[@]}" ${srv:-}; rm -rf ~/.config/Eris-e2e-loss-host ~/.config/Eris-e2e-loss-viewer; }
 trap cleanup EXIT
-echo "== with re-sends ($NET, ${SECS} s)"
-with=$(run true | tee /dev/stderr | tail -1)
-echo "== without re-sends, for comparison"
+echo "== with $WHAT ($NET, ${SECS} s)"
+with=$(run "$ON" | tee /dev/stderr | tail -1)
+echo "== without $WHAT, for comparison"
 [ -n "${ONE:-}" ] && exit 0
-without=$(run false | tee /dev/stderr | tail -1)
+without=$(run "$OFF" | tee /dev/stderr | tail -1)
 read fw nw aw <<<"$with"; read fo no ao <<<"$without"
-echo "== freezes: $fw with re-sends, $fo without; average frame rate seen: $aw with, $ao without ($nw and $no reports)"
-if [ "${nw:-0}" -ge 5 ] && [ "${no:-0}" -ge 5 ] && [ "$fw" -lt "$fo" ] && [ "$fw" -le $(( fo / 3 )) ]; then
+echo "== freezes: $fw with $WHAT, $fo without; average frame rate seen: $aw with, $ao without ($nw and $no reports)"
+if [ -n "${PACE:-}" ]; then # paced: frame rate kept, at least half again what it is unpaced
+  ok=$(python3 -I -c "print(int($nw >= 5 and $no >= 5 and $fw <= $fo and $aw >= 1.5 * $ao and $aw >= 50))")
+else
+  ok=$(( ${nw:-0} >= 5 && ${no:-0} >= 5 && fw < fo && fw <= fo / 3 ))
+fi
+if [ "$ok" = 1 ]; then
   echo PASS
 else
   echo "FAIL${STALLED:+ (stalled:$STALLED)}"; exit 1

@@ -2542,7 +2542,7 @@ never touch the server:
   limits (total size, per file, uploads per member) cap what can be stored. Cloudflare's
   spend limits don't cover R2 yet, so the account has a billing alert at $5 a month.
 
-### 16.29 Re-sends for share viewers (built on next 2026-12-08; not released)
+### 16.29 Re-sends for share viewers (built 2026-12-08; released in 0.17.1 and 0.17.2)
 
 Chunk watched the owner's screen share on 2026-12-08 and the picture froze about every
 8 seconds (36 times in 5 minutes), while 7-10 Mbps kept arriving with 0.2-2% loss. A
@@ -2572,6 +2572,34 @@ line losing a little in bursts that was every few seconds. Skipzzz froze the sam
   reachable" log line is written once, then at most every 10 minutes with a count. A
   private server switched off for a day had been tried every few seconds all day (3,167
   log lines in one app, and as many asks to the introducer on the owner's server).
+
+### 16.30 Paced frames to direct connections (built on next 2026-12-08; not released)
+
+On 0.17.2 Skipzzz still saw short bad patches (2-8% lost, 30-50 fps, brief freezes) about
+every minute or two while watching the owner's share at 10.8 Mbps. Re-sends can't cover a
+burst at a 90 ms round trip. The loss was on the sharer's side: pings from the owner's PC
+to the Eris server (a different path entirely) were lost in the very seconds the picture
+froze, and none were lost in between, with no rise in ping time. Every line test from that
+PC, to any watcher, topped out at 21-22 Mbps: the upload's speed. Frames to direct
+connections went out back to back at the network card's speed, and an upload with little
+buffer (a cable modem, a policer) drops the end of such a burst, taking whatever else leaves
+the house with it. The playing road of Phase 0 already paced (package pace); the direct
+road never had.
+
+- **One pacer for everyone connected straight** (helper/cmd/ptsend/directpace.go): each
+  frame is cut into packets once and sent packet by packet to every connection, spread at
+  the speed the first watcher's line test measured (the rate the settings were planned on,
+  16.29), never under 1.1 times what all of them take. At the line's own speed this costs
+  no delay: the line can't deliver a frame faster. A frame that finds another waiting goes
+  at once, so pacing never builds up a delay of its own. No line test: no pacing, as before.
+  `-pace off` turns it off (for comparison).
+- **Checked by** cmd/ptsend/directpace_test.go (a frame is spread at the rate; queued frames
+  aren't held back) and `PACE=1 app/test-share-loss.sh`: a real share of a busy moving
+  picture over a simulated 22 Mbps upload with 2 ms of buffer. Unpaced the viewer saw 17-26
+  fps; paced 60. In the release gate.
+- **Not yet checked live**: Play Together through the direct road is paced too, once a
+  watcher's line has been tested (the end-to-end play test wasn't run while the owner was
+  sharing).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

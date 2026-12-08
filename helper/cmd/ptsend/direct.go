@@ -45,7 +45,7 @@ import (
 type lkDirect struct {
 	who   string
 	pc    *webrtc.PeerConnection
-	video *webrtc.TrackLocalStaticSample
+	video *webrtc.TrackLocalStaticRTP // paced (directpace.go)
 	sound *webrtc.TrackLocalStaticSample
 	open  bool // connected (p.mu)
 
@@ -141,7 +141,7 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 		return "", err
 	}
 	d := &lkDirect{who: who, pc: pc, probe: make(chan *webrtc.DataChannel, 1), replies: make(chan []byte, 4), viewer: viewer, specs: specs0}
-	if d.video, err = webrtc.NewTrackLocalStaticSample(sig.CallCodec, "video", "eris-direct"); err != nil {
+	if d.video, err = webrtc.NewTrackLocalStaticRTP(sig.CallCodec, "video", "eris-direct"); err != nil {
 		pc.Close()
 		return "", err
 	}
@@ -376,9 +376,21 @@ func (p *lkPub) sendFrame(track *lksdk.LocalTrack, s media.Sample) error {
 		p.note("frames only to the direct players (nobody watches through the call)")
 	}
 	list := append(make([]*lkDirect, 0, 8), ds...)
+	if n > 0 && p.dpace == nil {
+		p.dpace = newDirectPacer()
+	}
+	dp, kbps := p.dpace, directPaceKbps(p.planLine, p.kbps, n)
+	if n > 0 && math.Abs(kbps-p.dpaceKbps) > 0.1*max(kbps, p.dpaceKbps) {
+		if kbps > 0 {
+			p.note("each frame paced at %.1f Mbps to the %d connected straight (the tested line)", kbps/1000, n)
+		} else if p.dpaceKbps > 0 {
+			p.note("frames no longer paced (no line test)")
+		}
+		p.dpaceKbps = kbps
+	}
 	p.mu.Unlock()
-	for _, d := range list {
-		_ = d.video.WriteSample(s)
+	if n > 0 {
+		dp.send(s, list, kbps)
 	}
 	if !callOn {
 		return nil

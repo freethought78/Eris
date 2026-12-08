@@ -166,9 +166,11 @@ type lkPub struct {
 	locked                   bool   // held for those watching now
 	tester                   string // the watcher whose line is being tested
 	upfront                  map[string]any
-	planIn                   upInputs // what the settings were worked out from, for re-planning (DESIGN.md 16.2)
-	planLine                 float64  // the tested line, kbps (0: no test)
-	encR                     lkRung   // what the running encoder makes
+	planIn                   upInputs     // what the settings were worked out from, for re-planning (DESIGN.md 16.2)
+	planLine                 float64      // the tested line, kbps (0: no test)
+	dpace                    *directPacer // frames to the direct connections, paced (directpace.go)
+	dpaceKbps                float64      // its rate last noted
+	encR                     lkRung       // what the running encoder makes
 	encF                     int
 }
 
