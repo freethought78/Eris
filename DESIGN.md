@@ -2573,7 +2573,7 @@ line losing a little in bursts that was every few seconds. Skipzzz froze the sam
   private server switched off for a day had been tried every few seconds all day (3,167
   log lines in one app, and as many asks to the introducer on the owner's server).
 
-### 16.30 Paced frames to direct connections (built on next 2026-12-08; not released)
+### 16.30 Paced frames to direct connections (built 2026-12-08; released in 0.17.3)
 
 On 0.17.2 Skipzzz still saw short bad patches (2-8% lost, 30-50 fps, brief freezes) about
 every minute or two while watching the owner's share at 10.8 Mbps. Re-sends can't cover a
@@ -2600,6 +2600,15 @@ road never had.
 - **Not yet checked live**: Play Together through the direct road is paced too, once a
   watcher's line has been tested (the end-to-end play test wasn't run while the owner was
   sharing).
+- **Live on 0.17.3** (same evening, Skipzzz and jarro watching): with both at 5.3 Mbps,
+  8% of reports showed any loss and nothing froze in 7 minutes, against 29% and about one
+  freeze a minute for Skipzzz alone on 0.17.2.
+- **Watchers who come during the line test now count** (built on next, not released). jarro
+  connected while Skipzzz's line was being tested; he got the picture at once, but the
+  re-plan for two waited for the first plan and was never made, so both got 10.8 Mbps on a
+  21.8 Mbps upload for five minutes (22% lost) until a third connection set it right. The
+  first plan now shares the line with anyone already watching, and the tested watcher's
+  start re-plans too. cmd/ptsend/replan_test.go checks it.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

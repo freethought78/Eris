@@ -459,6 +459,13 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 		in.SoundKbps = 128
 	}
 	p.planIn, p.planLine = in, in.LineKbps
+	// Others who came while the line was tested share it already (they get
+	// the picture as they connect: replan waits for this plan).
+	shared := ""
+	if n := 1 + p.openViewers(d); n > 1 && in.LineKbps > 0 {
+		in.LineKbps /= float64(n)
+		shared = fmt.Sprintf(", shared by %d watching", n)
+	}
 	c := upfront(in)
 	p.lockH, p.lockKbps, p.lockFPS = c.Rung.H, c.Kbps, c.FPS
 	p.locked, p.tester = true, ""
@@ -472,7 +479,7 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 			lineNote += " (" + lossy + ")"
 		}
 	}
-	p.note("worked out up front for %s (%s, round trip %.0f ms; %s): %s", d.who, route, rtt, lineNote, strings.Join(c.Why, "; "))
+	p.note("worked out up front for %s (%s, round trip %.0f ms; %s%s): %s", d.who, route, rtt, lineNote, shared, strings.Join(c.Why, "; "))
 	p.upfront = map[string]any{
 		"for": d.who, "route": route, "rtt_ms": math.Round(rtt), "line": line, "line_error": errString(lineErr),
 		"viewer": d.specs, "encoder": p.encName, "encode_ms": math.Round(p.encMs*10) / 10, "capture": fmt.Sprintf("%dx%d at %d fps", width, height, *fps),
@@ -502,6 +509,7 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 	if p.enc != nil {
 		p.enc.RequestKeyframe()
 	}
+	p.replan(d.who + " started watching") // anyone who came meanwhile
 	p.mu.Unlock()
 	if d.sound != nil {
 		soundTo(d.sound, true)
@@ -519,12 +527,7 @@ func (p *lkPub) replan(why string) {
 	if !p.p2p || !p.locked || p.tester != "" || len(p.players) > 0 || p.planLine <= 0 {
 		return
 	}
-	n := 0
-	for _, o := range p.direct {
-		if o.viewer && o.open {
-			n++
-		}
-	}
+	n := p.openViewers(nil)
 	if n == 0 {
 		return
 	}
@@ -538,6 +541,18 @@ func (p *lkPub) replan(why string) {
 	p.applyLocked()
 	p.note("re-planned (%s, %d watching, %.1f Mbps of the line each): %s", why, n, in.LineKbps/1000, strings.Join(c.Why, "; "))
 	emit(stdioMsg{Type: "settled", Width: p.rung.W, Height: p.rung.H, FPS: p.fps, Kbps: c.Kbps, Line: math.Round(p.planLine)})
+}
+
+// openViewers counts the watchers getting the picture, besides but. Call
+// with p.mu held.
+func (p *lkPub) openViewers(but *lkDirect) int {
+	n := 0
+	for _, o := range p.direct {
+		if o != but && o.viewer && o.open {
+			n++
+		}
+	}
+	return n
 }
 
 func errString(err error) string {

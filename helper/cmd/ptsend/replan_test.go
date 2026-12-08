@@ -38,3 +38,26 @@ func TestReplanSharesTheLine(t *testing.T) {
 		t.Fatalf("changed while someone plays: %d (three watching would be %d)", p.lockKbps, three)
 	}
 }
+
+// A watcher who connects while the first one's line is tested gets the
+// picture at once but no re-plan (none before the first plan): once the
+// tested watcher gets it too, the line is shared by both (2026-12-08: two
+// watchers got 10.8 Mbps each on a 21.8 Mbps upload for five minutes).
+func TestReplanAfterTheTest(t *testing.T) {
+	yes := true
+	in := upInputs{CapW: 2560, CapH: 1440, CapFPS: 60, HWEnc: true, LineKbps: 20000,
+		View: viewerSpecs{W: 1920, H: 1080, Hz: 60, HW: &yes}}
+	first := upfront(in)
+	tested := &lkDirect{who: "8", viewer: true}
+	p := &lkPub{p2p: true, locked: true, planIn: in, planLine: 20000, players: map[string]*lkPlayer{},
+		lockH: first.Rung.H, lockKbps: first.Kbps, lockFPS: first.FPS,
+		direct: map[string]*lkDirect{"8": tested, "5": {who: "5", viewer: true, open: true}}}
+	if n := p.openViewers(tested); n != 1 {
+		t.Fatalf("watching besides the tested one: %d, want 1", n)
+	}
+	tested.open = true
+	p.replan("8 started watching")
+	if p.lockKbps >= first.Kbps || p.lockKbps > 20000/2 {
+		t.Fatalf("two watching after the test: %d kbps each (one alone: %d)", p.lockKbps, first.Kbps)
+	}
+}
