@@ -28,7 +28,15 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 # them, that LiveKit stays on the PC's real address (calls from outside
 # broke twice without it: DESIGN.md 16.15). A failure stops the release.
 echo "== server tests"
+GATE0=$SECONDS
 (cd "$R/server" && go test ./... >/dev/null) || { echo "the server's tests fail: no release (cd server && go test ./...)" >&2; exit 1; }
+
+# gate NAME LOG CMD...: one release test, timed; a failure stops the release.
+gate() {
+  local name=$1 log=$2 t0=$SECONDS; shift 2
+  "$@" > "$R/dist/release-$log.log" 2>&1 || { echo "the $name test fails: no release (see dist/release-$log.log)" >&2; exit 1; }
+  echo "   $name: $((SECONDS - t0)) s"
+}
 
 # The app must build, and a real call must work end to end on this PC
 # (silent, its own ports, never the live server's): 0.7.0 broke calls while
@@ -37,18 +45,19 @@ echo "== app build and the call test"
 (cd "$R/app" && npx vite build >/dev/null 2>&1) || { echo "the app doesn't build: no release (cd app && npx vite build)" >&2; exit 1; }
 (cd "$R/server" && go build -o bin/eris-server . ) || { echo "the server doesn't build: no release" >&2; exit 1; }
 (cd "$R/helper" && go build -o bin/ ./cmd/...) || { echo "the helper doesn't build: no release" >&2; exit 1; }
-"$R/app/test-calls.sh" > "$R/dist/release-calls.log" 2>&1 || { echo "the call test fails: no release (see dist/release-calls.log)" >&2; exit 1; }
-"$R/app/test-netchange.sh" > "$R/dist/release-netchange.log" 2>&1 || { echo "the network-change test fails: no release (see dist/release-netchange.log)" >&2; exit 1; }
-"$R/app/test-keys.sh" > "$R/dist/release-keys.log" 2>&1 || { echo "the mute key test fails: no release (see dist/release-keys.log)" >&2; exit 1; }
-"$R/app/test-link.sh" > "$R/dist/release-link.log" 2>&1 || { echo "the introducer test fails: no release (see dist/release-link.log)" >&2; exit 1; }
-"$R/app/test-restart.sh" > "$R/dist/release-restart.log" 2>&1 || { echo "the restart test fails: no release (see dist/release-restart.log)" >&2; exit 1; }
-"$R/app/test-direct-voice.sh" > "$R/dist/release-direct-voice.log" 2>&1 || { echo "the direct voice test fails: no release (see dist/release-direct-voice.log)" >&2; exit 1; }
-"$R/app/test-share-loss.sh" > "$R/dist/release-share-loss.log" 2>&1 || { echo "the lossy share test fails: no release (see dist/release-share-loss.log)" >&2; exit 1; }
-PACE=1 "$R/app/test-share-loss.sh" > "$R/dist/release-share-pace.log" 2>&1 || { echo "the paced share test fails: no release (see dist/release-share-pace.log)" >&2; exit 1; }
+gate "call" calls "$R/app/test-calls.sh"
+gate "network-change" netchange "$R/app/test-netchange.sh"
+gate "mute key" keys "$R/app/test-keys.sh"
+gate "introducer" link "$R/app/test-link.sh"
+gate "restart" restart "$R/app/test-restart.sh"
+gate "direct voice" direct-voice "$R/app/test-direct-voice.sh"
+gate "lossy share" share-loss "$R/app/test-share-loss.sh"
+gate "paced share" share-pace env PACE=1 "$R/app/test-share-loss.sh"
 # Files through real outside storage, when its details are at hand (ERIS_R2=FILE).
 if [ -n "${ERIS_R2:-}" ]; then
-  ERIS_R2="$ERIS_R2" "$R/app/test-files.sh" > "$R/dist/release-files.log" 2>&1 || { echo "the outside storage files test fails: no release (see dist/release-files.log)" >&2; exit 1; }
+  gate "outside storage files" files env ERIS_R2="$ERIS_R2" "$R/app/test-files.sh"
 fi
+echo "   all tests: $((SECONDS - GATE0)) s"
 
 START=$(git -C "$R" branch --show-current)
 if [ "$PUBLISH" = "--publish" ]; then
@@ -114,6 +123,6 @@ if [ "$PUBLISH" = "--publish" ]; then
     git -C "$R" switch -q next
     git -C "$R" merge -q --ff-only master
     git -C "$R" push -q origin next
-    echo "== next is level with master again"
+    echo "== next is level with master again ($((SECONDS / 60)) min $((SECONDS % 60)) s in all)"
   fi
 fi
