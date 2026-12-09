@@ -1,4 +1,4 @@
-import { browserBase, isBrowser, platform } from './platform.js'
+import { bridge } from './bridge.js'
 // One connection to one server: who's there, who's live, test results, and
 // the live WebSocket (DESIGN.md 3.4). Reconnects by itself (the server may
 // restart, after an update for example). Before each connection it asks the
@@ -12,15 +12,16 @@ import { seal as sealFile, open as openFile } from './efile.js'
 // Link previews, asked once per link for every server.
 const previews = new Map()
 function linkPreview(url) {
-  if (!previews.has(url)) previews.set(url, Promise.resolve(platform.preview?.(url)).then((p) => (p?.url ? p : null)).catch(() => null))
+  if (!previews.has(url)) previews.set(url, Promise.resolve(bridge.preview?.(url)).then((p) => (p?.url ? p : null)).catch(() => null))
   return previews.get(url)
 }
 
-// Electron pins the certificate in its main process. The browser uses the
-// same-origin gateway, with the fingerprint bound to this server entry.
-export function httpBase(entry) {
-  if (isBrowser) return browserBase(entry)
-  return 'https://' + (routes.get(entry.address) || entry.address).replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
+// httpBase: where a server's API is, reached straight or through the
+// introducer's link on this PC. The main process checks its certificate
+// against the join link's fingerprint (bridge.pin).
+export const httpBase = (entry) => {
+  const at = routes.get(entry.address) || entry.address
+  return 'https://' + at.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '')
 }
 
 // Reaching a server through an introducer (DESIGN.md 16.23): when it
@@ -51,11 +52,11 @@ export function introducerFor(entry) {
 // reach: before a first join, a server that doesn't answer straight is
 // tried through its introducer (a friend adding a server at home).
 async function reach(entry) {
-  if (isBrowser || routes.has(entry.address) || !entry.pin || !platform.linkStart) return
-  const info = await platform.api({ method: 'GET', url: httpBase(entry) + '/api/info', timeout: viaOf(entry.address) ? 3000 : undefined })
+  if (routes.has(entry.address) || !entry.pin || !bridge.linkStart) return
+  const info = await bridge.api({ method: 'GET', url: httpBase(entry) + '/api/info', timeout: viaOf(entry.address) ? 3000 : undefined })
   if (info.status !== 0) return
   const via = viaOf(entry.address) || VIA_DEFAULT
-  const r = await platform.linkStart(entry.pin, via)
+  const r = await bridge.linkStart(entry.pin, via)
   if (r?.ok) {
     routes.set(entry.address, r.address)
     if (r.turn) relays.set(entry.address, r.turn)
@@ -136,13 +137,8 @@ export function parseLink(text) {
   return out
 }
 
-export function wsUrl(entry) {
-  return wsBase(entry) + '/api/ws'
-}
-
-export function wsBase(entry) {
-  return httpBase(entry).replace(/^http/, 'ws')
-}
+// wsBase: the same server's WebSocket address.
+export const wsBase = (entry) => 'wss' + httpBase(entry).slice('https'.length)
 
 export class Conn {
   static appVersion = '0.0.0'
@@ -205,14 +201,14 @@ export class Conn {
   async connect() {
     clearTimeout(this.#retry)
     const address = this.entry.address
-    if (!routes.has(address) && wentVia(address) && !isBrowser) await this.#viaIntroducer(true)
+    if (!routes.has(address) && wentVia(address)) await this.#viaIntroducer(true)
     this.via = routes.has(address)
     this.status = 'connecting'
     // Straight there: a server with an introducer gets 3 s to answer before
     // the introducer is asked (an unreachable address doesn't refuse, it
     // just never answers).
     const quick = !routes.has(address) && !!viaOf(address)
-    const info = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/info', timeout: quick ? 3000 : undefined })
+    const info = await bridge.api({ method: 'GET', url: this.#at('/api/info'), timeout: quick ? 3000 : undefined })
     if (this.#closed) return
     if (info.status === 200) this.identityNote = ''
     if (info.status === 200) {
@@ -220,18 +216,18 @@ export class Conn {
       this.#offline = 0
       noteVia(address, routes.has(address))
     }
-    else if (info.status === 0 && !isBrowser) {
+    else if (info.status === 0) {
       this.#fails++
       if (await this.#viaIntroducer()) return this.connect()
     }
     if (info.status === 0 && this.#viaWhy) info.json = { ...(info.json || {}), error: this.#viaWhy }
     if (info.status !== 200) {
       this.status = 'offline'
-      this.error = this.identityNote || (info.status === 0 || isBrowser
+      this.error = this.identityNote || (info.status === 0
         ? `Can't reach the server (${info.json?.error || 'no answer'}). Trying again...` : '')
-      if (!isBrowser && info.status === 0) {
+      if (info.status === 0) {
         // A server from before encryption answers plain HTTP only.
-        const old = await platform.api({ method: 'GET', url: httpBase(this.entry).replace(/^https/, 'http') + '/api/info' })
+        const old = await bridge.api({ method: 'GET', url: httpBase(this.entry).replace(/^https/, 'http') + '/api/info' })
         if (old.status === 200 && !old.json?.encrypted && !this.identityNote) {
           this.error = `This server runs Eris ${old.json?.version || '(old)'}, from before encryption. It updates itself within the hour, or its owner can update it now. Trying again...`
         }
@@ -245,12 +241,12 @@ export class Conn {
       console.info(`server ${this.entry.address} runs ${this.serverVersion}, newer than this app (${Conn.appVersion}): updating`)
       this.status = 'outdated'
       this.error = ''
-      platform.checkUpdate?.()
+      bridge.checkUpdate?.()
       return
     }
     let ws
     try {
-      ws = new WebSocket(wsUrl(this.entry))
+      ws = new WebSocket(wsBase(this.entry) + '/api/ws') // its live feed
     } catch (e) {
       this.error = String(e)
       this.#later()
@@ -273,7 +269,7 @@ export class Conn {
         console.info(`server ${this.entry.address} wants Eris ${this.serverVersion}: updating`)
         this.status = 'outdated'
         this.error = ''
-        platform.checkUpdate?.()
+        bridge.checkUpdate?.()
         return
       }
       if (ev.code === 4003) {
@@ -290,6 +286,10 @@ export class Conn {
   // through its introducer instead (and after three more on that road, try
   // straight again). True when there's a new road to try now.
   #fails = 0
+  // #at: the full address of one of this server's API paths.
+  #at(path) {
+    return httpBase(this.entry) + path
+  }
   #viaWhy = '' // why the introducer's road didn't work either, when it's worth saying
   via = $state(false) // connected through an introducer
   voiceMode = $state('livekit') // 'direct': calls' voices go straight between PCs (DESIGN.md 16.25); 'livekit': through the server's LiveKit
@@ -304,9 +304,9 @@ export class Conn {
       console.info(`server ${address}: the introducer's road stopped answering; trying straight again`)
       return true
     }
-    if ((!now && this.#fails < 1) || !this.entry.pin || !platform.linkStart) return false
+    if ((!now && this.#fails < 1) || !this.entry.pin || !bridge.linkStart) return false
     const via = viaOf(address) || VIA_DEFAULT
-    const r = await platform.linkStart(this.entry.pin, via)
+    const r = await bridge.linkStart(this.entry.pin, via)
     if (!r?.ok) {
       quietInfo(address, `server ${address}: not reachable straight, nor through the introducer ${via} (${r?.error || 'no answer'})`)
       this.#viaWhy = /get through/.test(r?.error || '')
@@ -371,7 +371,7 @@ export class Conn {
   }
 
   async loadResults() {
-    const r = await platform.api({ method: 'GET', url: httpBase(this.entry) + '/api/tests?limit=100', token: this.entry.token })
+    const r = await bridge.api({ method: 'GET', url: this.#at('/api/tests?limit=100'), token: this.entry.token })
     if (r.status === 200 && Array.isArray(r.json)) this.results = r.json
   }
 
@@ -414,7 +414,7 @@ export class Conn {
   }
 
   async #getList(path) {
-    const r = await platform.api({ method: 'GET', url: httpBase(this.entry) + path, token: this.entry.token })
+    const r = await bridge.api({ method: 'GET', url: httpBase(this.entry) + path, token: this.entry.token })
     if (r.status === 200 && Array.isArray(r.json)) return r.json
     this.error = r.json?.error || `Couldn't ask the server (${r.status}).`
     return []
@@ -461,9 +461,9 @@ export class Conn {
     if (c.loading || c.done) return
     c.loading = true
     const before = c.messages[0]?.id || 0
-    const r = await platform.api({
+    const r = await bridge.api({
       method: 'GET',
-      url: `${httpBase(this.entry)}/api/rooms/${id}/messages?limit=50&before=${before}`,
+      url: this.#at(`/api/rooms/${id}/messages?limit=50&before=${before}`),
       token: this.entry.token,
     })
     c.loading = false
@@ -496,7 +496,6 @@ export class Conn {
   // before roles: the owner and admins may do everything.
   can(key) {
     if (this.you?.role === 'owner' || this.you?.role === 'admin') return true
-    if (!this.permList.length) return !!this.you && key === 'createrooms'
     const p = this.permList.find((x) => x.key === key)
     if (!p) return false
     const admin = this.permList.find((x) => x.key === 'admin')
@@ -565,11 +564,6 @@ export class Conn {
     this.send({ type: 'dm-close', room_id: roomId })
   }
 
-  #setRooms(rooms) {
-    // Before roles and optional tables, every room had a table.
-    this.rooms = this.permList.length ? rooms : rooms.map((room) => ({ ...room, table: true }))
-  }
-
   // The rooms list, and direct messages apart.
   get roomList() {
     return this.rooms.filter((r) => r.private !== 'dm')
@@ -625,15 +619,15 @@ export class Conn {
   }
 
   diagUrl() {
-    return `${httpBase(this.entry)}/api/diag`
+    return this.#at(`/api/diag`)
   }
 
   iconUrl() {
-    return this.icon ? `${httpBase(this.entry)}/api/icon?v=${this.icon}` : ''
+    return this.icon ? this.#at(`/api/icon?v=${this.icon}`) : ''
   }
 
   fileUrl(id) {
-    return `${httpBase(this.entry)}/api/files/${id}`
+    return this.#at(`/api/files/${id}`)
   }
 
   // Files in a server's outside storage come encrypted (f.key; efile.js):
@@ -644,7 +638,7 @@ export class Conn {
     let p = this.#fileBlobs.get(f.id)
     if (!p) {
       p = (async () => {
-        const r = await platform.api({ method: 'GET', url: `${httpBase(this.entry)}/api/files/${f.id}/link`, token: this.entry.token })
+        const r = await bridge.api({ method: 'GET', url: this.#at(`/api/files/${f.id}/link`), token: this.entry.token })
         if (r.status !== 200) throw new Error(r.json?.error || `couldn't get the file (${r.status})`)
         let res
         try {
@@ -672,7 +666,7 @@ export class Conn {
   }
   // saveFile: the usual save, under the file's own name.
   async saveFile(f) {
-    if (!f.key) return platform.download(this.fileUrl(f.id))
+    if (!f.key) return bridge.download(this.fileUrl(f.id))
     const a = document.createElement('a')
     a.href = await this.fileSrc(f)
     a.download = f.name
@@ -682,11 +676,11 @@ export class Conn {
   // --- Profiles and moderation ---
 
   avatarUrl(m) {
-    return m?.avatar ? `${httpBase(this.entry)}/api/avatar/${m.id}?v=${m.avatar}` : ''
+    return m?.avatar ? this.#at(`/api/avatar/${m.id}?v=${m.avatar}`) : ''
   }
 
   bannerUrl(m) {
-    return m?.banner ? `${httpBase(this.entry)}/api/banner/${m.id}?v=${m.banner}` : ''
+    return m?.banner ? this.#at(`/api/banner/${m.id}?v=${m.banner}`) : ''
   }
 
   // Your About me and colours (server/profile.go).
@@ -698,8 +692,8 @@ export class Conn {
   // removes it (null).
   async setBanner(file) {
     if (file && file.size > 100 * 1024 * 1024) throw new Error('That picture is over 100 MB.')
-    const r = await platform.upload({
-      url: `${httpBase(this.entry)}/api/banner`,
+    const r = await bridge.upload({
+      url: this.#at(`/api/banner`),
       token: this.entry.token,
       type: file?.type || '',
       data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
@@ -715,8 +709,8 @@ export class Conn {
     const q = new URLSearchParams()
     if (crop) for (const k of ['x', 'y', 'side']) q.set(k, String(Math.max(0, Math.round(crop[k] || 0))))
     if (memberId) q.set('member', String(memberId))
-    const r = await platform.upload({
-      url: `${httpBase(this.entry)}/api/avatar?${q}`,
+    const r = await bridge.upload({
+      url: this.#at(`/api/avatar?${q}`),
       token: this.entry.token,
       type: file?.type || '',
       data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
@@ -788,12 +782,12 @@ export class Conn {
   // Custom emoji (:name:): their pictures, adding and removing.
   emojiUrl(name) {
     const e = this.emoji.find((x) => x.name === name)
-    return e ? `${httpBase(this.entry)}/api/emoji/${name}?v=${e.file}` : ''
+    return e ? this.#at(`/api/emoji/${name}?v=${e.file}`) : ''
   }
 
   async addEmoji(name, file) {
-    const r = await platform.upload({
-      url: `${httpBase(this.entry)}/api/emoji?name=${encodeURIComponent(name)}`,
+    const r = await bridge.upload({
+      url: this.#at(`/api/emoji?name=${encodeURIComponent(name)}`),
       token: this.entry.token,
       type: file.type,
       data: await file.arrayBuffer(),
@@ -831,7 +825,7 @@ export class Conn {
   async upload(file) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
     const base = httpBase(this.entry)
-    const slot = await platform.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size } })
+    const slot = await bridge.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size } })
     if (slot.status === 200) {
       const body = await sealFile(file, slot.json.file.key)
       let put
@@ -841,14 +835,14 @@ export class Conn {
         throw new Error(`The upload couldn't reach the file storage (${err.message || err}).`)
       }
       if (!put.ok) throw new Error(`The file storage refused the upload (${put.status}).`)
-      const done = await platform.api({ method: 'POST', url: `${base}/api/files/${slot.json.file.id}/done`, token: this.entry.token })
+      const done = await bridge.api({ method: 'POST', url: `${base}/api/files/${slot.json.file.id}/done`, token: this.entry.token })
       if (done.status !== 200) throw new Error(done.json?.error || `The upload failed (${done.status}).`)
       return done.json
     }
     // (404: the server keeps files itself; 405: one from before this.)
     if (slot.status !== 404 && slot.status !== 405) throw new Error(slot.json?.error || `The upload failed (${slot.status}).`)
-    const r = await platform.upload({
-      url: `${httpBase(this.entry)}/api/files?name=${encodeURIComponent(file.name)}`,
+    const r = await bridge.upload({
+      url: this.#at(`/api/files?name=${encodeURIComponent(file.name)}`),
       token: this.entry.token,
       type: file.type,
       data: await file.arrayBuffer(),
@@ -858,9 +852,9 @@ export class Conn {
   }
 
   async postResult(testId, side, summary) {
-    return platform.api({
+    return bridge.api({
       method: 'POST',
-      url: httpBase(this.entry) + '/api/tests',
+      url: this.#at('/api/tests'),
       token: this.entry.token,
       body: { test_id: testId, side, summary },
     })
@@ -890,7 +884,7 @@ export class Conn {
         this.shares = Object.fromEntries((m.shares || []).map((sh) => [sh.member_id, sh]))
         this.cameras = Object.fromEntries((m.cameras || []).map((c) => [c.member_id, c.room_id]))
         this.maxFileMB = m.server?.max_file_mb || 100
-        this.#setRooms(m.rooms || [])
+        this.rooms = m.rooms || []
         this.chat = {} // reloaded when shown: messages may have come and gone while away
         this.voice = Object.fromEntries((m.voice || []).map((v) => [v.member_id, v.room_id]))
         this.voiceMuted = Object.fromEntries((m.voice || []).filter((v) => v.muted).map((v) => [v.member_id, true]))
@@ -916,7 +910,7 @@ export class Conn {
         else delete this.voiceMuted[m.member_id]
         break
       case 'rooms':
-        this.#setRooms(m.rooms)
+        this.rooms = m.rooms
         for (const r of m.rooms) if (!r.access) delete this.chat[r.id]
         break
       case 'wallet':
@@ -1057,14 +1051,12 @@ export class Conn {
   }
 }
 
-// join asks a server for a member token.
-export async function join(entry, name, password, ownerCode) {
-  await reach(entry)
-  const r = await platform.api({
-    method: 'POST',
-    url: httpBase(entry) + '/api/join',
-    body: { name, password, owner_code: ownerCode, invite: entry.invite || '' },
-  })
+// join: a new member's token from the server named by the join link, with
+// the name others will see and the password, owner code or invite if any.
+export async function join(link, name, password, ownerCode) {
+  await reach(link)
+  const body = { name, password, owner_code: ownerCode, invite: link.invite || '' }
+  const r = await bridge.api({ method: 'POST', url: `${httpBase(link)}/api/join`, body })
   if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
   return r.json // {token, member}
 }

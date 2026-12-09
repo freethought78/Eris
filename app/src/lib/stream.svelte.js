@@ -1,4 +1,4 @@
-import { platform } from './platform.js'
+import { bridge } from './bridge.js'
 // Going live and joining someone's stream, with the streaming helper doing
 // the work (helper/). Connection setup between the two helpers goes through
 // the server's live connection: our helper's offer becomes a "signal" to the
@@ -57,7 +57,7 @@ export function setQuality(change) {
   sendQuality()
 }
 export function sendQuality() {
-  platform.sendHelper?.('host', { type: 'quality', height: quality.height, kbps: quality.kbps, fps: quality.fps })?.catch?.(() => {})
+  bridge.sendHelper?.('host', { type: 'quality', height: quality.height, kbps: quality.kbps, fps: quality.fps })?.catch?.(() => {})
 }
 
 // stunFor: the Eris server's own STUN answer (server/stun.go), at its
@@ -74,7 +74,7 @@ async function sendSession(conn, side, msg) {
   if (!conn) return
   if (msg.type === 'summary') diag.add({ kind: 'stream-summary', side, summary: msg.summary }, conn)
   if (msg.type === 'exit' && msg.log) {
-    const lines = await platform.logTail(msg.log)
+    const lines = await bridge.logTail(msg.log)
     diag.add({ kind: 'stream-log', side, code: msg.code, lines }, conn)
   }
   if (msg.type === 'exit' && msg.code) diag.systemEvents(conn, `the ${side} helper ended with ${msg.code}`)
@@ -115,7 +115,7 @@ class Stream {
   lastSummary = $state(null) // {side, summary}
 
   constructor() {
-    platform.onHelper?.(({ role, run, msg }) => (role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
+    bridge.onHelper?.(({ role, run, msg }) => (role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
   }
 
   // A connection's signals and invitations come here.
@@ -148,7 +148,7 @@ class Stream {
     const seen = (conn.seenIp || '').replace(/^::ffff:/, '')
     const publicAddr = seen && !priv(seen) ? seen : priv(host) ? '' : host
     this.hostRun = ++runs
-    await platform.startHelper('host', { publicAddr, ...opts, run: this.hostRun })
+    await bridge.startHelper('host', { publicAddr, ...opts, run: this.hostRun })
   }
 
   stopLive() {
@@ -156,7 +156,7 @@ class Stream {
     this.encoder = null
     this.settled = null
     this.#dropPlayers('stopped streaming')
-    platform.stopHelper('host')
+    bridge.stopHelper('host')
     this.hosting = false
     this.live = false
     this.notice = 'Stream stopped.'
@@ -173,7 +173,7 @@ class Stream {
   controllersOn(quiet = false) {
     const conn = this.hostConn
     if (!conn || this.controllers || !(this.hosting || this.sharingScreen)) return
-    platform.sendHelper('host', { type: 'players', on: true })
+    bridge.sendHelper('host', { type: 'players', on: true })
     this.controllers = true
     conn.setLive(true, this.#title || '')
     if (!quiet) this.notice = 'Controllers are on: people in the call can ask to play.'
@@ -182,7 +182,7 @@ class Stream {
   // controllersOff: players' controllers unplug; the stream goes on.
   controllersOff() {
     if (!this.controllers) return
-    platform.sendHelper('host', { type: 'players', on: false })
+    bridge.sendHelper('host', { type: 'players', on: false })
     this.#dropPlayers('turned controllers off')
     this.notice = 'Your controller is taken back; your share goes on.'
   }
@@ -205,10 +205,10 @@ class Stream {
   // ensurePadDriver: Windows needs the controller driver Eris ships (Dev
   // Notes #190), installed once; Windows asks for permission.
   async ensurePadDriver() {
-    const d = await platform.padDriver?.().catch(() => null)
+    const d = await bridge.padDriver?.().catch(() => null)
     if (!d?.needed || d.installed) return true
     notes.say("Installing Eris's controller driver: Windows asks for your permission once.")
-    const r = await platform.installPadDriver().catch((e) => ({ ok: false, error: e?.message || String(e) }))
+    const r = await bridge.installPadDriver().catch((e) => ({ ok: false, error: e?.message || String(e) }))
     if (r.ok) {
       notes.say('The controller driver is installed.')
       return true
@@ -241,7 +241,7 @@ class Stream {
     const run = this.hostRun
     return new Promise((resolve, reject) => {
       this.#shareWait = { resolve, reject }
-      platform.startHelper('host', { displayId, windowId, noSound, shareOnly: true, run })
+      bridge.startHelper('host', { displayId, windowId, noSound, shareOnly: true, run })
     })
   }
 
@@ -253,7 +253,7 @@ class Stream {
     this.sharingScreen = false
     this.#shareWait?.reject(new Error('stopped'))
     this.#shareWait = null
-    platform.stopHelper('host')
+    bridge.stopHelper('host')
   }
 
   // Join hostId's stream; with testId and seconds it's a stream test.
@@ -267,12 +267,12 @@ class Stream {
       return
     }
     if (this.playing?.lk) this.leave() // from playing through the call to the direct lane (a stream test)
-    if (this.playing) platform.stopHelper('player') // it still reports to its own test
+    if (this.playing) bridge.stopHelper('player') // it still reports to its own test
     const run = ++runs
     this.#playerRuns.set(run, { conn, hostId, testId })
     this.playing = { conn, hostId, testId, seconds, state: 'starting', run }
     this.notice = testId ? `Stream test ${testId} starting...` : 'Joining the stream...'
-    await platform.startHelper('player', { seconds, width: 1280, height: 720, extraArgs, run })
+    await bridge.startHelper('player', { seconds, width: 1280, height: 720, extraArgs, run })
   }
 
   // Start a stream test with a player: they join with a time limit.
@@ -351,7 +351,7 @@ class Stream {
       return
     }
     if (p && p.state === 'asking') p.conn.signal(p.hostId, { kind: 'cancel' })
-    platform.stopHelper('player')
+    bridge.stopHelper('player')
     this.playing = null
   }
 
@@ -361,13 +361,13 @@ class Stream {
     if (!r) return
     this.requests = this.requests.filter((x) => x !== r)
     if (r.lk) return this.#allowCall(r.conn, r.id)
-    platform.sendHelper('host', { type: 'offer', peer: r.id, sdp: r.sdp, test_id: '' })
+    bridge.sendHelper('host', { type: 'offer', peer: r.id, sdp: r.sdp, test_id: '' })
   }
 
   // #allowCall lets a member in the call play: their controller goes to our
   // helper over the call.
   #allowCall(conn, id) {
-    platform.sendHelper('host', { type: 'allow', peer: id })
+    bridge.sendHelper('host', { type: 'allow', peer: id })
     conn.signal(id, { kind: 'answer', lk: true })
     if (!this.players.some((p) => p.id === id)) this.players = [...this.players, { conn, id, name: conn.member(id)?.name || '?', lk: true }]
   }
@@ -385,7 +385,7 @@ class Stream {
     const p = this.players.find((p) => p.id === id)
     if (!p) return
     p.conn.signal(id, { kind: 'ended' })
-    platform.sendHelper('host', { type: 'end', peer: id })
+    bridge.sendHelper('host', { type: 'end', peer: id })
     this.players = this.players.filter((x) => x !== p)
   }
 
@@ -411,7 +411,7 @@ class Stream {
           if (testId || this.autoAllow || wasOffered || this.players.some((p) => p.id === from)) {
             if (this.autoAllow && !testId) console.info(`auto test: let ${conn.member(from)?.name} play`)
             if (data.lk) this.#allowCall(conn, from)
-            else platform.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
+            else bridge.sendHelper('host', { type: 'offer', peer: from, sdp: data.sdp, test_id: testId })
             break
           }
           const name = conn.member(from)?.name || 'Someone'
@@ -485,7 +485,7 @@ class Stream {
         break
       case 'left': // a player through the call stopped playing
         if (this.players.some((p) => p.id === from && p.lk)) {
-          platform.sendHelper('host', { type: 'end', peer: from })
+          bridge.sendHelper('host', { type: 'end', peer: from })
           this.players = this.players.filter((p) => p.id !== from)
         }
         break
@@ -504,7 +504,7 @@ class Stream {
           break
         }
         if (this.playing && this.playing.hostId === from) {
-          platform.sendHelper('player', { type: 'answer', sdp: data.sdp, width: data.width, height: data.height, fps: data.fps })
+          bridge.sendHelper('player', { type: 'answer', sdp: data.sdp, width: data.width, height: data.height, fps: data.fps })
           if (this.playing.state === 'asking') {
             this.notice = "You're in: your controller plays."
             play('play', true)

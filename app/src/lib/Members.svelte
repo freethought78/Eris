@@ -4,7 +4,6 @@
   // mention, and for the owner and admins: roles, remove, ban); right-click
   // for the same as a menu. The owner and admins also see who's banned.
   import { stream } from './stream.svelte.js'
-  import { isBrowser } from './platform.js'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
   import { memberActions } from './memberMenu.js'
@@ -61,7 +60,7 @@
         </div>
         <!-- Controllers are offered by the host (Dev Notes #188): no asking here,
              only a way out while you play their game. -->
-        {#if !isBrowser && stream.playing?.lk && stream.playing.hostId === m.id && stream.playing.conn === conn}
+        {#if stream.playing?.lk && stream.playing.hostId === m.id && stream.playing.conn === conn}
           <div class="live">
             <span class="badge">PLAYING</span>
             <span class="muted small">with their controller</span>

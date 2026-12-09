@@ -22,18 +22,11 @@ function base64() {
 }
 
 // The window's code: src/ built into dist/ (loaded from disk by main/main.js).
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   root: 'src',
   base: './',
   plugins: [base64(), svelte()],
-  build: {
-    outDir: mode === 'browser' ? '/web-dist' : '../dist',
-    emptyOutDir: true,
-    // Audio worklets are always files of their own: the window refuses a
-    // worklet module from a data: or blob: URL (src/lib/pcsound.js).
-    assetsInlineLimit: (file) => (/worklet/i.test(file) ? false : undefined),
-    ...(mode === 'browser' && process.env.ERIS_BROWSER_WATCH === '1' ? {
-      watch: { chokidar: { usePolling: true, interval: 500 } },
-    } : {}),
-  },
-}))
+  // Audio worklets are always files of their own: the window refuses a
+  // worklet module from a data: or blob: URL (src/lib/pcsound.js).
+  build: { outDir: '../dist', emptyOutDir: true, assetsInlineLimit: (file) => (/worklet/i.test(file) ? false : undefined) },
+})

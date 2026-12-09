@@ -10,7 +10,7 @@
 {#snippet seg(t)}{#each parts(t) as p}{#if p.link && ytTitle(ytId(p.link))}{@const yi = ytInfo[ytId(p.link)]}<a class="ytlink" href={p.link} target="_blank" rel="noreferrer" title={p.link}><b>{yi.title}</b>{#if yi.description}<span class="ytch">{yi.description}</span>{/if}</a>{:else if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{/snippet}
 
 <script>
-  import { isBrowser, platform } from './platform.js'
+  import { bridge } from './bridge.js'
   // A room's text chat (DESIGN.md 4.3): history that loads as you scroll up,
   // sending with Enter (Shift+Enter for a new line), files by button, drag
   // and drop or paste (pictures show in place, others as a download card),
@@ -569,16 +569,16 @@
     }
     const types = [...(e.clipboardData?.types || [])]
     const plain = e.clipboardData?.getData('text/plain') || ''
-    if (!isBrowser && (types.includes('text/uri-list') || /^file:\/\//m.test(plain))) {
+    if ((types.includes('text/uri-list') || /^file:\/\//m.test(plain))) {
       e.preventDefault()
-      platform.clipboardFiles().then((list) => {
+      bridge.clipboardFiles().then((list) => {
         if (list.length) addFiles(asFiles(list))
         else if (plain) document.execCommand('insertText', false, plain)
       })
     }
   }
   $effect(() =>
-    platform.onPasteFiles?.((list) => {
+    bridge.onPasteFiles?.((list) => {
       if (document.activeElement === input) addFiles(asFiles(list))
     }),
   )

@@ -1,4 +1,4 @@
-import { platform, isBrowser } from './platform.js'
+import { bridge } from './bridge.js'
 // Voice and cameras in a room (DESIGN.md 4.4). Voices go through LiveKit:
 // the server gives
 // a token for the room's voice (server/voice.go), and LiveKit's signalling
@@ -217,12 +217,12 @@ class Voice {
       })
     })
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
-    platform.onPtt?.((down) => this.setPtt(down))
-    platform.onNetChange?.(() => this.netChanged())
+    bridge.onPtt?.((down) => this.setPtt(down))
+    bridge.onNetChange?.(() => this.netChanged())
     // The key reader's own words (which key codes it watches, or why it
     // can't), for the diagnostics, and for Settings: a key it can't watch
     // works only while Eris has focus, and Settings says so.
-    platform.onPttNote?.((t) => {
+    bridge.onPttNote?.((t) => {
       console.info(`push-to-talk: ${t}`)
       if (/^watching /.test(t)) {
         this.keyWatched = true
@@ -245,7 +245,7 @@ class Voice {
     window.addEventListener('keydown', key(true))
     window.addEventListener('keyup', key(false))
     window.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && !this.keyWatched && this.setPtt(false))
-    if (this.#keyed()) platform.pushToTalk?.(this.pttKey)
+    if (this.#keyed()) bridge.pushToTalk?.(this.pttKey)
   }
 
   // micOpen: whether our microphone goes into the call now (tests).
@@ -282,7 +282,7 @@ class Voice {
       this.#ctx = new AudioContext()
       return this.#joinDirect(conn, roomId)
     }
-    const r = await platform.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
+    const r = await bridge.api({ method: 'POST', url: `${httpBase(conn.entry)}/api/rooms/${roomId}/voice`, token: conn.entry.token })
     if (r.status !== 200) {
       this.error = r.json?.error || `Couldn't join the voice (${r.status}).`
       this.#reset()
@@ -696,7 +696,7 @@ class Voice {
   async #p2pStart(kind) {
     this.#kind = kind
     sendQuality() // the picture you've set (Dev Notes #175), before it starts
-    await platform.sendHelper('host', { type: 'p2p-start', name: kind })
+    await bridge.sendHelper('host', { type: 'p2p-start', name: kind })
     this.conn?.send({ type: 'share', on: true, kind, room_id: this.roomId })
     console.info(`share (${kind}): peer to peer`)
   }
@@ -718,7 +718,7 @@ class Voice {
     if (this.#appShare) {
       this.#appShare.stop()
       this.#appShare = null
-    } else platform.sendHelper('host', { type: 'p2p-stop' })
+    } else bridge.sendHelper('host', { type: 'p2p-stop' })
     if (kind === 'screen' || kind === 'window') stream.stopShare()
     console.info(`share (${kind}): off`)
   }
@@ -738,13 +738,13 @@ class Voice {
       }
       return
     }
-    platform.sendHelper('host', { type: 'direct-offer', peer: from, sdp, url: stunFor(conn), specs: specs || null })
+    bridge.sendHelper('host', { type: 'direct-offer', peer: from, sdp, url: stunFor(conn), specs: specs || null })
   }
 
   shareEnded(from) {
     this.#shareWatchers.delete(String(from))
     if (this.#appShare) this.#appShare.end(from)
-    else if (this.#kind) platform.sendHelper('host', { type: 'direct-end', peer: from })
+    else if (this.#kind) bridge.sendHelper('host', { type: 'direct-end', peer: from })
   }
 
   // watch receives a share, straight from the sharer's PC, beside any
@@ -876,7 +876,7 @@ class Voice {
     this.ownPreview = on
     if (!on || this.#appShare || !this.#kind) return preview.stop()
     const me = this.conn?.you?.id
-    preview.start((sdp) => platform.sendHelper('host', { type: 'direct-offer', peer: me, sdp, url: '' }), { reports: false, sound: false })
+    preview.start((sdp) => bridge.sendHelper('host', { type: 'direct-offer', peer: me, sdp, url: '' }), { reports: false, sound: false })
   }
 
   // sendData sends bytes to one participant over the call (a controller, to
@@ -1325,7 +1325,7 @@ class Voice {
     this.keyProblem = ''
     this.#applyNoise()
     this.#keyMute()
-    platform.pushToTalk?.(this.#keyed() ? this.pttKey : '')
+    bridge.pushToTalk?.(this.#keyed() ? this.pttKey : '')
   }
 
   setKeyStyle(style) {
@@ -1347,7 +1347,7 @@ class Voice {
     store.set('pttKey', code)
     this.keyWatched = false
     this.keyProblem = ''
-    if (this.#keyed()) platform.pushToTalk?.(code)
+    if (this.#keyed()) bridge.pushToTalk?.(code)
   }
 
   // setPtt: the push-to-talk key went down or up (the key reader, or this

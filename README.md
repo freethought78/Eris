@@ -31,43 +31,6 @@
 
 ## Installing
 
-### Run the local browser client from source
-
-With Docker running, open this repository in Zed and run **Eris: Start browser
-server** from the task picker. From a terminal at the repo root, the equivalent
-command is `docker compose up --build --wait`. The server image includes the
-compiled browser assets, so ordinary use runs only the Go server and LiveKit.
-
-Open **[http://127.0.0.1:17300](http://127.0.0.1:17300)** and choose **Add a
-server**. To join a friend's server over the internet, paste the full
-`eris://` join link, including the fingerprint after `#`, and enter your
-name. The local client verifies that exact TLS certificate before sending
-join credentials or member tokens. If the certificate changes, ask the
-server owner for a fresh link.
-
-To join the Eris server started by Compose, leave **Join link** blank. To
-claim ownership on your first local join, use the owner code printed in
-`docker compose logs server`. Your browser profile stores your memberships.
-The browser shares the Electron interface for rooms, chat, files, tables,
-voice, cameras, and screen sharing. Play Together requires the native helper
-in Electron.
-
-This setup publishes web traffic and voice UDP on your computer's loopback
-interface only. Keep these port bindings local.
-
-For development with automatic rebuilds, run
-`docker compose -f compose.yaml -f compose.dev.yaml up --build --watch`.
-The renderer rebuilds when its bind-mounted source changes. Refresh the page to
-load the new build. Compose Watch rebuilds the server when Go source changes.
-Stop the current mode before switching.
-
-Run **Eris: Stop browser server** in Zed to stop either mode from the task
-picker. The terminal equivalent is
-`docker compose -f compose.yaml -f compose.dev.yaml down`.
-Both modes use the same `browser-data` Docker volume.
-
-### Install the desktop app
-
 Download the latest version from the
 [releases page](https://github.com/freethought78/Eris/releases/latest).
 
@@ -280,8 +243,7 @@ link, and you join as a new member.
   unmutes what the button muted and the other way round. The key works
   even in a game (Linux needs an X11 desktop for that; Windows works anywhere), Num Lock
   and the number pad's keys included. If Eris can't watch your key outside its window,
-  Settings says so under it: pick another key. In the browser client the key works only
-  while its tab has focus.
+  Settings says so under it: pick another key.
 - **Your voice goes out as one channel**, so everyone hears you in both ears, even with a
   microphone or sound card that opens as two (earlier versions could send such a
   microphone to the left ear only).
@@ -379,7 +341,7 @@ link, and you join as a new member.
   server you're on what helps them fix problems (this app's log, connection stats while in
   voice and, when a call won't connect, the routes it tried and the public addresses
   involved, never home-network ones; Play Together sessions' logs; never your messages),
-  kept for 3 days. The browser client sends them too. You can turn
+  kept for 3 days. You can turn
   it off there.
 
 ## Hosting your own server
@@ -676,3 +638,13 @@ can't take controllers: share the whole screen.)
   tests calling, ringing and the call's room vanishing; `app/test-voice-outside.sh` has the
   app join a voice room as a member outside the server's home would (the server in a
   Docker container behind port forwarding and a router-like firewall, with a real delay).
+
+## License, privacy and code signing
+
+Eris is free software: you can redistribute it and/or change it under the terms of the
+[GNU Affero General Public License](LICENSE), version 3 or (at your option) any later
+version. Anyone who runs a changed Eris as a service for others must offer them its source
+code.
+
+- [Privacy](PRIVACY.md): what the app sends, and where.
+- [Code signing policy](CODE_SIGNING_POLICY.md): how Windows releases are built and signed.

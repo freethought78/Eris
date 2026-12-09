@@ -1,0 +1,57 @@
+# Privacy: what the Eris app sends, and where
+
+The Eris app sends what you do only to the servers you choose to join and to the people you
+talk with on them. It has no accounts with Eris itself, no advertising and no analytics. This
+page lists every place the app connects to, what goes there and how to turn it off.
+
+## The servers you join
+
+Everything you do on a server goes to that server, run by its owner: your name, picture and
+profile, your messages, reactions and files, which rooms and calls you're in, and your
+internet address (every server you connect to sees it).
+
+- **Files** may be kept in outside storage chosen by the server's owner (for example
+  Cloudflare R2). Your app encrypts each file before it leaves your PC, so the storage
+  holds only encrypted copies.
+- **Diagnostics** (Settings, About Eris): to help the server's owner fix problems, the app
+  sends them its own log, connection statistics while you're in voice, and, when a call
+  won't connect, the routes it tried and the public addresses involved (never addresses on
+  your home network). Never your messages. They're kept for 3 days. You can turn this off
+  there.
+- How long a server keeps messages and files is set by its owner and shown in its
+  settings.
+
+## The people you talk with
+
+Voice, cameras, screen shares and Play Together go straight between your PC and theirs, so
+each can learn the other's internet address (a rough location; it doesn't open your PC).
+**Private mode** (Settings, Voice & video) stops your PC from making direct connections.
+
+## Eris's introducer
+
+When a server can't be reached directly (it's behind a home router), the app asks Eris's
+introducer (`ft.erischat.net`, run by the Eris project) to introduce the two. The
+introducer learns which server address you're trying to reach and your internet address.
+It never carries your chat, voice or files, and the server's certificate is checked end to
+end. A server that's reachable directly never needs it.
+
+## Updates
+
+The app checks GitHub (`github.com`, where Eris is published) for new versions and downloads
+them from there. GitHub sees your internet address and which version you have. Updates
+are required to keep using servers, so this can't be turned off.
+
+## Links in chat
+
+To show a link's preview (its title, a few words and its picture), your own app reads that
+page, as when you open it: the site sees your address. YouTube links are shown with
+YouTube's own title and picture, and play from YouTube. Put a link in `<angle brackets>` for
+no preview, or switch previews off in Settings, Appearance.
+
+## Hosting a server
+
+If you run a server, it keeps what its members send it (as above) on your PC or in the
+outside storage you pick, and it keeps in touch with the introducer if you turn that on.
+You are the one responsible for that data.
+
+Questions: [open an issue on GitHub](https://github.com/freethought78/Eris/issues).

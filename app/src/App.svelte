@@ -1,5 +1,5 @@
 <script>
-  import { isBrowser, platform } from './lib/platform.js'
+  import { bridge } from './lib/bridge.js'
   import { onMount, tick, untrack } from 'svelte'
   import { Conn, join, parseLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
@@ -173,7 +173,7 @@
     c.pin(pm.id, true)
     await until(() => c.chat[r0.id].messages.find((m) => m.id === pm.id)?.pinned)
     await settled()
-    await platform.testShot('chat2')
+    await bridge.testShot('chat2')
     document.querySelector('.hbtn[title="Search messages"]')?.click()
     await settled()
     const inp = document.querySelector('.finder input')
@@ -181,41 +181,39 @@
     inp.dispatchEvent(new Event('input', { bubbles: true }))
     document.querySelector('.finder .fhead button')?.click()
     await settled()
-    await platform.testShot('search')
+    await bridge.testShot('search')
     document.querySelector('.finder .x')?.click()
     document.querySelector('.members .m')?.click()
     await settled()
-    await platform.testShot('card')
+    await bridge.testShot('card')
     document.querySelector('.shade')?.click()
     savePalette({ preset: 'light' })
     await settled()
-    await platform.testShot('light')
+    await bridge.testShot('light')
     savePalette({ preset: 'nord' })
     await settled()
-    await platform.testShot('nord')
+    await bridge.testShot('nord')
     savePalette({ preset: 'classic' })
     await settled()
     document.querySelector('.mebtn')?.click()
     await settled()
     ;[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Edit profile'))?.click()
     await settled()
-    await platform.testShot('profile')
+    await bridge.testShot('profile')
     document.querySelector('.dialog .acts button')?.click()
     settings = 'look'
     await settled()
-    await platform.testShot('appearance')
+    await bridge.testShot('appearance')
     settings = null
   }
 
   async function checkHost() {
     try {
-      hostInfo = await platform.hostStatus()
+      hostInfo = await bridge.hostStatus()
     } catch {}
   }
-  if (!isBrowser) {
-    checkHost()
-    setInterval(checkHost, 15000)
-  }
+  checkHost()
+  setInterval(checkHost, 15000)
 
   function isLocalServer(c) {
     if (!hostInfo?.settings || !c) return false
@@ -227,7 +225,7 @@
   let startingLocal = $state(false)
   async function startLocal() {
     startingLocal = true
-    const r = await platform.hostStart()
+    const r = await bridge.hostStart()
     startingLocal = false
     await checkHost()
     if (!r.ok) conn.error = r.error
@@ -265,9 +263,9 @@
   async function followMove(c) {
     const to = c.homeAddress
     const from = c.entry.address
-    if (isBrowser || !to || to === from || movedTo.get(from) === to) return
-    if (!(await platform.pinMove?.({ from, to }))) return
-    const r = await platform.api({ method: 'GET', url: 'https://' + to + '/api/info' })
+    if (!to || to === from || movedTo.get(from) === to) return
+    if (!(await bridge.pinMove?.({ from, to }))) return
+    const r = await bridge.api({ method: 'GET', url: 'https://' + to + '/api/info' })
     if (r.status !== 200) return console.info(`server ${from} gives ${to} as its address, but it doesn't answer there yet (${r.json?.error || r.status}): staying on ${from}`)
     movedTo.set(from, to)
     try {
@@ -277,13 +275,13 @@
     console.info(`server ${from} lives at ${to} now: saved, used from the next start`)
   }
   async function saveList() {
-    await platform.saveServers($state.snapshot(servers).map((s) => (movedTo.has(s.address) ? { ...s, address: movedTo.get(s.address) } : s)))
+    await bridge.saveServers($state.snapshot(servers).map((s) => (movedTo.has(s.address) ? { ...s, address: movedTo.get(s.address) } : s)))
   }
 
   // A server whose certificate no longer matches its join link (it was set
   // up again, or the address now leads to another server): the app refuses
   // it (main.js) and says so, instead of trying in silence.
-  platform.onCertRefused?.((host) => {
+  bridge.onCertRefused?.((host) => {
     for (const [address, c] of Object.entries(conns)) {
       if (address.replace(/^\w+:\/\//, '').replace(/[/#].*$/, '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '') !== host) continue
       c.identityNote = c.error = `This server's identity has changed: it isn't the server your join link was made for (it was set up again, or ${host} now leads to another one). Ask its owner for a new join link, or remove it from your list (right-click its icon).`
@@ -292,7 +290,7 @@
 
   function connect(entry) {
     const c = new Conn(entry)
-    if (!isBrowser) stream.attach(c)
+    stream.attach(c)
     c.on('hello', () => (voice.rejoined(c), followMove(c), netState.watch(c)))
     // Calls: ours starts (we join its voice), someone's rings, a decline.
     c.on('call', (m) => {
@@ -336,7 +334,7 @@
       try {
         const n = new Notification(`${m.member}${where}`, { body: body.slice(0, 200), silent: false })
         n.onclick = () => {
-          platform.focusWindow()
+          bridge.focusWindow()
           selected = entry.address
           roomSel[entry.address] = m.room_id
         }
@@ -351,16 +349,15 @@
   // smaller; kept on this PC. Over the members list, Shift+wheel sizes just
   // that list (Members.svelte), and the table has its own zoom.
   let zoom = Number(localStorage.getItem('eris-zoom')) || 1
-  platform.zoom?.(zoom)
+  bridge.zoom?.(zoom)
   function setZoom(z) {
     zoom = Math.round(Math.min(2, Math.max(0.6, z)) * 100) / 100
-    platform.zoom?.(zoom)
+    bridge.zoom?.(zoom)
     try {
       localStorage.setItem('eris-zoom', String(zoom))
     } catch {}
   }
   $effect(() => {
-    if (isBrowser) return
     const wheel = (e) => {
       if (!e.shiftKey || e.ctrlKey || e.defaultPrevented) return
       e.preventDefault()
@@ -381,7 +378,7 @@
 
   // The tray icon (and Windows' taskbar button) shows your voice.
   $effect(() => {
-    platform.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
+    bridge.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
   })
 
   // Away by itself after 10 minutes without keyboard, mouse, controller or
@@ -396,7 +393,7 @@
   })
   $effect(() => {
     const t = setInterval(async () => {
-      let idle = await platform.idleSeconds?.()
+      let idle = await bridge.idleSeconds?.()
       if (idle == null) return
       if (voice.sending) lastSpoke = Date.now()
       if (lastSpoke) idle = Math.min(idle, Math.floor((Date.now() - lastSpoke) / 1000))
@@ -441,12 +438,12 @@
   })
 
   onMount(async () => {
-    info = await platform.info()
+    info = await bridge.info()
     setQuiet(!!info.test) // tests never make a sound
     watchCallSounds()
     diag.setInfo(info)
     Conn.appVersion = info.version
-    servers = dedupe(await platform.loadServers())
+    servers = dedupe(await bridge.loadServers())
     for (const s of servers) connect(s)
     selected = servers[0]?.address || null
     // A fresh install: the development server, ready to join with a name.
@@ -472,7 +469,7 @@
     const out = list.filter((s) => keep.get(s.pin || s.address) === s)
     if (out.length < list.length) {
       console.info(`servers: ${list.length - out.length} listed twice, kept once`)
-      platform.saveServers?.($state.snapshot(out))
+      bridge.saveServers?.($state.snapshot(out))
     }
     return out
   }
@@ -526,7 +523,7 @@
     if (a.stageSide) localStorage.setItem('eris-stage-side', '1') // videos beside the chat
     if (a.update) {
       // Accept an update as soon as one is offered (testing updates).
-      platform.checkUpdate()
+      bridge.checkUpdate()
       const t = setInterval(() => {
         if (update.state === 'available') update.download()
         if (update.state === 'ready') {
@@ -539,8 +536,9 @@
     if (!a.join) return
     const { address, pin } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
-      await platform.pin(address, pin)
-      const r = await join({ address, pin }, a.join.name, a.join.password || '', a.join.ownerCode || '')
+      await bridge.pin(address, pin)
+      const link = { address, pin }
+      const r = await join(link, a.join.name, a.join.password || '', a.join.ownerCode || '')
       await added({ address, pin, token: r.token, name: r.member.name, role: r.member.role })
     }
     const c = conns[address]
@@ -735,10 +733,10 @@
     if (a.post) {
       await until(() => c.roomList.length > 0)
       c.sendMessage(c.roomList[0].id, a.post)
-      if (a.shotChat && platform.testShot) {
+      if (a.shotChat && bridge.testShot) {
         await until(() => c.chat[c.roomList[0].id]?.messages.some((m) => m.text === a.post))
         await settled()
-        await platform.testShot('chat')
+        await bridge.testShot('chat')
         if (a.shotMore) await moreShots(c)
         console.info('auto test: shots taken')
       }
@@ -811,7 +809,7 @@
         console.info(`auto test: pc sound: mixed ${voice.pcSound}${voice.error ? ' (' + voice.error + ')' : ''}`)
       }
     }
-    if (a.shots && platform.testShot) {
+    if (a.shots && bridge.testShot) {
       // Screenshots of the table's games and panels (for checking by eye).
       const r = c.roomList[0]
       roomSel[c.entry.address] = r.id
@@ -839,17 +837,17 @@
         centre()
         await settled()
         await frames()
-        await platform.testShot('table-' + g)
+        await bridge.testShot('table-' + g)
       }
       document.querySelector('button[title^="The rules"]')?.click()
       await settled()
-      await platform.testShot('rules')
+      await bridge.testShot('rules')
       document.querySelector('.rules .x')?.click()
       document.querySelector('button[title^="Set out cards or dice"]')?.click()
       await settled()
       ;[...document.querySelectorAll('.menu button, [role=menuitem]')].find((b) => b.textContent.includes('Set out a game'))?.click()
       await settled()
-      await platform.testShot('picker')
+      await bridge.testShot('picker')
       console.info('auto test: shots taken')
     }
     if (a.table) {
@@ -1022,17 +1020,17 @@
         console.info(`auto test: cameras peer to peer: ${direct} received directly, sending to ${st?.cameras?.sending_to || 0}; video in the call: ${callVideo}`)
       }
       // The media area (Dev Notes #189): a tile for each person, for checking by eye.
-      if (a.shotMedia && platform.testShot) {
+      if (a.shotMedia && bridge.testShot) {
         await until(() => document.querySelectorAll('.mtile').length >= 2)
         await new Promise((r) => setTimeout(r, 3000))
-        await platform.testShot('media')
+        await bridge.testShot('media')
         notes.say('A passing note, as the corner shows it.')
         notes.post('🎮 Host offers you their controller: you play what they share, from your own controller.', { actions: [{ label: 'Accept', primary: true, run: () => 'Accepted' }, { label: 'Decline', run: () => 'Declined' }] })
         await new Promise((r) => setTimeout(r, 600))
-        await platform.testShot('media-notes')
+        await bridge.testShot('media-notes')
         notes.show(true, c.entry.address)
         await new Promise((r) => setTimeout(r, 600))
-        await platform.testShot('eris-inbox')
+        await bridge.testShot('eris-inbox')
         notes.show(false)
         console.info('auto test: media shots taken')
       }
@@ -1173,16 +1171,16 @@
 
   // This PC's server, through the main process (main/host.js).
   const localApi = {
-    status: () => platform.hostStatus(),
-    log: () => platform.hostLog(),
-    action: (what) => platform.hostAction(what),
-    start: () => platform.hostStart(),
-    setPublic: (name) => platform.hostPublic(name),
+    status: () => bridge.hostStatus(),
+    log: () => bridge.hostLog(),
+    action: (what) => bridge.hostAction(what),
+    start: () => bridge.hostStart(),
+    setPublic: (name) => bridge.hostPublic(name),
   }
 
   // A server the member owns, wherever it runs (with their member token).
   function remoteApi(c) {
-    const call = (method, path) => platform.api({ method, url: httpBase(c.entry) + path, token: c.entry.token })
+    const call = (method, path) => bridge.api({ method, url: httpBase(c.entry) + path, token: c.entry.token })
     return {
       status: async () => {
         const r = await call('GET', '/api/admin/status')
@@ -1201,38 +1199,38 @@
       icon: () => c.iconUrl(),
       setIcon: async (file) => {
         const r = file
-          ? await platform.upload({ url: httpBase(c.entry) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
+          ? await bridge.upload({ url: httpBase(c.entry) + '/api/admin/icon', token: c.entry.token, type: file.type, data: await file.arrayBuffer() })
           : await call('DELETE', '/api/admin/icon')
         return r.status === 200 ? { ok: true } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
       // Storage limits and the daily check (server/control.go, health.go).
       rooms: () => c.roomList,
       saveSettings: async (body) => {
-        const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/settings', token: c.entry.token, body })
+        const r = await bridge.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/settings', token: c.entry.token, body })
         return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
       usage: async () => {
-        const r = await platform.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/usage', token: c.entry.token })
+        const r = await bridge.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/usage', token: c.entry.token })
         return r.status === 200 ? r.json : null
       },
       // Invites (server invites.go): the owner's.
       invites: async () => {
-        const r = await platform.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token })
+        const r = await bridge.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token })
         return r.status === 200 && Array.isArray(r.json) ? r.json : []
       },
       makeInvite: async (hours, uses) => {
-        const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token, body: { hours, uses } })
+        const r = await bridge.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token, body: { hours, uses } })
         return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
       revokeInvite: async (code) => {
-        await platform.api({ method: 'DELETE', url: httpBase(c.entry) + '/api/admin/invites/' + encodeURIComponent(code), token: c.entry.token })
+        await bridge.api({ method: 'DELETE', url: httpBase(c.entry) + '/api/admin/invites/' + encodeURIComponent(code), token: c.entry.token })
       },
       check: async () => {
         const r = await call('POST', '/api/admin/check')
         return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
       setName: async (name) => {
-        const r = await platform.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/name', token: c.entry.token, body: { name } })
+        const r = await bridge.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/name', token: c.entry.token, body: { name } })
         return r.status === 200 ? { ok: true, name: r.json.name } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
       },
     }
@@ -1309,7 +1307,7 @@
         <span class="dot {conns[s.address]?.status}"></span>
       </button>
     {/each}
-    <button class="icon add" title="Add a server" onclick={() => ((addInitial = {}), (adding = true))}>+</button>
+    <button class="icon add" title="Add a server" onclick={() => { addInitial = {}; adding = true }}>+</button>
   </nav>
   {/if}
 
@@ -1317,7 +1315,7 @@
     <main class="empty">
       <img src={logo} alt="" width="96" height="96" />
       <h1>Eris</h1>
-      <p class="muted">Add a server to start: paste the join link its owner gave you, and your name.</p>
+      <p class="muted">To start, add a server: paste the join link its owner gave you, and your name.</p>
       <button class="primary" onclick={() => ((addInitial = { address: DEV_SERVER }), (adding = true))}>Join the Eris development server</button>
       <button onclick={() => ((addInitial = {}), (adding = true))}>Add another server</button>
       {#if hostInfo?.canHost}
@@ -1361,8 +1359,6 @@
                 <span class="error">Couldn't update ({update.error}): trying again every minute...</span>
               {:else if update.state === 'latest'}
                 <span class="muted">The update isn't out yet: looking again every minute...</span>
-              {:else if isBrowser}
-                <span class="muted">This browser client can't update itself: update the Eris it comes from.</span>
               {:else}
                 <span class="muted">Checking for the update...</span>
               {/if}
@@ -1421,7 +1417,7 @@
   {/if}
 </div>
 
-{#if !isBrowser}<SharePicker />{/if}
+<SharePicker />
 <MemberRoles />
 {#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 

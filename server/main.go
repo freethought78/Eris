@@ -48,7 +48,6 @@ var (
 	media       = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
 	routerF     = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
 	owned       = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
-	webDir      = flag.String("browser-dir", "", "serve a browser build and API over local HTTP (publish this port on 127.0.0.1 only)")
 	introF      = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
 	viaF        = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.erischat.net:7300, except for development builds)")
 	linkF       = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
@@ -64,10 +63,6 @@ var (
 
 func main() {
 	flag.Parse()
-	browserMode := *webDir != ""
-	if browserMode {
-		*noCheck = true
-	}
 	if *showVer {
 		fmt.Println(version)
 		return
@@ -92,7 +87,7 @@ func main() {
 		runLink(*linkF, via, *linkLn)
 		return
 	}
-	if !browserMode && os.Getenv(childEnv) == "" {
+	if os.Getenv(childEnv) == "" {
 		runKeeper() // starts the server as its own process, again on each restart
 	}
 	log.SetOutput(io.MultiWriter(os.Stderr, recent))
@@ -129,29 +124,15 @@ func main() {
 	ctl := &control{started: time.Now(), dataDir: dir, stop: make(chan string, 1), restart: make(chan string, 1),
 		ask: make(chan struct{}, 1), checking: !*noCheck}
 	mux := routes(store, hub)
-	if !browserMode {
-		adminRoutes(mux, store, hub, ctl)
-	} else {
-		// Link previews come from each member's own app, never the host
-		// (preview.go): here, the browser client's own server on its PC.
-		previewRoutes(mux, newPreviews())
-	}
+	adminRoutes(mux, store, hub, ctl)
 	iconRoutes(mux, store, hub, ctl)
 	diagRoutes(mux, store, ctl)
 
-	listenAddr := *addr
-	if browserMode && strings.HasPrefix(listenAddr, ":") {
-		listenAddr = "127.0.0.1" + listenAddr
+	cert, fingerprint, err := loadCert(dir)
+	if err != nil {
+		fatal("certificate: %v", err)
 	}
-	var cert tls.Certificate
-	var fingerprint string
-	if !browserMode {
-		cert, fingerprint, err = loadCert(dir)
-		if err != nil {
-			fatal("certificate: %v", err)
-		}
-	}
-	if *filesR2F != "" && !browserMode {
+	if *filesR2F != "" {
 		r2, err := loadR2(*filesR2F, fingerprint)
 		if err != nil {
 			fatal("files in outside storage: %v", err)
@@ -162,14 +143,12 @@ func main() {
 			go store.backupNightly(r2)
 		}
 	}
-	ln, err := net.Listen("tcp", listenAddr)
+	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		fatal("%v (is the server already running?)", err)
 	}
-	if !browserMode {
-		if err := ctl.writeControlToken(); err != nil {
-			fatal("control token: %v", err)
-		}
+	if err := ctl.writeControlToken(); err != nil {
+		fatal("control token: %v", err)
 	}
 	if liveKitBinary() == "" && program != "" && !*noCheck && !devBuild() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -177,21 +156,19 @@ func main() {
 		cancel()
 	}
 	// The router forwards the ports, and says the internet address (nat.go).
-	tcpPort := ln.Addr().(*net.TCPAddr).Port
+	tcpPort := ln.Addr().(*net.TCPAddr).Port // (the port asked for, or the one given for :0)
 	var intro *introducer
-	if *introF && !browserMode {
+	if *introF {
 		intro = startIntroducer() // on the STUN port (link.go)
 		log.Printf("introducer: on UDP %d", tcpPort)
 	}
-	if !browserMode {
-		stunServe(tcpPort, intro) // the direct road's hole punching (stun.go)
-		// A second port, only for the apps' network check (app netcheck.js):
-		// a router that gives one PC a different outside port for each place
-		// it talks to shows up as two answers that differ (DESIGN.md 16.3 A).
-		stunServe(tcpPort+2, nil)
-	}
+	stunServe(tcpPort, intro) // the direct road's hole punching (stun.go)
+	// A second port, only for the apps' network check (app netcheck.js):
+	// a router that gives one PC a different outside port for each place
+	// it talks to shows up as two answers that differ (DESIGN.md 16.3 A).
+	stunServe(tcpPort+2, nil)
 	var rt *router
-	if !browserMode && (*routerF == "yes" || (*routerF == "auto" && !devBuild())) {
+	if *routerF == "yes" || (*routerF == "auto" && !devBuild()) {
 		rt = openPorts(findRouter, tcpPort, *media)
 		rt.openIPv6(findPinholer, stableIPv6()) // (ipv6.go)
 	}
@@ -206,7 +183,7 @@ func main() {
 	ctl.router = rt
 	// The introducer a server at home registers with (link.go).
 	var lh *linkHost
-	if via := *viaF; !browserMode && !*introF && via != "off" && !(via == "auto" && devBuild()) { // (an introducer is public itself)
+	if via := *viaF; !*introF && via != "off" && !(via == "auto" && devBuild()) { // (an introducer is public itself)
 		if via == "auto" {
 			via = defaultIntroducer
 		}
@@ -226,10 +203,7 @@ func main() {
 		}
 	}
 	ctl.link = lh
-	stunPort := 0
-	if !browserMode {
-		stunPort = tcpPort // stun.go answers on UDP at the TCP port's number
-	}
+	stunPort := tcpPort // stun.go answers on UDP at the TCP port's number
 	// Voice goes straight between the members' PCs (DESIGN.md 16.25):
 	// LiveKit is started only when the owner switched back to it.
 	if *voiceF == "livekit" || *voiceF == "direct" {
@@ -257,39 +231,29 @@ func main() {
 		defer rt.mu.Unlock()
 		return rt.ip
 	})
-	if !browserMode {
-		go ctl.health.every(24 * time.Hour)
-	}
+	go ctl.health.every(24 * time.Hour)
 	voiceRoutes(mux, store, lk)
 	packRoutes(mux, store, hub)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
 	plain := &http.Server{Handler: plainHandler(infoHandler(store)), ReadHeaderTimeout: 10 * time.Second}
 	st := store.Settings()
-	log.Printf("eris-server %s: %q, data in %s, listening on %s", version, st.Name, dir, listenAddr)
+	log.Printf("eris-server %s: %q, data in %s, listening on %s", version, st.Name, dir, *addr)
 	host := pub
 	if host == "" {
 		host = unknownHost
 	}
-	port := strconv.Itoa(tcpPort)
-	if browserMode {
-		browserHost := net.JoinHostPort("127.0.0.1", port)
-		srv.Handler = browserHandler(*webDir, browserHost, mux)
-		srv.IdleTimeout = time.Minute
-		srv.MaxHeaderBytes = 32 << 10
-		say("\n  Browser: http://%s\n", browserHost)
-	} else {
-		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-		ctl.joinLink = fmt.Sprintf("eris://%s:%s#%s", host, port, fingerprint)
-		if lh != nil { // apps that can't reach it straight ask the introducer
-			ctl.joinLink = fmt.Sprintf("eris://%s:%s?via=%s#%s", host, port, hub.via, fingerprint)
-		}
-		say("\n  Join link: %s\n", ctl.joinLink)
-		// The name set by hand (-public) is the server's home address: apps
-		// that reach it by another (an old name, an IP) move to it (DESIGN.md
-		// 16.13). Not an address only the router gave, which may change.
-		if *public != "" {
-			hub.address = net.JoinHostPort(*public, port)
-		}
+	port := fmt.Sprint(tcpPort)
+	ctl.joinLink = fmt.Sprintf("eris://%s:%s#%s", host, port, fingerprint)
+	if lh != nil { // apps that can't reach it straight ask the introducer
+		ctl.joinLink = fmt.Sprintf("eris://%s:%s?via=%s#%s", host, port, hub.via, fingerprint)
+	}
+	say("\n  Join link: %s\n", ctl.joinLink)
+	// The name set by hand (-public) is the server's home address: apps
+	// that reach it by another (an old name, an IP) move to it (DESIGN.md
+	// 16.13). Not an address only the router gave, which may change.
+	if *public != "" {
+		hub.address = net.JoinHostPort(*public, port)
 	}
 	if first || st.OwnerCode != "" {
 		say("  Owner code (first join only): %s\n", st.OwnerCode)
@@ -364,17 +328,13 @@ func main() {
 		}()
 	}
 	served := make(chan error, 1)
-	if browserMode {
-		go func() { served <- srv.Serve(ln) }()
-	} else {
-		var extra chan net.Conn
-		if lh != nil {
-			extra = lh.conns
-		}
-		tlsLn, plainLn := splitListen(mergeWith(ln, extra))
-		go func() { served <- srv.Serve(tls.NewListener(tlsLn, srv.TLSConfig)) }()
-		go func() { _ = plain.Serve(plainLn) }()
+	var extra chan net.Conn
+	if lh != nil {
+		extra = lh.conns
 	}
+	tlsLn, plainLn := splitListen(mergeWith(ln, extra))
+	go func() { served <- srv.Serve(tls.NewListener(tlsLn, srv.TLSConfig)) }()
+	go func() { _ = plain.Serve(plainLn) }()
 	shutdown := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		hub.closeAll()

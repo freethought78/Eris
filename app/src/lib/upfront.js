@@ -1,4 +1,4 @@
-import { platform } from './platform.js'
+import { bridge } from './bridge.js'
 
 // Settings worked out up front (DESIGN.md 15.7): a watcher's app tells the
 // sharer's helper about this PC with its offer (viewerSpecs), and answers
@@ -12,7 +12,7 @@ export async function viewerSpecs(busy = 0) {
   // The desktop app asks Electron for the screen's real pixels (the
   // window's zoom is in devicePixelRatio: a 2560x1440 screen at 97.5% came
   // out as 2496x1404); the browser client works it out.
-  const real = await platform.screenSpecs?.().catch(() => null)
+  const real = await bridge.screenSpecs?.().catch(() => null)
   const dpr = window.devicePixelRatio || 1
   const w = real?.w || Math.round(screen.width * dpr)
   const h = real?.h || Math.round(screen.height * dpr)

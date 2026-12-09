@@ -15,7 +15,7 @@
   import { onMount } from 'svelte'
   import { cardCanvas, cardImage, setPictureBase, onPictureLoaded, pictureUrl, PP_VALUES, ppSuit } from './cardart.js'
   import { httpBase } from './conn.svelte.js'
-  import { platform } from './platform.js'
+  import { bridge } from './bridge.js'
   import { myPacks, myPack, keepPack, dropPack } from './packstore.js'
   import { menu } from './menu.svelte.js'
   import { ask } from './ask.svelte.js'
@@ -525,7 +525,7 @@
 
   // --- Game packs, version 2: the server's library and your own ---
 
-  const api = (method, path, body) => platform.api({ method, url: httpBase(conn.entry) + path, token: conn.entry.token, body })
+  const api = (method, path, body) => bridge.api({ method, url: httpBase(conn.entry) + path, token: conn.entry.token, body })
   let serverPacks = $state([])
   let mine = $state([])
   async function loadLibraries() {
@@ -958,7 +958,7 @@
       { label: 'Add a chess clock...', onclick: async () => { const n = Number(await ask('Minutes for each player:', '10')); if (n > 0) op({ op: 'add', kind: 'clock', n, x: c.x, y: c.y }) } },
       canReset ? 'sep' : null,
       canReset ? { label: 'Reset the table...', danger: true, onclick: () => confirm('Reset the table for everyone? Everything on it goes, cards in hands too.') && op({ op: 'clear' }) } : null,
-      canReset && conn.permList.length ? { label: 'Remove the table from this room...', danger: true, onclick: () => confirm('Take the table out of this room? Everything on it goes; adding a table again gives a fresh one.') && conn.send({ type: 'table-remove', room_id: room.id }) } : null,
+      canReset ? { label: 'Remove the table from this room...', danger: true, onclick: () => confirm('Take the table out of this room? Everything on it goes; adding a table again gives a fresh one.') && conn.send({ type: 'table-remove', room_id: room.id }) } : null,
     ]
   }
 

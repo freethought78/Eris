@@ -2,7 +2,7 @@
   // Your VPN (Settings, Network; DESIGN.md 16.19): whether a VPN
   // carries Eris's traffic, how to leave Eris outside it (that VPN's own
   // steps, or one click where it allows), and a check that it worked.
-  import { platform } from './platform.js'
+  import { bridge } from './bridge.js'
   import { netState } from './netstate.svelte.js'
   import { guideFor } from './vpnguide.js'
 
@@ -15,7 +15,7 @@
   async function oneClick(on) {
     busy = true
     note = ''
-    const r = await platform.vpnBypass(on)
+    const r = await bridge.vpnBypass(on)
     busy = false
     if (!r.ok) note = r.error
     else if (r.restarting) note = 'Eris is starting again, outside the VPN...'

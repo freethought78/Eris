@@ -43,9 +43,9 @@ Build order: DESIGN.md section 6, "Order, revised after the first test between t
 - Eris replaces Discord; it is never run alongside it.
 - Anonymity and zero-persistence are no longer goals. The server stores history and files
   with host-set retention.
-- The local browser client shares the Electron renderer. Its loopback-only
-  Compose gateway also connects to internet servers with pinned Eris join
-  links. Native hosting and Play Together use Electron.
+- The interface (app/src) talks to the PC only through app/src/lib/bridge.js, so a web
+  version can supply its own later (DESIGN.md 17). The earlier loopback browser client
+  was removed on 2026-12-09 (DESIGN.md 16.32); the web client is to be built anew.
 - Phase 0 (the streaming latency prototype) comes before anything else is built.
 - Related project: `~/repos/ft party play` (Selkies-based remote play). Its auto-quality
   method, network test tools and controller permission model carry over.

@@ -4,7 +4,7 @@
 // PC only), and with a VPN on compares. Coming out from home with a VPN on
 // means Eris goes around it; from anywhere else, through it. Checked once a
 // session, whenever the network changes, and on request (Settings).
-import { platform, isBrowser } from './platform.js'
+import { bridge } from './bridge.js'
 import { checkNetwork } from './netcheck.svelte.js'
 
 const HOME = 'eris-home-address'
@@ -30,18 +30,18 @@ class NetState {
   // the check runs as soon as there's a server to ask, and again after each
   // reconnection (a network change usually causes one).
   watch(conn) {
-    if (isBrowser || !platform.vpnStatus) return
+    if (!bridge.vpnStatus) return
     const first = !this.#conn
     this.#conn = conn
-    if (first) platform.onNetChange?.(() => this.refresh())
+    if (first) bridge.onNetChange?.(() => this.refresh())
     this.refresh()
   }
 
   async refresh() {
-    if (this.checking || !this.#conn || !platform.vpnStatus) return
+    if (this.checking || !this.#conn || !bridge.vpnStatus) return
     this.checking = true
     try {
-      this.vpn = await platform.vpnStatus()
+      this.vpn = await bridge.vpnStatus()
       const r = await checkNetwork(this.#conn).catch(() => null)
       this.outside = r?.outside?.[0] || ''
       this.mapping = r?.mapping || ''

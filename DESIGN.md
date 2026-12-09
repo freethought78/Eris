@@ -63,7 +63,7 @@ up to commit `ea7f535`. It is replaced, not extended.
 
 | Piece | Language | What it does |
 |---|---|---|
-| **Eris app** | Svelte, Electron, JavaScript/TypeScript | The shared interface runs in Electron or as a local browser client. Voice, cameras and watching use the LiveKit client library. |
+| **Eris app** | Svelte, Electron, JavaScript | The interface, in Electron (a web version later, DESIGN.md 17). Voice, cameras and watching are WebRTC in the app (LiveKit's client library when a server uses LiveKit). |
 | **eris-helper** | Go, ships inside the app | Everything that needs native code: screen capture and hardware encoding, game audio, virtual controllers, the player's game window. |
 | **eris-server** | Go, single binary | Stores and serves everything persistent, handles live chat, hands out LiveKit access, starts LiveKit. |
 | **livekit-server** | Bundled binary (Apache 2.0) | The media relay. Never seen by the host; eris-server runs it. |
@@ -526,7 +526,7 @@ releases, a short hosting guide (ports, owner code, settings).
 
 ```
 eris/
-├── app/          Shared Svelte renderer and Electron integration
+├── app/          The Svelte interface and Electron's main process
 ├── helper/       eris-helper (Go)
 ├── server/       eris-server (Go)
 ├── tools/        latency and bad-network test tools (netsim etc., from ft party play)
@@ -2681,6 +2681,61 @@ server keeps only its SHA-256, and every connection is TLS to a pinned certifica
 - **Abuse limits** follow the existing join limits: per-address limits on link codes and
   failed tries, and every link, merge, removal and sign-out written to the server log.
 
+### 16.32 License and free code signing (decided 2026-12-09; license added on next, signing not started)
+
+Unsigned Windows installers meet "Windows protected your PC", where many people give up. The
+owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a month): the
+**SignPath Foundation**, which signs open-source projects for free.
+
+- **License: AGPL-3.0-or-later** (decided 2026-12-01). So that nothing depends on anyone
+  else's say-so, everything tinducvo had contributed (the loopback browser client: its
+  gateway in the server, the Docker setup, and the interface's browser layer) was removed
+  or rewritten on 2026-12-09; `git blame` shows no line of it left. The web client is to
+  be built anew with real certificates (17), which needs no gateway on the PC. LICENSE, the app's package.json, README, PRIVACY.md and
+  CODE_SIGNING_POLICY.md on next; the website's footer links them. SignPath's terms also
+  rule out "commercial dual-licensing": Eris can't later be sold under a closed license
+  as well.
+- **What signing looks like:** the publisher Windows shows is "SignPath Foundation", not
+  the owner's name. The warning still fades only as downloads build up a record, as with
+  any certificate.
+- **What SignPath requires, and where Eris stands:**
+  - an open-source license for everything in the package: Eris and everything it bundles
+    (Electron MIT, FFmpeg LGPL, SDL zlib, LiveKit Apache-2.0, ViGEmBus BSD-3) are open
+    source; nothing proprietary. Bundled programs from other projects stay unsigned or
+    keep their own signatures, which is allowed;
+  - **builds on GitHub's own machines from the public repository**, every job of the
+    workflow; today releases are built on the owner's PC by tools/release.sh. To build:
+    a GitHub Actions workflow that builds the Windows helper and app (cross-compiled on
+    GitHub's Linux machines, as release.sh does), sends the unpacked app to SignPath to
+    sign Eris's own .exe files, builds the installer from those, sends the installer to be
+    signed, then recomputes latest.yml (its checksum and size change when it's signed) and
+    attaches everything to the release. The release gate's tests stay on the owner's PC.
+    The app's updater must be told the new publisher name.
+  - **every signing request approved by hand** (the owner, in SignPath): about two clicks
+    a release, which fits releases only on the owner's word;
+  - two-factor authentication on GitHub and SignPath for every team member;
+  - "Code signing policy" on the home page and download pages, with their attribution
+    line, the team's roles and a privacy policy (done: CODE_SIGNING_POLICY.md,
+    PRIVACY.md, README and the website footer);
+  - **software that sends data to places the user didn't pick must show its privacy
+    policy during installation and offer to turn that off**: diagnostics go only to
+    servers the user joined, but update checks (GitHub) and the introducer
+    (ft.erischat.net) are Eris's own. Today's one-click installer shows no pages. Ask
+    SignPath whether this applies; if it does, the installer shows the privacy page and
+    the introducer gets an off switch (updates can't be turned off: compulsory, 16.14);
+  - **changes to the system only with proper warning**: the controller driver (ViGEmBus)
+    installs only when a host first shares a controller, with Windows asking permission;
+  - "a certain verifiable reputation" for programs, not measured anywhere: Eris is young
+    and small, so the application may be refused. Then the cheapest paid fallback is
+    Certum's open-source certificate (about EUR 49 a year, the owner's name shown, meant
+    for non-commercial open source), then Artifact Signing.
+  - **Open question for SignPath:** whether the project's maintainers may also sell
+    hosting of Eris servers while the app stays free and open source. Their terms don't
+    say.
+- **Order:** the owner applies at signpath.org/apply (the account and the form are theirs)
+  once the license is on master (the next release); then the workflow is built and checked
+  on a test release; then releases are signed from then on.
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
 Not started, and not for a while: only once Eris is stable and feature complete, so that
@@ -2709,6 +2764,7 @@ What it changes, to keep in mind until then:
   a small push relay (notifications only, never messages' contents), and a cost.
 - **Direct connections** (cameras and shares, 16.3) work on phones too, but mobile networks
   are often the strict kind, so more pairs will fail without a relay.
-- **The browser client already exists** (the local one, by tinducvo): the web app grows
-  from it.
+- **The web app is built anew** (2026-12-09): the earlier local browser client, whose
+  gateway on the PC stood in for real certificates, was removed (16.32). The interface
+  already reaches the PC only through app/src/lib/bridge.js, which a web version replaces.
 - 2026-12-05: 16.19: going around any VPN by its own split tunnelling, checked by Eris.

@@ -1,4 +1,4 @@
-import { platform } from './platform.js'
+import { bridge } from './bridge.js'
 // The app's own updates, as the main process reports them (main/updater.js).
 class Update {
   state = $state('idle') // idle, dev, checking, latest, available, downloading, ready, error
@@ -7,8 +7,8 @@ class Update {
   error = $state('')
 
   constructor() {
-    platform.onUpdate?.((s) => this.#set(s))
-    platform.updateStatus?.().then((s) => this.#set(s))
+    bridge.onUpdate?.((s) => this.#set(s))
+    bridge.updateStatus?.().then((s) => this.#set(s))
   }
 
   #set(s) {
@@ -20,13 +20,13 @@ class Update {
   }
 
   check() {
-    platform.checkUpdate()
+    bridge.checkUpdate()
   }
   download() {
-    platform.downloadUpdate()
+    bridge.downloadUpdate()
   }
   install() {
-    platform.installUpdate()
+    bridge.installUpdate()
   }
 }
 

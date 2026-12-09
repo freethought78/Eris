@@ -5,7 +5,7 @@
   // table back in the room.
   import { onMount } from 'svelte'
   import { Conn } from './lib/conn.svelte.js'
-  import { platform } from './lib/platform.js'
+  import { bridge } from './lib/bridge.js'
   import { setQuiet } from './lib/sounds.js'
   import Table from './lib/Table.svelte'
   import ContextMenu from './lib/ContextMenu.svelte'
@@ -47,10 +47,10 @@
   })
 
   onMount(async () => {
-    const info = await platform.info()
+    const info = await bridge.info()
     setQuiet(!!info.test)
     Conn.appVersion = info.version
-    const entry = (await platform.loadServers()).find((s) => s.address === address)
+    const entry = (await bridge.loadServers()).find((s) => s.address === address)
     if (!entry) {
       error = "This server isn't in your list any more."
       return console.warn(`table window: ${error}`)

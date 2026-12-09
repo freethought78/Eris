@@ -1,4 +1,4 @@
-import { platform } from './platform.js'
+import { bridge } from './bridge.js'
 // Diagnostics for server owners (server/diag.go): what helps find problems
 // in a test between two homes, sent automatically to the server it concerns.
 // The app's log (its console), errors, and while in voice, connection stats
@@ -72,10 +72,10 @@ class Diag {
   // badly (DESIGN.md 16.16, temporary). At most once every 2 minutes.
   #sysAt = 0
   async systemEvents(conn, why) {
-    if (!this.enabled || !platform.systemEvents || Date.now() - this.#sysAt < 120000) return
+    if (!this.enabled || !bridge.systemEvents || Date.now() - this.#sysAt < 120000) return
     this.#sysAt = Date.now()
     try {
-      const r = await platform.systemEvents(5)
+      const r = await bridge.systemEvents(5)
       this.add({ kind: 'system-events', why, lines: r.lines || [], error: r.error }, conn)
       if (r.lines?.length) console.info(`diagnostics: ${r.lines.length} system error log lines around "${why}"`)
     } catch {}
@@ -98,7 +98,7 @@ class Diag {
     for (const [conn, entries] of this.#buf) {
       if (!entries.length || conn.status !== 'online') continue
       this.#buf.set(conn, [])
-      const r = await platform.api({ method: 'POST', url: conn.diagUrl(), token: conn.entry.token, body: entries })
+      const r = await bridge.api({ method: 'POST', url: conn.diagUrl(), token: conn.entry.token, body: entries })
       if (r.status !== 200 && r.status !== 404) {
         // Try again next time (a server from before diagnostics answers 404: drop).
         this.#buf.set(conn, [...entries, ...(this.#buf.get(conn) || [])].slice(-1000))
