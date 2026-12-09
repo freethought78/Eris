@@ -101,10 +101,8 @@ function serverToRun() {
   const have = versionOf(exe)
   const offered = versionOf(carried)
   if (offered && (!have || newer(offered, have))) put(carried, exe)
-  // LiveKit (voice and cameras) goes beside it, when the app's differs.
-  const lk = path.join(path.dirname(carried), path.basename(carried).replace('eris-server', 'livekit-server'))
-  const lkTo = path.join(path.dirname(exe), path.basename(lk))
-  if (fs.existsSync(lk) && (!fs.existsSync(lkTo) || fs.statSync(lk).size !== fs.statSync(lkTo).size)) put(lk, lkTo)
+  // (LiveKit isn't carried: the server downloads it once if calls ever go
+  // through it, server/update.go.)
   return exe
 }
 

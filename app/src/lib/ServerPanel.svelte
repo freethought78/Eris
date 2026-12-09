@@ -155,10 +155,6 @@
     await api.revokeInvite(code)
     invites = await api.invites()
   }
-  async function setVoiceLiveKit(on) {
-    const r = await api.saveSettings({ voice_livekit: on })
-    if (r.ok && st) st.voice_livekit = on
-  }
   async function setInviteOnly(on) {
     const r = await api.saveSettings({ invite_only: on })
     if (r.ok && st) st.invite_only = on
@@ -379,14 +375,6 @@
           <b class="usage">{t.messages} messages · {mb(t.file_up)} sent up, {mb(t.file_down)} fetched · {hours(t.voice_min)} in calls · up to {t.peak} online</b>
         {/each}
         <span class="muted">Files stored</span><b>{mb(use.stored_bytes)}</b>
-      </div>
-    {/if}
-    {#if api.saveSettings}
-      <h3>Calls</h3>
-      <div class="facts">
-        <span class="muted">Voice</span>
-        <b><label class="inl"><input type="checkbox" checked={!!st.voice_livekit} onchange={(e) => setVoiceLiveKit(e.target.checked)} /> Through this server (LiveKit)</label>
-          <span class="muted small">Off (the default): every call's voices go straight between the members' PCs, and this server carries none; two people whose routers can't be got through can't hear each other. On: the old way, every voice through this server. Takes effect when the server restarts.</span></b>
       </div>
     {/if}
     {#if api.invites}

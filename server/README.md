@@ -70,21 +70,14 @@ doesn't check at all; `eris-server -update` updates by hand and exits;
 `ERIS_RELEASES_API` points it at another release page (also turns checking
 on in a dev build).
 
-**Voice and cameras** (`voice.go`, DESIGN.md 4.4): the server runs LiveKit
-(`livekit-server`, next to the program: the Linux app puts it there, releases
-carry it (`livekit-server-<os>-amd64`) and a self-update brings it along, and a
-server started without it fetches it from the latest release; `tools/livekit.sh`
-fetches the pinned version for builds), with keys made on
-first run (`livekit.json`) and a config written at each start (`livekit.yaml`)
-in the data folder; its log is in `logs/`. Its signalling goes
-through this server's port (`/rtc`); the audio and video use one UDP port,
-`-media-port` (7301). `POST /api/rooms/{id}/voice` gives a member who may go
-in the room a LiveKit token for its voice; who's in which voice goes over the
-live connection. LiveKit stops with the server, even if the server is killed.
-Without `livekit-server`, voice is off and everything else works.
+**Voice and cameras** (DESIGN.md 16.25, 16.34): calls, cameras and shares go
+straight between the members' PCs; the server never carries them. It tells
+the room who is in which call, muted, sharing or on camera (hub.go), and
+passes the apps' connection offers between them. `-voice`, `-media-port`,
+`-livekit-shared` and `-livekit-keys` are no longer used (kept so older
+service files still start).
 
-**Logs and diagnostics** (`logs.go`, `diag.go`): the server's log, LiveKit's,
-and members' diagnostics (their apps send their log, voice connection stats and
+**Logs and diagnostics** (`logs.go`, `diag.go`): the server's log and members' diagnostics (their apps send their log, voice connection stats and
 Play Together sessions' logs; never messages: `POST /api/diag`) go in `logs/` in
 the data folder, one file per day each, kept for 3 days, with a size cap per
 day. The owner reads a member's with `GET /api/admin/diag?member=ID&lines=N`.

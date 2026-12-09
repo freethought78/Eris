@@ -24,9 +24,12 @@ PUBLISH="${2:-}"
 OUT="$R/dist/release-$V"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-# The server's own tests first, before anything is merged or built: among
-# them, that LiveKit stays on the PC's real address (calls from outside
-# broke twice without it: DESIGN.md 16.15). A failure stops the release.
+# The server's own tests first, before anything is merged or built. A
+# failure stops the release.
+# The Windows installer has no FFmpeg: the app downloads the one ffmpeg.json
+# names, published once (tools/ffmpeg-release.sh). It must be there.
+FFTAG=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['tag'])" "$R/app/main/ffmpeg.json")
+[ -n "$FFTAG" ] && gh release view "$FFTAG" --repo freethought78/Eris >/dev/null 2>&1 || { echo "app/main/ffmpeg.json names no published FFmpeg (${FFTAG:-none}): run tools/ffmpeg-release.sh first" >&2; exit 1; }
 echo "== server tests"
 GATE0=$SECONDS
 (cd "$R/server" && go test ./... >/dev/null) || { echo "the server's tests fail: no release (cd server && go test ./...)" >&2; exit 1; }
@@ -51,8 +54,8 @@ gate "mute key" keys "$R/app/test-keys.sh"
 gate "introducer" link "$R/app/test-link.sh"
 gate "restart" restart "$R/app/test-restart.sh"
 gate "direct voice" direct-voice "$R/app/test-direct-voice.sh"
-gate "lossy share" share-loss "$R/app/test-share-loss.sh"
-gate "paced share" share-pace env PACE=1 "$R/app/test-share-loss.sh"
+gate "lossy share" share-loss env GATE=1 "$R/app/test-share-loss.sh"
+gate "paced share" share-pace env GATE=1 PACE=1 "$R/app/test-share-loss.sh"
 # Files through real outside storage, when its details are at hand (ERIS_R2=FILE).
 if [ -n "${ERIS_R2:-}" ]; then
   gate "outside storage files" files env ERIS_R2="$ERIS_R2" "$R/app/test-files.sh"
@@ -87,20 +90,12 @@ done
 # (copied in beside it and renamed over it: a dev server may be running from it)
 mkdir -p "$R/server/bin" && cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eris-server.new" &&
   mv -f "$R/server/bin/eris-server.new" "$R/server/bin/eris-server"
-# and LiveKit beside it, for voice and cameras (tools/livekit-version). The
-# release carries LiveKit too, for servers that update themselves.
-LK=$("$R/tools/livekit.sh" linux) && cp -f "$LK" "$R/server/bin/livekit-server.new" &&
-  mv -f "$R/server/bin/livekit-server.new" "$R/server/bin/livekit-server"
-cp "$LK" "$OUT/livekit-server-linux-amd64"
-LKW=$("$R/tools/livekit.sh" windows)
-cp "$LKW" "$OUT/livekit-server-windows-amd64.exe"
-# The Windows installer carries the server and LiveKit too, for hosting from
-# the Windows app (server/bin-windows, beside the Linux ones).
+# The Windows installer carries the server too, for hosting from the Windows
+# app (server/bin-windows, beside the Linux ones).
 mkdir -p "$R/server/bin-windows"
 cp "$OUT/eris-server-windows-amd64.exe" "$R/server/bin-windows/eris-server.exe"
-cp "$LKW" "$R/server/bin-windows/livekit-server.exe"
 echo "== helper"
-(cd "$R/helper" && go build -o bin/ ./cmd/... && ./build-windows.sh >/dev/null)
+(cd "$R/helper" && go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/... && ./build-windows.sh >/dev/null)
 
 echo "== app (Windows installer, Linux AppImage)"
 (cd "$R/app" && rm -rf out && npx vite build >/dev/null && npx electron-builder --win nsis --x64 --linux AppImage --publish never >/dev/null)

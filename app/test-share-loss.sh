@@ -7,6 +7,11 @@
 #
 #   app/test-share-loss.sh [loss profile] [seconds]   (default loss=2%,burst=3, 40 s)
 #
+# GATE=1 (the release gate) runs only the fixed version and checks it holds
+# up on its own (a steady picture: at least 50 fps on average, at most one
+# freeze); the comparison run, which shows the fix is what makes the
+# difference, is for when this code changes.
+#
 # PACE=1 tests pacing instead (DESIGN.md 16.30): an upload that drops bursts
 # (22 Mbps with 2 ms of buffer: each frame overflows it, as on the sharer's
 # cable line on 2026-12-08), a busy moving picture, and the comparison run
@@ -72,6 +77,13 @@ cleanup() { stopall "${pids[@]}" ${srv:-}; rm -rf ~/.config/Eris-e2e-loss-host ~
 trap cleanup EXIT
 echo "== with $WHAT ($NET, ${SECS} s)"
 with=$(run "$ON" | tee /dev/stderr | tail -1)
+if [ -n "${GATE:-}" ]; then
+  read fw nw aw <<<"$with"
+  echo "== $WHAT: $fw freezes, $aw fps on average ($nw reports)"
+  ok=$(python3 -I -c "print(int(${nw:-0} >= 5 and ${fw:-9} <= 1 and ${aw:-0} >= 50))")
+  [ "$ok" = 1 ] && { echo PASS; exit 0; }
+  echo "FAIL${STALLED:+ (stalled:$STALLED)}"; exit 1
+fi
 echo "== without $WHAT, for comparison"
 [ -n "${ONE:-}" ] && exit 0
 without=$(run "$OFF" | tee /dev/stderr | tail -1)

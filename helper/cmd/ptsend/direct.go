@@ -32,7 +32,6 @@ import (
 	"sync"
 	"time"
 
-	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
@@ -125,9 +124,8 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 	}
 	who := strconv.FormatInt(peer, 10)
 	p.mu.Lock()
-	// Peer to peer: anyone the app sends (it checks they're in our call);
-	// through the call, only players.
-	allowed := p.p2p || (p.players[who] != nil && p.room != nil)
+	// Anyone the app sends (it checks they're in our call).
+	allowed := p.p2p
 	old := p.direct[who]
 	p.mu.Unlock()
 	if !allowed {
@@ -193,7 +191,7 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 			return
 		}
 		dc.OnMessage(func(m webrtc.DataChannelMessage) {
-			p.handle(who, topic, m.Data, false, func(b []byte) { _ = dc.Send(b) })
+			p.handle(who, topic, m.Data, func(b []byte) { _ = dc.Send(b) })
 		})
 	})
 	var once sync.Once
@@ -304,7 +302,6 @@ func (p *lkPub) dropDirect(d *lkDirect, why string) {
 	}
 	if was {
 		p.note("%s's direct connection ended (%s)", d.who, why)
-		p.callAt = time.Now() // the call's copy straight back, for them
 		if p.enc != nil {
 			p.enc.RequestKeyframe()
 		}
@@ -356,25 +353,12 @@ func (p *lkPub) keyframe() {
 	p.mu.Unlock()
 }
 
-// sendFrame gives a frame to every direct player first (they're waiting on
-// it), then to the call, unless nobody watches there (see the top).
-func (p *lkPub) sendFrame(track *lksdk.LocalTrack, s media.Sample) error {
+// sendFrame gives a frame to everyone connected straight (paced,
+// directpace.go).
+func (p *lkPub) sendFrame(s media.Sample) error {
 	p.mu.Lock()
 	ds := p.directs
 	n := len(ds)
-	callOn := track != nil && (n == 0 || time.Since(p.callAt) < 5*time.Second)
-	if callOn && !p.callOn {
-		p.callOn = true
-		if p.enc != nil && n > 0 {
-			p.enc.RequestKeyframe() // back to the call: a whole picture first
-		}
-		if n > 0 {
-			p.note("frames to the call again (someone watches there)")
-		}
-	} else if !callOn && p.callOn && track != nil {
-		p.callOn = false
-		p.note("frames only to the direct players (nobody watches through the call)")
-	}
 	list := append(make([]*lkDirect, 0, 8), ds...)
 	if n > 0 && p.dpace == nil {
 		p.dpace = newDirectPacer()
@@ -392,10 +376,7 @@ func (p *lkPub) sendFrame(track *lksdk.LocalTrack, s media.Sample) error {
 	if n > 0 {
 		dp.send(s, list, kbps)
 	}
-	if !callOn {
-		return nil
-	}
-	return track.WriteSample(s, nil)
+	return nil
 }
 
 // pong is the answer to a player's ping.

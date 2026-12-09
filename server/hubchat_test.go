@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 )
 
@@ -92,3 +93,5 @@ func TestHiddenPoll(t *testing.T) {
 		t.Fatalf("an ended hidden poll still hid its results: %v", p)
 	}
 }
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

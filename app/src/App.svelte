@@ -983,7 +983,12 @@
           was = now
         })
       })
-      console.info(`auto test: call server addresses: ${(await voice.callAddresses()).join(' ') || 'none'}`)
+      // Direct calls often carry on through a server restart (nothing to
+      // hear again): each time the server is back, say whether we hear them.
+      c.on('hello', async () => {
+        await until(() => voice.hearing > 0)
+        console.info(`auto test: hearing after the server came back ${voice.people.filter((p) => !p.local).map((p) => p.name).join(', ')}`)
+      })
       if (a.muteKey) {
         await until(() => voice.keyWatched || voice.keyProblem)
         console.info(`auto test: mute key ${voice.keyWatched ? 'watched' : 'not watched: ' + voice.keyProblem}`)
@@ -1064,10 +1069,9 @@
       } else if (a.queue === 'player') {
         await until(() => c.room(qr.id)?.mic_queue && c.you.role === 'member' && voice.held)
         await until(() => !voice.micOpen()) // the hold closes the microphone itself, not just the light
-        await until(() => !voice.micAllowed()) // and the server takes it away too
-        const held = voice.held && !voice.sending && !voice.micOpen() && !voice.micAllowed()
+        const held = voice.held && !voice.sending && !voice.micOpen()
         c.raiseHand(qr.id)
-        await until(() => c.queue(qr.id)[0] === c.you.id && !voice.held && voice.micAllowed() && voice.micOpen())
+        await until(() => c.queue(qr.id)[0] === c.you.id && !voice.held && voice.micOpen())
         console.info(`auto test: mic queue: closed while waiting: ${held}, open when up: ${!voice.held}`)
         c.queueNext(qr.id)
       }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Makes sure LiveKit's server (the voice and camera relay eris-server runs,
-# DESIGN.md 4.4) is in the build cache for an OS, downloading the version in
-# tools/livekit-version from LiveKit's GitHub releases and checking it
-# against their checksums. Prints the program's path.
+# Makes sure LiveKit's server is in the build cache for an OS, downloading
+# the version in tools/livekit-version from LiveKit's
+# GitHub releases and checking it against their checksums. Prints the
+# program's path. (Eris publishes it once per version in its own release:
+# tools/livekit-release.sh.)
 #
 #   tools/livekit.sh linux|windows
 set -euo pipefail

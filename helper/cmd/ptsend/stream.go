@@ -1,50 +1,32 @@
 package main
 
-// Publishing into the call (LiveKit): the stream everyone in the call sees,
-// encoded here on the graphics card at full frame rate, instead of the app's
-// own screen capture (encoded by Chromium, in software, at about 15 fps).
+// The stream of a share or Go Live: captured and encoded here on the
+// graphics card at full frame rate, and sent straight to each watcher and
+// player (direct.go); no server carries it (DESIGN.md 15.6, 16.34). Players
+// the host has let in send their controller ("eris-pad"), and every watcher
+// reports how the picture arrives ("eris-stats").
 //
-// The helper joins the call as its own participant, "<member>~live" (the
-// server's token says so), and publishes one video track, "game" (Go Live) or "screen" (a shared
-// screen). The app
-// publishes the sound next to it, as it always has. Players the host has let
-// in send their controller over the call's data channel ("eris-pad", the same
-// packets as the direct path), and every watcher reports how the picture
-// arrives ("eris-stats"), which sets the bitrate and picture size: one
-// picture for all, so the slowest watcher sets it.
-//
-// The app drives it over stdio: "livekit" (url, token, fingerprint) joins a
-// call, "livekit-off" leaves it, "allow" lets a player's controller in, and
-// "end" takes it back. "quality" sets the picture size, bitrate and frame
-// rate by hand, each one or all left automatic (Dev Notes #175); every
-// change goes into the summary for the server's diagnostics. A player's
-// app pings ("eris-ping") and we answer at once ("eris-pong") with how long
-// encoding takes, so it can show how long its own input takes to come back
-// on its screen (Dev Notes #176).
+// The app drives it over stdio: "p2p-start" starts it, "p2p-stop" stops it,
+// "allow" lets a player's controller in, and "end" takes it back.
+// "quality" sets the picture size, bitrate and frame rate by hand, each one
+// or all left automatic (Dev Notes #175); every change goes into the summary
+// for the server's diagnostics. A player's app pings ("eris-ping") and we
+// answer at once ("eris-pong") with how long encoding takes, so it can show
+// how long its own input takes to come back on its screen (Dev Notes #176).
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"math"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
-	"github.com/livekit/protocol/livekit"
-	lksdk "github.com/livekit/server-sdk-go/v2"
-	"github.com/pion/rtcp"
-	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 
 	"github.com/freethought78/eris/helper/internal/avenc"
@@ -109,11 +91,8 @@ type lkPub struct {
 	// itself, which could show more than they meant to share).
 	lastFrameAt time.Time
 	stalled     bool
-	ops         sync.Mutex // one join or leave at a time
-	sound       *lkSound   // the game's sound, published by us (Windows)
+	ops         sync.Mutex // one start or stop at a time
 	mu          sync.Mutex
-	room        *lksdk.Room
-	track       *lksdk.LocalTrack
 	cancel      context.CancelFunc
 	enc         *avenc.Encoder
 	kbps        int
@@ -152,8 +131,6 @@ type lkPub struct {
 	fixH, fixKbps, fixFPS int
 	direct                map[string]*lkDirect // players on the direct road (direct.go)
 	directs               []*lkDirect          // ...those connected, for the frame loop
-	callAt                time.Time            // last sign someone watches through the call
-	callOn                bool                 // frames go to the call
 	encName               string               // the encoder in use
 	p2p                   bool                 // streaming with no call: straight to each watcher
 	troubleAt             time.Time            // last trouble noted while the bitrate is set by hand
@@ -180,12 +157,6 @@ type lkFrames struct {
 }
 
 var lk = &lkPub{players: map[string]*lkPlayer{}, reports: map[string]lkStats{}}
-
-// lkSound is the game's sound as a track of the call (Windows: Windows
-// itself leaves Eris out; Chromium's own way didn't, Dev Notes #71).
-type lkSound struct{ t *lksdk.LocalTrack }
-
-func (s lkSound) WriteSample(m media.Sample) error { return s.t.WriteSample(m, nil) }
 
 // lkRungs: the captured size (up to 1440 lines), then 1080p, 900p and 720p.
 func lkRungs() []lkRung {
@@ -285,7 +256,7 @@ func (p *lkPub) setQuality(h, kbps, f int) {
 		return
 	}
 	p.fixH, p.fixKbps, p.fixFPS = h, min(kbps, 100000), min(f, 240)
-	if p.room == nil && !p.p2p {
+	if !p.p2p {
 		return // used when the stream starts
 	}
 	p.applyLocked()
@@ -306,115 +277,6 @@ func (p *lkPub) applyLocked() {
 	}
 	p.capH = 0 // a new choice: every size may be tried again
 	p.rung, p.fps = p.pick(p.kbps, false)
-}
-
-// pinTLS makes the LiveKit signalling trust only the server's own
-// certificate (its fingerprint, as in the join link), as the app does.
-func pinTLS(fp string) {
-	if fp == "" {
-		return
-	}
-	d := *websocket.DefaultDialer
-	d.TLSClientConfig = &tls.Config{
-		InsecureSkipVerify: true, // checked below, against the pin
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
-				return errors.New("no certificate")
-			}
-			sum := sha256.Sum256(raw[0])
-			if base64.RawURLEncoding.EncodeToString(sum[:]) != fp {
-				return errors.New("the server's certificate doesn't match its fingerprint")
-			}
-			return nil
-		},
-	}
-	websocket.DefaultDialer = &d
-}
-
-// join connects to a call and starts publishing (replacing an earlier call).
-func (p *lkPub) join(url, token, fp, name string) {
-	if name != "screen" {
-		name = "game"
-	}
-	p.ops.Lock()
-	defer p.ops.Unlock()
-	p.leaveLocked()
-	pinTLS(fp)
-	cb := lksdk.NewRoomCallback()
-	cb.ParticipantCallback.OnDataPacket = p.data
-	cb.OnParticipantDisconnected = func(rp *lksdk.RemoteParticipant) {
-		p.mu.Lock()
-		delete(p.reports, rp.Identity())
-		delete(p.jb, rp.Identity())
-		p.mu.Unlock()
-	}
-	room, err := lksdk.ConnectToRoomWithToken(url, token, cb, lksdk.WithAutoSubscribe(false))
-	if err != nil {
-		log.Printf("call: couldn't join: %v", err)
-		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
-		return
-	}
-	track, err := lksdk.NewLocalTrack(webrtc.RTPCodecCapability{
-		MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
-		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
-	}, lksdk.WithRTCPHandler(func(pkt rtcp.Packet) {
-		switch pkt.(type) {
-		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-			p.mu.Lock()
-			p.callAt = time.Now() // someone watches through the call
-			if p.enc != nil {
-				p.enc.RequestKeyframe() // someone new is watching, or lost the picture
-			}
-			p.mu.Unlock()
-		}
-	}))
-	if err != nil {
-		room.Disconnect()
-		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
-		return
-	}
-	p.mu.Lock()
-	p.resetLocked()
-	p.callAt, p.callOn = time.Now(), true
-	p.mu.Unlock()
-	if _, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
-		Name: name, Source: livekit.TrackSource_SCREEN_SHARE, VideoWidth: p.rung.W, VideoHeight: p.rung.H,
-	}); err != nil {
-		room.Disconnect()
-		emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
-		return
-	}
-	// On Windows the sound goes from here too, when Windows' capture
-	// without Eris works; otherwise the app sends its own (see voice.svelte.js).
-	soundFrom := "app"
-	for i := 0; i < 30 && *gameSound && soundNote() == ""; i++ {
-		time.Sleep(100 * time.Millisecond) // the sound may still be starting
-	}
-	if runtime.GOOS == "windows" && soundNote() == "on" {
-		st, err := lksdk.NewLocalTrack(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2})
-		if err == nil {
-			_, err = room.LocalParticipant.PublishTrack(st, &lksdk.TrackPublicationOptions{
-				Name: "game-sound", Source: livekit.TrackSource_SCREEN_SHARE_AUDIO, Stereo: true, DisableDTX: true,
-			})
-		}
-		if err != nil {
-			log.Printf("call: the game's sound couldn't go to the call: %v", err)
-		} else {
-			p.sound = &lkSound{st}
-			soundTo(p.sound, true)
-			soundFrom = "helper"
-			log.Printf("call: the game's sound goes from here (Eris left out by Windows)")
-		}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	p.mu.Lock()
-	p.room, p.track, p.cancel = room, track, cancel
-	p.mu.Unlock()
-	log.Printf("call: publishing %dx%d at %d fps, %d kbps, to %s", p.rung.W, p.rung.H, p.fps, p.kbps, room.Name())
-	emit(stdioMsg{Type: "livekit-on", Width: p.rung.W, Height: p.rung.H, FPS: p.fps, Sound: soundFrom})
-	go p.stream(ctx)
-	go p.control(ctx)
-	go directSetup() // the router's forward, ready before a player asks
 }
 
 // resetLocked starts a stream's state afresh. Call with p.mu held.
@@ -450,7 +312,6 @@ func (p *lkPub) startP2P(name string) {
 	p.mu.Lock()
 	p.resetLocked()
 	p.p2p = true
-	p.callOn = false
 	p.cancel = cancel
 	p.note("streaming %s peer to peer: no call", name)
 	w, h, f, k := p.rung.W, p.rung.H, p.fps, p.kbps
@@ -470,13 +331,9 @@ func (p *lkPub) leave() {
 }
 
 func (p *lkPub) leaveLocked() {
-	if p.sound != nil {
-		soundTo(p.sound, false)
-		p.sound = nil
-	}
 	p.mu.Lock()
-	room, cancel, wasP2P := p.room, p.cancel, p.p2p
-	p.room, p.track, p.cancel = nil, nil, nil
+	cancel, wasP2P := p.cancel, p.p2p
+	p.cancel = nil
 	players := p.players
 	p.players = map[string]*lkPlayer{}
 	p.reports = map[string]lkStats{}
@@ -488,10 +345,7 @@ func (p *lkPub) leaveLocked() {
 		p.endPlayer(id, pl)
 	}
 	p.dropAllDirect()
-	if room != nil {
-		room.Disconnect()
-	}
-	if room != nil || wasP2P {
+	if wasP2P {
 		emit(stdioMsg{Type: "summary", Summary: p.summary()})
 		log.Printf("call: stopped publishing")
 	}
@@ -505,7 +359,7 @@ func (p *lkPub) summary() map[string]any {
 	defer p.mu.Unlock()
 	secs := time.Since(p.started).Seconds()
 	return map[string]any{
-		"mode": map[bool]string{true: "p2p", false: "call"}[p.p2p], "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
+		"mode": "p2p", "seconds": secs, "fps": float64(p.frames) / max(secs, 1),
 		"video_mbps":    float64(p.bytes) * 8 / max(secs, 1) / 1e6,
 		"final_picture": fmt.Sprintf("%dx%d at %d fps", p.rung.W, p.rung.H, p.fps), "final_rate_kbps": p.kbps,
 		"settings": p.settings(), "encode_ms": math.Round(p.encMs*10) / 10, "encoder": p.encName,
@@ -569,27 +423,9 @@ func (p *lkPub) endPlayer(id string, pl *lkPlayer) {
 	}})
 }
 
-// data takes controllers, watchers' reports and pings from the call.
-func (p *lkPub) data(d lksdk.DataPacket, params lksdk.DataReceiveParams) {
-	u, ok := d.(*lksdk.UserDataPacket)
-	if !ok {
-		return
-	}
-	who := params.SenderIdentity
-	p.handle(who, u.Topic, u.Payload, true, func(b []byte) {
-		p.mu.Lock()
-		room := p.room
-		p.mu.Unlock()
-		if room != nil {
-			go room.LocalParticipant.PublishDataPacket(lksdk.UserData(b), lksdk.WithDataPublishTopic("eris-pong"),
-				lksdk.WithDataPublishDestination([]string{who}), lksdk.WithDataPublishReliable(false))
-		}
-	})
-}
-
-// handle takes one message from a watcher or player, by the call
-// (fromCall) or the direct road; reply answers a ping the same way.
-func (p *lkPub) handle(who, topic string, payload []byte, fromCall bool, reply func([]byte)) {
+// handle takes one message from a watcher or player on the direct road;
+// reply answers a ping the same way.
+func (p *lkPub) handle(who, topic string, payload []byte, reply func([]byte)) {
 	switch topic {
 	case "eris-pad":
 		t0 := time.Now()
@@ -646,9 +482,6 @@ func (p *lkPub) handle(who, topic string, payload []byte, fromCall bool, reply f
 		}
 		s.at = time.Now()
 		p.mu.Lock()
-		if fromCall {
-			p.callAt = s.at // someone watches through the call
-		}
 		if _, was := p.reports[who]; !was {
 			watcher(who, true)
 		}
@@ -662,9 +495,9 @@ func (p *lkPub) handle(who, topic string, payload []byte, fromCall bool, reply f
 func (p *lkPub) stream(ctx context.Context) {
 	for ctx.Err() == nil {
 		p.mu.Lock()
-		r, kbps, fps, track, p2p := p.rung, p.kbps, p.fps, p.track, p.p2p
+		r, kbps, fps, p2p := p.rung, p.kbps, p.fps, p.p2p
 		p.mu.Unlock()
-		if track == nil && !p2p {
+		if !p2p {
 			return
 		}
 		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, *encoder)
@@ -676,7 +509,7 @@ func (p *lkPub) stream(ctx context.Context) {
 			if avenc.Window != 0 {
 				emit(stdioMsg{Type: "window-failed", Error: err.Error()})
 			}
-			emit(stdioMsg{Type: "livekit-error", Error: err.Error()})
+			emit(stdioMsg{Type: "stream-error", Error: err.Error()})
 			return
 		}
 		if enc.Name == "libx264" && r.H > 1080 {
@@ -746,7 +579,7 @@ func (p *lkPub) stream(ctx context.Context) {
 			if d <= 0 || d > time.Second {
 				d = frame
 			}
-			if err := p.sendFrame(track, media.Sample{Data: au, Duration: d}); err != nil && !errors.Is(err, context.Canceled) {
+			if err := p.sendFrame(media.Sample{Data: au, Duration: d}); err != nil && !errors.Is(err, context.Canceled) {
 				log.Printf("call: send: %v", err)
 			}
 			p.mu.Lock()

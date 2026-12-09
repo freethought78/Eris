@@ -35,7 +35,7 @@ app dv-c :85 C
 settled() { grep "auto test: voices:" $1 2>/dev/null | tail -1 | grep -q "$2"; }
 for x in $LA $LB $LC; do waitfor "$(basename $(dirname $(dirname $x))): both others straight" -- settled $x "direct 2, through the server 0"; done
 a=$(grep "auto test: voices:" $LA | tail -1 | sed 's/.*voices: //'); b=$(grep "auto test: voices:" $LB | tail -1 | sed 's/.*voices: //'); c=$(grep "auto test: voices:" $LC | tail -1 | sed 's/.*voices: //')
-nolk=$(grep -c "LiveKit not started" $T/server.log)
+nolk=$(grep -c "voice: straight between the members' PCs" $T/server.log)
 echo "== A hears: $a; B: $b; C: $c; the server started no LiveKit: $nolk of 1"
 ok=$([ "$a" = "direct 2, through the server 0" ] && [ "$b" = "direct 2, through the server 0" ] && [ "$c" = "direct 2, through the server 0" ] && [ "$nolk" = 1 ] && echo 1 || echo 0)
 if [ "$ok" = 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; for x in a b c; do cp -r ~/.config/Eris-dv-$x/logs $T/logs-$x 2>/dev/null; done; exit 1; fi

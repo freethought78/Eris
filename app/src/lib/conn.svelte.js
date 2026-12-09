@@ -292,7 +292,6 @@ export class Conn {
   }
   #viaWhy = '' // why the introducer's road didn't work either, when it's worth saying
   via = $state(false) // connected through an introducer
-  voiceMode = $state('livekit') // 'direct': calls' voices go straight between PCs (DESIGN.md 16.25); 'livekit': through the server's LiveKit
   voiceMuted = $state({}) // member id -> true: muted in their call (as their app says)
   async #viaIntroducer(now = false) {
     const address = this.entry.address
@@ -870,7 +869,6 @@ export class Conn {
         this.error = ''
         this.serverVersion = m.server?.version || this.serverVersion
         this.homeAddress = m.server?.address || ''
-        this.voiceMode = m.server?.voice_mode === 'direct' ? 'direct' : 'livekit' // (servers from before: LiveKit)
         if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
         this.serverName = m.server?.name || ''

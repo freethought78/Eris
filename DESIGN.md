@@ -2736,6 +2736,70 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
   once the license is on master (the next release); then the workflow is built and checked
   on a test release; then releases are signed from then on.
 
+### 16.33 Smaller releases, shorter tests (2026-12-09)
+
+The owner found releases taking 15 minutes and 535 MB. Measured: Eris's own code is 5 MB of
+the app; the rest is Electron, bundled programs and the tests' fixed waits.
+
+- **LiveKit is no longer in any release or installer** (115 MB less to upload each time,
+  57 MB less in each installer), and servers no longer run it at all (16.34). Members'
+  apps will need it when they relay calls (16.27): it's then published once per version
+  in its own release of this repository (tools/livekit-release.sh; never "latest", so
+  updates ignore it), downloaded once and kept until its version changes.
+- **English only**: Electron's other 54 interface languages are left out (Eris is in
+  English). **The Linux helper is built without debug symbols**, as the Windows one was.
+- **App updates already download only what changed** (both installers' block maps), so a
+  member's update is far smaller than the installer.
+- **Release tests: what each checks, and the rule for adding one.** Measured: network
+  change 6 s, mute key 4 s, introducer 5 s, restart 10 s, direct voice 3 s, files ~7 s. The
+  time was in fixed waits: the call test waited a minute for an empty call room to be
+  cleared (now 3 s on its own test server, ERIS_ROOM_GRACE: 91 s to 8 s), and both share
+  tests ran a second time with their fix turned off, to show the difference (GATE=1 in the
+  release: the fixed version only, which must hold 50 fps or more with at most one freeze:
+  about 100 s to 50 s each). The comparison runs stay for when that code changes.
+  **Rule:** a test joins the release gate only if it checks something members rely on,
+  that no other gate test covers, and that could break without anyone noticing; tests that
+  prove a single fix run when that code changes, not every release. The gate's budget is
+  about 5 minutes: a new test fits in it or replaces one.
+- **A flaky test was a real bug**: the network-change test failed now and then because the
+  camera button did nothing, silently, while a call was still connecting. Now the camera
+  comes on as soon as the call has connected, and a camera that can't be used is logged.
+- **FFmpeg is published once too**, not in every release or installer: the Windows app
+  downloads it once from its own release (tools/ffmpeg-release.sh writes
+  app/main/ffmpeg.json: tag, file, checksum, DLLs) into its folder, in the background soon
+  after start and at the latest before the first share or PC sound, keeps it across
+  updates, and swaps it only when ffmpeg.json names another (app/main/ffmpeg.js; the
+  helper finds the DLLs on its PATH). tools/release.sh refuses to release while ffmpeg.json
+  names no published FFmpeg. Linux uses the system's FFmpeg, as before.
+- **A Windows FFmpeg with only what the helper uses** (tools/ffmpeg-build.sh): the earlier
+  build had every codec (160 MB); the helper loads only avcodec, avfilter and avutil
+  (and their swscale and swresample), and names five encoders, two decoders, three
+  hardware decoders and nine filters. Built in the same toolchain image the earlier build
+  came from, at the same FFmpeg commit; the build fails if any name the helper uses is
+  missing from the DLLs.
+
+### 16.34 Servers never carry calls; LiveKit gone from the server (2026-12-09)
+
+The owner's rule: no server ever relays sound or pictures. As calls grow, members' own
+PCs will relay for each other, spread evenly by what each can give and with spares
+(16.27); they are the ones who will need LiveKit. So the server's switch back to calls
+through its own LiveKit (16.25's fallback) was removed, and with it everything that only
+served it: running and configuring LiveKit, its call tokens and /rtc, the check of who
+LiveKit says is in each call (callcheck.go), the microphone turns enforced through
+LiveKit (taking turns is held by the apps, 14), the relay for members reached through an
+introducer (turn.go, and the link's relay stream), the router port and firewall rule for
+UDP 7301, and the shared-LiveKit option. Every server now runs calls one way only:
+straight between the members' PCs. The old flags (-voice, -media-port, -livekit-shared,
+-livekit-keys) are accepted and ignored so older service files still start; an owner's
+saved "through LiveKit" setting is simply no longer read. The app lost the LiveKit call
+path (it keeps livekit-client only for its microphone track) and the server page's Calls
+switch. Tests: test-shared-livekit.sh and test-voice-outside.sh (which tested a member
+reaching the server's LiveKit from outside) were removed; the call, restart and
+end-to-end tests had been running on LiveKit calls and now test direct ones, as members
+use them. The streaming helper's LiveKit publishing went too (cmd/ptsend/livekit.go is
+now stream.go, peer to peer only): without LiveKit's libraries its Linux program went from
+23.7 to 13.4 MB.
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
 Not started, and not for a while: only once Eris is stable and feature complete, so that

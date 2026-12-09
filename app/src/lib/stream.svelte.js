@@ -18,7 +18,7 @@ import { bridge } from './bridge.js'
 // reports to the test it belonged to, and its ending can't touch the new run.
 
 import { diag } from './diag.svelte.js'
-import { voice, LIVE } from './voice.svelte.js'
+import { voice } from './voice.svelte.js'
 import { startPads, stopPads } from './pads.js'
 import { watchers, playingPeer } from './peer.svelte.js'
 import { play } from './sounds.js'
@@ -552,7 +552,7 @@ class Stream {
     }
     if (msg.type === 'p2p-on') return
     // A shared window that stopped drawing, or that Windows can't capture
-    // on its own (helper livekit.go): offer the whole screen instead.
+    // on its own (helper stream.go): offer the whole screen instead.
     if (msg.type === 'window-stalled' || msg.type === 'window-failed') {
       const why = msg.type === 'window-failed'
         ? `Windows couldn't capture that window on its own (${msg.error}). Some games and protected windows can only be shared as part of the whole screen.`
@@ -571,11 +571,11 @@ class Stream {
         this.#shareWait = null
         return
       }
-      if (msg.type === 'error' || msg.type === 'exit' || msg.type === 'livekit-error') {
+      if (msg.type === 'error' || msg.type === 'exit' || msg.type === 'stream-error') {
         const why = msg.error || `the helper exited with ${msg.code}`
         this.#shareWait?.reject(new Error(why))
         this.#shareWait = null
-        if (msg.type !== 'livekit-error') {
+        if (msg.type !== 'stream-error') {
           this.#dropPlayers('stopped sharing')
           this.sharingScreen = false
         }
@@ -585,8 +585,8 @@ class Stream {
       if (!this.controllers) return
     }
     switch (msg.type) {
-      case 'livekit-error': // the game couldn't go to the call (players can still join directly)
-        this.notice = `Your game couldn't go to the call (${msg.error}).`
+      case 'stream-error': // the stream couldn't start (its encoder, say)
+        this.notice = `Your stream couldn't start (${msg.error}).`
         voice.helperStopped(msg.error)
         break
       case 'ready':

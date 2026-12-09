@@ -15,6 +15,7 @@ const windowState = require('./windowstate')
 const trayIcon = require('./tray')
 const linkPreview = require('./preview')
 const vpn = require('./vpn')
+const ffmpeg = require('./ffmpeg')
 
 // `Eris --server` only starts this PC's server in its own window (host.js)
 // and exits: for a desktop shortcut that starts the server without the app.
@@ -151,13 +152,21 @@ ipcMain.handle('screen-specs', () => {
   return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency || 0) }
 })
 
-function startHelper(role, opts) {
+async function startHelper(role, opts) {
   stopHelper(role)
   const name = role === 'host' ? 'ptsend' : 'ptrecv'
   const exe = helperExe(name)
   const run = opts.run || 0 // the window's id for this run, on every message from it
   if (!fs.existsSync(exe)) {
     send('helper', { role, run, msg: { type: 'error', error: `The streaming helper is missing (${exe}).` } })
+    return
+  }
+  // Windows: FFmpeg, downloaded once (ffmpeg.js).
+  let ff = ''
+  try {
+    ff = await ffmpeg.ensure(path.dirname(exe))
+  } catch (err) {
+    send('helper', { role, run, msg: { type: 'error', error: `Eris couldn't download its video tools (${err.message || err}).` } })
     return
   }
   const args = ['-signal', 'stdio']
@@ -201,7 +210,7 @@ function startHelper(role, opts) {
   const logPath = userFile(path.join('logs', `${role}-${stamp}.log`))
   const log = fs.createWriteStream(logPath)
   // Tests stay silent: the player's sound goes to SDL's "dummy" output.
-  const env = process.env.ERIS_FAKE_MEDIA ? { ...process.env, SDL_AUDIODRIVER: 'dummy' } : process.env
+  const env = ffmpeg.env(process.env.ERIS_FAKE_MEDIA ? { ...process.env, SDL_AUDIODRIVER: 'dummy' } : process.env, ff)
   const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], env })
   helpers[role] = child
   child.stderr.pipe(log)
@@ -716,13 +725,6 @@ ipcMain.handle('helper-stop', (_e, role) => stopHelper(role))
 ipcMain.handle('helper-send', (_e, { role, msg }) => {
   const child = helpers[role]
   if (!child) return
-  // Joining a call: the helper trusts the server's certificate by the same
-  // pin as this app (it connects to LiveKit through the server's port).
-  if (msg?.type === 'livekit' && msg.url) {
-    try {
-      msg = { ...msg, fp: pins[new URL(msg.url.replace(/^wss/, 'https')).hostname] || '' }
-    } catch {}
-  }
   child.stdin.write(JSON.stringify(msg) + '\n')
 })
 // The graphics card(s) and driver, for diagnostics: a share's encoder and
@@ -783,6 +785,9 @@ function netSignature() {
   }
   return out.sort().join(',')
 }
+// Windows: FFmpeg comes down once, in the background, soon after start, so
+// it's here before the first share (ffmpeg.js).
+app.whenReady().then(() => setTimeout(() => ffmpeg.ensure(path.dirname(helperExe('ptsend'))).catch((err) => console.info(`ffmpeg: not downloaded yet (${err.message || err})`)), 15000))
 app.whenReady().then(() => {
   netSig = netSignature()
   setInterval(() => {
@@ -831,7 +836,7 @@ ipcMain.handle('vpn-bypass', async (_e, on) => {
 // PC plays, without Eris's own sound (ptsend -pc-sound), as raw 48 kHz stereo
 // 16-bit PCM; it goes to the window, which sends it into the call.
 let pcSound = null
-ipcMain.handle('pc-sound', (_e, on) => {
+ipcMain.handle('pc-sound', async (_e, on) => {
   if (pcSound) {
     pcSound.stdin.end()
     const old = pcSound
@@ -841,8 +846,14 @@ ipcMain.handle('pc-sound', (_e, on) => {
   if (!on) return { ok: true }
   const exe = helperExe('ptsend')
   if (!fs.existsSync(exe)) return { ok: false, error: "this PC's Eris has no sound helper" }
+  let ff = ''
+  try {
+    ff = await ffmpeg.ensure(path.dirname(exe)) // Windows: FFmpeg, downloaded once (ffmpeg.js)
+  } catch (err) {
+    return { ok: false, error: `Eris couldn't download its video tools (${err.message || err})` }
+  }
   return new Promise((resolve) => {
-    const child = spawn(exe, ['-pc-sound', '-exclude-pid', String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    const child = spawn(exe, ['-pc-sound', '-exclude-pid', String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: ffmpeg.env(process.env, ff) })
     pcSound = child
     let err = ''
     let answered = false

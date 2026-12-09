@@ -108,7 +108,6 @@ class Diag {
 
   // A call that hasn't connected after a few seconds: what it tried, and
   // why it gave up (the error the voice shows), once.
-  #since = 0
   #failed = ''
   async #connecting() {
     if (!this.enabled) return
@@ -116,13 +115,6 @@ class Diag {
       this.#failed = voice.error
       this.add({ kind: 'voice-failed', error: voice.error })
     }
-    if (voice.state !== 'connecting' || !voice.conn) return (this.#since = 0)
-    this.#since ||= Date.now()
-    if (Date.now() - this.#since < 4000) return
-    try {
-      const s = await voice.connecting()
-      if (s) this.add({ kind: 'voice-connecting', room: voice.roomId, for_ms: Date.now() - this.#since, pcs: s }, voice.conn)
-    } catch {}
   }
 
   // The call's stats are read every 10 s but kept only once a minute, or at

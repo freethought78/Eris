@@ -157,7 +157,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
 			"join_link": c.currentLink(), "router": c.router.status(), "link": c.link.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
 			"vpn": vpnGuess(), "storage": storageView(store), "checks": checksView(store, c),
-			"invite_only": st.InviteOnly, "voice_livekit": st.VoiceLiveKit,
+			"invite_only": st.InviteOnly,
 		})
 	}))
 	// Usage (usage.go): the last 30 days, and the files stored now.
@@ -212,7 +212,6 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			ReportRoom    *int64  `json:"report_room"`
 			NameConfirmed *string `json:"name_confirmed"`
 			InviteOnly    *bool   `json:"invite_only"`
-			VoiceLiveKit  *bool   `json:"voice_livekit"`
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send the settings as JSON"})
@@ -258,9 +257,6 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			}
 			if in.InviteOnly != nil {
 				s.InviteOnly = *in.InviteOnly
-			}
-			if in.VoiceLiveKit != nil {
-				s.VoiceLiveKit = *in.VoiceLiveKit
 			}
 			return nil
 		})

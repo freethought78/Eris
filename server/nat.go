@@ -178,16 +178,15 @@ const (
 // forwards renewed in the background.
 func openPorts(find func(context.Context) (portMapper, error), tcpPort, udpPort int) *router {
 	r := &router{stop: make(chan struct{})}
-	r.asking = append(r.asking, struct {
+	type ask = struct {
 		proto string
 		port  int
-	}{"tcp", tcpPort}, struct {
-		proto string
-		port  int
-	}{"udp", udpPort}, struct {
-		proto string
-		port  int
-	}{"udp", tcpPort}) // STUN, for Play Together's direct road (stun.go)
+	}
+	r.asking = append(r.asking, ask{"tcp", tcpPort})
+	if udpPort > 0 { // (no longer asked for by the server: nothing listens there now)
+		r.asking = append(r.asking, ask{"udp", udpPort})
+	}
+	r.asking = append(r.asking, ask{"udp", tcpPort}) // STUN, for the direct road (stun.go)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	m, err := find(ctx)

@@ -49,12 +49,6 @@ type Settings struct {
 
 	// New members only with an invite (invites.go).
 	InviteOnly bool `json:"invite_only,omitempty"`
-
-	// Voice through LiveKit (DESIGN.md 16.25): off (the default), every
-	// call's voices go straight between the members' PCs and LiveKit isn't
-	// even started; on, the old way: through this server's LiveKit (a
-	// switch back, from the server's next start).
-	VoiceLiveKit bool `json:"voice_livekit,omitempty"`
 }
 
 func orDefault(p *int, d int) int {

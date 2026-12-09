@@ -190,14 +190,10 @@ type stdioMsg struct {
 	FPS     int            `json:"fps,omitempty"`
 	Error   string         `json:"error,omitempty"`
 	Summary map[string]any `json:"summary,omitempty"`
-	// "livekit": the call to publish into (livekit.go).
-	URL   string `json:"url,omitempty"`
-	Token string `json:"token,omitempty"`
-	FP    string `json:"fp,omitempty"`
-	Name  string `json:"name,omitempty"`  // the track: "game" or "screen"
-	Sound string `json:"sound,omitempty"` // "livekit-on": who sends the game's sound to the call, "helper" or "app"
-	On    bool   `json:"on,omitempty"`    // "watcher": started (true) or stopped watching
-	Kbps  int    `json:"kbps,omitempty"`  // "quality": the bitrate by hand (0: automatic; height and fps too)
+	URL     string         `json:"url,omitempty"`
+	Name    string         `json:"name,omitempty"` // "p2p-start": "game" or "screen"
+	On      bool           `json:"on,omitempty"`   // "watcher": started (true) or stopped watching
+	Kbps    int            `json:"kbps,omitempty"` // "quality": the bitrate by hand (0: automatic; height and fps too)
 	// "direct-offer": what the watcher's app reports about its PC (upfront.go).
 	Specs json.RawMessage `json:"specs,omitempty"`
 	Line  float64         `json:"line,omitempty"` // "settled": the line test's speed, kbps
@@ -270,10 +266,6 @@ func (h *host) serveStdio() {
 			log.Printf("ending player %d's session (the host's choice)", m.Peer)
 			h.endPlayer(m.Peer)
 			lk.end(m.Peer)
-		case "livekit": // publish into this call (livekit.go)
-			go lk.join(m.URL, m.Token, m.FP, m.Name)
-		case "livekit-off":
-			go lk.leave()
 		case "p2p-start": // stream with no call, straight to each watcher (direct.go)
 			go lk.startP2P(m.Name)
 		case "p2p-stop":

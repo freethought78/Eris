@@ -16,7 +16,7 @@ cleanup() { stopall "${pids[@]}" ${srv:-}; waitport 7384; rm -rf ~/.config/Eris-
 trap cleanup EXIT
 rm -rf ~/.config/Eris-restart-a ~/.config/Eris-restart-b # (a stopped run may have left its logs behind)
 waitport 7384
-$R/server/bin/eris-server -addr 127.0.0.1:7384 -media-port 7316 -data $T/data -voice livekit -no-update-check -router no -via off > $T/server.log 2>&1 & srv=$!
+$R/server/bin/eris-server -addr 127.0.0.1:7384 -data $T/data -no-update-check -router no -via off > $T/server.log 2>&1 & srv=$!
 serverready $T/server.log
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//')
@@ -34,10 +34,12 @@ waitfor "both to hear each other" -- eval 'grep -q "auto test: hearing B" $A && 
 echo "== in a call, hearing each other: yes"
 # The server stops and starts again (as a restart or an update does).
 stopall $srv; waitport 7384
-$R/server/bin/eris-server -addr 127.0.0.1:7384 -media-port 7316 -data $T/data -voice livekit -no-update-check -router no -via off > $T/server2.log 2>&1 & srv=$!
+$R/server/bin/eris-server -addr 127.0.0.1:7384 -data $T/data -no-update-check -router no -via off > $T/server2.log 2>&1 & srv=$!
 waitfor "the server to start again" 30 -- grep -q "listening on" $T/server2.log
-waitfor "both to hear each other again" -- eval 'grep -q "auto test: hearing again B" $A && grep -q "auto test: hearing again A" $B'
-again=$( (grep -c "auto test: hearing again B" $A; grep -c "auto test: hearing again A" $B) 2>/dev/null | awk '{s+=$1} END {print s+0}')
+# Direct calls may carry on through it, or reconnect: either way, once the
+# server is back each must hear the other.
+waitfor "both to hear each other again" -- eval 'grep -q "auto test: hearing after the server came back B" $A && grep -q "auto test: hearing after the server came back A" $B'
+again=$( (grep -c "auto test: hearing after the server came back B" $A; grep -c "auto test: hearing after the server came back A" $B) 2>/dev/null | awk '{s+=$1} END {print s+0}')
 how=$(grep -h -o "voice: back in the call\|voice: the server is back: rejoining room [0-9]*" $A $B | sort | uniq -c | tr -s ' \n' ' ')
 echo "== after the restart, hearing each other again: $again of 2 (${how:-no reconnect line})"
 if [ "$again" -ge 2 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; cp -r ~/.config/Eris-restart-a/logs $T/logs-a 2>/dev/null; cp -r ~/.config/Eris-restart-b/logs $T/logs-b 2>/dev/null; exit 1; fi

@@ -12,15 +12,14 @@
 # It:
 #   - adds a user "eris" that runs the server (never root), with its data in
 #     /var/lib/eris and its programs in /opt/eris (it updates itself there);
-#   - downloads the newest eris-server and LiveKit from GitHub, checked
+#   - downloads the newest eris-server from GitHub, checked
 #     against the release's SHA256SUMS;
 #   - writes /etc/eris/limits.json, the machine's ceilings, which the owner's
 #     settings in the app can't exceed (so the disk, and the cost, stay put);
 #   - runs it as a systemd service, started at boot and again if it stops,
 #     with no router ports (-router no);
 #   - opens only SSH and Eris's ports in the firewall (TCP 7300, UDP 7300 and 7302 for
-#     its STUN, UDP 7301 for voice);
-#   - raises the UDP buffer ceiling LiveKit asks for (voice bursts);
+#     its STUN and the introducer; calls go straight between members' PCs);
 #   - turns on automatic security updates;
 #   - turns off SSH password logins, only if a key is already set up for
 #     root or for the user running this (so nobody gets locked out);
@@ -51,16 +50,15 @@ install -d -o eris -g eris -m 0750 /var/lib/eris /opt/eris
 install -d -o eris -g eris -m 0750 /var/backups/eris
 install -d -o root -g root -m 0755 /etc/eris
 
-echo "== the newest eris-server and LiveKit"
+echo "== the newest eris-server"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 base="https://github.com/$REPO/releases/latest/download"
-for f in eris-server-linux-amd64 livekit-server-linux-amd64 SHA256SUMS; do
+for f in eris-server-linux-amd64 SHA256SUMS; do
   curl -fsSL -o "$tmp/$f" "$base/$f"
 done
-(cd "$tmp" && grep -E ' (eris-server|livekit-server)-linux-amd64$' SHA256SUMS | sha256sum -c --quiet) || { echo "the downloads don't match SHA256SUMS" >&2; exit 1; }
+(cd "$tmp" && grep -E ' eris-server-linux-amd64$' SHA256SUMS | sha256sum -c --quiet) || { echo "the downloads don't match SHA256SUMS" >&2; exit 1; }
 install -o eris -g eris -m 0755 "$tmp/eris-server-linux-amd64" /opt/eris/eris-server
-install -o eris -g eris -m 0755 "$tmp/livekit-server-linux-amd64" /opt/eris/livekit-server
 echo "   $(/opt/eris/eris-server -version)"
 
 echo "== limits: files up to $GB GB in total, $MB MB each"
@@ -100,7 +98,7 @@ D=/var/lib/eris
 B=/var/backups/eris/$(date +%Y-%m-%d)
 mkdir -p "$B"
 sqlite3 "$D/eris.db" ".backup '$B/eris.db'"
-tar -C "$D" -czf "$B/small.tar.gz" --ignore-failed-read settings.json livekit.json tls avatars emoji server-icon packpics 2>/dev/null || true
+tar -C "$D" -czf "$B/small.tar.gz" --ignore-failed-read settings.json tls avatars emoji server-icon packpics 2>/dev/null || true
 ls -1d /var/backups/eris/*/ | sort | head -n -7 | xargs -r rm -rf
 touch "$D/backup-stamp"
 EOF
@@ -127,18 +125,12 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-echo "== firewall: SSH, TCP 7300, UDP 7300-7302"
+echo "== firewall: SSH, TCP 7300, UDP 7300 and 7302"
 ufw allow OpenSSH >/dev/null
 ufw allow 7300/tcp >/dev/null
-ufw allow 7300:7302/udp >/dev/null # 7302: the apps' network check
+ufw allow 7300/udp >/dev/null
+ufw allow 7302/udp >/dev/null # the apps' network check
 ufw --force enable >/dev/null
-
-echo "== UDP buffers for voice"
-# LiveKit carries every call on one UDP port and asks for ~5 MB of receive
-# buffer; Ubuntu caps it at ~416 KB, so bursts (many talking, video) get
-# dropped. A ceiling, not memory set aside. LiveKit picks it up when it starts.
-printf 'net.core.rmem_max = 5000000\nnet.core.wmem_max = 5000000\n' > /etc/sysctl.d/60-eris-udp.conf
-sysctl -q -p /etc/sysctl.d/60-eris-udp.conf
 
 echo "== automatic security updates"
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true

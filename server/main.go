@@ -45,16 +45,16 @@ var (
 	noAuto      = flag.Bool("no-auto-update", false, "the default now; kept so older service files still start")
 	every       = flag.Duration("update-every", time.Hour, "how often to check for a newer server (it only says one is out, unless -auto-update)")
 	showVer     = flag.Bool("version", false, "print the version and exit")
-	media       = flag.Int("media-port", 7301, "UDP port for voice and cameras (LiveKit's media)")
+	_           = flag.Int("media-port", 0, "no longer used (calls go straight between the members' PCs); kept so older service files still start")
 	routerF     = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
 	owned       = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
 	introF      = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
 	viaF        = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.erischat.net:7300, except for development builds)")
 	linkF       = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
 	linkLn      = flag.String("link-listen", "127.0.0.1:0", "where -link offers the server")
-	voiceF      = flag.String("voice", "", "how calls' voices go, saved in the settings: direct (straight between the members' PCs, the default) or livekit (through this server's LiveKit)")
-	lkShared    = flag.String("livekit-shared", "", "use a LiveKit shared with other Eris servers on this machine, at this address (host:port of its HTTP), instead of starting one")
-	lkKeys      = flag.String("livekit-keys", "", "with -livekit-shared: a JSON file with its api_key and api_secret")
+	_           = flag.String("voice", "", "no longer used: calls always go straight between the members' PCs; kept so older service files still start")
+	_           = flag.String("livekit-shared", "", "no longer used (servers never carry calls); kept so older service files still start")
+	_           = flag.String("livekit-keys", "", "no longer used; kept so older service files still start")
 	limitsF     = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
 	filesR2F    = flag.String("files-r2", "", "keep files in outside storage (Cloudflare R2 or another S3), encrypted by the apps: the file with its details (DESIGN.md 16.28); nightly backups go there too")
 	openBackupF = flag.String("open-backup", "", "decrypt a nightly backup (NAME.db.enc) into NAME.db, with -backup-key, and stop")
@@ -120,7 +120,13 @@ func main() {
 	logFileWriter = logFile
 	program, _ = thisProgram()
 	hub := newHub(store)
-	go hub.sweepRooms(time.Minute)
+	// Rooms that vanish when empty go a minute after the last one leaves
+	// (ERIS_ROOM_GRACE: shorter for the tests).
+	grace := time.Minute
+	if d, err := time.ParseDuration(os.Getenv("ERIS_ROOM_GRACE")); err == nil && d > 0 {
+		grace = d
+	}
+	go hub.sweepRooms(grace)
 	ctl := &control{started: time.Now(), dataDir: dir, stop: make(chan string, 1), restart: make(chan string, 1),
 		ask: make(chan struct{}, 1), checking: !*noCheck}
 	mux := routes(store, hub)
@@ -150,11 +156,6 @@ func main() {
 	if err := ctl.writeControlToken(); err != nil {
 		fatal("control token: %v", err)
 	}
-	if liveKitBinary() == "" && program != "" && !*noCheck && !devBuild() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		fetchLiveKit(ctx, program)
-		cancel()
-	}
 	// The router forwards the ports, and says the internet address (nat.go).
 	tcpPort := ln.Addr().(*net.TCPAddr).Port // (the port asked for, or the one given for :0)
 	var intro *introducer
@@ -169,7 +170,7 @@ func main() {
 	stunServe(tcpPort+2, nil)
 	var rt *router
 	if *routerF == "yes" || (*routerF == "auto" && !devBuild()) {
-		rt = openPorts(findRouter, tcpPort, *media)
+		rt = openPorts(findRouter, tcpPort, 0)
 		rt.openIPv6(findPinholer, stableIPv6()) // (ipv6.go)
 	}
 	pub := *public
@@ -192,35 +193,12 @@ func main() {
 			log.Printf("introducer: can't take friends' connections on UDP %d: %v", tcpPort+3, err)
 		} else {
 			hub.via = via
-			// Their calls go through a relay in this server, over the tunnel (turn.go).
-			if ip := net.ParseIP(outboundIP("")); ip != nil {
-				if t, err := startTunnelTurn(ip); err != nil {
-					log.Printf("introducer: no call relay for friends coming this way: %v", err)
-				} else {
-					lh.turn, voiceRelay = t, t
-				}
-			}
 		}
 	}
 	ctl.link = lh
-	stunPort := tcpPort // stun.go answers on UDP at the TCP port's number
-	// Voice goes straight between the members' PCs (DESIGN.md 16.25):
-	// LiveKit is started only when the owner switched back to it.
-	if *voiceF == "livekit" || *voiceF == "direct" {
-		store.UpdateSettings(func(s *Settings) error { s.VoiceLiveKit = *voiceF == "livekit"; return nil })
-	}
-	var lk *liveKit
-	switch {
-	case !store.Settings().VoiceLiveKit:
-		lk = &liveKit{events: make(chan struct{}, 1), why: "voice goes straight between the members' PCs (LiveKit not in use)"}
-		log.Printf("voice: straight between the members' PCs (LiveKit not started)")
-	case *lkShared != "":
-		lk = useSharedLiveKit(*lkShared, *lkKeys, fingerprint)
-	default:
-		lk = startLiveKit(dir, *media, pub, stunPort)
-	}
-	hub.lk = lk
-	go hub.watchCalls() // who is in a call is what the call says (callcheck.go)
+	// Calls go straight between the members' PCs (DESIGN.md 16.25, 16.34):
+	// this server carries no one's sound or pictures.
+	log.Printf("voice: straight between the members' PCs")
 	go hub.countUsage() // what this server uses, day by day (usage.go)
 	// The daily self-check (health.go), reported in the room the owner picks.
 	ctl.health = newHealth(hub, store, dir, *public, func() string {
@@ -232,7 +210,6 @@ func main() {
 		return rt.ip
 	})
 	go ctl.health.every(24 * time.Hour)
-	voiceRoutes(mux, store, lk)
 	packRoutes(mux, store, hub)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
@@ -338,9 +315,7 @@ func main() {
 	shutdown := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		hub.closeAll()
-		lk.stop()
 		rt.close()
-		voiceRelay.close()
 		_ = srv.Shutdown(ctx)
 		_ = plain.Shutdown(ctx)
 		ln.Close()
@@ -351,7 +326,6 @@ func main() {
 	select {
 	case err := <-served:
 		ctl.removeControlToken()
-		lk.stop()
 		fatal("%v", err)
 	case why := <-ctl.stop:
 		shutdown()

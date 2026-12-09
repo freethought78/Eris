@@ -113,8 +113,6 @@ failed() {
 printf '{\n  "data": "%s",\n  "addr": "127.0.0.1:%s",\n  "public": "",\n  "media_port": 7311\n}\n' "$DEV/data" "$PORT" >"$DEV/host.json"
 echo "== building the dev build"
 (cd "$R/server" && go build -o bin/eris-server.new . && mv -f bin/eris-server.new bin/eris-server) || failed
-# LiveKit beside the dev server, for voice and cameras.
-LK=$("$REPO/tools/livekit.sh" linux) && cp -f "$LK" "$R/server/bin/livekit-server.new" && mv -f "$R/server/bin/livekit-server.new" "$R/server/bin/livekit-server" || echo "== (no LiveKit: voice is off in this dev build)"
 (cd "$R/helper" && go build -o bin/ ./cmd/...) || failed
 (cd "$R/app" && npx vite build >"$APPDEV/build.log" 2>&1) || { cat "$APPDEV/build.log"; failed; }
 

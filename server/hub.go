@@ -104,18 +104,15 @@ type Hub struct {
 	address string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
 	via     string // the introducer this server registers with (link.go), or ""
 
-	voice   map[int64]int64     // member id -> the room whose voice they're in
-	muted   map[int64]bool      // members muted in their call (said by their app: direct voice has no LiveKit to show it)
-	voiceAt map[int64]time.Time // when that last changed (callcheck.go leaves changes this new alone)
-	byCheck map[int64]int64     // shown in a call by callcheck.go, not by their app: member id -> room
-	lk      *liveKit
-	tb      tables    // the rooms' tables (table.go)
-	mq      micQueues // the rooms' mic queues (queue.go)
+	voice map[int64]int64 // member id -> the room whose voice they're in
+	muted map[int64]bool  // members muted in their call (said by their app)
+	tb    tables          // the rooms' tables (table.go)
+	mq    micQueues       // the rooms' mic queues (queue.go)
 }
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, cameras: map[int64]int64{}, done: make(chan struct{}),
-		voice: map[int64]int64{}, voiceAt: map[int64]time.Time{}, byCheck: map[int64]int64{}, muted: map[int64]bool{}}
+		voice: map[int64]int64{}, muted: map[int64]bool{}}
 }
 
 // liveCount is how many members are streaming.
@@ -207,16 +204,8 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 			voice = append(voice, map[string]any{"member_id": mid, "room_id": rid, "muted": h.muted[mid]})
 		}
 	}
-	// Voice: straight between the members' PCs (DESIGN.md 16.25), or
-	// through LiveKit when the owner switched back to it.
+	// Voice: always straight between the members' PCs (DESIGN.md 16.25, 16.34).
 	voiceOn, voiceMode := true, "direct"
-	if st.VoiceLiveKit {
-		voiceMode = "livekit"
-		voiceOn = false
-		if h.lk != nil {
-			voiceOn, _ = h.lk.enabled()
-		}
-	}
 	emoji, _ := h.store.Emojis()
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
@@ -300,7 +289,6 @@ func (h *Hub) remove(c *client) {
 		voiceRoom = h.voice[c.who().ID]
 		delete(h.voice, c.who().ID)
 		delete(h.muted, c.who().ID)
-		h.voiceAt[c.who().ID] = time.Now()
 	}
 	h.mu.Unlock()
 	if voiceRoom != 0 {
@@ -360,7 +348,6 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	}
 	h.mu.Lock()
 	old := h.voice[m.ID]
-	h.voiceAt[m.ID] = time.Now()
 	if roomID != old {
 		delete(h.muted, m.ID)
 	}
@@ -386,13 +373,9 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 	}
 	if old != 0 && old != roomID {
 		h.queueDrop(old, m.ID)
-		h.mq.forget(old, m.ID)
 		h.toRoom(old, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": 0}))
 	}
 	if roomID != 0 && old != roomID {
-		if h.store.micQueue(roomID) {
-			h.enforceQueue(roomID) // in a call that takes turns: their microphone only when they're up
-		}
 		h.toRoom(roomID, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": roomID}))
 	}
 }
@@ -642,9 +625,6 @@ func (h *Hub) chat(c *client, in inMsg) {
 			if err == nil && !in.Room.MicQueue {
 				h.queueClear(in.ID)
 			}
-			if err == nil {
-				h.enforceQueue(in.ID) // taking turns switched on or off
-			}
 		default:
 			err = h.store.DeleteRoom(in.ID)
 			if err == nil {
@@ -654,9 +634,6 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		if err == nil && in.Room.Perms != nil && in.Type != "room-delete" {
 			err = h.store.SetRoomPerms(c.who(), id, *in.Room.Perms)
-			if err == nil {
-				h.applyCall(id, true) // the room's call follows its new permissions
-			}
 		}
 		if err != nil {
 			fail(err)
@@ -911,20 +888,9 @@ func (h *Hub) rolesChanged(members []int64) {
 	h.refreshCalls()
 }
 
-// refreshCalls gives everyone in a call what their permissions now let
-// them send (speak, camera, share), without leaving and joining again.
+// refreshCalls: after permissions change, cameras that may no longer be on
+// are turned off (the apps hold what each member may send in a call).
 func (h *Hub) refreshCalls() {
-	h.mu.Lock()
-	rooms := map[int64]bool{}
-	for _, r := range h.voice {
-		if r != 0 {
-			rooms[r] = true
-		}
-	}
-	h.mu.Unlock()
-	for r := range rooms {
-		h.applyCall(r, true)
-	}
 	h.checkCameras()
 }
 

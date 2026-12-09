@@ -36,7 +36,9 @@ Download the latest version from the
 
 - **Windows:** run `Eris-Setup-<version>.exe`. It installs for you only, no admin needed,
   with Start menu and desktop icons. It isn't code-signed yet, so Windows asks first:
-  choose *More info*, then *Run anyway*.
+  choose *More info*, then *Run anyway*. Soon after Eris first starts, it downloads its
+  video tools (FFmpeg) once in the background, for sharing your screen; they're kept, so
+  updates don't download them again.
 - **Linux:** download `Eris-<version>.AppImage` and put it wherever you keep programs.
   Make it runnable (right-click, *Properties*, *Executable as Program*, or
   `chmod +x Eris-*.AppImage`) and open it. It adds itself to your app menu and puts an
@@ -198,8 +200,7 @@ link, and you join as a new member.
 - **Shares and cameras go peer to peer:** a share goes straight from your PC to each
   person watching, and your camera straight to each person in the call, never through the
   server, which only tells the room who shares what and whose camera is on, and introduces
-  the two PCs. Voices go straight between you too (unless the server's owner switched
-  calls back to LiveKit). A packet of a share lost on the way is asked for again by the
+  the two PCs. Voices go straight between you too. A packet of a share lost on the way is asked for again by the
   watcher's app, so a line that loses a little doesn't freeze the picture (Play Together
   never waits for one: there the next frame repairs it). Each frame leaves spread out at
   the speed your line was measured at, not in one burst, since many home uploads drop the
@@ -227,10 +228,10 @@ link, and you join as a new member.
   connect to straight see your home address, as with no VPN.
 - **Private mode** (Settings, Voice & video): when two PCs connect directly, each can
   learn the other's internet address (a rough location; it doesn't open your PC). With
-  private mode on, your PC makes no direct connections at all, so nobody in a call learns
-  your address. You chat, talk and listen as usual, but you don't send or see cameras,
-  share, watch or play; a controller offered to you is declined. Chat and voice only ever
-  go to the server.
+  private mode on, your PC makes no direct connections at all, so nobody learns your
+  address. You chat as usual, but since calls, cameras and shares all go straight between
+  PCs, you can't join calls, send or see cameras, share, watch or play; a controller
+  offered to you is declined. Only chat goes to the server.
 - **Send my voice** (Settings, Voice & video): **When I speak** sends it only while you're
   louder than the line you set; speak and watch the bar, and put the line just below your
   voice (outside a call, **Test my microphone** shows the bar). **Push to talk** sends it
@@ -370,8 +371,7 @@ The server comes with the app, on Linux and Windows.
      members' PCs, as everywhere.
    - **By hand,** if none of those work: forward **TCP 7300** (and **UDP 7300**, which
      helps calls, cameras, shares and Play Together find the way straight between PCs)
-     on your router to your PC, or put it in your router's DMZ. (With voice switched back
-     to the server, its LiveKit needs **UDP 7301** too.)
+     on your router to your PC, or put it in your router's DMZ.
    On Windows, the first time, Windows asks whether to let the server use the network:
    allow it, for private and public networks.
    **Address** on the same page sets what the join link points to: leave it empty for your
@@ -393,8 +393,7 @@ while talking). If two people's PCs can't connect, the call shows "can't hear ea
 on that person: if either uses a VPN, leave Eris outside it (Settings, **Network**); if
 not, one of the networks is too strict for Eris (some workplaces, schools and mobile
 networks). Private mode means no voice on such a server (it makes no direct
-connections). The server's page (**Calls**) can switch back to voice through the server
-(LiveKit), from its next start.
+connections). A server never carries anyone's calls.
 
 **Usage:** the server's page shows what it used today, in the last 7 and 30 days:
 messages, files sent and fetched, time in calls, and the most people online at once.
@@ -482,7 +481,7 @@ folder, the port and the address in the join link; `server-data/settings.json` h
 server's name, an optional password, and how long messages and files are kept (30 days by
 default), the largest file allowed (100 MB) and the total space for files (10 GB); you can
 change those from the app too (Settings, *Server: (name)*, Storage). Its
-logs (its own, LiveKit's and members' diagnostics) are in `server-data/logs`, kept for 3
+logs (its own and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 
 ## The table: board games, cards and tiles
@@ -635,9 +634,7 @@ can't take controllers: share the whole screen.)
   `app/test-share-loss.sh` shares a screen over a simulated lossy line, with and without
   re-sends (`PACE=1`: over an upload that drops bursts, with and without pacing);
   `app/test-calls.sh`
-  tests calling, ringing and the call's room vanishing; `app/test-voice-outside.sh` has the
-  app join a voice room as a member outside the server's home would (the server in a
-  Docker container behind port forwarding and a router-like firewall, with a real delay).
+  tests calling, ringing and the call's room vanishing.
 
 ## License, privacy and code signing
 

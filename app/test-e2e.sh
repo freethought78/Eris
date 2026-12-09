@@ -49,8 +49,7 @@ if pgrep -x ptsend >/dev/null || pgrep -x ptrecv >/dev/null; then
 fi
 # Its own ports (7399, and UDP 7321 for voice), so a real or dev server can run meanwhile.
 waitport 7399 # (a run just before may still be closing its server)
-LK=$($R/tools/livekit.sh linux) && cp -f "$LK" $R/server/bin/livekit-server.new && mv -f $R/server/bin/livekit-server.new $R/server/bin/livekit-server
-$R/server/bin/eris-server -addr 127.0.0.1:7399 -media-port 7321 -data $T/data -voice livekit -router no -no-update-check > $T/server.log 2>&1 & pids+=($!)
+$R/server/bin/eris-server -addr 127.0.0.1:7399 -data $T/data -router no -no-update-check > $T/server.log 2>&1 & pids+=($!)
 serverready $T/server.log
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//') # the certificate's fingerprint
@@ -93,15 +92,6 @@ heard=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "a
 seen=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: seeing")
 lit=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: speaking light on")
 echo "== voice: $heard of 2 hear the other; speaking lights: $lit of 2; cameras: $seen of 2 see the other"
-# Calls from outside broke twice when LiveKit served callers from a Docker
-# address (DESIGN.md 15.9, 16.15): the call's server must never offer one
-# of this PC's container or VM bridge addresses.
-bridges=$(ip -o addr show 2>/dev/null | awk '$2 ~ /^(docker|br-|veth|virbr|cni|podman)/ {split($4,a,"/"); print a[1]}')
-offered=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -o "auto test: call server addresses: .*" | sed 's/.*addresses: //')
-nbad=0; for b in $bridges; do echo "$offered" | tr ' ' '\n' | grep -qxF "$b" && nbad=$((nbad+1)); done
-naddr=$(echo "$offered" | grep -c . )
-echo "== the call offers only the real address: $naddr of 2 apps saw addresses; bridge addresses among them: $nbad (bridges here: $(echo $bridges | wc -w))"
-bridgeok=0; [ "$naddr" -ge 2 ] && [ "$nbad" = 0 ] && ! echo "$offered" | grep -qx "none" && bridgeok=1
 camp2p=$(cat $T/logs-host/app.log $T/logs-player/app.log 2>/dev/null | grep -c "auto test: cameras peer to peer: [1-9][0-9]* received directly, .*; video in the call: 0")
 echo "== cameras peer to peer, no video in the call: $camp2p of 2"
 optin=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "share offered; received before Watch: false")
@@ -178,7 +168,7 @@ queue=$(grep -c "auto test: mic queue: closed while waiting: true, open when up:
 echo "== games (chess, undo, a pack): $games of 1; mic queue: $queue of 1"
 streamvol=$(cat $T/logs-player/app.log 2>/dev/null | grep -c "auto test: stream sound control: shown, volume 200%")
 echo "== stream sound control: $streamvol of 1"
-if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$extras" -ge 5 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$camp2p" -ge 2 ] && [ "$bridgeok" = 1 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ] && [ "$popped" -ge 2 ] && [ "$turns" -ge 2 ] && [ "$chipsok" -ge 2 ]; then
+if [ "$n" -ge 2 ] && [ "$chat" -ge 2 ] && [ "$draft" -ge 1 ] && [ "$social" -ge 4 ] && [ "$extras" -ge 5 ] && [ "$prof" -ge 2 ] && [ "$tbl" -ge 2 ] && [ "$heard" -ge 2 ] && [ "$lit" -ge 2 ] && [ "$seen" -ge 2 ] && [ "$camp2p" -ge 2 ] && [ "$optin" -ge 1 ] && [ "$watched" -ge 1 ] && [ "$diagfiles" -ge 2 ] && [ "$voicediag" -ge 2 ] && [ "$sndok" = 1 ] && [ "$gameok" = 1 ] && [ "$newer" -ge 3 ] && [ "$streamvol" -ge 1 ] && [ "$games" -ge 1 ] && [ "$queue" -ge 1 ] && [ "$popped" -ge 2 ] && [ "$turns" -ge 2 ] && [ "$chipsok" -ge 2 ]; then
   echo "PASS"
   [ -n "${KEEP:-}" ] || rm -rf "$T" # the logs are only kept when it fails (or with KEEP=1)
 else

@@ -14,7 +14,6 @@ package main
 //     and opens the confirmation 7 days before; a reminder is posted every
 //     day from day 23 until the owner marks it confirmed in the app;
 //   - free disk space, and whether the files limit fits on the disk;
-//   - voice (LiveKit) is on;
 //   - the last update check didn't fail;
 //   - the last backup (a "backup-stamp" file in the data folder, written by
 //     tools/vps-setup.sh's nightly backup) is under a day and a half old.
@@ -158,13 +157,6 @@ func (h *health) check() []checkProblem {
 		if limit := h.store.Settings().maxStorage(); uint64(limit) > uint64(used)+free {
 			add("files-limit", "The files limit (%d GB) is more than the disk can hold (%.1f GB stored, %.1f GB free): lower it so the oldest files make room before the disk fills.",
 				limit>>30, float64(used)/gb, float64(free)/gb)
-		}
-	}
-
-	// Voice (only when it goes through LiveKit: direct voice needs nothing here).
-	if h.hub.lk != nil && h.store.Settings().VoiceLiveKit {
-		if on, why := h.hub.lk.enabled(); !on {
-			add("voice", "Voice is off: %s.", why)
 		}
 	}
 

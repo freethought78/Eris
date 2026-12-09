@@ -3,20 +3,18 @@
 ## State of the repo
 
 Eris is being redesigned. `DESIGN.md` is the source of truth: an Electron app, a Go helper
-for streaming and controllers, and a Go dedicated server (with LiveKit, later).
+for streaming and controllers, and a Go dedicated server. Calls go straight between
+members' PCs; servers never carry them (LiveKit, later, only for members relaying calls).
 
 - `helper/`: the streaming helper, grown from the Phase 0 prototype (`ptsend` host,
   `ptrecv` player, `ptclock` and test scripts). Its README has all the measurements.
-- `server/`: eris-server (Go): joining, presence, rooms, chat and files, encryption, voice
-  and cameras (it runs LiveKit: server/voice.go; `tools/livekit.sh` fetches the pinned
-  version), stream signalling, stream test results, owner controls and self-updates.
+- `server/`: eris-server (Go): joining, presence, rooms, chat and files, encryption, who
+  is in which call (calls themselves go between PCs), stream signalling, stream test results, owner controls and self-updates.
 - `app/`: the Electron app (Svelte): servers, rooms with chat, files, voice and cameras,
   members, Go Live, Join, stream tests, and Host (starts and controls this PC's server, which runs in
   its own terminal window: app/main/host.js, server/control.go). `tools/dev.sh` runs
   this folder's code as a dev app with a dev server next to the installed Eris (see
-  app/README.md). `app/test-e2e.sh` runs all three end to end on one PC;
-  `app/test-voice-outside.sh` joins a call as a member outside the host's home would
-  (0.7.0 broke exactly that and nothing on one PC showed it: see DESIGN.md 3.2).
+  app/README.md). `app/test-e2e.sh` runs all three end to end on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in

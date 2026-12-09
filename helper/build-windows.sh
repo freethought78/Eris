@@ -58,7 +58,10 @@ CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$OUT/eris-keys.exe" ./cmd/eris-keys
 
 cp "$SDL2_DIR/bin/SDL2.dll" "$OUT/"
-for d in avcodec avutil swresample avfilter avformat swscale avdevice; do cp "$FFMPEG_DIR"/bin/$d-*.dll "$OUT/"; done
+# FFmpeg's DLLs beside the helper, for running it from here (development
+# and tests); the installer leaves them out: the app downloads them once
+# (app/main/ffmpeg.js, tools/ffmpeg-release.sh).
+cp "$FFMPEG_DIR"/bin/*.dll "$OUT/"
 cp "$FFMPEG_DIR/LICENSE.txt" "$OUT/FFMPEG-LICENSE.txt"
 # The controller driver (Dev Notes #190): ViGEmBus's own signed installer,
 # shipped with Eris and run by it once, with the user's yes (Windows asks),

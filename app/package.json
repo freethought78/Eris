@@ -2,7 +2,7 @@
   "name": "eris",
   "productName": "Eris",
   "license": "AGPL-3.0-or-later",
-  "version": "0.17.4",
+  "version": "0.17.5",
   "description": "Eris: self-hosted voice, chat and low-latency game streaming",
   "main": "main/main.js",
   "type": "commonjs",
@@ -37,6 +37,9 @@
   "build": {
     "appId": "net.eris.app",
     "productName": "Eris",
+    "electronLanguages": [
+      "en-US"
+    ],
     "directories": {
       "output": "out"
     },
@@ -65,8 +68,7 @@
             "ptrecv.exe",
             "ptsend.exe",
             "eris-keys.exe",
-            "*.dll",
-            "FFMPEG-LICENSE.txt",
+            "SDL2.dll",
             "ViGEmBus-setup.exe",
             "VIGEMBUS-LICENSE.txt"
           ]
@@ -75,8 +77,7 @@
           "from": "../server/bin-windows",
           "to": "server",
           "filter": [
-            "eris-server.exe",
-            "livekit-server.exe"
+            "eris-server.exe"
           ]
         }
       ],
@@ -109,8 +110,7 @@
           "from": "../server/bin",
           "to": "server",
           "filter": [
-            "eris-server",
-            "livekit-server"
+            "eris-server"
           ]
         }
       ],
