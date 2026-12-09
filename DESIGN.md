@@ -2603,12 +2603,83 @@ road never had.
 - **Live on 0.17.3** (same evening, Skipzzz and jarro watching): with both at 5.3 Mbps,
   8% of reports showed any loss and nothing froze in 7 minutes, against 29% and about one
   freeze a minute for Skipzzz alone on 0.17.2.
-- **Watchers who come during the line test now count** (built on next, not released). jarro
+- **Watchers who come during the line test now count** (released in 0.17.4). jarro
   connected while Skipzzz's line was being tested; he got the picture at once, but the
   re-plan for two waited for the first plan and was never made, so both got 10.8 Mbps on a
   21.8 Mbps upload for five minutes (22% lost) until a third connection set it right. The
   first plan now shares the line with anyone already watching, and the tested watcher's
   start re-plans too. cmd/ptsend/replan_test.go checks it.
+
+### 16.31 Accounts: more than one device, merging, leaving, and clean-up (planned 2026-12-08; not built)
+
+danny moved to a new PC on 2026-12-08 and joined again as a second "danny": a member is one
+login (a token on one PC), and nothing moves it. Claude merged the two by hand on the live
+server: the old account (his picture, history, Dev Notes access, DMs) took the new PC's
+login, the new account's 3 messages moved to it, and the new account was deleted (server
+stopped for a few seconds; the database before it is in /var/tmp/eris-before-danny-merge
+on the VPS). The phone app (17) will need the same thing every day. The owner's plan:
+
+- **Link a device** (first): on a device that's signed in, "Add a device" shows a one-time
+  code (and a QR code) good for about 10 minutes; the new PC or phone enters it and gets
+  its own login to the same account. A member can have several logins, each named ("PC",
+  "Phone") and listed in their profile, where any one can be signed out (a lost phone is cut
+  off alone). Needs a logins table in place of the one token per member.
+- **Merge two accounts** (next, the owner's and admins' tool): "Merge into..." on a member
+  does what was done by hand for danny: one account keeps its picture, history, rooms,
+  roles and DMs plus the other's, and takes both logins; the other is gone.
+- **Leave a server** (a member removes their own account): their login, picture, profile,
+  roles and room access go; the name is free again. Their messages stay, shown as from a
+  former member, unless they also choose to delete their messages and files.
+  Open: whether deleting messages is offered at all (replies and threads lose their start).
+- **Inactive accounts removed after a set time, and what they held freed** (the server's
+  owner sets it, off by default; the owner wants a year as the usual choice): an account
+  nobody has signed into for that long is removed as above, and what it took up on the
+  server goes too: the files it sent (from the server and its outside storage; their
+  messages show "file removed: its sender left"), its picture, banner and profile, its
+  chips, its test results, and direct messages nobody else is left in. The text of its
+  messages stays, as "danny (left)" (a few bytes each, and conversations keep making
+  sense). Emoji and game packs it added stay: they're the server's now. Never the owner or
+  admins. A week before, the owner's Host view lists who will go and how much it frees.
+  Open: whether members also see "removed in N days" beforehand.
+- **Later, with 16.26's own identities**: linking a device would move that personal key, so
+  one identity works on every server; design the logins with that in mind rather than as a
+  separate scheme per server.
+
+Security, the owner's condition for all of it (2026-12-08). Today a login is a random
+token: the app keeps it in servers.json (readable only by the user, but plain text), the
+server keeps only its SHA-256, and every connection is TLS to a pinned certificate.
+
+- **Linking asks the signed-in device, not the new one.** The new device shows a code and
+  QR; the member scans or types it on a device that's already signed in, which then shows
+  "Link 'Phone' (from <its address and rough place>)? Yes / No". Nothing is ever read out from the
+  signed-in device, so a scammer asking "tell me the code on your screen" gets nothing they
+  can use. Codes: random (about 40 bits), one use, 10 minutes, a few wrong tries and they're
+  void; each server only accepts its own.
+- **Every login is seen.** Linking a device posts a notice to all the account's devices
+  ("New device linked: Phone, from ..."), and the profile lists every login with where and
+  when it was last used; signing one out ends its connection at once.
+- **Logins stored safely.** Each login is its own random token, stored hashed on the server
+  as now and never shown again. The app moves its tokens into the system's own protected
+  storage (Electron safeStorage: the Windows credential store, the Linux keyring) instead of
+  plain servers.json; the phone apps use the phone's keychain.
+- **Merging can't be used to take someone's account.** A member merges their own accounts
+  (signed in on both: link the second device, then "bring in the account this device was
+  on"). The owner's tool is for the owner only, not admins, and posts a notice to the room
+  log and to the member. Merging never needs anyone's token to leave their device.
+- **Leaving has a grace period.** Removing your account takes effect after 7 days, and
+  signing in during them undoes it, so neither a mistake nor someone using a stolen device
+  deletes an account for good on the spot. What's deleted is deleted from the server and
+  its outside file storage; the nightly encrypted backups still hold it until they expire
+  (30 days), which the confirmation says.
+- **A freed name can't pass for its old owner.** Messages from a removed account keep
+  pointing at that removed account, shown as "danny (left)"; a new member who takes the
+  name later is a different account with none of that history, and is marked new for a
+  while.
+- **Inactive removal only ever removes**: it runs on the server's own clock from the last
+  sign-in, never on the owner or admins, and it also retires stale logins (an old PC's
+  token stops working), which is itself a safety gain. Its runs are written to the server log.
+- **Abuse limits** follow the existing join limits: per-address limits on link codes and
+  failed tries, and every link, merge, removal and sign-out written to the server log.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
