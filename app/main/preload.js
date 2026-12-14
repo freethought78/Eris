@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('eris', {
   identitySave: (id) => ipcRenderer.invoke('identity-save', id),
   api: (req) => ipcRenderer.invoke('api', req),
   pin: (address, pin) => ipcRenderer.invoke('pin', { address, pin }),
+  pinOf: (address) => ipcRenderer.invoke('pin-of', address),
   upload: (req) => ipcRenderer.invoke('upload', req),
   download: (url) => ipcRenderer.invoke('download', url),
   testShot: (name) => ipcRenderer.invoke('test-shot', name),

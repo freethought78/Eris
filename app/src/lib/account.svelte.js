@@ -35,9 +35,9 @@ async function importKey(saved) {
 
 // The servers, as they travel with the key: each by its desktop link and its
 // name for browsers.
-function travelling(entry, conn) {
+function travelling(entry, conn, pin) {
   if (isWeb) return { web: entry.address, link: conn?.desktopLink || '' }
-  return { link: `eris://${entry.address}#${entry.pin}`, web: entry.address.replace(/:\d+$/, '') }
+  return { link: `eris://${entry.address}#${pin}`, web: entry.address.replace(/:\d+$/, '') }
 }
 
 class Account {
@@ -69,7 +69,11 @@ class Account {
     id ||= await this.ready()
     const r = await bridge.api({ method: 'GET', url: httpBase(entry) + '/api/key/challenge' })
     if (r.status !== 200 || !r.json?.challenge) return null
-    const name = isWeb ? 'web:' + entry.address : entry.pin
+    // The server as this app knows it: its name for browsers; otherwise the
+    // fingerprint the app checks it by (a server that moved to a new name
+    // keeps its pin in the app, not in the saved entry: 16.13).
+    const name = isWeb ? 'web:' + entry.address : entry.pin || (await bridge.pinOf?.(entry.address)) || ''
+    if (!name) return null
     const sig = await crypto.subtle.sign(ALG, id.key, text.encode(`eris-key|${name}|${r.json.challenge}`))
     return { pubkey: id.pub, challenge: r.json.challenge, sig: b64(sig) }
   }
@@ -98,9 +102,11 @@ class Account {
     return r.json // {token, member}
   }
 
-  #payload(id) {
+  async #payload(id) {
     const conns = this.#app?.conns() || {}
-    return { v: 1, pub: id.pub, priv: id.priv, servers: (this.#app?.list() || []).map((e) => travelling(e, conns[e.address])) }
+    const servers = []
+    for (const e of this.#app?.list() || []) servers.push(travelling(e, conns[e.address], e.pin || (await bridge.pinOf?.(e.address)) || ''))
+    return { v: 1, pub: id.pub, priv: id.priv, servers }
   }
 
   // makeLink: a one-time link that signs another device in as this account.
@@ -110,7 +116,7 @@ class Account {
     const secret = crypto.getRandomValues(new Uint8Array(32))
     const key = await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt'])
     const iv = crypto.getRandomValues(new Uint8Array(12))
-    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, text.encode(JSON.stringify(this.#payload(id)))))
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, text.encode(JSON.stringify(await this.#payload(id)))))
     const blob = new Uint8Array(iv.length + sealed.length)
     blob.set(iv)
     blob.set(sealed, iv.length)
@@ -162,7 +168,7 @@ class Account {
   // A recovery file: the account's key and servers, to keep somewhere safe.
   async recoveryFile() {
     const id = await this.ready()
-    return new Blob([JSON.stringify({ eris_account: 1, ...this.#payload(id) }, null, 2)], { type: 'application/json' })
+    return new Blob([JSON.stringify({ eris_account: 1, ...(await this.#payload(id)) }, null, 2)], { type: 'application/json' })
   }
 
   async useFile(file) {

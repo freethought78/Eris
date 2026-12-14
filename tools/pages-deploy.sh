@@ -23,11 +23,19 @@ case "${1:-}" in
   *) echo "usage: tools/pages-deploy.sh app|site" >&2; exit 1 ;;
 esac
 [ -f "$DIR/index.html" ] || { echo "nothing built in $DIR" >&2; exit 1; }
-W="npx --yes wrangler@4"
+# Pinned: newer wranglers turn a new Pages project into a Workers one, which
+# doesn't run our Pages Functions as they are; projects are made through
+# Cloudflare's API below (classic Pages, like the website's).
+export WRANGLER_HIDE_BANNER=true
+W="npx --yes wrangler@4.20.0"
 # The project (and its own address) the first time.
-if ! $W pages project list 2>/dev/null | grep -q "\b$PROJECT\b"; then
-  $W pages project create "$PROJECT" --production-branch main
-  if [ -n "$DOMAIN" ]; then
+CF="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+if ! curl -fsS "$CF/$PROJECT" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" >/dev/null 2>&1; then
+  curl -fsS -X POST "$CF" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+    --data "{\"name\":\"$PROJECT\",\"production_branch\":\"main\"}" >/dev/null
+fi
+if [ -n "$DOMAIN" ] && ! curl -fsS "$CF/$PROJECT/domains/$DOMAIN" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" >/dev/null 2>&1; then
+  if true; then
     curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT/domains" \
       -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "{\"name\":\"$DOMAIN\"}" >/dev/null
   fi

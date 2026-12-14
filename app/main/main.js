@@ -498,6 +498,11 @@ ipcMain.handle('pin-move', (_e, { from, to }) => {
 // A join link's pin, before the server is saved (joining needs it first).
 // Without one (an address typed by hand), the first certificate seen is
 // trusted from then on.
+// The fingerprint this app holds for a server (what it checks every
+// connection against), for signing in by key (DESIGN.md 16.36): never what a
+// server says of itself.
+ipcMain.handle('pin-of', (_e, address) => pins[hostOf(address)] || '')
+
 ipcMain.handle('pin', (_e, { address, pin }) => {
   const host = hostOf(address)
   knownHosts.add(host)

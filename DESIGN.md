@@ -2886,6 +2886,22 @@ members ("Bob", "Bob (web)"). No central account service (16.26; the VPS load ru
   Your account, with the link's QR code: uqr), web/functions/api/link/[id].js (the mailbox,
   a KV namespace made by tools/pages-deploy.sh). The Pages token needs Pages and Workers KV.
 
+### 16.37 Release candidates, tested apart from the live server (the owner's request, 2026-12-14; planned)
+
+The owner's request: test releases that aren't public and don't touch the live server, for
+cases like 0.19.0 (the web client and accounts), which could only be tried once released.
+- **Candidates as pre-releases:** `tools/release.sh X.Y.Z-rc.N --candidate` publishes a
+  GitHub pre-release, never marked latest, so no app or server updates to it by itself.
+- **A test server:** a second eris-server with its own data folder and ports (and its own
+  name, e.g. test.erischat.net with `-web`), that only installs candidates. Testers join it
+  with a candidate app; the live server and its members never see it.
+- **A test web client:** the candidate's web client goes to the Pages project's preview
+  address (a branch other than main: free, its own address), pointed at the test server,
+  with the link mailbox beside it.
+- **Then the release:** the same commit, released as X.Y.Z once the candidate is checked.
+- **Cost:** the test server is idle when nobody tests; it counts against the VPS only while
+  testing (to be measured, per the VPS rule).
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
 The web client was started on 2026-12-14 at the owner's request, as the on-ramp from the
