@@ -305,8 +305,13 @@ func (s *Store) ByToken(token string) (Member, bool) {
 	if err == nil {
 		m.Roles = s.rolesOf(m.ID)
 		m.Profile = decodeProfile(prof)
+		return m, true
 	}
-	return m, err == nil
+	// One of the member's sessions (a device signed in by key: keys.go).
+	if id := s.sessionMember(token); id != 0 {
+		return s.ByID(id)
+	}
+	return m, false
 }
 
 // ByID finds a member.

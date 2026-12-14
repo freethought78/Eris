@@ -345,6 +345,38 @@ link, and you join as a new member.
   kept for 3 days. You can turn
   it off there.
 
+## Eris in your browser
+
+Eris also runs in a browser, with nothing to install: **[app.erischat.net](https://app.erischat.net)**
+(or *Use it in your browser* on [erischat.net](https://erischat.net)). Type the server's
+name (for example `ft.erischat.net`; a join link works too) and yours, and you're in. A link
+like `https://app.erischat.net/?server=ft.erischat.net` goes straight to joining that server
+(add `&invite=CODE` for a server that takes members by invite). You chat, send files,
+talk, turn your camera on, watch shares and share your own screen, as in the app. Play
+Together, Go Live, hosting a server, and a push-to-talk key that works outside the tab need
+the Eris app. Already use the app? Make a sign-in link there first (Settings, *Your
+account*) and open it in the browser: you're the same account, with everything. The browser
+keeps your account; clearing the site's data signs it out (link it again, or use your
+recovery file). The server must have its browser access turned on
+(below).
+
+## Your account, on every device
+
+You're one account on every device and in the browser: the same name, history and rooms
+everywhere, and you can be online on several at once. Your account is a key that Eris
+keeps on your device (nobody else holds it, and there's no Eris account service).
+
+- **Another device, or a browser:** Settings, **Your account**, *Make a sign-in link*. Open
+  the link (or scan its QR code with a phone) on the other device: it signs in as you on
+  all your servers. A link works once and for 10 minutes, and whoever opens it becomes
+  you, so open it yourself and never send it to anyone. It works both ways: from the app
+  to a browser, or from a browser to the app (paste it under *Use a link from another
+  device*). Your other devices are told when a new one signs in.
+- **Recovery file:** *Save a recovery file* keeps your account's key in a file. If you lose
+  every device, *Restore* brings your account back. Anyone with the file can be you.
+- **Replace my key:** if a link or file may have got out. Every other device is signed out
+  until you link it again.
+
 ## Hosting your own server
 
 The server comes with the app, on Linux and Windows.
@@ -475,6 +507,13 @@ the server's disk until they expire.
 **A new address:** when you give the server an address (*Address*, or `-public`), members'
 apps that joined by another one (an old name, an IP) move to it by themselves, as soon as
 it leads to your server. They check it's the same server first.
+
+**Browser access** (members using Eris in a browser): a server with a name of its own (a
+domain whose address points at it) answers browsers with `-web NAME` (for example
+`-web ft.example.net`). It then also answers on port 443 for that name, with a certificate
+from Let's Encrypt that it gets and renews by itself (so turning it on accepts Let's
+Encrypt's terms), and TCP 443 must reach it. It serves no web pages: the web client comes
+from app.erischat.net. Desktop apps go on using the usual port.
 
 **Its files** live in `~/.config/Eris-server` on Linux: `host.json` holds the data
 folder, the port and the address in the join link; `server-data/settings.json` holds the

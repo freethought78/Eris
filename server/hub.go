@@ -54,6 +54,7 @@ type client struct {
 	mem  Member // who this is, as of their last change (see who)
 	send chan []byte
 	kick chan string // closes the connection with a reason (removed, banned)
+	tok  string      // the token it signed in with, hashed (keys.go: replacing a key keeps the asking device's)
 }
 
 // who is the connection's member now (their role and status can change
@@ -101,8 +102,9 @@ type Hub struct {
 	done     chan struct{} // closed when the server stops
 	doneOnce sync.Once
 
-	address string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
-	via     string // the introducer this server registers with (link.go), or ""
+	address  string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
+	via      string // the introducer this server registers with (link.go), or ""
+	joinLink string // the desktop join link, told to members (a web client passes it on: keys.go)
 
 	voice map[int64]int64 // member id -> the room whose voice they're in
 	muted map[int64]bool  // members muted in their call (said by their app)
@@ -210,7 +212,8 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server": map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode}}), nil
+		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink},
+		"your_key": h.store.keyOf(you.ID)}), nil
 }
 
 func (h *Hub) add(c *client) {
@@ -255,6 +258,23 @@ func (h *Hub) memberChanged(id int64) {
 		}
 		select {
 		case c.send <- msg:
+		default:
+		}
+	}
+}
+
+// kickOthers closes a member's connections but those signed in with the
+// token in auth ("Bearer ..."), saying why (keys.go: a replaced key).
+func (h *Hub) kickOthers(id int64, auth, why string) {
+	keep := hashToken(strings.TrimPrefix(auth, "Bearer "))
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients[id] {
+		if c.tok == keep {
+			continue
+		}
+		select {
+		case c.kick <- why:
 		default:
 		}
 	}
@@ -938,7 +958,7 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.store.seen(m.ID, ip)
-	c := &client{mem: m, send: make(chan []byte, 256), kick: make(chan string, 1)}
+	c := &client{mem: m, send: make(chan []byte, 256), kick: make(chan string, 1), tok: hashToken(in.Token)}
 	hello, err := h.hello(m)
 	if err != nil {
 		conn.Close(websocket.StatusInternalError, "")

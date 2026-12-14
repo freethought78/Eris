@@ -48,6 +48,23 @@ page, as when you open it: the site sees your address. YouTube links are shown w
 YouTube's own title and picture, and play from YouTube. Put a link in `<angle brackets>` for
 no preview, or switch previews off in Settings, Appearance.
 
+## Eris in a browser
+
+The web client (app.erischat.net) is a page served by Cloudflare Pages, which sees that
+your browser loaded it (your address, as for any website), never anything you do in Eris
+afterwards: from then on the page talks only to the servers you join, as the app does.
+Your memberships (each server's name and your sign-in token for it) are kept in that
+browser's own storage; clearing the site's data removes them. Diagnostics, files and calls
+work as described above.
+
+## Your account and sign-in links
+
+Your account's key stays on your devices (the app's folder, or the browser's storage).
+When you make a sign-in link, your app encrypts the key and your server list with a secret
+that only the link holds (after `#`, which browsers never send anywhere) and leaves the
+encrypted copy for up to 10 minutes with the web client's mailbox on Cloudflare
+(app.erischat.net), which can't read it and deletes it once it's opened.
+
 ## Hosting a server
 
 If you run a server, it keeps what its members send it (as above) on your PC or in the

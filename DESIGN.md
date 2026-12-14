@@ -2800,10 +2800,98 @@ use them. The streaming helper's LiveKit publishing went too (cmd/ptsend/livekit
 now stream.go, peer to peer only): without LiveKit's libraries its Linux program went from
 23.7 to 13.4 MB.
 
+### 16.35 The web client (built 2026-12-14; first served from the server, corrected the same day)
+
+The owner's on-ramp: Eris in a browser, nothing to install, opened from the website's
+button or straight from a link.
+- **It lives on Cloudflare Pages** (app.erischat.net, project eris-app; free), never on an
+  Eris server: the VPS carries no extra load for it (the owner's rule: the servers are where
+  the margins are). tools/pages-deploy.sh puts it there; tools/release.sh runs it after
+  each publish, so it's always the released version. A first build served it from the
+  server itself; the owner corrected that against those earlier decisions.
+- **Links:** erischat.net's "Use it in your browser" opens it; `app.erischat.net/?server=NAME`
+  (and `&invite=CODE`) goes straight to joining that server, with no landing page first.
+- **Servers answer it** (server/web.go) with the same API desktop members use, and no files:
+  with `-web NAME` on 443 for that name, with a Let's Encrypt certificate the server gets
+  and renews itself (TLS-ALPN on 443, in acme/ in the data folder), allowing requests from
+  the web client's address only (`-web-app`, CORS). A browser member costs the server what
+  a desktop member does. Desktop apps are untouched (their port, their pinned certificate).
+- **The same interface** (app/src): bridge.js picks the web bridge (web.js) when there's no
+  Electron: requests with fetch, memberships in the browser's storage, downloads by link,
+  servers joined by name (a pasted desktop join link works: its name is kept). Missing or
+  doing nothing there: the streaming helper (Play Together, Go Live, PC sound), hosting,
+  the key outside the tab, updates, the VPN check, link previews. Sharing a screen works,
+  by the browser's own picker. Settings hides Network and Your stream.
+- **Updates (16.14):** a browser can't update itself; the web client is always the released
+  version (deployed by tools/release.sh). If a server is newer, the page says so and loads
+  itself again every minute until the newer web client is out.
+- **Which servers a browser can reach:** only those with a name of their own, `-web` on and
+  TCP 443 reaching them. A server at home reached only through the introducer (16.23) can't
+  be (a browser can't use the introducer), nor one with no domain.
+- **Rented servers (the private hosting plan's front door and wildcard name):** many
+  customers on one machine behind one front door, all under `*.erischat.net`. Then the
+  front door holds one wildcard certificate (Let's Encrypt by DNS, through Cloudflare's API)
+  for every customer, instead of each server getting its own with `-web` (Let's Encrypt
+  also limits certificates to 50 a week per domain). `-web` is for single servers: the
+  owner's own, and self-hosters with a domain of their own.
+- **Security:** memberships sit in the browser's storage, so the page allows no framing by
+  other sites (Pages headers, tools/pages-deploy.sh) and loads nothing from elsewhere
+  (its content policy). PRIVACY.md has a web section.
+- **One account on the desktop and in the browser:** 16.36.
+
+### 16.36 One account everywhere: a key pair, moved by one-time links (the owner's plan, 2026-12-14; built, not released)
+
+The owner's requirement before the web client goes live: a member is one account on every
+device and client (desktop, browser, later phones), seeing the same history, online on
+several at once without anything breaking (as in Discord), and never shown as several
+members ("Bob", "Bob (web)"). No central account service (16.26; the VPS load rule).
+
+- **The account is a key pair** (Ed25519, made on the member's device by WebCrypto). Each
+  server knows a member by their public key. Any device holding the private key signs in
+  to any server the member is on by signing that server's one-time challenge; the server
+  then gives that device a session of its own. History, DMs, roles and rooms already live
+  on each server under the member, so every device sees all of it.
+- **Moving the account to another device or client: a one-time link** (also shown as a QR
+  code), in either direction: desktop to browser, browser to desktop, browser to phone.
+  The device that has the key encrypts it, with the list of the member's servers, under a
+  random secret, and leaves only that encrypted blob in a mailbox (a Cloudflare Pages
+  Function beside the web client, app.erischat.net/api/link: free, nothing on any Eris
+  server). The link carries the mailbox slot and the secret after `#`, which never leaves
+  the browser. Opening it fetches the blob (which the mailbox deletes as it hands it over,
+  or after 10 minutes if nobody does), decrypts it and signs in everywhere. The mailbox
+  never sees the key.
+- **Several devices online at once:** the server keeps every connection a member has open;
+  they appear once, online if any device is; a call is on one device at a time.
+- **Existing members keep their accounts:** on the first start after the update, each app
+  makes a key pair (if it has none) and registers its public key, signed in with today's
+  login, with every server it's on. Nothing changes for anyone.
+- **Safety:**
+  - a link works once and for 10 minutes; whoever opens it in time gets the account, so
+    the app says so where the link is shown, and the member's other devices are told
+    when a new device signs in;
+  - **Replace my key** (Settings): a new key pair, registered with every server; every
+    other device and session is signed out until it's linked again;
+  - **a recovery file**: the key saved to a file the member keeps; losing every device and
+    the file loses the account;
+  - a browser keeps the key in its own storage (it must be movable, so it can't be locked
+    in), and the web client's page allows no framing and loads nothing from elsewhere.
+- **Not used:** third-party key services (passkeys through Apple, Google or 1Password):
+  they don't work well in the desktop app or on Linux, and they're bound to website
+  addresses, not to each Eris server.
+- **Later, with 16.26:** the same key is the member's identity for messages between
+  servers.
+- **Where it lives:** server/keys.go (challenges, the key, key sign-in, sessions; join with
+  a key that's already a member's signs in instead), app/src/lib/account.svelte.js (the
+  key, registering it, links, the recovery file, replacing), AccountPanel.svelte (Settings,
+  Your account, with the link's QR code: uqr), web/functions/api/link/[id].js (the mailbox,
+  a KV namespace made by tools/pages-deploy.sh). The Pages token needs Pages and Workers KV.
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
-Not started, and not for a while: only once Eris is stable and feature complete, so that
-every platform isn't being kept up to date while features still change weekly. The model
+The web client was started on 2026-12-14 at the owner's request, as the on-ramp from the
+website (16.35). Phones: not started, and not for a while: only once Eris is stable and
+feature complete, so that every platform isn't being kept up to date while features still
+change weekly. The model
 is Discord's: the same Eris on the desktop, in any browser, and on phones, all joining the
 same servers.
 

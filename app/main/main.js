@@ -468,6 +468,21 @@ ipcMain.handle('servers-save', (_e, list) => {
   noteServers(list)
 })
 
+// The member's account key (DESIGN.md 16.36): one file, readable only by this
+// user, kept across updates.
+ipcMain.handle('identity-load', () => {
+  try {
+    return JSON.parse(fs.readFileSync(userFile('identity.json'), 'utf8'))
+  } catch {
+    return null
+  }
+})
+ipcMain.handle('identity-save', (_e, id) => {
+  if (!id?.pub || !id?.priv) return
+  fs.mkdirSync(app.getPath('userData'), { recursive: true })
+  fs.writeFileSync(userFile('identity.json'), JSON.stringify({ pub: id.pub, priv: id.priv }), { mode: 0o600 })
+})
+
 // A server that moved to another name (DESIGN.md 16.13): the new name gets
 // the old one's pin, so only that same server is accepted there.
 ipcMain.handle('pin-move', (_e, { from, to }) => {

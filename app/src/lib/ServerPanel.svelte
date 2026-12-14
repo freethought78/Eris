@@ -6,6 +6,7 @@
   //
   // api: {status(), log(), action(what), start?()}; local: it's this PC's.
   import { onDestroy } from 'svelte'
+  import { bridge } from './bridge.js'
   import { update } from './update.svelte.js'
 
   let { api, local = false, title, onjoin = null, listed = () => true, appVersion = '' } = $props()
@@ -45,7 +46,7 @@
     if (!r?.ok) error = r?.error || 'That didn\'t work.'
     // Updating: the server checks now (and restarts into a newer one); the
     // app checks too, so both end up on the same version.
-    if (what === 'update') window.eris.checkUpdate()
+    if (what === 'update') bridge.checkUpdate?.()
     setTimeout(() => (busy = ''), what === 'update' ? 4000 : 1500)
     setTimeout(refresh, 800)
   }
@@ -60,7 +61,7 @@
   }
 
   async function addIcon() {
-    const r = await window.eris.hostAddIcon()
+    const r = await bridge.hostAddIcon?.()
     if (!r?.ok) error = r?.error || "Couldn't add the icon."
     refresh()
   }

@@ -77,6 +77,10 @@ passes the apps' connection offers between them. `-voice`, `-media-port`,
 `-livekit-shared` and `-livekit-keys` are no longer used (kept so older
 service files still start).
 
+**Browsers** (`web.go`, DESIGN.md 16.35): `-web NAME` also answers the web client (on
+Cloudflare Pages, `-web-app`, allowed by CORS) on `-web-addr` (443), with a Let's Encrypt
+certificate it gets and renews itself. The API only: it serves no files.
+
 **Logs and diagnostics** (`logs.go`, `diag.go`): the server's log and members' diagnostics (their apps send their log, voice connection stats and
 Play Together sessions' logs; never messages: `POST /api/diag`) go in `logs/` in
 the data folder, one file per day each, kept for 3 days, with a size cap per

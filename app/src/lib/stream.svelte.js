@@ -61,11 +61,14 @@ export function sendQuality() {
 }
 
 // stunFor: the Eris server's own STUN answer (server/stun.go), at its
-// address on UDP, for hole punching between two PCs.
+// address on UDP, for hole punching between two PCs. Its port is the
+// server's own (TCP) port; the web client reaches the server on 443, so
+// it takes the port from the address the server gives (hello).
 export function stunFor(conn) {
   const hp = introducerFor(conn.entry) || conn.entry.address.replace(/^\w+:\/\//, '').replace(/[/#?].*$/, '')
   const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(hp)
-  return m ? `stun:${m[1]}:${m[2] || 7300}` : ''
+  const announced = /:(\d+)$/.exec(conn.homeAddress || '')?.[1]
+  return m ? `stun:${m[1]}:${m[2] || announced || 7300}` : ''
 }
 
 // A helper's session goes to the server's diagnostics: its summary, and the

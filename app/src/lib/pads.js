@@ -1,3 +1,4 @@
+import { bridge } from './bridge.js'
 // The player's controller, sent straight to the host's helper, peer to peer
 // (peer.svelte.js, stream.svelte.js). The same packets as the direct lane's
 // player (helper/internal/pad): every packet carries the whole state, so a
@@ -139,8 +140,8 @@ export function startPads(second) {
   native = null
   source = ''
   active = ''
-  offNative = window.eris.onPadState?.(fromNative) || null
-  window.eris.padReader?.(true)
+  offNative = bridge.onPadState?.(fromNative) || null
+  bridge.padReader?.(true)
   onSecond = second || null
   secondAt = performance.now()
   last = ''
@@ -156,7 +157,7 @@ export function stopPads() {
   if (offNative) {
     offNative()
     offNative = null
-    window.eris.padReader?.(false)
+    bridge.padReader?.(false)
   }
   native = null
 }

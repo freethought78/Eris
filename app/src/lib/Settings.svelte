@@ -1,5 +1,5 @@
 <script>
-  import { bridge } from './bridge.js'
+  import { bridge, isWeb } from './bridge.js'
   // Settings, like Discord's: a full view with sections down the side.
   // Voice & video (your devices), Your server (hosting a server on this PC:
   // start it the first time, stop, restart, updates, its log), This server
@@ -9,6 +9,7 @@
   import DeviceSettings from './DeviceSettings.svelte'
   import { voice } from './voice.svelte.js'
   import ServerPanel from './ServerPanel.svelte'
+  import AccountPanel from './AccountPanel.svelte'
   import RolesPanel from './RolesPanel.svelte'
   import BansPanel from './BansPanel.svelte'
   import WalletPanel from './WalletPanel.svelte'
@@ -29,10 +30,10 @@
   onDestroy(() => window.removeEventListener('keydown', key))
 
   let sections = $derived([
+    ['account', 'Your account'],
     ['voice', 'Voice & video'],
     ['sounds', 'Sounds'],
-    ['network', 'Network'],
-    ['stream', 'Your stream'],
+    ...(isWeb ? [] : [['network', 'Network'], ['stream', 'Your stream']]),
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
@@ -58,13 +59,15 @@
   <!-- Outside the scrolling page, so it stays in view on every page (Dev Notes #103). -->
   <button class="close" title="Close (Esc)" onclick={onclose}>✕</button>
   <main>
-    {#if current === 'voice'}
+    {#if current === 'account'}
+      <AccountPanel />
+    {:else if current === 'voice'}
       <DeviceSettings />
       <div class="pane private">
         <h2>Private mode</h2>
         <label class="check"><input type="checkbox" checked={voice.privateMode} onchange={(e) => voice.setPrivate(e.target.checked)} />
           Make no direct connections from this PC, so nobody in a call learns your internet address.</label>
-        <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). With this on you chat, talk and listen as usual, but you don't send or see cameras, share, watch or play. Kept on this PC.</p>
+        <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). Calls go straight between PCs too, so with this on you chat as usual but can't be in calls, send or see cameras, share, watch or play. Kept on this PC.</p>
       </div>
     {:else if current === 'sounds'}
       <DeviceSettings part="sounds" />
@@ -96,6 +99,9 @@
       <div class="pane">
         <h2>About Eris</h2>
         <p>Version <b>{info.version}</b>{info.dev ? ' (a dev build)' : ''}.</p>
+        {#if isWeb}
+        <p class="muted small">This is Eris in your browser: always the newest, served by this server. Sharing your screen works here; Play Together, hosting a server, and your push-to-talk key outside this tab need the Eris app.</p>
+        {:else}
         <p>
           <!-- Updates go by themselves (the owner's rule): status only, no
                choices; one "Check for updates" for a PC not on any server. -->
@@ -110,6 +116,7 @@
         <p class="muted small">Eris also checks when a server you connect to is newer than it.</p>
         <label class="check"><input type="checkbox" checked={appSet.closeToTray} onchange={(e) => setApp({ closeToTray: e.target.checked })} />
           Closing the window keeps Eris running (a call goes on). Open it again from its tray icon, or by starting Eris; quit from the tray icon's menu.</label>
+        {/if}
         <h2>Diagnostics</h2>
         <label class="opt">
           <input type="checkbox" checked={diag.enabled} onchange={(e) => diag.setEnabled(e.target.checked)} />

@@ -1,6 +1,6 @@
 <script>
-  import { bridge } from './bridge.js'
-  import { join, parseLink } from './conn.svelte.js'
+  import { bridge, isWeb } from './bridge.js'
+  import { join, parseLink, webLink } from './conn.svelte.js'
 
   let { onadded, oncancel, initial = {} } = $props()
 
@@ -14,7 +14,8 @@
   async function submit(e) {
     e?.preventDefault()
     error = ''
-    const link = parseLink(address)
+    // The web version reaches a server by its name (port 443, server -web).
+    const link = isWeb ? webLink(address, initial.invite) : parseLink(address)
     if (!link.address) return (error = 'Paste the join link the server owner gave you.')
     if (!name.trim()) return (error = 'Enter the name others will see.')
     busy = true
@@ -34,7 +35,7 @@
 <div class="backdrop">
   <form class="dialog" onsubmit={submit}>
     <h3>Join a server</h3>
-    <label>Join link <input bind:value={address} placeholder="eris://myname.example.net:7300#..." spellcheck="false" autofocus /></label>
+    {#if isWeb}<label>Server <input bind:value={address} placeholder="ft.example.net" spellcheck="false" autofocus /></label>{:else}<label>Join link <input bind:value={address} placeholder="eris://myname.example.net:7300#..." spellcheck="false" autofocus /></label>{/if}
     <label>Your name <input bind:value={name} maxlength="32" /></label>
     <label>Server password <span class="muted">(if it has one)</span><input bind:value={password} type="password" /></label>
     <label>Owner code <span class="muted">(only the first time, on your own server)</span><input bind:value={ownerCode} /></label>

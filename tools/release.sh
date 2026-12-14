@@ -114,6 +114,8 @@ if [ "$PUBLISH" = "--publish" ]; then
     --notes "Windows: download Eris-Setup-$V.exe and run it. Linux: Eris-$V.AppImage. Servers on their own: eris-server-<os>-amd64, or \`eris-server -update\`." \
     "$OUT"/*
   echo "== published v$V"
+  # The web client, the same release, on Cloudflare Pages (app.erischat.net).
+  "$R/tools/pages-deploy.sh" app || echo "the web client wasn't deployed (tools/pages-deploy.sh app): do it by hand" >&2
   if [ "$START" = next ]; then
     git -C "$R" switch -q next
     git -C "$R" merge -q --ff-only master

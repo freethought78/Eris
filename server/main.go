@@ -56,6 +56,9 @@ var (
 	_           = flag.String("livekit-shared", "", "no longer used (servers never carry calls); kept so older service files still start")
 	_           = flag.String("livekit-keys", "", "no longer used; kept so older service files still start")
 	limitsF     = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
+	webF        = flag.String("web", "", "also answer browsers (the web client) as this name (e.g. ft.example.net), on -web-addr with a certificate from Let's Encrypt (accepting its terms); its DNS must point here (web.go)")
+	webAddrF    = flag.String("web-addr", ":443", "where -web listens (Let's Encrypt checks the name on 443)")
+	webAppF     = flag.String("web-app", "https://app.erischat.net", "the web client's address(es), comma-separated, allowed to use this server's API from a browser")
 	filesR2F    = flag.String("files-r2", "", "keep files in outside storage (Cloudflare R2 or another S3), encrypted by the apps: the file with its details (DESIGN.md 16.28); nightly backups go there too")
 	openBackupF = flag.String("open-backup", "", "decrypt a nightly backup (NAME.db.enc) into NAME.db, with -backup-key, and stop")
 	backupKeyF  = flag.String("backup-key", "", "the backup key file for -open-backup (a copy of the data folder's backup.key)")
@@ -225,6 +228,15 @@ func main() {
 	if lh != nil { // apps that can't reach it straight ask the introducer
 		ctl.joinLink = fmt.Sprintf("eris://%s:%s?via=%s#%s", host, port, hub.via, fingerprint)
 	}
+	// What a member's key signature may name as this server (keys.go), and
+	// the desktop link the web client passes on with an account (16.36).
+	keyNames = []string{fingerprint}
+	if *webF != "" {
+		keyNames = append(keyNames, "web:"+*webF)
+	}
+	if host != unknownHost {
+		hub.joinLink = ctl.joinLink
+	}
 	say("\n  Join link: %s\n", ctl.joinLink)
 	// The name set by hand (-public) is the server's home address: apps
 	// that reach it by another (an old name, an IP) move to it (DESIGN.md
@@ -309,12 +321,19 @@ func main() {
 	if lh != nil {
 		extra = lh.conns
 	}
+	var webSrv *http.Server
+	if *webF != "" {
+		webSrv = startWeb(*webF, *webAddrF, dir, strings.Split(*webAppF, ","), mux)
+	}
 	tlsLn, plainLn := splitListen(mergeWith(ln, extra))
 	go func() { served <- srv.Serve(tls.NewListener(tlsLn, srv.TLSConfig)) }()
 	go func() { _ = plain.Serve(plainLn) }()
 	shutdown := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		hub.closeAll()
+		if webSrv != nil {
+			_ = webSrv.Shutdown(ctx)
+		}
 		rt.close()
 		_ = srv.Shutdown(ctx)
 		_ = plain.Shutdown(ctx)
@@ -367,6 +386,7 @@ func infoHandler(store *Store) http.HandlerFunc {
 
 func routes(store *Store, hub *Hub) *http.ServeMux {
 	mux := http.NewServeMux()
+	keyRoutes(mux, store, hub)
 	chatRoutes(mux, store, hub)
 	findRoutes(mux, store)
 	profileRoutes(mux, store, hub)
@@ -385,6 +405,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 			Password  string `json:"password"`
 			OwnerCode string `json:"owner_code"`
 			Invite    string `json:"invite"`
+			keyProof         // the member's key (keys.go), if their app has one
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
@@ -394,7 +415,29 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": errBanned.Error()})
 			return
 		}
+		// A key that's already a member's here signs in as them: one account,
+		// never a second one for another device (DESIGN.md 16.36).
+		pub := ""
+		if in.PubKey != "" {
+			var err error
+			if pub, err = in.keyProof.check(); err != nil {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
+				return
+			}
+			if m, ok := store.byKey(pub); ok {
+				token, err := store.newSession(m.ID)
+				if err != nil {
+					writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "couldn't sign in"})
+					return
+				}
+				writeJSON(w, http.StatusOK, map[string]any{"token": token, "member": m})
+				return
+			}
+		}
 		m, token, err := store.JoinWith(strings.TrimSpace(in.Name), in.Password, strings.TrimSpace(in.OwnerCode), strings.TrimSpace(in.Invite))
+		if err == nil && pub != "" {
+			_ = store.setKey(m.ID, pub, false, "")
+		}
 		switch {
 		case errors.Is(err, errPassword), errors.Is(err, errInvite):
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('eris', {
   zoom: (f) => webFrame.setZoomFactor(f), // the whole window's size (Shift+wheel)
   loadServers: () => ipcRenderer.invoke('servers-load'),
   saveServers: (list) => ipcRenderer.invoke('servers-save', list),
+  identityLoad: () => ipcRenderer.invoke('identity-load'),
+  identitySave: (id) => ipcRenderer.invoke('identity-save', id),
   api: (req) => ipcRenderer.invoke('api', req),
   pin: (address, pin) => ipcRenderer.invoke('pin', { address, pin }),
   upload: (req) => ipcRenderer.invoke('upload', req),

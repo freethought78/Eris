@@ -38,6 +38,9 @@ func (s *Store) initMembers() error {
 	if err := s.initRoles(); err != nil {
 		return err
 	}
+	if err := s.initKeys(); err != nil {
+		return err
+	}
 	if err := s.initProfiles(); err != nil {
 		return err
 	}
@@ -169,9 +172,10 @@ func (s *Store) Remove(by Member, id int64, ban bool) (Member, error) {
 	case m.ID == by.ID:
 		return Member{}, errors.New("that's you")
 	}
-	if _, err := s.db.Exec(`UPDATE members SET removed = 1, token_hash = ? WHERE id = ?`, "removed:"+randomToken(16), id); err != nil {
+	if _, err := s.db.Exec(`UPDATE members SET removed = 1, token_hash = ?, pubkey = '' WHERE id = ?`, "removed:"+randomToken(16), id); err != nil {
 		return Member{}, err
 	}
+	_, _ = s.db.Exec(`DELETE FROM sessions WHERE member_id = ?`, id) // every device signed out
 	if ban {
 		var ip string
 		_ = s.db.QueryRow(`SELECT last_ip FROM members WHERE id = ?`, id).Scan(&ip)

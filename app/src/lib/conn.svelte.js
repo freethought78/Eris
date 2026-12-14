@@ -1,4 +1,5 @@
 import { bridge } from './bridge.js'
+import { account } from './account.svelte.js'
 // One connection to one server: who's there, who's live, test results, and
 // the live WebSocket (DESIGN.md 3.4). Reconnects by itself (the server may
 // restart, after an update for example). Before each connection it asks the
@@ -158,6 +159,8 @@ export class Conn {
   live = $state({}) // member id -> {title, since}
   shares = $state({}) // member id -> {member_id, kind, room_id}: who shares what in a call (the picture goes peer to peer)
   homeAddress = $state('') // the address the server gives as its own (DESIGN.md 16.13), or ''
+  desktopLink = '' // the server's desktop join link (a web client passes it on with the account: 16.36)
+  keyNote = $state('') // this device's key isn't the account's here (account.svelte.js)
   cameras = $state({}) // member id -> room id: whose camera is on in which call (peer to peer too, DESIGN.md 16.1)
   results = $state([]) // newest first
   rooms = $state([]) // {id, name, private, access, last_id, allowed}
@@ -173,7 +176,7 @@ export class Conn {
   #ws = null
   #retry = null
   #closed = false
-  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], call: [], shareOff: [] }
+  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], call: [], shareOff: [], device: [] }
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
   emoji = $state([]) // the server's own emoji: [{name, file, by}]
@@ -869,6 +872,8 @@ export class Conn {
         this.error = ''
         this.serverVersion = m.server?.version || this.serverVersion
         this.homeAddress = m.server?.address || ''
+        this.desktopLink = m.server?.link || ''
+        account.sync(this, m.your_key || '').catch((err) => console.info(`account: ${err.message || err}`))
         if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
         this.serverName = m.server?.name || ''
@@ -891,6 +896,9 @@ export class Conn {
         this.icon = m.server?.icon || ''
         this.loadResults()
         for (const fn of this.#handlers.hello) fn()
+        break
+      case 'device': // the account signed in on another device (server/keys.go)
+        for (const fn of this.#handlers.device) fn(m)
         break
       case 'server':
         this.icon = m.server?.icon || ''
@@ -1049,11 +1057,24 @@ export class Conn {
   }
 }
 
+// webLink: a server's name for the web client, from whatever was typed or
+// pasted (its name, an https address, or a desktop join link: the name is
+// kept, its port and fingerprint left, as browsers reach it on 443).
+export function webLink(text, invite = '') {
+  const t = String(text || '').trim()
+  const m = t.match(/^(?:[a-z]+:\/\/)?([^/:#?\s]+)/i)
+  const inv = (t.match(/[?&]invite=([A-Za-z0-9_-]+)/) || [])[1] || invite || ''
+  return { address: m ? m[1].toLowerCase() : '', pin: '', invite: inv }
+}
+
 // join: a new member's token from the server named by the join link, with
 // the name others will see and the password, owner code or invite if any.
 export async function join(link, name, password, ownerCode) {
   await reach(link)
-  const body = { name, password, owner_code: ownerCode, invite: link.invite || '' }
+  // With the account's key: a server where it's already a member signs it
+  // in instead of making a second member (DESIGN.md 16.36).
+  const proof = await account.proof(link).catch(() => null)
+  const body = { name, password, owner_code: ownerCode, invite: link.invite || '', ...(proof || {}) }
   const r = await bridge.api({ method: 'POST', url: `${httpBase(link)}/api/join`, body })
   if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
   return r.json // {token, member}

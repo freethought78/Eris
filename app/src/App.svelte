@@ -1,7 +1,7 @@
 <script>
-  import { bridge } from './lib/bridge.js'
+  import { bridge, isWeb } from './lib/bridge.js'
   import { onMount, tick, untrack } from 'svelte'
-  import { Conn, join, parseLink } from './lib/conn.svelte.js'
+  import { Conn, join, parseLink, webLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
   import { watchers, statsFor } from './lib/peer.svelte.js'
   import { update } from './lib/update.svelte.js'
@@ -20,6 +20,7 @@
   import MemberRoles from './lib/MemberRoles.svelte'
   import { voice } from './lib/voice.svelte.js'
   import { notes } from './lib/notes.svelte.js'
+  import { account } from './lib/account.svelte.js'
   import ErisInbox from './lib/ErisInbox.svelte'
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
@@ -292,6 +293,7 @@
     const c = new Conn(entry)
     stream.attach(c)
     c.on('hello', () => (voice.rejoined(c), followMove(c), netState.watch(c)))
+    c.on('device', (m) => notes.say(m.text)) // the account signed in on another device
     // Calls: ours starts (we join its voice), someone's rings, a decline.
     c.on('call', (m) => {
       if (m.type === 'call-started') {
@@ -422,9 +424,11 @@
     else if (update.state === 'ready') update.install()
   })
   // Nothing found yet (the release may still be uploading): look again every minute.
+  // The web client can't update itself: it loads the newest from the web
+  // again, which is there once the release is (tools/release.sh).
   $effect(() => {
     if (!mustUpdate) return
-    const t = setInterval(() => ['idle', 'latest', 'error'].includes(update.state) && update.check(), 60000)
+    const t = setInterval(() => (isWeb ? location.reload() : ['idle', 'latest', 'error'].includes(update.state) && update.check()), 60000)
     return () => clearInterval(t)
   })
 
@@ -448,8 +452,32 @@
     selected = servers[0]?.address || null
     // A fresh install: the development server, ready to join with a name.
     if (!servers.length && !info.test && !info.auto) {
-      addInitial = { address: DEV_SERVER }
+      addInitial = { address: isWeb ? webLink(DEV_SERVER).address : DEV_SERVER }
       adding = true
+    }
+    // One account everywhere (DESIGN.md 16.36): the account's key, and a
+    // one-time link opened here (#link=...) signs this device in as it.
+    account.attach({ list: () => servers, conns: () => conns, add: added })
+    account.ready().catch((err) => console.error(`account: ${err.message || err}`))
+    if (isWeb && /#link=/.test(location.hash)) {
+      const link = location.hash
+      history.replaceState(null, '', location.pathname + location.search) // used once: gone from the address
+      adding = false
+      account.useLink(link).then(
+        (r) => notes.say(r.joined.length ? `Signed in as your account on ${r.joined.length} server${r.joined.length > 1 ? 's' : ''}.${r.failed.length ? ' Not on: ' + r.failed.join('; ') : ''}` : `Not signed in anywhere: ${r.failed.join('; ') || 'the link had no servers'}`, { bad: !r.joined.length }),
+        (err) => notes.say(`That link didn't work: ${err.message || err}`, { bad: true }),
+      )
+    }
+    // The web client's own link (from the website, or shared): straight to a
+    // server, ?server=NAME, with &invite=CODE when it takes members by invite.
+    if (isWeb) {
+      const q = new URLSearchParams(location.search)
+      const name = (q.get('server') || '').toLowerCase()
+      if (name && servers.some((s) => s.address === name)) selected = name
+      else if (name) {
+        addInitial = { address: name, invite: q.get('invite') || '' }
+        adding = true
+      }
     }
     if (info.auto) runAuto(info.auto).catch((e) => console.error('auto test:', e))
   })
@@ -1320,7 +1348,7 @@
       <img src={logo} alt="" width="96" height="96" />
       <h1>Eris</h1>
       <p class="muted">To start, add a server: paste the join link its owner gave you, and your name.</p>
-      <button class="primary" onclick={() => ((addInitial = { address: DEV_SERVER }), (adding = true))}>Join the Eris development server</button>
+      <button class="primary" onclick={() => ((addInitial = { address: isWeb ? webLink(DEV_SERVER).address : DEV_SERVER }), (adding = true))}>Join the Eris development server</button>
       <button onclick={() => ((addInitial = {}), (adding = true))}>Add another server</button>
       {#if hostInfo?.canHost}
         <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
@@ -1346,11 +1374,15 @@
            news goes by itself after a while (or with ×); questions and
            conditions stay until they're answered or over. -->
       <div class="toasts" aria-live="polite">
+        {#if conn.keyNote}
+          <div class="banner warn"><p>{conn.keyNote}</p></div>
+        {/if}
         {#if conn.status === 'outdated'}
           <div class="banner warn">
             <p>
-              This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. Eris is
-              updating itself now and reconnects when it's done.
+              This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. {#if isWeb}This
+              page loads the newest Eris by itself in a minute or so.{:else}Eris is
+              updating itself now and reconnects when it's done.{/if}
             </p>
             <div class="actions">
               {#if update.state === 'downloading'}
@@ -1421,7 +1453,7 @@
   {/if}
 </div>
 
-<SharePicker />
+{#if !isWeb}<SharePicker />{/if}
 <MemberRoles />
 {#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 
