@@ -62,8 +62,16 @@ gate() {
   echo "   $name: $((SECONDS - t0)) s"
 }
 
+# The tested code: app, server and helper as committed (a release from a
+# changed tree tests that). Code that already passed isn't tested again (a
+# release that stopped after its tests, retried).
+CODE_ID=$(git -C "$R" ls-files -s app server helper | grep -v ' helper/build-windows.sh$' | sha256sum | cut -c1-16)
+git -C "$R" diff --quiet HEAD -- app server helper || CODE_ID=""
+STAMP="$R/dist/tested-$CODE_ID"
 if [ -n "$CAND" ]; then
   echo "== tests: skipped, the same code was tested as $CAND"
+elif [ -n "$CODE_ID" ] && [ -f "$STAMP" ]; then
+  echo "== tests: skipped, this exact code passed them $(date -r "$STAMP" '+%F %H:%M')"
 else
   # The server's own tests, then a real call end to end on this PC (silent,
   # its own ports, never the live server's): 0.7.0 broke calls while every
@@ -88,6 +96,7 @@ else
     gate "outside storage files" files env ERIS_R2="$ERIS_R2" "$R/app/test-files.sh"
   fi
   echo "   all tests: $((SECONDS - GATE0)) s"
+  [ -n "$CODE_ID" ] && touch "$STAMP"
 fi
 
 if [ "$PUBLISH" = "--publish" ]; then
@@ -126,7 +135,9 @@ mkdir -p "$R/server/bin" "$R/server/bin-windows"
 cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eris-server.new" && mv -f "$R/server/bin/eris-server.new" "$R/server/bin/eris-server"
 cp "$OUT/eris-server-windows-amd64.exe" "$R/server/bin-windows/eris-server.exe"
 echo "== helper"
-(cd "$R/helper" && go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/... && ./build-windows.sh >/dev/null)
+# (-buildvcs=false: no commit stamped in, so unchanged code gives the same
+# files, which are then neither uploaded nor downloaded again: 16.38)
+(cd "$R/helper" && go build -trimpath -buildvcs=false -ldflags "-s -w" -o bin/ ./cmd/... && ./build-windows.sh >/dev/null)
 
 # Eris's code: one app.asar for both platforms and both tracks (the track is
 # the installed app's, 16.38), taken from an unpacked build.
@@ -166,7 +177,7 @@ fi
 # the owner decides those have had their chance.
 SERVERS=("$OUT"/eris-server-*.gz)
 [ -z "$RC" ] && [ "${RAW_SERVERS:-1}" = 1 ] && SERVERS+=("$OUT/eris-server-linux-amd64" "$OUT/eris-server-windows-amd64.exe")
-NEW=$(du -cb "${SERVERS[@]}" "$OUT"/code-*.json "$OUT"/blobs/* "$OUT"/installers/* 2>/dev/null | tail -1 | cut -f1)
+NEW=$( (du -cb "${SERVERS[@]}" "$OUT"/code-*.json "$OUT"/blobs/* "$OUT"/installers/* 2>/dev/null || true) | tail -1 | cut -f1)
 echo "== built in $OUT ($((SECONDS - B0)) s); to upload: $((NEW / 1000000)) MB"
 
 [ "$PUBLISH" = "--publish" ] || exit 0
