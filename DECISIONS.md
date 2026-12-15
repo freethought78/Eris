@@ -23,6 +23,10 @@ that must be read **in full after every compaction and at the start of every ses
 - **The owner sets the order of work**; a new fact gets one line, not a round of questions.
 - **Every turn's work is reported honestly**: what was done, what wasn't, what wasn't
   verified.
+- **Find bloat without being asked** (2026-12-15): whenever builds, releases, downloads,
+  tests or anything else repeat work, look for everything being re-sent, re-built or
+  re-done although it hasn't changed (Electron, bundled programs, fixed waits, duplicate
+  copies), and bring it to the owner with its size. Don't wait for the owner to spot it.
 
 ## Building, testing, releasing
 
