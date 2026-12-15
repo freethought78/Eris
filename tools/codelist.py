@@ -9,8 +9,8 @@ and the helper are stored by content in the "eris-files" release, compressed:
 a file whose content is already there (listed in HAVE_FILE, one name a line)
 keeps its address and isn't uploaded again. The ones that are new are written
 to OUT/blobs/ for tools/release.sh to upload. The server is the release's own
-eris-server-<os>-amd64 asset (servers download it from there anyway), at
-SERVER_URL/<name>.
+compressed eris-server-<os>-amd64.gz asset (servers download it from there
+anyway), at SERVER_URL/<name>.gz.
 """
 import gzip
 import hashlib
@@ -55,7 +55,7 @@ def main():
         exe = "eris-server.exe" if os_name == "windows" else "eris-server"
         asset = f"eris-server-{os_name}-amd64" + (".exe" if os_name == "windows" else "")
         files.append(entry(f"server/{exe}", os.path.join(out, asset), 0o755 if os_name == "linux" else None,
-                           f"{server_url}/{asset}"))
+                           f"{server_url}/{asset}.gz"))
         with open(os.path.join(out, f"code-{os_name}-amd64.json"), "w") as f:
             json.dump({"version": version, "base": base, "files": files}, f, indent=1)
     new = sorted(os.listdir(blobs))

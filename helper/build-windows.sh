@@ -60,7 +60,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "
 cp "$SDL2_DIR/bin/SDL2.dll" "$OUT/"
 # FFmpeg's DLLs beside the helper, for running it from here (development
 # and tests); the installer leaves them out: the app downloads them once
-# (app/main/ffmpeg.js, tools/ffmpeg-release.sh).
+# (app/main/ffmpeg.js: straight from its builders, DESIGN.md 16.39).
 cp "$FFMPEG_DIR"/bin/*.dll "$OUT/"
 cp "$FFMPEG_DIR/LICENSE.txt" "$OUT/FFMPEG-LICENSE.txt"
 # The controller driver (Dev Notes #190): ViGEmBus's own signed installer,

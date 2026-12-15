@@ -44,11 +44,13 @@ that must be read **in full after every compaction and at the start of every ses
   Things maintained by others (FFmpeg, LiveKit) are not bundled into releases or
   installers; they're downloaded once and kept until their version changes (16.33).
   **Code updates (16.38, 2026-12-15):** releases and candidates upload only Eris's code,
-  changed helper files and the server programs (~35 MB, not ~300); full installers only
-  when Electron changes; promotion skips the tests and re-uploads nothing unchanged.
-  *Open:* downloading FFmpeg (and later LiveKit) from their makers instead of our own
-  copies (the owner asked "why publish FFmpeg at all?" on 2026-12-09); compressing the
-  server programs.
+  changed helper files and the compressed server programs (~15 MB a candidate, not
+  ~300); full installers only when Electron changes; promotion skips the tests and
+  re-uploads nothing unchanged. Stable releases keep the uncompressed servers too, for
+  servers from before 0.20.0, until the owner drops them (RAW_SERVERS=0).
+  **Third-party programs come from their makers** (16.39, 2026-12-15): FFmpeg from BtbN's
+  month-end builds (kept two years; ffmpeg.json says until when), checked by checksum;
+  LiveKit later from LiveKit's own releases. Eris hosts no copies of others' programs.
 - **Small releases**: English-only Electron, helpers without debug symbols (16.33).
 - **Two tracks (16.37):** work goes out first as a release candidate (X.Y.Z-rc.N) in the one
   rolling Eris Test app, against the test server; Eris (stable) moves only when a candidate

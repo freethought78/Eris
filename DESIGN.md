@@ -2966,10 +2966,34 @@ doubled that.
   (once at 0.20.0, the first stable release with code updates).
 - **Downloads on the website** go through erischat.net/download (and /windows, /linux):
   redirects written when the site is deployed, from the installers feed.
-- **Sizes:** a candidate or release uploads ~35 MB (31 MB of it the two server programs),
-  where it was ~300 MB. Members download a few MB.
+- **The server programs go up compressed** (gzip, 31 MB to 13 MB; xz would reach 10 MB but
+  neither Go's nor Node's standard library reads it): servers from 0.20.0 on update from
+  eris-server-*.gz, checked against the program's own checksum in SHA256SUMS
+  (server/update.go), as do code updates and tools/test-server.sh. Candidates carry only
+  the compressed ones. Stable releases also carry the uncompressed ones for servers from
+  before 0.20.0, which update on their owners' word and know only those, until the owner
+  decides they've had their chance (RAW_SERVERS=0).
+- **Sizes:** a candidate uploads ~15 MB (Eris's code and the two compressed servers), a
+  stable release ~46 MB while it keeps the uncompressed servers; it was ~300 MB. Members
+  download a few MB.
 - **Still open:** fetching FFmpeg (and later LiveKit) from their makers instead of our own
-  copies (the owner's question, 2026-12-09), and compressing the server programs (~60%).
+  copies (the owner's question, 2026-12-09).
+
+### 16.39 FFmpeg straight from its builders (the owner's question, 2026-12-09; done 2026-12-15)
+
+The owner asked why Eris publishes FFmpeg at all when its builders already do. It needn't:
+the Windows app now downloads the very same build from BtbN's FFmpeg-Builds (the LGPL,
+shared build Eris always used), at the address in app/main/ffmpeg.json, checks its sha256,
+and keeps only bin's DLLs and the license (app/main/ffmpeg.js). BtbN keep the last build of
+each month for two years, so ffmpeg.json names a month-end build and the date it's kept
+until; tools/release.sh refuses to release if that address is gone and warns three months
+before. The folder name is unchanged, so Windows members who already have FFmpeg download
+nothing. Their zip is 80 MB against our trimmed 69 MB: 12 MB more, once per FFmpeg version.
+Dropped with it: tools/ffmpeg-release.sh and the slim-build script (tools/ffmpeg-build.sh),
+which only made sense for a copy of our own. Our copy (the release
+ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-shared-8.1) stays until no Eris pointing at it is
+left, then can be deleted on the owner's word. LiveKit, when members need it (16.27), is
+to come from LiveKit's own releases the same way.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

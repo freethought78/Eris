@@ -1,9 +1,10 @@
 // FFmpeg for the Windows streaming helper (ptsend.exe and ptrecv.exe load its
-// DLLs). It isn't in the installer or in Eris's releases: it's published once
-// per FFmpeg version, in its own release of Eris's repository
-// (tools/ffmpeg-release.sh writes ffmpeg.json), and downloaded once into this
-// PC's Eris folder, where it stays across Eris's updates until ffmpeg.json
-// names another version (DESIGN.md 16.33). Linux uses the system's FFmpeg.
+// DLLs). It isn't in the installer or in Eris's releases: it's downloaded once,
+// straight from the people who build it (BtbN's FFmpeg-Builds, the LGPL build;
+// their last build of each month is kept for two years), checked against its
+// checksum, and only its DLLs and license are kept, in this PC's Eris folder,
+// across Eris's updates until ffmpeg.json names another version (DESIGN.md
+// 16.33, 16.39). Linux uses the system's FFmpeg.
 
 const { app, net } = require('electron')
 const crypto = require('node:crypto')
@@ -11,8 +12,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
 
-const pin = require('./ffmpeg.json') // {tag, file, sha256, dlls}
-const REPO = 'https://github.com/freethought78/Eris/releases/download'
+const pin = require('./ffmpeg.json') // {tag, url, sha256, kept_until, dlls}
 
 const root = () => path.join(app.getPath('userData'), 'ffmpeg')
 const dir = () => path.join(root(), pin.tag)
@@ -31,9 +31,9 @@ function ensure(near) {
 
 async function fetchIt() {
   fs.mkdirSync(root(), { recursive: true })
-  const part = path.join(root(), pin.file + '.part')
-  console.info(`ffmpeg: downloading ${pin.tag} (once; it's kept for later updates)`)
-  const res = await net.fetch(`${REPO}/${pin.tag}/${pin.file}`)
+  const part = path.join(root(), pin.tag + '.zip.part')
+  console.info(`ffmpeg: downloading ${pin.tag} from its builders (once; it's kept for later updates)`)
+  const res = await net.fetch(pin.url)
   if (!res.ok) throw new Error(`the download answered ${res.status}`)
   const hash = crypto.createHash('sha256')
   const out = fs.createWriteStream(part)
@@ -47,14 +47,23 @@ async function fetchIt() {
     throw new Error("the download didn't match its checksum")
   }
   const tmp = dir() + '.new'
-  fs.rmSync(tmp, { recursive: true, force: true })
+  const unpacked = dir() + '.zip'
+  for (const d of [tmp, unpacked]) fs.rmSync(d, { recursive: true, force: true })
   fs.mkdirSync(tmp, { recursive: true })
-  // Windows' own tar (Windows 10 and later) opens zips.
+  fs.mkdirSync(unpacked, { recursive: true })
+  // Windows' own tar (Windows 10 and later) opens zips. The builders' zip
+  // holds one folder (bin, lib, include, doc...): only bin's DLLs and the
+  // license are kept.
   await new Promise((resolve, reject) => {
-    const c = spawn('tar', ['-xf', part, '-C', tmp], { windowsHide: true })
+    const c = spawn('tar', ['-xf', part, '-C', unpacked], { windowsHide: true })
     c.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`unpacking stopped with ${code}`))))
     c.on('error', reject)
   })
+  const top = fs.readdirSync(unpacked).map((d) => path.join(unpacked, d)).find((d) => fs.existsSync(path.join(d, 'bin')))
+  if (!top) throw new Error('the download has no bin folder')
+  for (const f of pin.dlls) if (fs.existsSync(path.join(top, 'bin', f))) fs.renameSync(path.join(top, 'bin', f), path.join(tmp, f))
+  if (fs.existsSync(path.join(top, 'LICENSE.txt'))) fs.renameSync(path.join(top, 'LICENSE.txt'), path.join(tmp, 'FFMPEG-LICENSE.txt'))
+  fs.rmSync(unpacked, { recursive: true, force: true })
   if (!haveAll(tmp)) throw new Error('the download is missing some of its files')
   fs.rmSync(dir(), { recursive: true, force: true })
   fs.renameSync(tmp, dir())

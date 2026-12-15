@@ -54,18 +54,17 @@ PY
   rm -f "$D"/eris.db-wal "$D"/eris.db-shm
   chown -R eris:eris "$D" "$P"
 fi
-if [ ! -x "$P/eris-server" ]; then
-  # The newest candidate (the rolling "test" release), checked against its SHA256SUMS.
-  T=$(mktemp -d); cd "$T"
-  base=https://github.com/freethought78/Eris/releases/download/test
-  curl -fsSL -o eris-server-linux-amd64 "$base/eris-server-linux-amd64"
-  curl -fsSL -o SHA256SUMS "$base/SHA256SUMS"
-  grep ' eris-server-linux-amd64$' SHA256SUMS | sha256sum -c --quiet
-  install -o eris -g eris -m 755 eris-server-linux-amd64 "$P/eris-server"
-  cd /; rm -rf "$T"
-else
-  sudo -u eris "$P/eris-server" -update # the newest candidate, if it isn't already
+# The newest candidate (the rolling "test" release), compressed, checked
+# against its SHA256SUMS; put in place only if it's different.
+T=$(mktemp -d); cd "$T"
+base=https://github.com/freethought78/Eris/releases/download/test
+curl -fsSL -o SHA256SUMS "$base/SHA256SUMS"
+curl -fsSL "$base/eris-server-linux-amd64.gz" | gunzip > eris-server-linux-amd64
+grep ' eris-server-linux-amd64$' SHA256SUMS | sha256sum -c --quiet
+if ! cmp -s eris-server-linux-amd64 "$P/eris-server"; then
+  install -o eris -g eris -m 755 eris-server-linux-amd64 "$P/eris-server.new" && mv -f "$P/eris-server.new" "$P/eris-server"
 fi
+cd /; rm -rf "$T"
 cat > /etc/systemd/system/eris-test.service <<'UNIT'
 [Unit]
 Description=Eris test server (release candidates, DESIGN.md 16.37)

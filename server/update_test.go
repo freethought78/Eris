@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -65,5 +67,34 @@ func TestSelfUpdate(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "old" {
 		t.Fatalf("program changed after a failed update: %q", b)
+	}
+
+	// A release with a compressed copy too: that's the one fetched, unpacked
+	// and checked against the program's own checksum (DESIGN.md 16.38).
+	sums = fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), assetName())
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Write(newBin)
+	zw.Close()
+	asked := map[string]bool{}
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Path] = true
+		switch r.URL.Path {
+		case "/latest":
+			fmt.Fprintf(w, `{"tag_name":"v9.9.9","assets":[{"name":%[1]q,"browser_download_url":"%[3]s/bin"},{"name":%[2]q,"browser_download_url":"%[3]s/bin.gz"},{"name":"SHA256SUMS","browser_download_url":"%[3]s/sums"}]}`,
+				assetName(), assetName()+".gz", "http://"+r.Host)
+		case "/bin.gz":
+			w.Write(gz.Bytes())
+		case "/sums":
+			fmt.Fprint(w, sums)
+		}
+	}))
+	defer srv2.Close()
+	os.WriteFile(exe, []byte("old"), 0o755)
+	if v, err := selfUpdate(context.Background(), srv2.URL+"/latest", exe); err != nil || v != "9.9.9" {
+		t.Fatalf("compressed update: %q %v", v, err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != string(newBin) || !asked["/bin.gz"] || asked["/bin"] {
+		t.Fatalf("the compressed copy wasn't the one used: %q %v", b, asked)
 	}
 }

@@ -36,10 +36,13 @@ TRACK=stable; [ -n "$RC" ] && TRACK=test
 OUT="$R/dist/release-$V"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-# The Windows installer has no FFmpeg: the app downloads the one ffmpeg.json
-# names, published once (tools/ffmpeg-release.sh). It must be there.
-FFTAG=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['tag'])" "$R/app/main/ffmpeg.json")
-[ -n "$FFTAG" ] && gh release view "$FFTAG" --repo $REPO >/dev/null 2>&1 || { echo "app/main/ffmpeg.json names no published FFmpeg (${FFTAG:-none}): run tools/ffmpeg-release.sh first" >&2; exit 1; }
+# The Windows installer has no FFmpeg: the app downloads the build ffmpeg.json
+# names, from its builders (DESIGN.md 16.39). It must still be there, and not
+# about to be dropped (they keep month-end builds two years).
+FFURL=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['url'])" "$R/app/main/ffmpeg.json")
+FFKEPT=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['kept_until'])" "$R/app/main/ffmpeg.json")
+curl -fsSIL -o /dev/null "$FFURL" || { echo "the FFmpeg build app/main/ffmpeg.json names isn't there any more: point it at a current month-end build" >&2; exit 1; }
+[[ "$(date -d '+3 months' +%Y-%m)" < "$FFKEPT" ]] || echo "note: the FFmpeg build in app/main/ffmpeg.json is kept only until $FFKEPT: move to a newer month-end build soon" >&2
 
 # Promotion: exactly the newest candidate's code (only the version differs).
 START=$(git -C "$R" branch --show-current)
@@ -115,6 +118,9 @@ for t in linux/amd64 windows/amd64; do
   (cd "$R/server" && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$V" \
     -o "$OUT/eris-server-$os-$arch$ext" .)
 done
+# Compressed copies (a third of the size): what new servers, the test server
+# and code updates download. SHA256SUMS keeps the programs' own checksums.
+for s in "$OUT"/eris-server-*; do gzip -9 -n -c "$s" > "$s.gz"; done
 # The apps carry the server too, for hosting (Host).
 mkdir -p "$R/server/bin" "$R/server/bin-windows"
 cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eris-server.new" && mv -f "$R/server/bin/eris-server.new" "$R/server/bin/eris-server"
@@ -153,8 +159,14 @@ else
   echo "== installers: unchanged ($TRACK base $BASE)"
 fi
 
-(cd "$OUT" && sha256sum -- eris-server-* code-*.json > SHA256SUMS)
-NEW=$(du -cb "$OUT"/eris-server-* "$OUT"/code-*.json "$OUT"/blobs/* "$OUT"/installers/* 2>/dev/null | tail -1 | cut -f1)
+(cd "$OUT" && sha256sum -- eris-server-linux-amd64 eris-server-windows-amd64.exe code-*.json > SHA256SUMS)
+# What goes up: the compressed servers; a stable release also the uncompressed
+# ones, for servers from before 0.20.0, which only know those (they update on
+# their owners' word, so some may come late). RAW_SERVERS=0 drops them once
+# the owner decides those have had their chance.
+SERVERS=("$OUT"/eris-server-*.gz)
+[ -z "$RC" ] && [ "${RAW_SERVERS:-1}" = 1 ] && SERVERS+=("$OUT/eris-server-linux-amd64" "$OUT/eris-server-windows-amd64.exe")
+NEW=$(du -cb "${SERVERS[@]}" "$OUT"/code-*.json "$OUT"/blobs/* "$OUT"/installers/* 2>/dev/null | tail -1 | cut -f1)
 echo "== built in $OUT ($((SECONDS - B0)) s); to upload: $((NEW / 1000000)) MB"
 
 [ "$PUBLISH" = "--publish" ] || exit 0
@@ -189,7 +201,7 @@ if [ -n "$RC" ]; then
   for a in $(gh release view test --repo $REPO --json assets --jq '.assets[].name'); do
     gh release delete-asset test "$a" --repo $REPO -y >/dev/null
   done
-  up test "$OUT"/eris-server-* "$OUT"/code-*.json "$OUT/SHA256SUMS"
+  up test "${SERVERS[@]}" "$OUT"/code-*.json "$OUT/SHA256SUMS"
   if [ -n "$INSTALLERS" ]; then
     ensure eris-installers "Eris installers" "Eris and Eris Test installers. After installing, Eris updates itself."
     up eris-installers "$OUT"/installers/*
@@ -203,7 +215,7 @@ fi
 git -C "$R" diff --cached --quiet || git -C "$R" commit -q -m "Release $V"
 git -C "$R" tag -a "v$V" -m "Eris $V"
 git -C "$R" push -q origin master "v$V"
-FILES=("$OUT"/eris-server-* "$OUT"/code-*.json "$OUT/SHA256SUMS")
+FILES=("${SERVERS[@]}" "$OUT"/code-*.json "$OUT/SHA256SUMS")
 # New installers sit in this release, with latest.yml beside them, so apps
 # from before code updates (0.19.1 and older, which look only there) get
 # them; the eris-installers feed points at them.

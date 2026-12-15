@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -300,7 +301,12 @@ func selfUpdate(ctx context.Context, api, exe string) (string, error) {
 	if !newer(r.version(), version) {
 		return "", nil
 	}
-	binURL, sumsURL := r.asset(assetName()), r.asset("SHA256SUMS")
+	// The compressed copy when the release has one (a third of the size:
+	// DESIGN.md 16.38), checked against the program's own checksum.
+	binURL, sumsURL := r.asset(assetName()+".gz"), r.asset("SHA256SUMS")
+	if binURL == "" {
+		binURL = r.asset(assetName())
+	}
 	if binURL == "" || sumsURL == "" {
 		return "", fmt.Errorf("release %s has no %s or SHA256SUMS", r.Tag, assetName())
 	}
@@ -354,8 +360,18 @@ func download(ctx context.Context, url, path, wantSHA string) error {
 	if err != nil {
 		return err
 	}
+	var body io.Reader = resp.Body
+	if strings.HasSuffix(url, ".gz") {
+		zr, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			f.Close()
+			return err
+		}
+		defer zr.Close()
+		body = zr
+	}
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(f, h), resp.Body); err != nil {
+	if _, err := io.Copy(io.MultiWriter(f, h), body); err != nil {
 		f.Close()
 		return err
 	}
