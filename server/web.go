@@ -8,7 +8,9 @@ package main
 // challenge on that same port; kept in the data folder's acme/). Requests
 // come from the web client's address (-web-app), so it's allowed to ask
 // (CORS). Desktop apps keep using the usual port and its pinned
-// certificate; nothing changes for them.
+// certificate; nothing changes for them. A server answering browsers on
+// another port (the test server beside the real one, which holds 443:
+// DESIGN.md 16.37) gets its certificate through port 80 instead.
 
 import (
 	"log"
@@ -63,6 +65,14 @@ func startWeb(name, addr, dataDir string, origins []string, api http.Handler) *h
 	if err != nil {
 		log.Printf("web: can't listen on %s: %v (no browsers)", addr, err)
 		return nil
+	}
+	if _, port, _ := net.SplitHostPort(addr); port != "443" {
+		go func() {
+			ch := &http.Server{Addr: ":80", Handler: m.HTTPHandler(nil), ReadHeaderTimeout: 10 * time.Second}
+			if err := ch.ListenAndServe(); err != nil {
+				log.Printf("web: can't answer Let's Encrypt on port 80: %v (no certificate for %s unless it's already got one)", err, name)
+			}
+		}()
 	}
 	srv := &http.Server{Handler: webHandler(api, origins), TLSConfig: m.TLSConfig(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

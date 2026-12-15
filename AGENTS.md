@@ -12,9 +12,8 @@ members' PCs; servers never carry them (LiveKit, later, only for members relayin
   is in which call (calls themselves go between PCs), stream signalling, stream test results, owner controls and self-updates.
 - `app/`: the Electron app (Svelte): servers, rooms with chat, files, voice and cameras,
   members, Go Live, Join, stream tests, and Host (starts and controls this PC's server, which runs in
-  its own terminal window: app/main/host.js, server/control.go). `tools/dev.sh` runs
-  this folder's code as a dev app with a dev server next to the installed Eris (see
-  app/README.md). `app/test-e2e.sh` runs all three end to end on one PC.
+  its own terminal window: app/main/host.js, server/control.go).
+  `app/test-e2e.sh` runs all three end to end on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in
@@ -26,10 +25,12 @@ Build order: DESIGN.md section 6, "Order, revised after the first test between t
 
 - **`master` = released code** (what GitHub shows; every release is tagged on it).
   **`next` = development**: all work lands there.
-- **Try changes locally** with `tools/dev.sh` (this folder, uncommitted changes too) or
-  `tools/dev.sh <branch>` (a branch's latest commit, e.g. `master` or `next`, built from a
-  snapshot in `.worktrees/`). It runs a dev app with its own dev server next to the installed
-  Eris and never touches it.
+- **Changes go out as release candidates first** (DESIGN.md 16.37): the one Eris Test app
+  rolls with every candidate (X.Y.Z-rc.N) against the test server, which is up only while
+  candidates are waiting; the main Eris app is the stable track, moved only by promoting a
+  candidate (`tools/release.sh X.Y.Z-rc.N --publish`, then `X.Y.Z --publish` to promote;
+  `tools/test-server.sh` for the test server). The old local dev server and tools/dev.sh
+  were removed on 2026-12-15.
 - **Changes reach the user only as releases, through the app's updater**, never by copying
   files into their install: bring README.md (the user manual) up to date with every
   user-visible change, then `tools/release.sh VERSION --publish` from `next` (it merges `next`

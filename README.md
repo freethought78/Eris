@@ -50,6 +50,14 @@ no connecting to a newer server with an older Eris, so everyone is always on the
 version (the server turns older apps away). Otherwise Eris offers new versions itself, and
 *Check for updates* looks straight away.
 
+**Eris Test:** new versions go out first as release candidates, for anyone who'd like to
+try them before everyone else. They come in a separate app, **Eris Test**, installed
+beside Eris (Windows: `Eris-Test-Setup-….exe`; Linux: `Eris-Test-….AppImage`, from the
+release named "Eris Test" on the releases page), which updates itself to each new
+candidate and joins only the Eris test server, as you (with your account's key). The test
+server is only up while there's something to test. Eris itself stays on the released
+version until a candidate has been tested and is released.
+
 ## Joining a server
 
 1. Get the **join link** from the server's host. It looks like
@@ -660,13 +668,10 @@ can't take controllers: share the whole screen.)
 | `app/` | The Electron app (Svelte). See [app/README.md](app/README.md). |
 | `server/` | eris-server, in Go. See [server/README.md](server/README.md). |
 | `helper/` | The streaming helper (capture, encoding, the player, controllers), in Go. See [helper/README.md](helper/README.md) for the measurements. |
-| `tools/` | `release.sh` builds and publishes a release; `dev.sh` runs this folder's code next to an installed Eris. |
+| `tools/` | `release.sh` builds and publishes a release candidate (`X.Y.Z-rc.N`, as Eris Test) or promotes one (`X.Y.Z`); `test-server.sh` brings the test server up or down (DESIGN.md 16.37). |
 
 [DESIGN.md](DESIGN.md) is the design, and the order things are built in.
 
-- **Try changes:** `tools/dev.sh` builds the code in this folder and runs it as a separate
-  dev app with its own dev server (a copy of your real server's data), without touching
-  your installed Eris. A dev server never installs a release over itself.
 - **Tests:** `go test ./...` in `server/` and `helper/`; `app/test-e2e.sh` runs a server
   and two apps end to end on one PC (chat, files and a stream test); `ERIS_R2=FILE
   app/test-files.sh` sends files through real outside storage and back;

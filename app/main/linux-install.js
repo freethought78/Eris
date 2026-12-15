@@ -6,13 +6,17 @@
 // the server's own desktop icon, when one was added (Host: "Add a desktop
 // icon for the server"). Windows gets all this from its installer.
 //
-// Only a packaged AppImage does this; a dev build (tools/dev.sh) never does.
+// Only a packaged AppImage does this; an app run from source never does.
 const { app } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const os = require('node:os')
 const { execFileSync } = require('node:child_process')
 const crypto = require('node:crypto')
+
+// Eris Test (DESIGN.md 16.37) has its own menu entry and desktop icon.
+const TEST = require('../package.json').erisTrack === 'test'
+const ID = TEST ? 'eris-test' : 'eris'
 
 function home(...p) {
   return path.join(os.homedir(), ...p)
@@ -34,7 +38,7 @@ function entry(appImage, icon, server) {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    server ? 'Name=Eris Server' : 'Name=Eris',
+    server ? 'Name=Eris Server' : `Name=${TEST ? 'Eris Test' : 'Eris'}`,
     server
       ? 'Comment=Starts your Eris server in its own window; closing that window stops it'
       : 'Comment=Rooms, chat, voice and game streaming on your own server',
@@ -42,7 +46,7 @@ function entry(appImage, icon, server) {
     `Icon=${icon}`,
     'Terminal=false',
     server ? 'Categories=Network;' : 'Categories=Network;Chat;',
-    'StartupWMClass=eris',
+    `StartupWMClass=${ID}`,
     '',
   ].join('\n')
 }
@@ -92,14 +96,14 @@ function iconPath() {
   const dir = home('.local', 'share', 'eris')
   try {
     const want = fs.readFileSync(path.join(__dirname, '..', 'build', 'icon.png'))
-    const name = `eris-${crypto.createHash('sha256').update(want).digest('hex').slice(0, 10)}.png`
+    const name = `${ID}-${crypto.createHash('sha256').update(want).digest('hex').slice(0, 10)}.png`
     const icon = path.join(dir, name)
     if (!fs.existsSync(icon)) {
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(icon, want)
     }
     for (const f of fs.readdirSync(dir)) {
-      if (/^eris(-[0-9a-f]+)?\.png$/.test(f) && f !== name) fs.rmSync(path.join(dir, f), { force: true })
+      if (new RegExp(`^${ID}(-[0-9a-f]+)?\\.png$`).test(f) && f !== name) fs.rmSync(path.join(dir, f), { force: true })
     }
     return icon
   } catch {
@@ -114,8 +118,8 @@ function integrate() {
   try {
     const icon = iconPath()
     const s = readState()
-    write(home('.local', 'share', 'applications', 'eris.desktop'), entry(img, icon, false), false)
-    const desk = path.join(desktopDir(), 'eris.desktop')
+    write(home('.local', 'share', 'applications', `${ID}.desktop`), entry(img, icon, false), false)
+    const desk = path.join(desktopDir(), `${ID}.desktop`)
     // The desktop icon: made the first time; afterwards only kept current,
     // never made again if it was removed.
     if (!s.desktopIcon && fs.existsSync(path.dirname(desk)) && !fs.existsSync(desk)) {

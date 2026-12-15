@@ -24,8 +24,13 @@ const serverMode = process.argv.includes('--server')
 // Automated tests: Chromium's fake microphone (a tone) and camera (a test
 // picture), with no permission prompts, and no sound played on this PC.
 // Silent: the tests check that sound arrives, and play nothing out loud.
+// Eris Test (DESIGN.md 16.37): the same app built as the test track, which
+// rolls with every release candidate beside the stable Eris (its own name,
+// folder and updates; app/builder-test.cjs sets erisTrack in package.json).
+const TEST = require('../package.json').erisTrack === 'test'
+
 // Windows shows notifications under the app's id (as installed).
-if (process.platform === 'win32') app.setAppUserModelId('net.eris.app')
+if (process.platform === 'win32') app.setAppUserModelId(TEST ? 'net.eris.test' : 'net.eris.app')
 
 if (process.env.ERIS_FAKE_MEDIA) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream')
@@ -176,10 +181,9 @@ async function startHelper(role, opts) {
     const b = d.bounds
     const s = d.scaleFactor || 1
     const region = `${Math.round(b.width * s)}x${Math.round(b.height * s)}+${Math.round(b.x * s)}+${Math.round(b.y * s)}`
-    // A dev build (tools/dev.sh) streams on its own port, so it can run next to the real app.
     // Tests (ERIS_PROFILE e2e-...) have their own too, never the real one's.
     const prof = process.env.ERIS_PROFILE || ''
-    const udpPort = opts.udpPort || (prof === 'dev' ? 7411 : prof.startsWith('e2e') ? 7421 : 7401)
+    const udpPort = opts.udpPort || (prof.startsWith('e2e') ? 7421 : 7401)
     args.push('-region', region, '-udp-port', String(udpPort))
     // Captured as often as this screen refreshes (up to 120 a second): the
     // stream's frame rate is then the lower of this and the watcher's
@@ -290,7 +294,7 @@ function createWindow() {
     ...(state.x != null ? { x: state.x, y: state.y } : {}),
     show: false,
     backgroundColor: '#1a1a2e',
-    title: app.isPackaged ? 'Eris' : 'Eris (dev)',
+    title: app.isPackaged ? (TEST ? 'Eris Test' : 'Eris') : 'Eris (dev)',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -470,12 +474,17 @@ ipcMain.handle('servers-save', (_e, list) => {
 
 // The member's account key (DESIGN.md 16.36): one file, readable only by this
 // user, kept across updates.
+// Eris Test with no key yet takes the stable Eris's (read only), so testers
+// arrive on the test server as themselves.
 ipcMain.handle('identity-load', () => {
-  try {
-    return JSON.parse(fs.readFileSync(userFile('identity.json'), 'utf8'))
-  } catch {
-    return null
+  const files = [userFile('identity.json')]
+  if (TEST) files.push(path.join(app.getPath('appData'), 'Eris', 'identity.json'))
+  for (const f of files) {
+    try {
+      return JSON.parse(fs.readFileSync(f, 'utf8'))
+    } catch {}
   }
+  return null
 })
 ipcMain.handle('identity-save', (_e, id) => {
   if (!id?.pub || !id?.priv) return
@@ -581,7 +590,7 @@ function shareHandler(_request, callback) {
       } else {
         const n = ++pickCount
         const list = sources
-          .filter((s) => s.name !== 'Eris' && s.name !== 'Eris (dev)')
+          .filter((s) => !['Eris', 'Eris Test', 'Eris (dev)'].includes(s.name))
           .map((s) => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), display: s.display_id, thumb: s.thumbnail.toDataURL() }))
         send('pick-share', { n, sources: list, canAudio: process.platform === 'win32' })
         choice = await new Promise((resolve) => picks.set(n, resolve))
@@ -768,6 +777,7 @@ ipcMain.handle('info', async () => ({
   platform: process.platform,
   canHost: process.platform === 'linux' || process.platform === 'win32', // Go Live (Play Together hosting)
   dev: !app.isPackaged,
+  track: TEST ? 'test' : 'stable',
   auto: autoConfig(),
   test: !!process.env.ERIS_FAKE_MEDIA, // automated tests: no desktop notifications
 }))

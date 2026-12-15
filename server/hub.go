@@ -105,6 +105,7 @@ type Hub struct {
 	address  string // the server's own address for links (-public with its port), or "" (DESIGN.md 16.13)
 	via      string // the introducer this server registers with (link.go), or ""
 	joinLink string // the desktop join link, told to members (a web client passes it on: keys.go)
+	webName  string // its name for browsers (-web, with -web-addr's port unless 443), told to members
 
 	voice map[int64]int64 // member id -> the room whose voice they're in
 	muted map[int64]bool  // members muted in their call (said by their app)
@@ -212,7 +213,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink},
+		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink, "web": h.webName},
 		"your_key": h.store.keyOf(you.ID)}), nil
 }
 

@@ -37,7 +37,7 @@ async function importKey(saved) {
 // name for browsers.
 function travelling(entry, conn, pin) {
   if (isWeb) return { web: entry.address, link: conn?.desktopLink || '' }
-  return { link: `eris://${entry.address}#${pin}`, web: entry.address.replace(/:\d+$/, '') }
+  return { link: `eris://${entry.address}#${pin}`, web: conn?.webName || entry.address.replace(/:\d+$/, '') }
 }
 
 class Account {
@@ -72,7 +72,7 @@ class Account {
     // The server as this app knows it: its name for browsers; otherwise the
     // fingerprint the app checks it by (a server that moved to a new name
     // keeps its pin in the app, not in the saved entry: 16.13).
-    const name = isWeb ? 'web:' + entry.address : entry.pin || (await bridge.pinOf?.(entry.address)) || ''
+    const name = isWeb ? 'web:' + entry.address.replace(/:\d+$/, '') : entry.pin || (await bridge.pinOf?.(entry.address)) || ''
     if (!name) return null
     const sig = await crypto.subtle.sign(ALG, id.key, text.encode(`eris-key|${name}|${r.json.challenge}`))
     return { pubkey: id.pub, challenge: r.json.challenge, sig: b64(sig) }

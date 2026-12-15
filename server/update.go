@@ -32,6 +32,10 @@ import (
 
 const releasesAPI = "https://api.github.com/repos/freethought78/Eris/releases/latest"
 
+// A release candidate (X.Y.Z-rc.N, DESIGN.md 16.37) follows the rolling
+// "test" pre-release instead: the test server, never the stable ones.
+const testReleaseAPI = "https://api.github.com/repos/freethought78/Eris/releases/tags/test"
+
 // devBuild: built from the source folder (not a release). It never installs
 // a release over itself, unless pointed at a test release page.
 func devBuild() bool {
@@ -43,6 +47,9 @@ func devBuild() bool {
 func releasesURL() string {
 	if u := os.Getenv("ERIS_RELEASES_API"); u != "" {
 		return u
+	}
+	if candidate() {
+		return testReleaseAPI
 	}
 	return releasesAPI
 }
@@ -162,13 +169,23 @@ func autoUpdate(ctx context.Context, every time.Duration, periodic, install bool
 
 type release struct {
 	Tag    string `json:"tag_name"`
+	Name   string `json:"name"` // the rolling "test" release: "Eris Test X.Y.Z-rc.N"
 	Assets []struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 	} `json:"assets"`
 }
 
-func (r release) version() string { return strings.TrimPrefix(r.Tag, "v") }
+func (r release) version() string {
+	if r.Tag == "test" { // its version is the last word of its name
+		f := strings.Fields(r.Name)
+		if len(f) == 0 {
+			return ""
+		}
+		return f[len(f)-1]
+	}
+	return strings.TrimPrefix(r.Tag, "v")
+}
 
 func (r release) asset(name string) string {
 	for _, a := range r.Assets {
@@ -217,7 +234,7 @@ func latest(ctx context.Context, api string) (release, error) {
 }
 
 // newer says whether version a is newer than b ("0.2.0" > "0.1.9" >
-// "0.1.0" > "0.1.0-dev").
+// "0.1.0" > "0.1.0-rc.2" > "0.1.0-rc.1"; "0.1.0" > "0.1.0-dev").
 func newer(a, b string) bool {
 	pa, sa := splitVersion(a)
 	pb, sb := splitVersion(b)
@@ -226,7 +243,28 @@ func newer(a, b string) bool {
 			return pa[i] > pb[i]
 		}
 	}
-	return sa == "" && sb != "" // a release is newer than its pre-release
+	if sa == "" || sb == "" {
+		return sa == "" && sb != "" // a release is newer than its pre-release
+	}
+	ra, oka := rcOf(sa) // release candidates (DESIGN.md 16.37): rc.2 after rc.1
+	rb, okb := rcOf(sb)
+	return oka && okb && ra > rb
+}
+
+// candidate: this server is a release candidate (the test server).
+func candidate() bool {
+	_, suffix, _ := strings.Cut(version, "-")
+	_, ok := rcOf(suffix)
+	return ok
+}
+
+func rcOf(suffix string) (int, bool) {
+	n, ok := strings.CutPrefix(suffix, "rc.")
+	if !ok {
+		return 0, false
+	}
+	i, err := strconv.Atoi(n)
+	return i, err == nil
 }
 
 func splitVersion(v string) ([3]int, string) {

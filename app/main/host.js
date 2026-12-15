@@ -68,7 +68,9 @@ function newer(a, b) {
   const [pa, sa] = split(a)
   const [pb, sb] = split(b)
   for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] > pb[i]
-  return sa === '' && sb !== ''
+  if (sa === '' || sb === '') return sa === '' && sb !== ''
+  const rc = (s) => (/^rc\.(\d+)$/.exec(s) || [])[1] // release candidates: rc.2 after rc.1
+  return rc(sa) != null && rc(sb) != null && Number(rc(sa)) > Number(rc(sb))
 }
 
 function versionOf(exe) {

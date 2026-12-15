@@ -37,10 +37,17 @@
     if (volumeFor !== null && !e.target.closest?.('.volume, .who')) volumeFor = null
   }
 
-  // Clicking someone's share icon offers to tune in (Dev Notes #80).
+  // Clicking someone's share icon offers to tune in (Dev Notes #80), and
+  // shows it: the call's room opens with that share in front, even while
+  // another is being watched (Dev Notes #276).
   function tuneIn(m) {
-    if (voice.isWatching(m.id)) return
-    if (confirm(`Watch ${m.name}'s screen?`)) voice.watch(String(m.id))
+    if (!voice.isWatching(m.id)) {
+      if (!confirm(`Watch ${m.name}'s screen?`)) return
+      voice.watch(String(m.id))
+    }
+    voice.showShare = String(m.id)
+    const rid = conn.voice[m.id]
+    if (rid) onselect(rid)
   }
 
   function inVoice(roomId) {

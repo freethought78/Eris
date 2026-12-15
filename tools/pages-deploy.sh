@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Puts the web client or the website on Cloudflare Pages (free; nothing on
 # the Eris servers): app (app/dist, the web client, project eris-app at
-# app.erischat.net) or site (site/, the landing page, project erischat at
-# erischat.net). tools/release.sh runs "app" after publishing, so the web
-# client is always the released version.
+# app.erischat.net), test (app/dist built as Eris Test, project eris-test at
+# test-app.erischat.net: DESIGN.md 16.37) or site (site/, the landing page,
+# project erischat at erischat.net). tools/release.sh runs "app" after
+# publishing a release and "test" after a candidate, so each web client is
+# the version of its own track.
 #
-#   tools/pages-deploy.sh app|site
+#   tools/pages-deploy.sh app|test|site
 #
 # Needs a Cloudflare API token allowed only to edit Pages and Workers KV
 # (the one-time link mailbox, web/functions: DESIGN.md 16.36), made by the
@@ -19,8 +21,9 @@ ENV="$HOME/.config/Eris-claude/cloudflare-pages.env"
 set -a; . "$ENV"; set +a
 case "${1:-}" in
   app) DIR="$R/app/dist"; PROJECT=eris-app; DOMAIN=app.erischat.net ;;
+  test) DIR="$R/app/dist"; PROJECT=eris-test; DOMAIN=test-app.erischat.net ;;
   site) DIR="$R/site"; PROJECT=erischat; DOMAIN= ;;
-  *) echo "usage: tools/pages-deploy.sh app|site" >&2; exit 1 ;;
+  *) echo "usage: tools/pages-deploy.sh app|test|site" >&2; exit 1 ;;
 esac
 [ -f "$DIR/index.html" ] || { echo "nothing built in $DIR" >&2; exit 1; }
 # Pinned: newer wranglers turn a new Pages project into a Workers one, which
@@ -46,7 +49,7 @@ fi
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
 OUT="$ROOT/out"; mkdir -p "$OUT"
 cp -r "$DIR/." "$OUT/"
-if [ "$1" = app ]; then
+if [ "$1" != site ]; then
   printf '/*\n  Content-Security-Policy: frame-ancestors '"'"'none'"'"'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n/index.html\n  Cache-Control: no-cache\n' > "$OUT/_headers"
   if [ -z "${LINKS_KV_ID:-}" ]; then
     LINKS_KV_ID=$($W kv namespace create eris-links 2>/dev/null | grep -oE '[0-9a-f]{32}' | head -1)

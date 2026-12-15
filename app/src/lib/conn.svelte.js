@@ -8,6 +8,7 @@ import { account } from './account.svelte.js'
 // connecting with an older app, so everyone stays on the newest Eris
 // (DESIGN.md 16.14). The server turns older apps away too (code 4004).
 import { newer } from './version.js'
+import { TEST } from './defaults.js'
 import { seal as sealFile, open as openFile } from './efile.js'
 
 // Link previews, asked once per link for every server.
@@ -160,6 +161,7 @@ export class Conn {
   shares = $state({}) // member id -> {member_id, kind, room_id}: who shares what in a call (the picture goes peer to peer)
   homeAddress = $state('') // the address the server gives as its own (DESIGN.md 16.13), or ''
   desktopLink = '' // the server's desktop join link (a web client passes it on with the account: 16.36)
+  webName = '' // its name for browsers, with a port when not 443 (the test server)
   keyNote = $state('') // this device's key isn't the account's here (account.svelte.js)
   cameras = $state({}) // member id -> room id: whose camera is on in which call (peer to peer too, DESIGN.md 16.1)
   results = $state([]) // newest first
@@ -240,6 +242,15 @@ export class Conn {
     }
     this.serverVersion = info.json.version || ''
     this.icon = info.json.icon || ''
+    // Two tracks (DESIGN.md 16.37): Eris Test joins only the test server
+    // (release candidates), and Eris every other.
+    if (/-rc\.\d+$/.test(this.serverVersion) !== TEST) {
+      this.status = 'offline'
+      this.error = TEST
+        ? 'Eris Test joins only the Eris test server. Use Eris for this one.'
+        : 'This is the Eris test server, for release candidates: join it with Eris Test.'
+      return
+    }
     if (newer(this.serverVersion, Conn.appVersion)) {
       console.info(`server ${this.entry.address} runs ${this.serverVersion}, newer than this app (${Conn.appVersion}): updating`)
       this.status = 'outdated'
@@ -873,6 +884,7 @@ export class Conn {
         this.serverVersion = m.server?.version || this.serverVersion
         this.homeAddress = m.server?.address || ''
         this.desktopLink = m.server?.link || ''
+        this.webName = m.server?.web || ''
         account.sync(this, m.your_key || '').catch((err) => console.info(`account: ${err.message || err}`))
         if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
@@ -1059,12 +1071,15 @@ export class Conn {
 
 // webLink: a server's name for the web client, from whatever was typed or
 // pasted (its name, an https address, or a desktop join link: the name is
-// kept, its port and fingerprint left, as browsers reach it on 443).
+// kept, its port and fingerprint left, as browsers reach it on 443). A port
+// given with the name itself (not in a desktop link) is kept: the test
+// server answers browsers on 8443 (DESIGN.md 16.37).
 export function webLink(text, invite = '') {
   const t = String(text || '').trim()
-  const m = t.match(/^(?:[a-z]+:\/\/)?([^/:#?\s]+)/i)
+  const m = t.match(/^(?:([a-z]+):\/\/)?([^/:#?\s]+)(:\d+)?/i)
   const inv = (t.match(/[?&]invite=([A-Za-z0-9_-]+)/) || [])[1] || invite || ''
-  return { address: m ? m[1].toLowerCase() : '', pin: '', invite: inv }
+  const port = m && m[3] && (m[1] || 'https').toLowerCase() !== 'eris' && m[3] !== ':443' ? m[3] : ''
+  return { address: m ? m[2].toLowerCase() + port : '', pin: '', invite: inv }
 }
 
 // join: a new member's token from the server named by the join link, with

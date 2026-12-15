@@ -17,17 +17,6 @@ npm install
 npx vite build && npx electron .
 ```
 
-**Trying changes before a release:** `tools/dev.sh` (or the **Eris (dev)**
-desktop icon) builds this folder's code, committed or not, and runs it next to
-the installed Eris without touching it. In a terminal window it starts a dev
-server on this PC only (`127.0.0.1:7301`, data in `~/.config/Eris-server-dev/`,
-first copied from the real server's, so the rooms, members and logins match)
-and a dev app (its own server list and logs in `~/.config/Eris-dev/`, already
-connected to the dev server as the same member; marked **DEV** in the window,
-streaming on UDP 7411). Closing the dev app stops the dev server; closing the
-terminal stops both. `tools/dev.sh --fresh` (the icon's right-click menu)
-starts over from a new copy of the real server's data.
-
 Two copies on one PC: `ERIS_PROFILE=name` keeps a separate server list and
 logs (`~/.config/Eris-name/`).
 
@@ -133,8 +122,8 @@ Helper logs: `~/.config/Eris/logs/` (the app's own data folder).
   version, or when you press Check for updates (Host, or Server for owners);
   it downloads and restarts into the new version when you say so.
 
-A dev build (`tools/dev.sh`) never installs anything, and a dev server never
-installs a release over itself (it only says one is out).
+An app run from this folder (not packaged) never installs anything, and a
+server built from source never installs a release over itself (it only says one is out).
 
 ## Packaging
 

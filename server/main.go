@@ -57,7 +57,7 @@ var (
 	_           = flag.String("livekit-keys", "", "no longer used; kept so older service files still start")
 	limitsF     = flag.String("limits", "", "a JSON file of hard ceilings the owner's settings can't exceed: {\"max_storage_gb\": 25, \"max_file_mb\": 250}")
 	webF        = flag.String("web", "", "also answer browsers (the web client) as this name (e.g. ft.example.net), on -web-addr with a certificate from Let's Encrypt (accepting its terms); its DNS must point here (web.go)")
-	webAddrF    = flag.String("web-addr", ":443", "where -web listens (Let's Encrypt checks the name on 443)")
+	webAddrF    = flag.String("web-addr", ":443", "where -web listens (Let's Encrypt checks the name on 443, or on port 80 when this isn't 443)")
 	webAppF     = flag.String("web-app", "https://app.erischat.net", "the web client's address(es), comma-separated, allowed to use this server's API from a browser")
 	filesR2F    = flag.String("files-r2", "", "keep files in outside storage (Cloudflare R2 or another S3), encrypted by the apps: the file with its details (DESIGN.md 16.28); nightly backups go there too")
 	openBackupF = flag.String("open-backup", "", "decrypt a nightly backup (NAME.db.enc) into NAME.db, with -backup-key, and stop")
@@ -233,6 +233,10 @@ func main() {
 	keyNames = []string{fingerprint}
 	if *webF != "" {
 		keyNames = append(keyNames, "web:"+*webF)
+		hub.webName = *webF
+		if _, p, _ := net.SplitHostPort(*webAddrF); p != "" && p != "443" {
+			hub.webName += ":" + p // (the test server: DESIGN.md 16.37)
+		}
 	}
 	if host != unknownHost {
 		hub.joinLink = ctl.joinLink

@@ -6,6 +6,10 @@
 // starts again by itself and connects to its servers. Otherwise it says
 // there's a newer version and updates on the user's word.
 //
+// Eris Test (DESIGN.md 16.37) follows the release candidates instead: its
+// build (app/builder-test.cjs) points it at the rolling "test" pre-release's
+// files (test.yml, test-linux.yml), which the stable app never reads.
+//
 // Works in the Windows installer's copy and in the Linux AppImage. A copy run
 // from the source folder doesn't update (its state is "dev"). ERIS_UPDATE_URL
 // points it at another place with the same files (latest.yml and the
@@ -40,7 +44,7 @@ function setup(sendFn) {
   send = sendFn
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
-  autoUpdater.allowPrerelease = false
+  autoUpdater.allowPrerelease = require('../package.json').erisTrack === 'test'
   if (process.env.ERIS_UPDATE_URL) {
     autoUpdater.forceDevUpdateConfig = true
     autoUpdater.setFeedURL({ provider: 'generic', url: process.env.ERIS_UPDATE_URL })

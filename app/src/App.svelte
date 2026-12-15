@@ -6,7 +6,7 @@
   import { watchers, statsFor } from './lib/peer.svelte.js'
   import { update } from './lib/update.svelte.js'
   import AddServer from './lib/AddServer.svelte'
-  import { DEV_SERVER } from './lib/defaults.js'
+  import { DEV_SERVER, WEB_SERVER, TEST } from './lib/defaults.js'
   import Rooms from './lib/Rooms.svelte'
   import Chat from './lib/Chat.svelte'
   import Members from './lib/Members.svelte'
@@ -15,6 +15,9 @@
   import Gear from '@lucide/svelte/icons/settings'
   import PanelLeft from '@lucide/svelte/icons/panel-left'
   import PanelRight from '@lucide/svelte/icons/panel-right'
+  import MenuIcon from '@lucide/svelte/icons/menu'
+  import UsersIcon from '@lucide/svelte/icons/users'
+  import PhoneIcon from '@lucide/svelte/icons/phone'
   import SharePicker from './lib/SharePicker.svelte'
   import GameView from './lib/GameView.svelte'
   import MemberRoles from './lib/MemberRoles.svelte'
@@ -55,6 +58,14 @@
       localStorage.setItem('eris-show-' + which, (which === 'servers' ? showServers : showMembers) ? '1' : '0')
     } catch {}
   }
+  // Phones (the web client on a phone, or a narrow window): the chat fills
+  // the screen, and the servers with the rooms, or the members, slide over
+  // it from a button in the header, one at a time.
+  const phoneQuery = typeof matchMedia === 'function' ? matchMedia('(max-width: 700px)') : null
+  let narrow = $state(!!phoneQuery?.matches)
+  let phonePanel = $state(null) // null, 'rooms' or 'members'
+  phoneQuery?.addEventListener('change', (e) => ((narrow = e.matches), (phonePanel = null)))
+  const phoneToggle = (p) => (phonePanel = phonePanel === p ? null : p)
   let incoming = $state(null) // {c, address, room, from, at}: a call ringing for us
   let autoAnswer = false // automated tests: accept calls
   let stopRing = null
@@ -452,7 +463,7 @@
     selected = servers[0]?.address || null
     // A fresh install: the development server, ready to join with a name.
     if (!servers.length && !info.test && !info.auto) {
-      addInitial = { address: isWeb ? webLink(DEV_SERVER).address : DEV_SERVER }
+      addInitial = { address: isWeb ? WEB_SERVER : DEV_SERVER }
       adding = true
     }
     // One account everywhere (DESIGN.md 16.36): the account's key, and a
@@ -1325,8 +1336,8 @@
 <AskBox />
 <PictureCrop />
 
-<div class="layout">
-  {#if showServers || !conn}
+<div class="layout" class:narrow class:drawer={narrow && phonePanel === 'rooms'}>
+  {#if (narrow ? phonePanel === 'rooms' : showServers) || !conn}
   <nav class="servers">
     {#each servers as s (s.address)}
       <button class="icon" class:sel={s.address === selected} class:pic={!!conns[s.address]?.icon} title={conns[s.address]?.serverName || s.address} onclick={() => (selected = s.address)}
@@ -1348,7 +1359,7 @@
       <img src={logo} alt="" width="96" height="96" />
       <h1>Eris</h1>
       <p class="muted">To start, add a server: paste the join link its owner gave you, and your name.</p>
-      <button class="primary" onclick={() => ((addInitial = { address: isWeb ? webLink(DEV_SERVER).address : DEV_SERVER }), (adding = true))}>Join the Eris development server</button>
+      <button class="primary" onclick={() => ((addInitial = { address: isWeb ? WEB_SERVER : DEV_SERVER }), (adding = true))}>{TEST ? 'Join the Eris test server' : 'Join the Eris development server'}</button>
       <button onclick={() => ((addInitial = {}), (adding = true))}>Add another server</button>
       {#if hostInfo?.canHost}
         <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
@@ -1360,13 +1371,21 @@
     <div class="server">
       <header>
         <div class="title">
-          <h1>{conn.serverName || conn.entry.address}{#if info.dev}<span class="devtag" title="Built from the source folder (tools/dev.sh), not a release">DEV</span>{/if}</h1>
+          <h1>{conn.serverName || conn.entry.address}{#if info.dev}<span class="devtag" title="Built from the source folder, not a release">DEV</span>{/if}</h1>
           <span class="muted">You are {conn.you?.name || conn.entry.name}{conn.you?.role === 'owner' ? ' (Owner)' : ''} · {cap(conn.status)}{conn.serverVersion ? ` · Server ${conn.serverVersion}` : ''} · App {info.version}</span>
         </div>
+        {#if narrow}
+        <div class="panels">
+          {#if room && conn.voiceOn && room.access && !voice.isIn(conn, room.id)}<button class="panelbtn" title={room.private === 'dm' ? 'Call them' : "Join this room's voice"} onclick={() => voice.join(conn, room.id)}><PhoneIcon size={20} /></button>{/if}
+          <button class="panelbtn" title="Servers and rooms" onclick={() => phoneToggle('rooms')}><MenuIcon size={20} /></button>
+          <button class="panelbtn" title="Members" onclick={() => phoneToggle('members')}><UsersIcon size={20} /></button>
+        </div>
+        {:else}
         <div class="panels">
           <button class="panelbtn" class:off={!showServers} title={showServers ? 'Hide the server list' : 'Show the server list'} onclick={() => togglePanel('servers')}><PanelLeft size={18} /></button>
           <button class="panelbtn" class:off={!showMembers} title={showMembers ? 'Hide the members list' : 'Show the members list'} onclick={() => togglePanel('members')}><PanelRight size={18} /></button>
         </div>
+        {/if}
       </header>
 
       <!-- What the app has to say floats in a corner over the window instead
@@ -1431,15 +1450,17 @@
       </div>
 
       <div class="body">
+        {#if !narrow || phonePanel === 'rooms'}
         <Rooms
           {conn}
           selected={room?.id}
-          onselect={(id) => (notes.show(false), (roomSel[conn.entry.address] = id))}
+          onselect={(id) => (notes.show(false), (roomSel[conn.entry.address] = id), (phonePanel = null))}
           onedit={(r) => (roomDialog = { room: r })}
           oncreate={() => (roomDialog = { room: null })}
           onsettings={() => (settings = 'voice')}
           canHost={info.canHost}
         />
+        {/if}
         {#if notes.open}
           <ErisInbox server={conn?.entry.address || ''} />
         {:else if room}
@@ -1447,7 +1468,8 @@
         {:else}
           <section class="tests muted">{conn.status === 'online' ? 'No rooms yet.' : 'Connecting...'}</section>
         {/if}
-        {#if showMembers}<Members {conn} />{/if}
+        {#if narrow ? phonePanel === 'members' : showMembers}<Members {conn} />{/if}
+        {#if narrow && phonePanel}<button class="scrim" aria-label="Close" onclick={() => (phonePanel = null)}></button>{/if}
       </div>
     </div>
   {/if}
@@ -1522,5 +1544,14 @@
   .body { flex: 1; display: flex; min-height: 0; }
   .tests { flex: 1; overflow: auto; padding: 16px 24px; }
   .empty { flex: 1; max-width: 420px; margin: 18vh auto; text-align: center; display: grid; gap: 12px; justify-items: center; align-content: start; }
+  /* Phones: one thing at a time (the rooms or the members slide over the chat). */
+  .narrow header { padding: 8px 10px; }
+  .narrow .title .muted { display: none; }
+  .narrow.drawer .servers { position: fixed; top: 0; bottom: 0; left: 0; z-index: 6; }
+  .narrow :global(.rooms) { position: fixed; top: 0; bottom: 0; left: 64px; width: min(260px, calc(100vw - 64px)); z-index: 6; box-shadow: 0 0 24px rgba(0, 0, 0, 0.5); }
+  .narrow :global(.members) { position: fixed; top: 0; bottom: 0; right: 0; width: min(260px, 85vw); z-index: 6; box-shadow: 0 0 24px rgba(0, 0, 0, 0.5); }
+  .scrim { position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.5); border: none; border-radius: 0; padding: 0; }
+  .scrim:hover { filter: none; }
+  .narrow .empty { margin: 8vh auto; padding: 0 16px; }
   .emptysettings { display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--muted); }
 </style>

@@ -64,7 +64,7 @@ function setup(show) {
   } catch {
     return null // no tray on this desktop: starting Eris again brings the window back
   }
-  tray.setToolTip('Eris')
+  tray.setToolTip(app.name)
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show Eris', click: show },
@@ -81,7 +81,7 @@ function voice(win, s) {
   const kind = !s.inCall ? 'idle' : s.muted ? 'muted' : s.sending ? 'talking' : 'call'
   if (tray) {
     tray.setImage(icon(kind))
-    tray.setToolTip(kind === 'idle' ? 'Eris' : kind === 'talking' ? 'Eris: in a call, talking' : kind === 'muted' ? 'Eris: in a call, muted' : 'Eris: in a call')
+    tray.setToolTip(kind === 'idle' ? app.name : `${app.name}: in a call${kind === 'talking' ? ', talking' : kind === 'muted' ? ', muted' : ''}`)
   }
   if (process.platform === 'win32' && win && !win.isDestroyed()) {
     win.setOverlayIcon(kind === 'idle' ? null : dot(kind === 'talking' ? [78, 204, 163] : kind === 'muted' ? [233, 69, 96] : [40, 110, 90]), kind)

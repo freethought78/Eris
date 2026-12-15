@@ -2886,21 +2886,45 @@ members ("Bob", "Bob (web)"). No central account service (16.26; the VPS load ru
   Your account, with the link's QR code: uqr), web/functions/api/link/[id].js (the mailbox,
   a KV namespace made by tools/pages-deploy.sh). The Pages token needs Pages and Workers KV.
 
-### 16.37 Release candidates, tested apart from the live server (the owner's request, 2026-12-14; planned)
+### 16.37 Two tracks: Eris (stable) and Eris Test (rolling candidates) (the owner's decisions, 2026-12-15; built on next, first candidate not yet published)
 
-The owner's request: test releases that aren't public and don't touch the live server, for
-cases like 0.19.0 (the web client and accounts), which could only be tried once released.
-- **Candidates as pre-releases:** `tools/release.sh X.Y.Z-rc.N --candidate` publishes a
-  GitHub pre-release, never marked latest, so no app or server updates to it by itself.
-- **A test server:** a second eris-server with its own data folder and ports (and its own
-  name, e.g. test.erischat.net with `-web`), that only installs candidates. Testers join it
-  with a candidate app; the live server and its members never see it.
-- **A test web client:** the candidate's web client goes to the Pages project's preview
-  address (a branch other than main: free, its own address), pointed at the test server,
-  with the link mailbox beside it.
-- **Then the release:** the same commit, released as X.Y.Z once the candidate is checked.
-- **Cost:** the test server is idle when nobody tests; it counts against the VPS only while
-  testing (to be measured, per the VPS rule).
+The owner's model: work goes out first on a rolling test track; the main app becomes the
+stable track, which only moves when a candidate is promoted.
+- **Eris Test: one test app, not one per candidate.** The same code built as the test track
+  (app/builder-test.cjs: app id net.eris.test, name "Eris Test", its own folder, menu entry
+  and desktop icon; VITE_ERIS_TRACK=test for the window's code). It installs beside Eris
+  and rolls with every candidate (X.Y.Z-rc.N), as the main app rolls today.
+- **Where candidates live:** one rolling GitHub pre-release, tag `test`, titled "Eris Test
+  X.Y.Z-rc.N", never marked latest. Each candidate's files replace the last one's; the
+  candidate's commit is tagged vX.Y.Z-rc.N. Eris Test's updater reads test.yml /
+  test-linux.yml there (a generic feed), which stable apps never read; a candidate server
+  updates from that release (server/update.go: testReleaseAPI). Stable apps and servers
+  look only at releases/latest, so they never see it. Versions order rc.1 < rc.2 < X.Y.Z.
+- **Each track keeps to its servers:** Eris Test joins only servers running a candidate
+  (the test server), and Eris says to use Eris Test if pointed at one (conn.svelte.js).
+- **Eris (stable)** stays on the last promoted release until a candidate is promoted.
+- **The test server** (tools/test-server.sh up|update|down|link): a second eris-server on
+  the same VPS, service eris-test, data /var/lib/eris-test, program /opt/eris-test, name
+  test.erischat.net (DNS only), TCP and UDP 7310 (UDP 7312 network check), no introducer.
+  Browsers reach it on 8443 (its certificate through port 80, since the real server holds
+  443: web.go), from its own web client at test-app.erischat.net (Pages project eris-test,
+  the same link mailbox). Its data was made once from the real server's members (with
+  their account keys, so testers arrive as themselves, with Eris Test borrowing the stable
+  Eris's key), roles and rooms: no tokens, messages, files or DMs. Anyone with the link may
+  join. It's up only while there are candidates not yet promoted, and down otherwise
+  (stopped, not wiped).
+- **Publishing a candidate:** tools/release.sh X.Y.Z-rc.N --publish, from next only (no
+  merge into master): the usual tests, then Eris Test, the server and the helper onto the
+  `test` release, the test web client onto test-app.erischat.net, and the test server up
+  on it.
+- **Promotion:** tools/release.sh X.Y.Z --publish takes the newest X.Y.Z-rc.N and refuses if
+  the code changed since (only the version may differ; NO_CANDIDATE=1 for an urgent fix).
+  It releases as usual (the stable track), the production server is updated, which brings
+  every stable app with it (16.14), and the test server goes down. Eris Test stays on the
+  candidate until the next one.
+- **Replaces** the old local dev server: tools/dev.sh, its data and the dev and Eris Server
+  desktop icons were removed on 2026-12-15.
+- **From now on, work goes out as candidates first.**
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

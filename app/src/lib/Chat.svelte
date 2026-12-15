@@ -198,6 +198,14 @@
     voice.watch(t.id)
     focus = t.key // a share just watched is shown alone, as Discord does
   }
+  // A share asked for from the rooms list comes to the front (Dev Notes #276).
+  $effect(() => {
+    const id = voice.showShare
+    if (id && tiles.some((t) => t.key === 's:' + id)) {
+      focus = 's:' + id
+      voice.showShare = ''
+    }
+  })
   let stageH = $state(Number(localStorage.getItem('eris-stage-height')) || 380)
   // With only people's pictures (no camera, nothing watched), the area is
   // shorter, so the chat keeps its room; each height is dragged and kept.
@@ -1010,9 +1018,10 @@
             {:else if t.watching}
               <div class="noprev"><span class="muted">Connecting to {t.name}'s PC...</span></div>
             {:else}
-              <div class="noprev offer">
-                <Avatar {conn} member={member || { name: t.name }} size={40} dot={false} />
-                <span><b>{t.name}</b> is sharing their {t.what}</span>
+              <!-- A small tile keeps only what fits: the Watch button must show (Dev Notes #298). -->
+              <div class="noprev offer" class:small={tileW && tileW < 240} title="Click to watch">
+                {#if !(tileW && tileW < 240)}<Avatar {conn} member={member || { name: t.name }} size={40} dot={false} />{/if}
+                <span>{#if tileW && tileW < 240}<b>{t.name}</b>'s {t.what}{:else}<b>{t.name}</b> is sharing their {t.what}{/if}</span>
                 <button class="primary" onclick={(e) => (e.stopPropagation(), watchTile(t))}>Watch</button>
               </div>
             {/if}
@@ -1269,8 +1278,9 @@
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
         {#if conn.canIn('send', room)}<button class="emojibtn icon" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false, hidden: false })}><Vote size={19} /></button>{/if}
-        <!-- Join voice sits just left of Send, shaped like it (Dev Notes #186). -->
-        {#if conn.voiceOn && room.access && !voice.isIn(conn, room.id)}<button class="primary" title={dm ? 'Call them' : "Join this room's voice"} onclick={() => voice.join(conn, room.id)}>{dm ? 'Call' : 'Join voice'}</button>{/if}
+        <!-- Join voice sits just left of Send, shaped like it (Dev Notes #186);
+             on a phone it's in the header instead (App.svelte), leaving room to type. -->
+        {#if conn.voiceOn && room.access && !voice.isIn(conn, room.id)}<button class="primary joinvoice" title={dm ? 'Call them' : "Join this room's voice"} onclick={() => voice.join(conn, room.id)}>{dm ? 'Call' : 'Join voice'}</button>{/if}
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
@@ -1290,6 +1300,7 @@
 </section>
 
 <style>
+  @media (max-width: 700px) { .joinvoice { display: none; } }
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
@@ -1339,6 +1350,9 @@
   .tinfo { position: absolute; left: 6px; top: 6px; background: rgba(0, 0, 0, 0.6); color: #ddd; padding: 1px 6px; border-radius: 4px; font-size: 11px; pointer-events: none; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .noprev.offer { cursor: pointer; background: var(--surface); }
   .noprev.offer span { font-size: 13px; text-align: center; padding: 0 8px; }
+  .noprev.offer.small { gap: 4px; }
+  .noprev.offer.small span { font-size: 12px; }
+  .noprev.offer.small button { padding: 3px 10px; font-size: 12px; }
   .resize { height: 8px; margin: -3px 0; cursor: ns-resize; border-radius: 4px; background: linear-gradient(var(--border), var(--border)) center / 40px 3px no-repeat; }
   .resize:hover { background-color: var(--surface-2); }
   /* Your stream's settings, on a right-click of your preview (Dev Notes #191). */

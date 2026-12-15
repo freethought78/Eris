@@ -62,6 +62,7 @@ const retryDelay = (tries) => (RETRY_S[tries] ?? 30) * 1000
 class Voice {
   conn = $state(null) // the server we're in voice on
   roomId = $state(0)
+  showShare = $state('') // a share to bring to the front of the call's videos (Chat.svelte), asked from elsewhere
   state = $state('') // '', connecting, connected, reconnecting
   muted = $state(store.get('muted', false))
   deafened = $state(false)
