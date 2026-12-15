@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron')
 
 contextBridge.exposeInMainWorld('eris', {
+  track: ipcRenderer.sendSync('eris-track'), // Eris or Eris Test (DESIGN.md 16.37)
   info: () => ipcRenderer.invoke('info'),
   zoom: (f) => webFrame.setZoomFactor(f), // the whole window's size (Shift+wheel)
   loadServers: () => ipcRenderer.invoke('servers-load'),

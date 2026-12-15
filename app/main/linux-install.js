@@ -15,7 +15,7 @@ const { execFileSync } = require('node:child_process')
 const crypto = require('node:crypto')
 
 // Eris Test (DESIGN.md 16.37) has its own menu entry and desktop icon.
-const TEST = require('../package.json').erisTrack === 'test'
+const TEST = process.env.ERIS_TRACK === 'test' // (main/boot.js)
 const ID = TEST ? 'eris-test' : 'eris'
 
 function home(...p) {

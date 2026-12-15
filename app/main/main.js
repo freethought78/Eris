@@ -24,10 +24,12 @@ const serverMode = process.argv.includes('--server')
 // Automated tests: Chromium's fake microphone (a tone) and camera (a test
 // picture), with no permission prompts, and no sound played on this PC.
 // Silent: the tests check that sound arrives, and play nothing out loud.
-// Eris Test (DESIGN.md 16.37): the same app built as the test track, which
+// Eris Test (DESIGN.md 16.37): the same app installed as the test track, which
 // rolls with every release candidate beside the stable Eris (its own name,
-// folder and updates; app/builder-test.cjs sets erisTrack in package.json).
-const TEST = require('../package.json').erisTrack === 'test'
+// folder and updates). main/boot.js says which track this install is (its
+// installer's package.json); this code may be a code update (16.38).
+const TEST = process.env.ERIS_TRACK === 'test'
+const VERSION = require('../package.json').version // this code's version (a code update's own)
 
 // Windows shows notifications under the app's id (as installed).
 if (process.platform === 'win32') app.setAppUserModelId(TEST ? 'net.eris.test' : 'net.eris.app')
@@ -74,6 +76,7 @@ function showWindow() {
 
 function helperExe(name) {
   const exe = process.platform === 'win32' ? name + '.exe' : name
+  if (process.env.ERIS_CODE_DIR) return path.join(process.env.ERIS_CODE_DIR, 'helper', exe) // a code update's own (16.38)
   if (app.isPackaged) return path.join(process.resourcesPath, 'helper', exe)
   const dev = process.platform === 'win32' ? ['helper', 'dist', 'windows', exe] : ['helper', 'bin', exe]
   return path.join(__dirname, '..', '..', ...dev)
@@ -310,6 +313,8 @@ function createWindow() {
   if (state.maximized) win.maximize()
   if (state.fullscreen) win.setFullScreen(true)
   win.once('ready-to-show', () => win.show())
+  // A code update that got this far, and stays up a while, has started properly (16.38).
+  win.webContents.once('did-finish-load', () => setTimeout(() => updater.markGood(), 10000))
   // Closing the window keeps Eris running in the tray (a call goes on);
   // Quit in the tray's menu ends it.
   win.on('close', (e) => {
@@ -376,7 +381,7 @@ function createWindow() {
   // The window's console goes to logs/app.log, to find problems on a PC we
   // can't see.
   const appLog = openAppLog()
-  appLog.write(`--- ${new Date().toISOString()} Eris ${app.getVersion()} on ${process.platform}\n`)
+  appLog.write(`--- ${new Date().toISOString()} Eris ${VERSION} on ${process.platform}${process.env.ERIS_CODE_DIR ? ' (code update)' : ''}\n`)
   win.webContents.on('console-message', (e) => appLog.write(`[${e.level}] ${e.message}\n`))
   win.webContents.on('render-process-gone', (_e, d) => appLog.write(`window process gone: ${d.reason}\n`))
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
@@ -744,6 +749,7 @@ ipcMain.handle('log-tail', (_e, file) => {
   }
 })
 
+ipcMain.on('eris-track', (e) => (e.returnValue = TEST ? 'test' : 'stable'))
 ipcMain.handle('update-status', () => updater.status())
 ipcMain.handle('update-check', () => updater.check())
 ipcMain.handle('update-download', () => updater.download())
@@ -773,7 +779,7 @@ async function gpu() {
 
 ipcMain.handle('info', async () => ({
   gpu: await gpu(),
-  version: app.getVersion(),
+  version: VERSION,
   platform: process.platform,
   canHost: process.platform === 'linux' || process.platform === 'win32', // Go Live (Play Together hosting)
   dev: !app.isPackaged,

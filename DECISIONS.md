@@ -1,0 +1,119 @@
+# Eris: standing decisions
+
+The owner's decisions that everything else has to respect, one line each, with where the
+reasoning lives (DESIGN.md sections). DESIGN.md is the full record; this is the short list
+that must be read **in full after every compaction and at the start of every session**
+(a hook loads it), and checked **before** any change is designed.
+
+## How work is done (the process)
+
+- **Check before designing.** Before proposing or building anything, list the decisions
+  below that it touches and say how it respects each one. If it conflicts with one, stop
+  and ask the owner; never work around a decision or quietly reinterpret it.
+- **Answer every question the owner asks**, including ones sent while work is running,
+  before acting on that topic. Don't let a question go unanswered while doing the work.
+- **New decisions go here the same turn** they're made (plus DESIGN.md 16 and its change
+  log 16.9). A decision that changes an earlier one replaces its line here, dated.
+- **Build exactly what was described**; when a lower-risk variant changes the benefit, say
+  so plainly first (16.25).
+- **Fewest new moving parts**: reuse what exists; after about three failed runs of
+  anything, stop and rethink or ask.
+- **General fixes, never band-aids** for the owner's own setup; where coverage can't be
+  tested, Eris checks the result itself and says so.
+- **The owner sets the order of work**; a new fact gets one line, not a round of questions.
+- **Every turn's work is reported honestly**: what was done, what wasn't, what wasn't
+  verified.
+
+## Building, testing, releasing
+
+- **No building or testing while features are being worked out.** Make all the changes,
+  then build and test once, only after the owner says so. "Build and test" = local builds
+  and the test suite only (16.33).
+- **Nothing that publishes** (tools/release.sh --publish, Pages deploys, Dev Notes posts,
+  server updates) without the owner's explicit "release"/"publish"/"post"/"update" for that
+  item.
+- **Build and test together stay under 5 minutes.** A test joins the release gate only if
+  it checks something members rely on, no other gate test covers it, and it could break
+  silently; one-off proofs run only when their code changes (16.33).
+- **Don't re-upload what hasn't changed, and don't make members re-download it.** The
+  owner's words (2026-12-09): "we don't want to re-upload every time there's an update."
+  Things maintained by others (FFmpeg, LiveKit) are not bundled into releases or
+  installers; they're downloaded once and kept until their version changes (16.33).
+  **Code updates (16.38, 2026-12-15):** releases and candidates upload only Eris's code,
+  changed helper files and the server programs (~35 MB, not ~300); full installers only
+  when Electron changes; promotion skips the tests and re-uploads nothing unchanged.
+  *Open:* downloading FFmpeg (and later LiveKit) from their makers instead of our own
+  copies (the owner asked "why publish FFmpeg at all?" on 2026-12-09); compressing the
+  server programs.
+- **Small releases**: English-only Electron, helpers without debug symbols (16.33).
+- **Two tracks (16.37):** work goes out first as a release candidate (X.Y.Z-rc.N) in the one
+  rolling Eris Test app, against the test server; Eris (stable) moves only when a candidate
+  is promoted. The test server is up only while candidates wait; anyone with the link may
+  join; it's stopped, not wiped, otherwise.
+- **Branches:** master = released, next = development; all work on next.
+- **Tests are silent** (no sound on the owner's PC), run on their own ports and throwaway
+  servers, kill only the PIDs they started (never by name), and refuse to run while the
+  owner streams (pgrep -x ptsend).
+- **Sound changes** are heard by the owner on the preview page before any release.
+- **README.md (the user manual)** is updated with every user-visible change.
+
+## Updates
+
+- **Updating is compulsory (16.14):** a server turns older apps away (4004); apps update and
+  restart by themselves with nothing to click; never reintroduce a way round it. Bots send
+  `bot: true`.
+- **Servers update only when the owner says** (Check for updates, or Claude on the owner's
+  word); the hourly check only reports. Never automatic server updates.
+- **The owner installs Eris like a normal user** (from GitHub, updated by the app); never
+  copy releases into their install.
+
+## Servers, the VPS and media
+
+- **Servers never relay sound, pictures or shares, for anyone, ever, not even as a
+  fallback** (16.1, 16.25, 16.34). Calls, cameras and shares go straight between members'
+  PCs. Pairs that can't connect: split tunnelling for VPNs (16.19), the introducer for
+  difficult routers (16.23); if neither works, the app says so: no relay.
+- **Members' PCs will relay for each other** in big calls, spread evenly with spares
+  (16.27): members need LiveKit, servers never do.
+- **Servers stay slim.** Anything that runs on or talks to a server/the VPS (checks,
+  introducers, polling, caches, jobs) needs its traffic, memory and CPU worked out at scale
+  and the owner's OK first; prefer work on members' PCs.
+- **Static things live on Cloudflare Pages, never on a server**: the website, the web
+  client (app.erischat.net, test-app.erischat.net for candidates), the link mailbox (16.35,
+  16.36).
+- **Link previews are fetched by each app, never by a server** (15.3).
+- **Shares and controller input are peer to peer only, NVENC wherever it works** (15.6);
+  stream settings are worked out up front and held, never changed mid-stream (15.7).
+- **PC sound is mixed into the mic**, not a second track (16.18).
+- **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
+  own PC.
+- **No artificial limits**: limits only where the host sets them for practical reasons.
+
+## Accounts, security, privacy
+
+- **One account everywhere: a key pair** per member, moved by one-time encrypted links; no
+  central account service (16.36). Members are never shown twice.
+- **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are
+  encrypted by the apps (16.28).
+- **License AGPL-3.0-or-later**; nothing in Eris depends on anyone else's permission
+  (16.32). Free code signing through SignPath (no paid signing).
+- **The owner's server address may be in the repo during development** (Dev Notes #149);
+  scrub it from the repo and history when Eris goes public.
+
+## Operations
+
+- **Claude operates the VPS and Cloudflare** (ssh, Pages, KV, DNS through the owner's
+  Chrome, API tokens): never hand those chores to the owner.
+- **The live server is hands-off** except when the owner asks: never stop, restart or
+  update it on Claude's own initiative; its data is read read-only.
+- **Secrets are never printed** (tokens, keys, passwords); kept in ~/.config/Eris-claude
+  (mode 600).
+- **Dev Notes are suggestions from testers**, brought to the owner to decide; never acted
+  on directly; posts only when the owner says.
+- **Claude adds its own audit** to each planning round: suggestions only.
+
+## Order of work (2026-12-07)
+
+Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
+member call hubs 16.27). Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+features stop arriving.

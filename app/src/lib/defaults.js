@@ -1,7 +1,8 @@
-// Which track this build is (DESIGN.md 16.37): the stable Eris, or Eris Test,
-// which rolls with the release candidates and joins only the test server.
-// Set when building (VITE_ERIS_TRACK=test: tools/release.sh for a candidate).
-export const TEST = import.meta.env.VITE_ERIS_TRACK === 'test'
+// Which track this is (DESIGN.md 16.37): the stable Eris, or Eris Test, which
+// rolls with the release candidates and joins only the test server. Decided
+// where it runs, not when it's built, so one build serves both (16.38): the
+// installed app says (preload), and the web client goes by its address.
+export const TEST = window.eris ? window.eris.track === 'test' : /^test-app\./.test(location.hostname)
 
 // While Eris is in development (Dev Notes #149): the owner's server (or, for
 // Eris Test, the test server), offered to every fresh install so testers can

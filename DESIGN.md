@@ -2174,6 +2174,10 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-03: 16.3: a proposal for reliable direct connections without a relay server, at
   the owner's request. Voice stays on the server until there is a better way.
 - 2026-12-05: 16.18: the first update after the move to the VPS.
+- 2026-12-15: the owner's process rule: DECISIONS.md is the short register of every standing
+  decision, loaded after each compaction; every design is checked against it first. The
+  release-candidate uploads (16.37) conflict with 16.33 (don't re-upload what hasn't changed)
+  and wait on the owner before more is published.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2895,11 +2899,11 @@ stable track, which only moves when a candidate is promoted.
   and desktop icon; VITE_ERIS_TRACK=test for the window's code). It installs beside Eris
   and rolls with every candidate (X.Y.Z-rc.N), as the main app rolls today.
 - **Where candidates live:** one rolling GitHub pre-release, tag `test`, titled "Eris Test
-  X.Y.Z-rc.N", never marked latest. Each candidate's files replace the last one's; the
-  candidate's commit is tagged vX.Y.Z-rc.N. Eris Test's updater reads test.yml /
-  test-linux.yml there (a generic feed), which stable apps never read; a candidate server
-  updates from that release (server/update.go: testReleaseAPI). Stable apps and servers
-  look only at releases/latest, so they never see it. Versions order rc.1 < rc.2 < X.Y.Z.
+  X.Y.Z-rc.N", never marked latest: the code update lists and the server programs (16.38);
+  each candidate's replace the last one's, and the commit is tagged vX.Y.Z-rc.N. Eris Test
+  installs from the `eris-installers` release; a candidate server updates from `test`
+  (server/update.go: testReleaseAPI). Stable apps and servers look only at
+  releases/latest, so they never see it. Versions order rc.1 < rc.2 < X.Y.Z.
 - **Each track keeps to its servers:** Eris Test joins only servers running a candidate
   (the test server), and Eris says to use Eris Test if pointed at one (conn.svelte.js).
 - **Eris (stable)** stays on the last promoted release until a candidate is promoted.
@@ -2925,6 +2929,47 @@ stable track, which only moves when a candidate is promoted.
 - **Replaces** the old local dev server: tools/dev.sh, its data and the dev and Eris Server
   desktop icons were removed on 2026-12-15.
 - **From now on, work goes out as candidates first.**
+
+### 16.38 Uploading only what changed: code updates (the owner's rule, 2026-12-09; built 2026-12-15)
+
+The owner's rule (16.33): don't re-upload what hasn't changed, and don't make members
+download it again. Until now every release uploaded both full installers (~275 MB, mostly
+Electron, unchanged between releases), and each candidate plus its promotion would have
+doubled that.
+- **An installed Eris updates by its code only:** Eris's code (app.asar, the same for both
+  platforms and both tracks, a few MB), the helper's files and the server. app/main/boot.js
+  is the app's first file: it starts the newest downloaded code in <userData>/code/<version>/
+  if it's for this base and newer than the installed copy, otherwise the installed copy.
+  app/main/codeupdate.js fetches the track's list (code-<os>-amd64.json: the stable track's
+  latest release, or the rolling `test` release), copies files that didn't change from the
+  version already on the PC, downloads the rest, checks every sha256, and switches over;
+  the app restarts into it with nothing to click (16.14).
+- **Safety:** a new version is kept only once it has started properly (the window loaded and
+  stayed up ten seconds); it gets two tries, then the installed copy runs and that version
+  isn't fetched again, only a newer one. A version that fails to load at all is dropped at
+  once.
+- **Stored by content:** the code and helper files live compressed in one `eris-files`
+  release, named by their checksum: a file already there isn't uploaded again (the helper
+  usually isn't). The server is each release's own eris-server-* asset, which servers need
+  anyway. app/test-codeupdate.mjs checks all this in the release gate (under a second).
+- **Full installers only when the base changes:** the base is Electron's version plus the
+  starter's own number (app/package.json erisBase). Each track's installers and update feed
+  (latest*.yml, test*.yml) sit in the `eris-installers` release; an app with a different
+  base updates through them (electron-updater, generic feed). Stable installers are attached
+  to the release that built them, with latest.yml beside them, so apps from before this
+  (0.19.1, which only look there) update once more the old way; the feed points at them.
+- **The track is decided where Eris runs, not when it's built:** the installed app says
+  (boot.js from its installer's package.json; the window asks the main process), and the
+  web client goes by its address (test-app.erischat.net), so one build serves both tracks.
+- **Promotion** skips the tests (the same code was tested as the candidate) and uploads only
+  the new version's code (a few MB) and server programs; installers only if the base changed
+  (once at 0.20.0, the first stable release with code updates).
+- **Downloads on the website** go through erischat.net/download (and /windows, /linux):
+  redirects written when the site is deployed, from the installers feed.
+- **Sizes:** a candidate or release uploads ~35 MB (31 MB of it the two server programs),
+  where it was ~300 MB. Members download a few MB.
+- **Still open:** fetching FFmpeg (and later LiveKit) from their makers instead of our own
+  copies (the owner's question, 2026-12-09), and compressing the server programs (~60%).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

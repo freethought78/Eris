@@ -4,7 +4,8 @@
   "license": "AGPL-3.0-or-later",
   "version": "0.20.0-rc.1",
   "description": "Eris: self-hosted voice, chat and low-latency game streaming",
-  "main": "main/main.js",
+  "main": "main/boot.js",
+  "erisBase": 1,
   "type": "commonjs",
   "private": true,
   "scripts": {
@@ -119,9 +120,9 @@
     },
     "publish": [
       {
-        "provider": "github",
-        "owner": "freethought78",
-        "repo": "Eris"
+        "provider": "generic",
+        "url": "https://github.com/freethought78/Eris/releases/download/eris-installers",
+        "channel": "latest"
       }
     ]
   }

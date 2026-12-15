@@ -13,3 +13,4 @@ dist/
 .worktrees/
 server/server
 tools/sound-preview/old.js
+.claude/settings.local.json

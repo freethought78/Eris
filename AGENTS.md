@@ -1,5 +1,16 @@
 # Eris — Agent Guide
 
+## First: the standing decisions (the owner's rule, 2026-12-15)
+
+`DECISIONS.md` is the short list of the owner's decisions that every change must respect.
+A SessionStart hook (.claude/settings.local.json) loads it after every compaction and at
+every session start; if it isn't in context, read it before doing anything else.
+- **Before proposing or building anything**, name the decisions it touches and say how it
+  respects each. A conflict means stop and ask the owner, never work around it.
+- **Answer every question the owner asks** before acting on that topic, including ones
+  sent while work is running.
+- **Record new decisions in DECISIONS.md the same turn** (and in DESIGN.md 16 and 16.9).
+
 ## State of the repo
 
 Eris is being redesigned. `DESIGN.md` is the source of truth: an Electron app, a Go helper
@@ -29,6 +40,7 @@ Build order: DESIGN.md section 6, "Order, revised after the first test between t
   rolls with every candidate (X.Y.Z-rc.N) against the test server, which is up only while
   candidates are waiting; the main Eris app is the stable track, moved only by promoting a
   candidate (`tools/release.sh X.Y.Z-rc.N --publish`, then `X.Y.Z --publish` to promote;
+  releases upload only what changed, and apps update by their code only: DESIGN.md 16.38;
   `tools/test-server.sh` for the test server). The old local dev server and tools/dev.sh
   were removed on 2026-12-15.
 - **Changes reach the user only as releases, through the app's updater**, never by copying

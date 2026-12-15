@@ -49,7 +49,24 @@ fi
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
 OUT="$ROOT/out"; mkdir -p "$OUT"
 cp -r "$DIR/." "$OUT/"
-if [ "$1" != site ]; then
+if [ "$1" = site ]; then
+  # Download links (DESIGN.md 16.38): installers come only when Electron changes,
+  # so /download goes wherever the current ones are, read from the installers
+  # feed (tools/release.sh); before there is one, the releases page.
+  py='import re,sys; t=sys.stdin.read(); m=re.search(r"^path: (\S+)", t, re.M); print(m.group(1) if m else "")'
+  WIN=$(curl -fsSL https://github.com/freethought78/Eris/releases/download/eris-installers/latest.yml 2>/dev/null | python3 -I -c "$py" || true)
+  LIN=$(curl -fsSL https://github.com/freethought78/Eris/releases/download/eris-installers/latest-linux.yml 2>/dev/null | python3 -I -c "$py" || true)
+  PAGE=https://github.com/freethought78/Eris/releases/latest
+  if [[ "$WIN" == https://* ]]; then
+    PAGE=${WIN%/download/*}/tag/${WIN#*/download/}
+    PAGE=${PAGE%/*} # the release page the installers are on
+  else
+    WIN=$PAGE
+  fi
+  [[ "$LIN" == https://* ]] || LIN=$PAGE
+  printf '/download %s 302\n/download/windows %s 302\n/download/linux %s 302\n' "$PAGE" "$WIN" "$LIN" > "$OUT/_redirects"
+  echo "   /download -> $PAGE"
+else
   printf '/*\n  Content-Security-Policy: frame-ancestors '"'"'none'"'"'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n/index.html\n  Cache-Control: no-cache\n' > "$OUT/_headers"
   if [ -z "${LINKS_KV_ID:-}" ]; then
     LINKS_KV_ID=$($W kv namespace create eris-links 2>/dev/null | grep -oE '[0-9a-f]{32}' | head -1)

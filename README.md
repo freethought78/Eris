@@ -31,8 +31,9 @@
 
 ## Installing
 
-Download the latest version from the
-[releases page](https://github.com/freethought78/Eris/releases/latest).
+Download Eris from [erischat.net/download](https://erischat.net/download) (Windows:
+[erischat.net/download/windows](https://erischat.net/download/windows), Linux:
+[erischat.net/download/linux](https://erischat.net/download/linux)).
 
 - **Windows:** run `Eris-Setup-<version>.exe`. It installs for you only, no admin needed,
   with Start menu and desktop icons. It isn't code-signed yet, so Windows asks first:
@@ -48,12 +49,15 @@ Download the latest version from the
 away: it says so, downloads the new version, restarts into it and connects again. There's
 no connecting to a newer server with an older Eris, so everyone is always on the newest
 version (the server turns older apps away). Otherwise Eris offers new versions itself, and
-*Check for updates* looks straight away.
+*Check for updates* looks straight away. Updates are small: usually just Eris's own code
+(a few MB), not the whole app again; a full installer comes only when the part Eris is
+built on (Electron) changes.
 
 **Eris Test:** new versions go out first as release candidates, for anyone who'd like to
 try them before everyone else. They come in a separate app, **Eris Test**, installed
 beside Eris (Windows: `Eris-Test-Setup-….exe`; Linux: `Eris-Test-….AppImage`, from the
-release named "Eris Test" on the releases page), which updates itself to each new
+[eris-installers](https://github.com/freethought78/Eris/releases/tag/eris-installers)
+release), which updates itself to each new
 candidate and joins only the Eris test server, as you (with your account's key). The test
 server is only up while there's something to test. Eris itself stays on the released
 version until a candidate has been tested and is released.
