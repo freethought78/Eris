@@ -91,6 +91,7 @@ else
   gate "direct voice" direct-voice "$R/app/test-direct-voice.sh"
   gate "lossy share" share-loss env GATE=1 "$R/app/test-share-loss.sh"
   gate "paced share" share-pace env GATE=1 PACE=1 "$R/app/test-share-loss.sh"
+  gate "files kept by the server" files-local env -u ERIS_R2 "$R/app/test-files.sh"
   # Files through real outside storage, when its details are at hand (ERIS_R2=FILE).
   if [ -n "${ERIS_R2:-}" ]; then
     gate "outside storage files" files env ERIS_R2="$ERIS_R2" "$R/app/test-files.sh"

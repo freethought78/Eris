@@ -8,6 +8,13 @@
 # before a call's room goes, says how long it may be quiet). Then it says
 # which step stalled, and the test's checks report the rest.
 
+# Never while the owner streams or plays: a test once ended their live stream
+# (2026-11-29). Every test loads this file first, so this guards them all.
+if pgrep -x ptsend >/dev/null || pgrep -x ptrecv >/dev/null; then
+  echo "== a stream is running on this PC (ptsend/ptrecv): no tests while it does" >&2
+  exit 2
+fi
+
 WATCH=()     # logs whose growth counts as progress
 STALLED=""   # the steps that stalled, for the final report
 

@@ -1702,7 +1702,7 @@ machine sets hard ceilings in a file (`-limits FILE`: `{"max_storage_gb": 25,
 server holds to them even if settings.json is edited by hand (`clampTo`,
 limits_test.go). The owner's VPS must never cost more than its flat ~€5 a month. Its
 price includes unlimited traffic, so the disk is the one thing to hold, and the ceilings
-hold it. Later, a rented server's plan sets the same file.
+hold it.
 
 **The owner's ~$5 VPS (about 40 GB of disk), decided 2026-12-01.** These are set in the
 server's settings when it moves (16.4), using the settings that exist today:
@@ -1777,7 +1777,7 @@ The owner's aim: once a server is rented rather than run at home, members should
 nearly impossible to learn each other's addresses or reach each other's PCs, except
 through Eris's own routes.
 
-**What a rented server already gives:**
+**What a server on a rented machine (a VPS) already gives:**
 - **Chat, files and voices go only to the server.** Members see only the server's address
   for those, never each other's.
 - **The host's home address is no longer in the join link,** and the host's router no
@@ -2146,8 +2146,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-01: the VPS's storage limits decided (16.5).
 - 2026-12-01: the owner's aim on addresses recorded (16.10). Router ports on members' PCs
   (16.3 step 2) kept. Claude's Dev Notes access after the move recorded (16.4).
-- 2026-12-01: join links: the IP, or the owner's own name, as today; a rented server's IP
-  in its links is fine (16.10).
+- 2026-12-01: join links: the IP, or the owner's own name, as today; a VPS's IP in its
+  links is fine (16.10).
 - 2026-12-01: private mode decided (16.10); the security baseline (16.11); the daily
   self-check reported in Dev Notes (16.12). The owner's rule: reasonable, standard
   security, with no added cost or large machinery.
@@ -2169,8 +2169,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   daily check with its Dev Notes reports and No-IP reminder, and tools/vps-setup.sh.
   The first thing after the move: refresh the IP and confirm the name at No-IP (16.4).
 - 2026-12-01: updating is compulsory (16.14); the calls-from-outside breakage is guarded
-  by tests that stop a release (16.15). The domain for rented servers waits until rentals
-  are close (the owner: no cost yet).
+  by tests that stop a release (16.15). A domain of Eris's own waits (the owner: no cost
+  yet).
 - 2026-12-03: 16.3: a proposal for reliable direct connections without a relay server, at
   the owner's request. Voice stays on the server until there is a better way.
 - 2026-12-05: 16.18: the first update after the move to the VPS.
@@ -2293,8 +2293,8 @@ nothing to pay. What stops a home server today, and what Eris does about each:
      way: a router that accepts stray packets to itself keeps a record that blocks the
      punched road (real home routers drop them; the test's routers do too), and a friend
      that fails tries again from a new port.
-   - **Its cost on the owner's VPS** (the owner's rule: the VPS is the business, kept as
-     slim as possible). A home server sends a 2-byte heartbeat every 20 s (to keep its
+   - **Its cost on the owner's VPS** (the owner's rule: the VPS kept as slim as
+     possible). A home server sends a 2-byte heartbeat every 20 s (to keep its
      router's way open) and a full signed registration every 15 minutes; per server
      about 2.6 bytes a second and ~250 bytes of memory: at 100,000 home servers about
      2 Mbit/s, ~0.7 TB a month and ~25 MB, and a signature check every ~9 ms. An
@@ -2832,10 +2832,9 @@ button or straight from a link.
 - **Which servers a browser can reach:** only those with a name of their own, `-web` on and
   TCP 443 reaching them. A server at home reached only through the introducer (16.23) can't
   be (a browser can't use the introducer), nor one with no domain.
-- **Rented servers (the private hosting plan's front door and wildcard name):** many
-  customers on one machine behind one front door, all under `*.erischat.net`. Then the
-  front door holds one wildcard certificate (Let's Encrypt by DNS, through Cloudflare's API)
-  for every customer, instead of each server getting its own with `-web` (Let's Encrypt
+- **Many servers on one machine (later):** behind one front door, all under
+  `*.erischat.net`, that door holds one wildcard certificate (Let's Encrypt by DNS, through
+  Cloudflare's API) for all of them, instead of each server getting its own with `-web` (Let's Encrypt
   also limits certificates to 50 a week per domain). `-web` is for single servers: the
   owner's own, and self-hosters with a domain of their own.
 - **Security:** memberships sit in the browser's storage, so the page allows no framing by
@@ -2864,6 +2863,8 @@ members ("Bob", "Bob (web)"). No central account service (16.26; the VPS load ru
   the browser. Opening it fetches the blob (which the mailbox deletes as it hands it over,
   or after 10 minutes if nobody does), decrypts it and signs in everywhere. The mailbox
   never sees the key.
+- **No second "you"** (2026-12-16, from the audit): joining under a name a current member
+  already uses is refused, pointing to the account link (BillyBobJoe had become two).
 - **Several devices online at once:** the server keeps every connection a member has open;
   they appear once, online if any device is; a call is on one device at a time.
 - **Existing members keep their accounts:** on the first start after the update, each app
@@ -3024,6 +3025,8 @@ its first picture; and full installs on Windows ran silently.
 - **Share tiles** say what they wait for, with the seconds: connecting to the sharer's PC,
   or the first picture (attach() reports when it's on screen); after 15 s they say why it
   may take longer.
+- **Files being sent** (2026-12-16, from the audit) show encrypting %, then MB done of
+  total, speed and time left, through outside storage or the server's own.
 
 ### 16.41 A stripping pass (the owner's review, 2026-12-16)
 

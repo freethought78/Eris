@@ -835,31 +835,39 @@ export class Conn {
   // upload sends a file for a message; it gives back its info. A server
   // with outside storage gives a place there and a key: the file goes
   // there encrypted, never through the server (DESIGN.md 16.28).
-  async upload(file) {
+  // progress(step, done, total): 'encrypting' or 'sending', in bytes, so the
+  // message box can say how far along it is (never a silent wait: 16.40).
+  async upload(file, progress = () => {}) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
     const base = httpBase(this.entry)
     const slot = await bridge.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size } })
     if (slot.status === 200) {
-      const body = await sealFile(file, slot.json.file.key)
-      let put
-      try {
-        put = await fetch(slot.json.url, { method: 'PUT', body })
-      } catch (err) {
-        throw new Error(`The upload couldn't reach the file storage (${err.message || err}).`)
-      }
-      if (!put.ok) throw new Error(`The file storage refused the upload (${put.status}).`)
+      const body = await sealFile(file, slot.json.file.key, (f) => progress('encrypting', f * file.size, file.size))
+      // (XMLHttpRequest: fetch can't tell how much of an upload has gone)
+      const status = await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest()
+        x.open('PUT', slot.json.url)
+        x.upload.onprogress = (e) => progress('sending', e.loaded, e.total || body.size)
+        x.onload = () => resolve(x.status)
+        x.onerror = () => reject(new Error("The upload couldn't reach the file storage."))
+        x.send(body)
+      })
+      if (status < 200 || status >= 300) throw new Error(`The file storage refused the upload (${status}).`)
       const done = await bridge.api({ method: 'POST', url: `${base}/api/files/${slot.json.file.id}/done`, token: this.entry.token })
       if (done.status !== 200) throw new Error(done.json?.error || `The upload failed (${done.status}).`)
       return done.json
     }
     // (404: the server keeps files itself; 405: one from before this.)
     if (slot.status !== 404 && slot.status !== 405) throw new Error(slot.json?.error || `The upload failed (${slot.status}).`)
+    const id = Math.random().toString(36).slice(2)
+    const off = bridge.onUploadProgress?.((p) => p.id === id && progress('sending', p.done, p.total))
     const r = await bridge.upload({
+      id,
       url: this.#at(`/api/files?name=${encodeURIComponent(file.name)}`),
       token: this.entry.token,
       type: file.type,
       data: await file.arrayBuffer(),
-    })
+    }).finally(() => off?.())
     if (r.status !== 200) throw new Error(r.json?.error || `The upload failed (${r.status}).`)
     return r.json
   }

@@ -439,7 +439,8 @@ func (h *linkHost) accept(ln *quic.Listener) {
 					return
 				}
 				go func() {
-					// Each stream says first what it's for: the server, or the call's relay.
+					// Each stream says first what it's for: only the server is
+					// carried (servers never relay calls: DESIGN.md 16.34).
 					kind := make([]byte, 1)
 					s.SetReadDeadline(time.Now().Add(10 * time.Second))
 					if _, err := io.ReadFull(s, kind); err != nil {

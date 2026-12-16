@@ -442,7 +442,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 		case errors.Is(err, errPassword), errors.Is(err, errInvite):
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
 			return
-		case errors.Is(err, errName):
+		case errors.Is(err, errName), errors.Is(err, errNameTaken):
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		case err != nil:

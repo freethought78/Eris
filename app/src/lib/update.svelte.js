@@ -2,7 +2,7 @@ import { bridge } from './bridge.js'
 
 // Speed and time left from byte counts as they arrive (smoothed), for every
 // download Eris shows (DESIGN.md 16.40: never silent, always how far and how long).
-class Rate {
+export class Rate {
   speed = $state(0) // bytes a second
   #t = 0
   #d = 0

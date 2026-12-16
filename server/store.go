@@ -253,6 +253,9 @@ func (s *Store) Settings() Settings {
 var (
 	errPassword = errors.New("wrong server password")
 	errName     = errors.New("a display name is needed (1 to 32 characters)")
+	// One account everywhere (DESIGN.md 16.36): a member's other device signs
+	// in with their account link, it doesn't join again as a second them.
+	errNameTaken = errors.New("someone here already goes by that name. If it's you, sign in with your account link from your other device (Settings, Your account, Make a link); otherwise pick another name")
 )
 
 // Join adds a member and returns their token (shown once; only its hash is
@@ -278,6 +281,11 @@ func (s *Store) JoinWith(name, password, ownerCode, invite string) (Member, stri
 	}
 	if role != "owner" && s.settings.InviteOnly && !s.useInvite(invite) {
 		return Member{}, "", errInvite
+	}
+	var taken int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM members WHERE removed = 0 AND lower(trim(name)) = lower(trim(?))`, name).Scan(&taken)
+	if taken > 0 {
+		return Member{}, "", errNameTaken
 	}
 	token := randomToken(24)
 	m := Member{Name: name, Role: role, Joined: time.Now().Unix(), Status: "online"}

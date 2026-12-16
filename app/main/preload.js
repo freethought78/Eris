@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('eris', {
   pin: (address, pin) => ipcRenderer.invoke('pin', { address, pin }),
   pinOf: (address) => ipcRenderer.invoke('pin-of', address),
   upload: (req) => ipcRenderer.invoke('upload', req),
+  onUploadProgress: (fn) => {
+    const h = (_e, p) => fn(p)
+    ipcRenderer.on('upload-progress', h)
+    return () => ipcRenderer.removeListener('upload-progress', h)
+  },
   download: (url) => ipcRenderer.invoke('download', url),
   testShot: (name) => ipcRenderer.invoke('test-shot', name),
   hostStatus: () => ipcRenderer.invoke('host-status'),

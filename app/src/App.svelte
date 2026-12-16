@@ -706,14 +706,16 @@
       let ok = 0
       for (const f of m.files) {
         try {
-          const bytes = new Uint8Array(await (await c.fileBlob(f)).arrayBuffer())
-          if (f.key && bytes.length === f.size && (f.name !== 'big.bin' || bytes.every((x, i) => x === i % 251))) ok++
+          // (encrypted ones through the storage; ones the server keeps from the server)
+          const blob = f.key ? await c.fileBlob(f) : await (await fetch(c.fileUrl(f.id))).blob()
+          const bytes = new Uint8Array(await blob.arrayBuffer())
+          if ((f.key || a.filesLocal) && bytes.length === f.size && (f.name !== 'big.bin' || bytes.every((x, i) => x === i % 251))) ok++
         } catch (err) {
           console.info(`auto test: ${f.name} didn't open: ${err.message || err}`)
         }
       }
       console.info(`auto test: encrypted files opened ${ok} of ${m.files.length}`)
-      await until(() => [...document.querySelectorAll('.pic img')].some((i) => i.src.startsWith('blob:') && i.naturalWidth === 64))
+      await until(() => [...document.querySelectorAll('.pic img')].some((i) => (a.filesLocal || i.src.startsWith('blob:')) && i.naturalWidth === 64))
       console.info('auto test: the picture shows in the chat')
     }
     if (a.social) {

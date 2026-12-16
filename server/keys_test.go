@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +78,17 @@ func TestAccountKeys(t *testing.T) {
 	}
 	if code, _ := post(t, srv.URL+"/api/key/login", "", proof(priv, pubS, "this-server")); code == 200 {
 		t.Fatal("the old key still signs in")
+	}
+}
+
+// One account everywhere (DESIGN.md 16.36): a second device doesn't join as a
+// second member under the same name; it signs in with the account's link.
+func TestJoinNameTaken(t *testing.T) {
+	s, _, other := chatStore(t)
+	if _, _, err := s.Join(" "+strings.ToUpper(other.Name)+" ", "", ""); !errors.Is(err, errNameTaken) {
+		t.Fatalf("a second %q joined: %v", other.Name, err)
+	}
+	if _, _, err := s.Join(other.Name+" two", "", ""); err != nil {
+		t.Fatalf("a different name was refused: %v", err)
 	}
 }

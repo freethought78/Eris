@@ -534,12 +534,26 @@ function netError(url, err) {
 }
 
 // Uploading a file for a message: the window hands over the bytes.
-ipcMain.handle('upload', async (_e, { url, token, type, data }) => {
+ipcMain.handle('upload', async (_e, { id, url, token, type, data }) => {
   try {
+    // Sent in pieces, telling the window how far along it is (16.40).
+    const buf = Buffer.from(data)
+    const PIECE = 256 * 1024
+    let sent = 0
+    const body = new ReadableStream({
+      pull(c) {
+        if (sent >= buf.length) return c.close()
+        const piece = buf.subarray(sent, sent + PIECE)
+        sent += piece.length
+        c.enqueue(piece)
+        if (id) send('upload-progress', { id, done: sent, total: buf.length })
+      },
+    })
     const res = await net.fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': type || 'application/octet-stream', Authorization: 'Bearer ' + token },
-      body: Buffer.from(data),
+      body,
+      duplex: 'half',
     })
     let json = null
     try {

@@ -17,6 +17,7 @@
   // and editing or deleting your own messages. A private room you can't go
   // in asks for its password, or says it's for listed members.
   import { onDestroy, tick, untrack } from 'svelte'
+  import { Rate, howFar } from './update.svelte.js'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
@@ -539,7 +540,15 @@
     await Promise.all(
       files.map(async (f, i) => {
         try {
-          const info = await conn.upload(f)
+          const rate = new Rate()
+          let last = 0
+          const info = await conn.upload(f, (step, done, total) => {
+            if (step === 'sending') rate.sample(done)
+            const now = performance.now()
+            if (now - last < 250 && done < total) return // (a few updates a second)
+            last = now
+            pending = pending.map((x) => (x.key === batch[i].key ? { ...x, step, done, total, speed: rate.speed } : x))
+          })
           pending = pending.map((x) => (x.key === batch[i].key ? { ...x, info } : x))
         } catch (err) {
           console.error(`upload failed: ${f.name} (${f.size} bytes): ${err.message}`)
@@ -1272,6 +1281,8 @@
             <span class="chip" class:bad={p.error} title={p.error}>
               {#if p.thumb}<img class="thumb" src={p.thumb} alt="" />{/if}
               {p.error ? '⚠ ' : p.info ? '' : '⏳ '}{p.name}
+              <!-- How far along a file being sent is (never a silent wait: DESIGN.md 16.40). -->
+              {#if !p.info && !p.error && p.total}<span class="upprog">{p.step === 'encrypting' ? `encrypting ${Math.round((p.done / p.total) * 100)}%` : howFar(p.done, p.total, p.speed)}</span>{/if}
               <button onclick={() => (pending = pending.filter((x) => x.key !== p.key))}>×</button>
             </span>
           {/each}
@@ -1386,6 +1397,7 @@
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
   .tableload { flex: 1; display: grid; place-content: center; }
+  .upprog { color: var(--muted); font-size: 11px; margin-left: 4px; }
   .jump { position: sticky; bottom: 8px; display: block; margin: 6px 0 0 auto; padding: 4px 12px; border-radius: 14px; background: var(--accent); border: 1px solid var(--border); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); z-index: 2; }
   .start { text-align: center; margin: 12px 0; }
   .msg { position: relative; padding: 2px 60px 2px 0; border-radius: var(--radius); }
