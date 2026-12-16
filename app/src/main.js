@@ -1,11 +1,14 @@
 import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
-import TableWindow from './TableWindow.svelte'
 import { applyPalette } from './lib/palette.js'
 
 applyPalette() // the chosen colours, before anything is drawn
 
 // "#table?a=server&r=room": a room's table in a window of its own.
+// The table (and its drawing engine, PixiJS) loads only when one is opened,
+// not with every start.
 const table = location.hash.startsWith('#table?')
-mount(table ? TableWindow : App, { target: document.getElementById('app') })
+const target = document.getElementById('app')
+if (table) import('./TableWindow.svelte').then((m) => mount(m.default, { target }))
+else mount(App, { target })

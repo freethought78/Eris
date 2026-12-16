@@ -678,8 +678,8 @@ can't take controllers: share the whole screen.)
 
 [DESIGN.md](DESIGN.md) is the design, and the order things are built in.
 
-- **Tests:** `go test ./...` in `server/` and `helper/`; `app/test-e2e.sh` runs a server
-  and two apps end to end on one PC (chat, files and a stream test); `ERIS_R2=FILE
+- **Tests:** `go test ./...` in `server/` and `helper/`; the release tests (tools/release.sh)
+  run servers and apps end to end on one PC (calls, shares, keys, restarts); `ERIS_R2=FILE
   app/test-files.sh` sends files through real outside storage and back;
   `app/test-share-loss.sh` shares a screen over a simulated lossy line, with and without
   re-sends (`PACE=1`: over an upload that drops bursts, with and without pacing);

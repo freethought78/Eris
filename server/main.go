@@ -47,7 +47,6 @@ var (
 	showVer     = flag.Bool("version", false, "print the version and exit")
 	_           = flag.Int("media-port", 0, "no longer used (calls go straight between the members' PCs); kept so older service files still start")
 	routerF     = flag.String("router", "auto", "ask the router to forward the ports (UPnP or NAT-PMP): yes, no, or auto (yes except for development builds)")
-	owned       = flag.Bool("exit-with-stdin", false, "stop when stdin closes or reads \"stop\" (run by the Eris server dashboard, so the server never outlives it)")
 	introF      = flag.Bool("introducer", false, "also introduce friends to servers at home whose routers block the way, on this server's STUN port (link.go)")
 	viaF        = flag.String("via", "auto", "the introducer this server registers with, so friends get in whatever the routers: host:port, off, or auto (Eris's own, ft.erischat.net:7300, except for development builds)")
 	linkF       = flag.String("link", "", "(run by the app) connect to the server with this certificate fingerprint through the introducer -via, offered on -link-listen")
@@ -296,7 +295,7 @@ func main() {
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() { ctl.stop <- "stopped (" + (<-sigs).String() + ")" }()
 	// Commands typed in the window (or sent by whatever runs it): stop, update.
-	if *owned || isTerminal(os.Stdin) {
+	if isTerminal(os.Stdin) {
 		go func() {
 			sc := bufio.NewScanner(os.Stdin)
 			for sc.Scan() {
@@ -314,9 +313,6 @@ func main() {
 					default:
 					}
 				}
-			}
-			if *owned {
-				ctl.stop <- "stopped: what ran it is gone"
 			}
 		}()
 	}

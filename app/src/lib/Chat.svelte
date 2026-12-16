@@ -25,7 +25,6 @@
   import StreamQuality from './StreamQuality.svelte'
   import { memberActions, controllerAction } from './memberMenu.js'
   import MicOff from '@lucide/svelte/icons/mic-off'
-  import Table from './Table.svelte'
   import EmojiPicker from './EmojiPicker.svelte'
   import { keepPack } from './packstore.js'
   import { blocks, inline, plainText } from './format.js'
@@ -664,8 +663,9 @@
     const m = /(^|\s):([a-z0-9_+-]{2,32})$/i.exec(text.slice(0, caret))
     if (!m) return false
     if (!emojiNames) {
-      const data = (await import('unicode-emoji-json/data-by-emoji.json')).default
-      emojiNames = [...Object.entries(ALIAS).map(([slug, e]) => ({ e, slug })), ...Object.entries(data).map(([e, v]) => ({ e, slug: v.slug }))]
+      // (the same emoji data as the picker's: one copy in the app, not two)
+      const data = (await import('unicode-emoji-json/data-by-group.json')).default
+      emojiNames = [...Object.entries(ALIAS).map(([slug, e]) => ({ e, slug })), ...data.flatMap((g) => g.emojis.map((v) => ({ e: v.emoji, slug: v.slug })))]
     }
     const q = m[2].toLowerCase()
     const custom = conn.emoji.filter((x) => x.name.includes(q)).sort((a, b) => b.name.startsWith(q) - a.name.startsWith(q))
@@ -1144,7 +1144,8 @@
         <button onclick={tableBack}>Bring it back here</button>
       </div>
     {:else if showTable}
-      <Table {conn} {room} />
+      <!-- (loaded the first time a table is opened: it carries the drawing engine) -->
+      {#await import('./Table.svelte')}<div class="tableload muted">Setting out the table...</div>{:then { default: Table }}<Table {conn} {room} />{/await}
     {:else}
     <div class="messages" role="log" bind:this={list} onscroll={scrolled} onpointerdown={() => (seenNew(), yours())} onwheel={yours} onkeydown={yours}>
       {#if chat?.done}
@@ -1384,6 +1385,7 @@
   header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
+  .tableload { flex: 1; display: grid; place-content: center; }
   .jump { position: sticky; bottom: 8px; display: block; margin: 6px 0 0 auto; padding: 4px 12px; border-radius: 14px; background: var(--accent); border: 1px solid var(--border); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); z-index: 2; }
   .start { text-align: center; margin: 12px 0; }
   .msg { position: relative; padding: 2px 60px 2px 0; border-radius: var(--radius); }

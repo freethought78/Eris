@@ -1,9 +1,8 @@
-# Checks every push and pull request to next and master: the server's tests,
-# the helper and the app build. Releases are still made by tools/release.sh.
+# Checks pull requests to next and master (someone else's changes): the
+# server's tests, the helper and the app build. Pushes of our own aren't checked
+# here: tools/release.sh tests every release itself, so this would only repeat it.
 name: checks
 on:
-  push:
-    branches: [next, master]
   pull_request:
     branches: [next, master]
 permissions:

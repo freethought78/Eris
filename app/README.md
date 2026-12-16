@@ -35,12 +35,11 @@ For automated tests the app takes `--auto='{...}'`: `join` (`link` or
 `address`, `name`, `ownerCode`, `password`), `say` and `expect` (send a message
 with a file and a picture to the first room; wait for the other copy's), `live: true`, `testWith: "name"` with `seconds`
 (and `testDelay`, seconds to wait first), and `watch: "name"` (join that
-member's stream as soon as they're live). `./test-e2e.sh` uses it to run a
-server, a hosting copy and a playing copy on two private virtual screens,
-and passes when both sides' results are stored (first run 2026-11-26: 60 fps,
-nothing lost, 28 ms screen to screen, 100% decoded on the graphics card).
-`./test-e2e.sh 20 watching` has the player already watching when the test
-starts, which is how the first test between two homes went: its results
+member's stream as soon as they're live). The release tests (test-*.sh) use it
+(the first end-to-end run, 2026-11-26: 60 fps, nothing lost, 28 ms screen to
+screen, 100% decoded on the graphics card; that test was retired 2026-12-16,
+covered by the release tests). A player already watching when a test
+starts which is how the first test between two homes went: its results
 were lost, because the replaced player was killed before it could report,
 its ending wiped the new test's state in the app, and the host refused the
 new connection while the old one was still closing. Each helper run now has
@@ -148,8 +147,7 @@ cut most of the latter.
 (silently, `Eris-Setup-0.1.0.exe /S`, into `AppData\Local\Programs\eris`),
 but Electron crashes inside Wine during start-up ("stack overflow" in the
 same place every time, with or without `--no-sandbox`, `--disable-gpu`,
-`--in-process-gpu`), before any of our code runs. The bottle still tests the
-Windows helper (`../helper/run-bottle.sh`). The Windows app needs real
+`--in-process-gpu`), before any of our code runs. The Windows app needs real
 Windows: a player's PC or a Windows virtual machine.
 
 The app takes test settings from `ERIS_AUTO` as well as `--auto=` (Windows

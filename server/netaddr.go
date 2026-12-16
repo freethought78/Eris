@@ -2,7 +2,6 @@ package main
 
 import (
 	"net"
-	"os"
 )
 
 // outboundIP: the address this PC reaches the internet from (towards public,
@@ -23,9 +22,4 @@ func outboundIP(public string) string {
 		return ""
 	}
 	return a.IP.String()
-}
-
-func fileExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
 }

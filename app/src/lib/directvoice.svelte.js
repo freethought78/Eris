@@ -2,8 +2,7 @@
 // go straight between the PCs in it, one link per pair; no server carries
 // any of it, and there's no LiveKit. A pair whose routers can't be got
 // through can't hear each other: the call says so on that person, and the
-// link is tried again every 30 seconds. (A server switched back to LiveKit
-// uses voice.svelte.js's LiveKit path instead.)
+// link is tried again every 30 seconds.
 //
 // Links are set up through the Eris server, like cameras (signal kinds
 // dv-offer, dv-answer, dv-no); the PC with the lower member id offers.
@@ -17,7 +16,7 @@ export class DirectVoice {
   #out = null // what we send: a copy of our processed microphone
   #me = ''
   #stun = ''
-  #onChange // (id) => the link's state changed (voice.svelte.js re-plans who LiveKit sends us)
+  #onChange // (id) => the link's state changed (voice.svelte.js shows it)
   #onTrack // (id, track | null) => their voice, straight from them (or gone)
   #accepts // (id) => whether we're in a direct call with them now
   #bps = 24000 // each link's voice: speech quality; music quality while PC sound is on
@@ -104,7 +103,7 @@ export class DirectVoice {
     return l
   }
 
-  // #await: the other side offers; if nothing comes, the pair stays on LiveKit.
+  // #await: the other side offers; if nothing comes, the link is tried again later.
   #await(id) {
     const l = { pc: null, state: 'connecting', track: null, sender: null, timer: 0 }
     this.links.set(id, l)

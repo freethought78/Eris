@@ -299,9 +299,6 @@ func (s *Store) SetMemberRoles(by Member, id int64, roles []int64) (Member, erro
 	return m, nil
 }
 
-// voiceGrants: what a member may send in a call (LiveKit's sources).
-func (s *Store) voiceSources(m Member) []string { return sourcesFor(s.perms(m)) }
-
 // callPerms is what m may do in a room's call: as on the whole server
 // (exactly as before rooms had their own permissions), unless the room has
 // permissions of its own (Settings of the room).
@@ -310,19 +307,6 @@ func (s *Store) callPerms(m Member, roomID int64) Perm {
 		return s.perms(m)
 	}
 	return s.roomPerms(m, roomID)
-}
-
-// sourcesFor: what a call's token lets someone send, from their permissions.
-// Only their voice: cameras and shares go peer to peer and never through the
-// server (DESIGN.md 15.6, 15.10), so the call refuses them, even from an
-// older app. Camera and Share are checked where those are announced
-// (hub.go: camera, share).
-func sourcesFor(p Perm) []string {
-	out := []string{}
-	if p&PermSpeak != 0 {
-		out = append(out, "microphone")
-	}
-	return out
 }
 
 // --- Per-room permissions (Discord's channel overrides) ---

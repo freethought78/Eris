@@ -3,6 +3,10 @@
 Tests the Play Together video path end to end, to see how low the delay can go
 (DESIGN.md section 6, Phase 0).
 
+*2026-12-16:* the prototype's own tools (`ptclock` and the `run-*.sh` scripts used
+below) were removed; they're in git history. The measurements below stay as the
+record of how the helper was tuned.
+
 | Program | Role |
 |---|---|
 | `ptsend` | Host. Captures a screen region (x11grab) and encodes with NVENC using low-latency settings, inside the program with FFmpeg's libraries. Sends each frame over WebRTC (Pion) the moment it's encoded, followed by recovery packets sized to the loss the player reports (`-fec auto`, `off` or a fixed percentage). Never re-sends. Paces packets on links that drop bursts (`-pace auto`, `on`, `off`). Auto-quality follows what the player's connection carries (`-auto`, `-target`, `-min-kbps`, `-max-kbps`; `-kbps` is the starting rate). Makes a keyframe when the player has nothing to show, and applies controller input to a virtual Xbox 360 pad (`-pad`). `-pipeline ffmpeg` uses the `ffmpeg` program instead (also allows `-encoder x264`). |

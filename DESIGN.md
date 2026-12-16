@@ -3025,6 +3025,31 @@ its first picture; and full installs on Windows ran silently.
   or the first picture (attach() reports when it's on screen); after 15 s they say why it
   may take longer.
 
+### 16.41 A stripping pass (the owner's review, 2026-12-16)
+
+A review for bloat and code that no longer serves anything, then removals, tested once
+at the end (every release test passed on the first run, 155 s).
+- **On the owner's PC:** 59 old release builds in dist/ and the installer build's
+  leftovers, 22 GB; tools/release.sh now removes them itself after each publish.
+- **On GitHub:** with the owner's OK, the installers (15.4 GB, 2026-12-15) and then the
+  server programs and LiveKit copies (4.9 GB) of every release before 0.19.1: release
+  storage went from 20.9 GB to 1 GB.
+- **LiveKit's library is gone from the app.** It was used only to make the microphone
+  track; app/src/lib/mic.js does that now (the browser's own track; mute, restart on a
+  new device, and our processor, noise.js). The app's startup code went from 1.8 MB to
+  0.9 MB. The tools that published our own LiveKit copy went too (members' relays, 16.27,
+  will take LiveKit from LiveKit's own releases, 16.39).
+- **Loaded only when needed:** the table and its drawing engine (PixiJS, 435 KB) load when
+  a table opens, not at every start; one emoji dataset instead of two (275 KB less).
+- **Removed as dead:** the prototype's ptclock and run-*.sh scripts, app/test-e2e.sh (run
+  by nothing; covered by the release tests), the server's -exit-with-stdin (only the
+  retired dev server used it) and five unused functions, LiveKit-era permission helpers,
+  an unused emoji list, a committed deploy cache (.wrangler), stale lines in the READMEs.
+- **GitHub Actions** checks pull requests only; our own pushes aren't re-tested there (the
+  release tests do that).
+- **Left for later, each its own decision:** the streaming helper's prototype modes (its
+  standalone network mode, the external-FFmpeg path, experiment options).
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
 The web client was started on 2026-12-14 at the owner's request, as the on-ramp from the

@@ -197,6 +197,12 @@ ensure() {
   gh release view "$1" --repo $REPO >/dev/null 2>&1 ||
     gh release create "$1" --repo $REPO --prerelease --latest=false --target next --title "$2" --notes "$3" >/dev/null
 }
+# tidy: once published, older build folders go (they had piled up to 21 GB):
+# only this release's stays, and the installer build's leftovers.
+tidy() {
+  find "$R/dist" -maxdepth 1 -type d -name 'release-*' ! -name "release-$V" -exec rm -rf {} +
+  rm -rf "$R/app/out"
+}
 U0=$SECONDS
 ensure eris-files "Eris's code, by content" "Files the apps' code updates point to (DESIGN.md 16.38). Not for downloading by hand."
 up eris-files "$OUT"/blobs/*
@@ -220,6 +226,7 @@ if [ -n "$RC" ]; then
   echo "== published candidate $V ($((SECONDS - U0)) s uploading)"
   "$R/tools/pages-deploy.sh" test || echo "the test web client wasn't deployed (tools/pages-deploy.sh test): do it by hand" >&2
   "$R/tools/test-server.sh" up || echo "the test server didn't come up (tools/test-server.sh up): do it by hand" >&2
+  tidy
   exit 0
 fi
 
@@ -260,3 +267,4 @@ if [ "$START" = next ]; then
 fi
 # Nothing left to test: the test server goes down (its data kept).
 "$R/tools/test-server.sh" down || echo "the test server is still up (tools/test-server.sh down)" >&2
+tidy

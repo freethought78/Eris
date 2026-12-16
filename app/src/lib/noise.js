@@ -1,7 +1,7 @@
 // Strong noise reduction for the microphone: RNNoise (Xiph's small neural
 // network for speech), run in an AudioWorklet on this PC, through
-// @sapphi-red/web-noise-suppressor. It plugs into LiveKit as the microphone
-// track's processor: what's sent is the cleaned sound.
+// @sapphi-red/web-noise-suppressor. It's the microphone's processor (mic.js):
+// what's sent is the cleaned sound.
 //
 // The filter and its WebAssembly are part of the app's code (the window is a
 // local file, where fetching more files can be refused): the worklet is
@@ -48,7 +48,7 @@ const MAX_DB = 18
 const MIN_DB = -8
 let lastLevelDb = 0 // carried over when the processor restarts (a setting changed)
 
-// MicProcessor is the microphone's LiveKit processor (track.setProcessor):
+// MicProcessor is the microphone's processor (mic.js, setProcessor):
 // Strong noise reduction (RNNoise) when asked, then the leveller, which
 // evens out your loudness (Chromium's own automatic gain is off: it kept
 // adjusting in the pauses and turned the background up whenever you

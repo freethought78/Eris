@@ -18,13 +18,13 @@ for streaming and controllers, and a Go dedicated server. Calls go straight betw
 members' PCs; servers never carry them (LiveKit, later, only for members relaying calls).
 
 - `helper/`: the streaming helper, grown from the Phase 0 prototype (`ptsend` host,
-  `ptrecv` player, `ptclock` and test scripts). Its README has all the measurements.
+  `ptrecv` player). Its README has the prototype's measurements.
 - `server/`: eris-server (Go): joining, presence, rooms, chat and files, encryption, who
   is in which call (calls themselves go between PCs), stream signalling, stream test results, owner controls and self-updates.
 - `app/`: the Electron app (Svelte): servers, rooms with chat, files, voice and cameras,
   members, Go Live, Join, stream tests, and Host (starts and controls this PC's server, which runs in
   its own terminal window: app/main/host.js, server/control.go).
-  `app/test-e2e.sh` runs all three end to end on one PC.
+  The release tests (tools/release.sh) run them together on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in

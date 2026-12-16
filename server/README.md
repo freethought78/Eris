@@ -1,7 +1,8 @@
 # eris-server
 
-The Eris dedicated server (DESIGN.md section 3). This first build has what
-testing between homes needs; text, files, voice and LiveKit come later.
+The Eris dedicated server (DESIGN.md section 3): members, rooms, chat and files,
+who is in which call (calls themselves go straight between members' PCs), stream
+signalling, owner controls and self-updates.
 
 ```bash
 go build -o bin/eris-server .
@@ -98,7 +99,7 @@ it. An error at start-up keeps the window open until Enter, so it can be read.
 
 **Stopping:** closing its window (SIGHUP), Ctrl+C or a kill (SIGTERM) stops it
 cleanly: members' apps are told the server is stopping and reconnect when it's
-back. With `-exit-with-stdin` it also stops when its stdin closes.
+back.
 
 **Owner controls** (`control.go`): `GET /api/admin/status` and `/api/admin/log`,
 `POST /api/admin/stop`, `/restart` and `/update`, for the owner (member token)

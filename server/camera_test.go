@@ -47,14 +47,3 @@ func TestCameraFollowsTheCall(t *testing.T) {
 		t.Fatal("the camera outlived its call")
 	}
 }
-
-// The call itself carries only voices: no camera or share source, ever.
-func TestCallCarriesOnlyVoices(t *testing.T) {
-	for _, p := range []Perm{PermSpeak | PermVideo | PermShare, PermVideo | PermShare, ^Perm(0)} {
-		for _, src := range sourcesFor(p) {
-			if src != "microphone" {
-				t.Fatalf("perms %b give %q in the call", p, src)
-			}
-		}
-	}
-}

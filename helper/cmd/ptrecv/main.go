@@ -3,8 +3,8 @@
 // hardware-decodes it, draws each frame as soon as it's decoded, and sends the
 // controller state to the host at up to 1000 Hz.
 //
-// It also measures delay. The clock window (ptclock) draws the time as a
-// barcode on the host's screen; ptrecv reads it back from each frame. With the
+// It also measures delay. A clock barcode on the host's screen (the
+// prototype's ptclock, retired 2026-12-16) can be read back from each frame. With the
 // timestamp the sender attaches to every frame, that splits the delay into
 // capture+encode, network, decode and display. Same-machine runs only for now:
 // both ends must share one clock.

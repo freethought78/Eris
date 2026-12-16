@@ -1,9 +1,8 @@
 import { bridge } from './bridge.js'
-// Voice and cameras in a room (DESIGN.md 4.4). Voices go through LiveKit:
-// the server gives
-// a token for the room's voice (server/voice.go), and LiveKit's signalling
-// goes through the server's own port, encrypted and pinned like everything
-// else. One room's voice at a time, across all servers.
+// Voice and cameras in a room (DESIGN.md 4.4). Voices go straight between the
+// members' PCs (directvoice.svelte.js, DESIGN.md 16.25); the server only says
+// who is in which call and passes on how to connect. One room's voice at a
+// time, across all servers.
 //
 // Reading a room and being in its voice are separate: joining is deliberate
 // (double-click the room, or Join voice).
@@ -15,7 +14,7 @@ import { bridge } from './bridge.js'
 // (a screen, a window, a game) don't go through the call at all: each goes
 // peer to peer, straight from the sharer's PC to those who press Watch
 // (peer.svelte.js, DESIGN.md 15.6); the server only says who shares what.
-import { createLocalAudioTrack } from 'livekit-client' // (its microphone track: noise processing and restarts)
+import { Mic } from './mic.js' // our microphone (no LiveKit library any more: DESIGN.md 16.41)
 import { PcSound } from './pcsound.js'
 import { netState } from './netstate.svelte.js'
 import { httpBase, wsBase, relayFor } from './conn.svelte.js'
@@ -99,9 +98,8 @@ class Voice {
   streamVolumes = $state(store.get('streamVolumes', {}))
   streamEven = $state(store.get('streamEven', {}))
   #pcSoundFrom = new Set() // identities sending PC sound now: their voice isn't levelled (Dev Notes #239)
-  // Direct voice (Option B, directvoice.svelte.js, DESIGN.md 16.25): in a
-  // small call, voices come straight from each PC; LiveKit forwards a voice
-  // only while its direct link isn't carrying it.
+  // Direct voice (directvoice.svelte.js, DESIGN.md 16.25): every voice comes
+  // straight from each PC.
   #dv = new DirectVoice({
     signal: (to, data) => this.conn?.signal(to, data),
     onChange: (id) => (this.#replanVoice(id), this.#pcs && this.#dv.on(id) && this.#tellPcSound(id)),
@@ -110,7 +108,7 @@ class Voice {
   })
   #direct = new Map() // member id -> {stop, setVolume, setEven}: voices playing straight from their PC
   #directMode = false // this call's voices go only straight between PCs: no LiveKit at all (DESIGN.md 16.25)
-  #mic = null // our microphone, made by us when there's no LiveKit (direct calls)
+  #mic = null // our microphone (mic.js)
 
   // #micTrack: our microphone.
   #micTrack() {
@@ -287,9 +285,7 @@ class Voice {
   async #joinDirect(conn, roomId) {
     this.#directMode = true
     try {
-      const mic = await createLocalAudioTrack({ ...this.#capture(), deviceId: this.devices.audioinput || undefined })
-      mic.setAudioContext?.(this.#ctx)
-      this.#mic = mic
+      this.#mic = await Mic.open({ ...this.#capture(), deviceId: this.devices.audioinput || undefined })
     } catch (err) {
       this.error = `Your microphone couldn't be used (${err.message || err}); you can still listen.`
     }
@@ -711,7 +707,7 @@ class Voice {
   // Network changes (DESIGN.md 16.3 B): ours (the app's main process says,
   // a VPN switched on or off, say) or theirs (they tell us). Direct
   // connections made before it are stale: each is made again at once, on
-  // both sides; the voice reconnects by itself (LiveKit).
+  // both sides, voices too.
   netChanged() {
     const conn = this.conn
     if (!conn || this.state !== 'connected') return
@@ -804,18 +800,8 @@ class Voice {
   // #musicQuality: the microphone's bitrate, music quality (48 kbps) while
   // PC sound is mixed in, speech quality (24 kbps) otherwise.
   async #musicQuality(on) {
-    this.#dv.setBitrate(on ? MUSIC_BPS : SPEECH_BPS)
-    const sender = this.#micTrack()?.sender
-    if (!sender) return
-    try {
-      const p = sender.getParameters()
-      if (!p.encodings?.length) p.encodings = [{}]
-      p.encodings[0].maxBitrate = on ? MUSIC_BPS : SPEECH_BPS
-      await sender.setParameters(p)
-      console.info(`voice: ${on ? 'music' : 'speech'} quality (${p.encodings[0].maxBitrate / 1000} kbps)`)
-    } catch (err) {
-      console.info(`voice: couldn't change the bitrate (${err.message || err})`)
-    }
+    this.#dv.setBitrate(on ? MUSIC_BPS : SPEECH_BPS) // (each direct link's sender)
+    console.info(`voice: ${on ? 'music' : 'speech'} quality (${(on ? MUSIC_BPS : SPEECH_BPS) / 1000} kbps)`)
   }
 
   // #directWanted: the others in our call to link with directly: when the
@@ -1322,9 +1308,8 @@ class Voice {
     watchers.get(String(id))?.setEven(on) // their share's sound, peer to peer
   }
 
-  // The green light: LiveKit's own detection runs on the server, from levels
-  // the apps report, about twice a second and smoothed, so the light lagged,
-  // dropped between words and missed quiet speech (Dev Notes). Instead each
+  // The green light: LiveKit's detection (when calls used it) lagged, dropped
+  // between words and missed quiet speech (Dev Notes). Instead each
   // voice (ours too) is measured here, 20 times a second: lit above -50 dB
   // and for 300 ms after, so it doesn't flicker between words. Only
   // microphones count, not a share's sound; a muted mic is silent.
@@ -1450,9 +1435,8 @@ export function attach(node, track) {
     v.addEventListener('playing', live)
     return v
   }
-  // A call's track (LiveKit) or a plain one (a share, peer to peer).
+  // (every video is a plain track now: cameras and shares, peer to peer)
   const put = (t) => {
-    if (!(t instanceof MediaStreamTrack)) return watch(t.attach())
     const v = document.createElement('video')
     v.autoplay = true
     v.playsInline = true
@@ -1460,7 +1444,7 @@ export function attach(node, track) {
     v.srcObject = new MediaStream([t])
     return watch(v)
   }
-  const take = (t, el) => (t instanceof MediaStreamTrack ? (el.srcObject = null) : t.detach(el))
+  const take = (_t, el) => (el.srcObject = null)
   let el = put(track)
   node.appendChild(el)
   return {

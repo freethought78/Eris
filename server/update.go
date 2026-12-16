@@ -277,21 +277,6 @@ func splitVersion(v string) ([3]int, string) {
 	return out, suffix
 }
 
-// checkForUpdate logs when a newer server is out (at start-up, then daily).
-
-func fileSHA(p string) (string, error) {
-	f, err := os.Open(p)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 // selfUpdate replaces the program at exe with the latest release's, if newer.
 func selfUpdate(ctx context.Context, api, exe string) (string, error) {
 	r, err := latest(ctx, api)

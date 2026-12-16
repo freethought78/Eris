@@ -55,8 +55,6 @@ func cutString(s, sep string) (string, string, bool) {
 	return s, "", false
 }
 
-func staff(m Member) bool { return m.Role == "owner" || m.Role == "admin" }
-
 // CanAccess says whether m can read and talk in a room.
 func (s *Store) CanAccess(m Member, roomID int64) bool {
 	var private string
