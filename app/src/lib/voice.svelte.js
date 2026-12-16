@@ -1439,17 +1439,26 @@ class Voice {
 
 export const voice = new Voice()
 
-// attach is a Svelte action that shows a video track in an element.
+// attach is a Svelte action that shows a video track in an element. The
+// element gets an "erislive" event when the first picture is on screen, and
+// "eriswait" when a new track starts over (Chat.svelte says what it waits for).
 export function attach(node, track) {
+  const watch = (v) => {
+    const live = () => v.videoWidth > 0 && node.dispatchEvent(new CustomEvent('erislive'))
+    v.addEventListener('loadeddata', live)
+    v.addEventListener('resize', live)
+    v.addEventListener('playing', live)
+    return v
+  }
   // A call's track (LiveKit) or a plain one (a share, peer to peer).
   const put = (t) => {
-    if (!(t instanceof MediaStreamTrack)) return t.attach()
+    if (!(t instanceof MediaStreamTrack)) return watch(t.attach())
     const v = document.createElement('video')
     v.autoplay = true
     v.playsInline = true
     v.muted = true // a share's sound plays on its own (peer.svelte.js)
     v.srcObject = new MediaStream([t])
-    return v
+    return watch(v)
   }
   const take = (t, el) => (t instanceof MediaStreamTrack ? (el.srcObject = null) : t.detach(el))
   let el = put(track)
@@ -1462,6 +1471,7 @@ export function attach(node, track) {
       take(track, el)
       el.remove()
       track = t
+      node.dispatchEvent(new CustomEvent('eriswait'))
       el = put(track)
       node.appendChild(el)
     },

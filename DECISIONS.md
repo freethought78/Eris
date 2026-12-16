@@ -5,6 +5,15 @@ reasoning lives (DESIGN.md sections). DESIGN.md is the full record; this is the 
 that must be read **in full after every compaction and at the start of every session**
 (a hook loads it), and checked **before** any change is designed.
 
+## First principle: the owner's time and money (2026-12-15)
+
+Assumed in everything, without being told: every build, test run, upload, download,
+publish, stored file, server resource, wait and token costs the owner. Before any of it,
+ask: is it needed now? Is this the smallest way? Can it wait to be batched, or be checked
+on this PC instead? When unsure, take the cheaper path, or ask in one line. The owner must
+never have to watch for waste: catch it yourself (a hook reminds before costly commands).
+Keep replies short.
+
 ## How work is done (the process)
 
 - **Check before designing.** Before proposing or building anything, list the decisions
@@ -52,10 +61,18 @@ that must be read **in full after every compaction and at the start of every ses
   month-end builds (kept two years; ffmpeg.json says until when), checked by checksum;
   LiveKit later from LiveKit's own releases. Eris hosts no copies of others' programs.
 - **Small releases**: English-only Electron, helpers without debug symbols (16.33).
+- **Never a silent wait** (16.40, 2026-12-15): nothing keeps anyone waiting more than a
+  couple of seconds without saying what's happening, how far along, and for downloads the
+  size, speed and time left. Check every new feature against it.
 - **Two tracks (16.37):** work goes out first as a release candidate (X.Y.Z-rc.N) in the one
   rolling Eris Test app, against the test server; Eris (stable) moves only when a candidate
   is promoted. The test server is up only while candidates wait; anyone with the link may
   join; it's stopped, not wiped, otherwise.
+- **Publish a candidate only when it's worth it** (2026-12-15): when it holds changes worth
+  testers' time, and only after its new parts were checked on this PC first (updates
+  against a local copy of the update files, the app's screens locally). Changes collect on
+  next until then; a fix found while testing locally is not a new candidate. Never offer a
+  publish after each change. Every upload, stored file and token is the owner's money.
 - **Branches:** master = released, next = development; all work on next.
 - **Tests are silent** (no sound on the owner's PC), run on their own ports and throwaway
   servers, kill only the PIDs they started (never by name), and refuse to run while the

@@ -18,6 +18,8 @@ const { app } = require('electron')
 const path = require('node:path')
 const { autoUpdater } = require('electron-updater')
 const code = require('./codeupdate.js')
+const ffmpeg = require('./ffmpeg.js')
+const fs = require('node:fs')
 
 const TEST = process.env.ERIS_TRACK === 'test'
 const VERSION = require('../package.json').version // the code that's running
@@ -51,6 +53,7 @@ async function check() {
   set({ state: 'checking' })
   try {
     const list = await code.fetchList(code.listURL(TEST ? 'test' : 'stable'))
+    if (downloading) return // (one is already on its way)
     const way = code.plan(list, { running: VERSION, base: process.env.ERIS_BASE, root: codeRoot() })
     pending = null
     if (way === 'latest') return set({ state: 'latest', version: VERSION })
@@ -65,14 +68,39 @@ async function check() {
   }
 }
 
-async function download() {
-  if (!pending) return autoUpdater.downloadUpdate().catch(fail)
+// Every step says what it is and how far along (DESIGN.md 16.40): kind
+// 'code' or 'installer', stage, bytes done of total; the window works out the
+// speed and the time left.
+// One download at a time: the window can ask again before it hears the first
+// one started, and a second would delete the first one's files (found testing).
+let downloading = null
+function download() {
+  downloading ||= fetchUpdate().finally(() => (downloading = null))
+  return downloading
+}
+
+async function fetchUpdate() {
+  if (!pending) {
+    set({ state: 'downloading', kind: 'installer', stage: 'Eris', version: state.version, percent: 0, done: 0, total: 0 })
+    return autoUpdater.downloadUpdate().catch(fail)
+  }
   const list = pending
+  const step = (stage, done, total) =>
+    set({ state: 'downloading', kind: 'code', stage, version: list.version, done, total, percent: total ? Math.round((done / total) * 100) : 0 })
   try {
-    set({ state: 'downloading', version: list.version, percent: 0 })
-    await code.install(list, { root: codeRoot(), progress: (p) => set({ state: 'downloading', version: list.version, percent: Math.round(p * 100) }) })
+    step('Eris', 0, 0)
+    const dest = await code.install(list, { root: codeRoot(), progress: (d, t) => step('Eris', d, t) })
+    // The new version's video tools (Windows), fetched now if it uses other
+    // ones, so nobody waits on them after the restart, mid-share.
+    if (process.platform === 'win32') {
+      let next = null
+      try {
+        next = JSON.parse(fs.readFileSync(path.join(dest, 'app.asar', 'main', 'ffmpeg.json'), 'utf8'))
+      } catch {}
+      if (next?.url && next.tag !== ffmpeg.pin.tag) await ffmpeg.fetchPin(next, (d, t) => step('video tools', d, t))
+    }
     installed = true
-    set({ state: 'ready', version: list.version })
+    set({ state: 'ready', kind: 'code', version: list.version })
   } catch (err) {
     fail(err)
   }
@@ -87,10 +115,10 @@ function setup(sendFn) {
     autoUpdater.forceDevUpdateConfig = true
     autoUpdater.setFeedURL({ provider: 'generic', url: process.env.ERIS_UPDATE_URL })
   }
-  autoUpdater.on('update-available', (i) => set({ state: 'available', version: i.version }))
+  autoUpdater.on('update-available', (i) => set({ state: 'available', kind: 'installer', version: i.version }))
   autoUpdater.on('update-not-available', () => set({ state: 'latest', version: VERSION }))
-  autoUpdater.on('download-progress', (p) => set({ ...state, state: 'downloading', percent: Math.round(p.percent) }))
-  autoUpdater.on('update-downloaded', (i) => set({ state: 'ready', version: i.version }))
+  autoUpdater.on('download-progress', (p) => set({ ...state, state: 'downloading', kind: 'installer', stage: 'Eris', percent: Math.round(p.percent), done: p.transferred, total: p.total }))
+  autoUpdater.on('update-downloaded', (i) => set({ state: 'ready', kind: 'installer', version: i.version }))
   autoUpdater.on('error', fail)
   if (!canUpdate()) set({ state: 'dev' })
 }
@@ -107,13 +135,28 @@ module.exports = {
   status: () => state,
   download,
   // Restarted into the new version with nothing to click (DESIGN.md 16.14):
-  // a code update by starting again; an installer silently (Windows shows no
-  // window) and then started again.
+  // a code update by starting again; an installer with its own progress
+  // window on Windows (never a silent gap, 16.40), then started again.
   install: () => {
     if (installed) {
-      app.relaunch()
-      app.exit(0)
-    } else autoUpdater.quitAndInstall(true, true)
+      // An AppImage runs from a temporary mount that's gone once it exits:
+      // start the AppImage file itself again; and let go of the one-copy lock
+      // first, or the new copy sees this one and quits (both found testing,
+      // 2026-12-15).
+      // Electron's own relaunch didn't start an AppImage again (tested), so
+      // the new copy is started here, and anything that goes wrong is logged.
+      app.releaseSingleInstanceLock()
+      const exe = process.env.APPIMAGE || process.execPath
+      const args = process.argv.slice(1)
+      console.info(`update: restarting into the new version (${exe} ${args.join(' ')})`)
+      try {
+        require('node:child_process').spawn(exe, args, { detached: true, stdio: 'ignore', env: process.env }).unref()
+      } catch (err) {
+        console.error(`update: couldn't start Eris again: ${err.message || err}`)
+        app.relaunch()
+      }
+      setTimeout(() => app.exit(0), 300)
+    } else autoUpdater.quitAndInstall(process.platform !== 'win32', true)
   },
   markGood,
 }

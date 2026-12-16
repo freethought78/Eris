@@ -89,6 +89,12 @@ contextBridge.exposeInMainWorld('eris', {
   startHelper: (role, opts) => ipcRenderer.invoke('helper-start', { role, opts }),
   stopHelper: (role) => ipcRenderer.invoke('helper-stop', role),
   sendHelper: (role, msg) => ipcRenderer.invoke('helper-send', { role, msg }),
+  ffmpegStatus: () => ipcRenderer.invoke('ffmpeg-status'),
+  onFfmpeg: (fn) => {
+    const h = (_e, s) => fn(s)
+    ipcRenderer.on('ffmpeg', h)
+    return () => ipcRenderer.removeListener('ffmpeg', h)
+  },
   updateStatus: () => ipcRenderer.invoke('update-status'),
   checkUpdate: () => ipcRenderer.invoke('update-check'),
   downloadUpdate: () => ipcRenderer.invoke('update-download'),

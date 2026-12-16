@@ -31,6 +31,7 @@ function platform() {
 // Where a track's newest list is: the stable track's latest release, or the
 // rolling "test" pre-release for Eris Test (16.37).
 function listURL(track) {
+  if (process.env.ERIS_CODE_LIST_URL) return process.env.ERIS_CODE_LIST_URL // (testing: a local copy)
   const name = `code-${platform()}.json`
   return track === 'test' ? `${RELEASES}/download/test/${name}` : `${RELEASES}/latest/download/${name}`
 }
@@ -89,14 +90,16 @@ function safePath(p) {
 }
 
 // install: the list's files into <root>/<version>/, then current.json points
-// at it (not yet marked good). progress(0..1).
+// at it (not yet marked good). progress(done, total), in bytes of the files
+// themselves, as they arrive.
 async function install(list, { root, fetchFn = fetch, progress = () => {} }) {
   const dest = path.join(root, list.version)
   const tmp = dest + '.part'
   fs.rmSync(tmp, { recursive: true, force: true })
   fs.mkdirSync(tmp, { recursive: true })
   const have = known(root)
-  const total = list.files.reduce((n, f) => n + (f.size || 0), 0) || 1
+  // Progress counts what's downloaded; files copied from this PC don't.
+  const total = list.files.filter((f) => !have.has(f.sha256)).reduce((n, f) => n + (f.size || 0), 0) || 1
   let done = 0
   for (const f of list.files) {
     const out = path.join(tmp, safePath(f.path))
@@ -106,14 +109,27 @@ async function install(list, { root, fetchFn = fetch, progress = () => {} }) {
     else {
       const r = await fetchFn(f.url, { redirect: 'follow' })
       if (!r.ok) throw new Error(`${f.path}: ${r.status}`)
-      buf = Buffer.from(await r.arrayBuffer())
+      // Read as it comes, so the progress moves within a file too.
+      const len = Number(r.headers?.get?.('content-length')) || 0
+      const parts = []
+      let got = 0
+      if (r.body && Symbol.asyncIterator in r.body) {
+        for await (const c of r.body) {
+          parts.push(Buffer.from(c))
+          got += c.length
+          if (len) progress(done + Math.min(1, got / len) * (f.size || 0), total)
+        }
+        buf = Buffer.concat(parts)
+      } else buf = Buffer.from(await r.arrayBuffer())
       if (/\.gz$/.test(new URL(f.url).pathname)) buf = zlib.gunzipSync(buf)
     }
     if (sha256(buf) !== f.sha256) throw new Error(`${f.path}: the download doesn't match its checksum`)
     fs.writeFileSync(out, buf)
     if (f.mode) fs.chmodSync(out, f.mode)
-    done += f.size || 0
-    progress(done / total)
+    if (!have.has(f.sha256)) {
+      done += f.size || 0
+      progress(done, total)
+    }
   }
   fs.writeFileSync(path.join(tmp, 'code.json'), JSON.stringify(list))
   fs.rmSync(dest, { recursive: true, force: true })
@@ -132,7 +148,8 @@ function markGood(root, version) {
   const prev = cur.prev || ''
   fs.writeFileSync(path.join(root, 'current.json'), JSON.stringify({ ...cur, good: true, tries: 0 }))
   for (const d of fs.readdirSync(root)) {
-    if (d === 'current.json' || d === version || d === prev) continue
+    // (never an update being downloaded right now: found testing, 2026-12-15)
+    if (d === 'current.json' || d === version || d === prev || d.endsWith('.part')) continue
     fs.rmSync(path.join(root, d), { recursive: true, force: true })
   }
 }

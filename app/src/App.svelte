@@ -4,7 +4,8 @@
   import { Conn, join, parseLink, webLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
   import { watchers, statsFor } from './lib/peer.svelte.js'
-  import { update } from './lib/update.svelte.js'
+  import { update, videoTools } from './lib/update.svelte.js'
+  import ProgressPanel from './lib/ProgressPanel.svelte'
   import AddServer from './lib/AddServer.svelte'
   import { DEV_SERVER, WEB_SERVER, TEST } from './lib/defaults.js'
   import Rooms from './lib/Rooms.svelte'
@@ -426,6 +427,44 @@
   // A server newer than this app: Eris updates itself at once, with no way
   // round it, so everyone stays on the newest version (DESIGN.md 16.14).
   let mustUpdate = $derived(Object.values(conns).some((c) => c.status === 'outdated'))
+  // What an update is doing, always shown (DESIGN.md 16.40): what, how far,
+  // how long. One a server requires covers the window while it downloads and
+  // restarts (seconds for a code update); a wait for it to be published, or a
+  // failure, is a card, so the other servers stay usable.
+  let outdatedConn = $derived(Object.values(conns).find((c) => c.status === 'outdated'))
+  let updateView = $derived.by(() => {
+    const v = update.version || outdatedConn?.serverVersion || ''
+    const title = `Updating Eris${v ? ' to ' + v : ''}`
+    const why = outdatedConn ? `${outdatedConn.serverName || outdatedConn.entry.address} runs Eris ${outdatedConn.serverVersion}, and this is ${info.version}. ` : ''
+    if (isWeb) return { title, line: why + 'This page loads the new version by itself within a minute.', busy: true }
+    switch (update.state) {
+      case 'downloading':
+        return {
+          title,
+          line: update.stage === 'video tools' ? "Getting the new version's video tools, so screen sharing is ready straight away"
+            : update.kind === 'installer' ? "Downloading the new Eris: the program it's built on changed, so this one is bigger than usual"
+            : "Downloading Eris's new code",
+          done: update.done, total: update.total, speed: update.rate.speed, busy: true,
+        }
+      case 'ready':
+        return {
+          title,
+          line: update.kind === 'installer' && info.platform === 'win32'
+            ? 'Installing: Eris closes, the installer shows its progress, and Eris opens again by itself.'
+            : `Restarting into Eris ${update.version}...`,
+          busy: true,
+        }
+      case 'error':
+        return { title, line: `Couldn't update: ${update.error}`, note: 'Trying again every minute.', bad: true }
+      case 'latest':
+        return { title, line: why + "The new version isn't published yet (it may still be uploading).", note: 'Looking again every minute.', busy: true }
+      case 'dev':
+        return { title: "This copy can't update itself", line: why + 'It runs from the source folder: update the folder.', bad: true }
+      default:
+        return { title, line: why + 'Looking for the update...', busy: true }
+    }
+  })
+  let updateCovers = $derived(mustUpdate && ['idle', 'checking', 'available', 'downloading', 'ready'].includes(update.state))
   // Any update found goes ahead by itself (the owner's rule, 2026-12-07):
   // forced by a newer server, or found by Check for updates; there are no
   // buttons to press, only what's happening.
@@ -1324,13 +1363,25 @@
   }
 </script>
 
-<!-- An update going ahead by itself (status only, nothing to press). Not
-     while a server makes this app update: its notice says so already. -->
-{#if !mustUpdate && (update.state === 'downloading' || update.state === 'ready')}
-  <div class="updatebar">
-    {#if update.state === 'downloading'}Updating Eris to {update.version}... {update.percent}%{:else}Eris {update.version} is ready: restarting to update...{/if}
-  </div>
+<!-- Updates and first-time downloads: always what, how far, how long (16.40).
+     Nothing to press: they go ahead by themselves. -->
+{#if updateCovers}
+  <ProgressPanel overlay {...updateView} />
 {/if}
+<div class="cards">
+  {#if !updateCovers && (mustUpdate || update.state === 'downloading' || update.state === 'ready')}
+    <ProgressPanel {...updateView} />
+  {/if}
+  {#if videoTools.state === 'downloading' || videoTools.state === 'unpacking'}
+    <ProgressPanel
+      title="Getting Eris's video tools (first time only)"
+      line="For sharing and watching screens: a share started now waits for this to finish."
+      done={videoTools.done} total={videoTools.total} speed={videoTools.rate.speed} busy
+      note={videoTools.state === 'unpacking' ? 'Unpacking...' : ''} />
+  {:else if videoTools.state === 'error'}
+    <ProgressPanel bad title="Couldn't get Eris's video tools" line={videoTools.error} note="Eris tries again when you share or watch a screen." />
+  {/if}
+</div>
 
 <ContextMenu />
 <AskBox />
@@ -1395,30 +1446,6 @@
       <div class="toasts" aria-live="polite">
         {#if conn.keyNote}
           <div class="banner warn"><p>{conn.keyNote}</p></div>
-        {/if}
-        {#if conn.status === 'outdated'}
-          <div class="banner warn">
-            <p>
-              This server has been updated to Eris <b>{conn.serverVersion}</b>, and you have {info.version}. {#if isWeb}This
-              page loads the newest Eris by itself in a minute or so.{:else}Eris is
-              updating itself now and reconnects when it's done.{/if}
-            </p>
-            <div class="actions">
-              {#if update.state === 'downloading'}
-                <span>Downloading Eris {update.version}... {update.percent}%</span>
-              {:else if update.state === 'ready' || update.state === 'available'}
-                <span>Restarting to update...</span>
-              {:else if update.state === 'dev'}
-                <span class="muted">This copy runs from the source folder and can't update itself: update its folder.</span>
-              {:else if update.state === 'error'}
-                <span class="error">Couldn't update ({update.error}): trying again every minute...</span>
-              {:else if update.state === 'latest'}
-                <span class="muted">The update isn't out yet: looking again every minute...</span>
-              {:else}
-                <span class="muted">Checking for the update...</span>
-              {/if}
-            </div>
-          </div>
         {/if}
         {#if conn.status !== 'online' && isLocalServer(conn) && hostInfo && !hostInfo.running}
           <div class="banner warn start">
@@ -1502,7 +1529,7 @@
 
 <style>
   .layout { display: flex; height: 100%; }
-  .updatebar { background: var(--accent); padding: 8px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+  .cards { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; display: grid; gap: 8px; pointer-events: none; }
   .servers { width: 64px; background: var(--bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; flex: none; }
   .icon { position: relative; width: 44px; height: 44px; border-radius: 14px; padding: 0; text-transform: uppercase; font-weight: 600; }
   .icon.sel { background: var(--highlight); }

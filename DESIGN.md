@@ -2944,6 +2944,13 @@ doubled that.
   latest release, or the rolling `test` release), copies files that didn't change from the
   version already on the PC, downloads the rest, checks every sha256, and switches over;
   the app restarts into it with nothing to click (16.14).
+- **Found by testing on this PC before any tester did (2026-12-15):** on Linux the restart
+  never came back (an AppImage runs from a mount that's gone once it exits, and Electron's
+  relaunch didn't start it again): the updater now starts the AppImage itself, after
+  letting go of the one-copy lock, and logs any failure; the tidy-up after a good start
+  deleted an update still downloading (it now leaves *.part alone); progress counted files
+  copied from the PC (it now counts downloads only). Testing uses ERIS_CODE_LIST_URL, a
+  local copy of the update files.
 - **Safety:** a new version is kept only once it has started properly (the window loaded and
   stayed up ten seconds); it gets two tries, then the installed copy runs and that version
   isn't fetched again, only a newer one. A version that fails to load at all is dropped at
@@ -2994,6 +3001,29 @@ which only made sense for a copy of our own. Our copy (the release
 ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-shared-8.1) stays until no Eris pointing at it is
 left, then can be deleted on the owner's word. LiveKit, when members need it (16.27), is
 to come from LiveKit's own releases the same way.
+
+### 16.40 Never a silent wait (the owner's rule, 2026-12-15)
+
+Testers reported, and the owner saw during screen shares, Eris showing a black screen for
+minutes with no word of what it was doing, then sorting itself out. The cause: on Windows,
+the video tools (FFmpeg, 16.39) were fetched quietly 15 s after start, and a share started
+before that waited for the whole download in silence; update notices were a small corner
+note (Dev Notes #170) with a percentage and nothing else; a share tile was plain black until
+its first picture; and full installs on Windows ran silently.
+- **The rule:** nothing keeps anyone waiting more than a couple of seconds without saying
+  what's happening, how far along it is, and, for downloads, the size, speed and time left.
+- **The video tools** are fetched as soon as Eris starts (not 15 s later), with a progress
+  card (ffmpeg.js reports bytes; update.svelte.js works out speed and time left); a code
+  update fetches the next version's tools before restarting, so a share never waits on
+  them after an update.
+- **Updates** show a panel with a bar, MB done of total, speed and time left, and the step
+  (Eris's code, the video tools, restarting, installing). One a server requires covers the
+  window while it downloads and restarts (seconds for a code update); a wait for it to be
+  published, or a failure, is a card, so other servers stay usable (ProgressPanel.svelte).
+- **The Windows installer** shows its own progress window instead of running silently.
+- **Share tiles** say what they wait for, with the seconds: connecting to the sharer's PC,
+  or the first picture (attach() reports when it's on screen); after 15 s they say why it
+  may take longer.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

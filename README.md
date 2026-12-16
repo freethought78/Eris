@@ -37,9 +37,9 @@ Download Eris from [erischat.net/download](https://erischat.net/download) (Windo
 
 - **Windows:** run `Eris-Setup-<version>.exe`. It installs for you only, no admin needed,
   with Start menu and desktop icons. It isn't code-signed yet, so Windows asks first:
-  choose *More info*, then *Run anyway*. Soon after Eris first starts, it downloads its
-  video tools (FFmpeg) once in the background, for sharing your screen; they're kept, so
-  updates don't download them again.
+  choose *More info*, then *Run anyway*. As soon as Eris first starts, it downloads its
+  video tools (FFmpeg, from the people who build it) once, showing how far along it is,
+  for sharing and watching screens; they're kept, so updates don't download them again.
 - **Linux:** download `Eris-<version>.AppImage` and put it wherever you keep programs.
   Make it runnable (right-click, *Properties*, *Executable as Program*, or
   `chmod +x Eris-*.AppImage`) and open it. It adds itself to your app menu and puts an
@@ -51,7 +51,9 @@ no connecting to a newer server with an older Eris, so everyone is always on the
 version (the server turns older apps away). Otherwise Eris offers new versions itself, and
 *Check for updates* looks straight away. Updates are small: usually just Eris's own code
 (a few MB), not the whole app again; a full installer comes only when the part Eris is
-built on (Electron) changes.
+built on (Electron) changes. While an update runs, Eris shows what it's doing, how far
+along it is, the download's speed and the time left; a share you're waiting for says
+what it's waiting for, too.
 
 **Eris Test:** new versions go out first as release candidates, for anyone who'd like to
 try them before everyone else. They come in a separate app, **Eris Test**, installed

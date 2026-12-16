@@ -823,7 +823,11 @@ function netSignature() {
 }
 // Windows: FFmpeg comes down once, in the background, soon after start, so
 // it's here before the first share (ffmpeg.js).
-app.whenReady().then(() => setTimeout(() => ffmpeg.ensure(path.dirname(helperExe('ptsend'))).catch((err) => console.info(`ffmpeg: not downloaded yet (${err.message || err})`)), 15000))
+// Windows: the video tools (FFmpeg) are fetched as soon as Eris starts, not
+// when someone first shares, with their progress shown (DESIGN.md 16.40).
+ffmpeg.onStatus((s) => send('ffmpeg', s))
+ipcMain.handle('ffmpeg-status', () => ffmpeg.status())
+app.whenReady().then(() => ffmpeg.ensure(path.dirname(helperExe('ptsend'))).catch((err) => console.info(`ffmpeg: not downloaded yet (${err.message || err})`)))
 app.whenReady().then(() => {
   netSig = netSignature()
   setInterval(() => {

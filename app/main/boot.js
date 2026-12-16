@@ -56,7 +56,8 @@ if (dir) {
       const f = path.join(path.dirname(dir), 'current.json')
       fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), tries: 99, good: false }))
     } catch {}
-    app.relaunch()
+    if (process.env.APPIMAGE) app.relaunch({ execPath: process.env.APPIMAGE, args: process.argv.slice(1) })
+    else app.relaunch()
     app.exit(1)
   }
 } else {

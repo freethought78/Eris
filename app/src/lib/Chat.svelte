@@ -194,6 +194,20 @@
     }
     return Math.floor(best)
   })
+  // A tile waiting for something says what, and for how long (DESIGN.md
+  // 16.40): connecting to the sharer's PC, or the first picture.
+  let liveTiles = $state({}) // tile key -> its first picture is showing
+  let waitSince = $state({}) // tile key -> when its wait began
+  let now = $state(Date.now())
+  let waiting = $derived(tiles.filter((t) => t.kind === 'share' && !t.local && !t.playingHere && t.watching && !(t.track && liveTiles[t.key])))
+  $effect(() => {
+    for (const t of waiting) if (!waitSince[t.key]) waitSince[t.key] = Date.now()
+    for (const k of Object.keys(waitSince)) if (!waiting.some((t) => t.key === k)) delete waitSince[k]
+    if (!waiting.length) return
+    const i = setInterval(() => (now = Date.now()), 1000)
+    return () => clearInterval(i)
+  })
+  const waitedFor = (t) => Math.max(0, Math.round((now - (waitSince[t.key] || now)) / 1000))
   function watchTile(t) {
     voice.watch(t.id)
     focus = t.key // a share just watched is shown alone, as Discord does
@@ -1008,7 +1022,10 @@
             ondblclick={(e) => t.track && full(e.currentTarget)}
             oncontextmenu={(e) => tileMenu(e, t)}>
             {#if t.track}
-              <div class="screen" class:mirror={t.mirror} use:attach={t.track}></div>
+              <div class="screen" class:mirror={t.mirror} use:attach={t.track} onerislive={() => (liveTiles[t.key] = true)} oneriswait={() => delete liveTiles[t.key]}></div>
+              {#if t.kind === 'share' && !t.local && !liveTiles[t.key]}
+                <div class="waitpic"><span>Waiting for the first picture from {t.name}'s PC... {waitedFor(t)} s</span>{#if waitedFor(t) >= 15}<span class="muted small">Still nothing: the first share after an update can take longer while their PC gets its video tools.</span>{/if}</div>
+              {/if}
             {:else if t.kind === 'person'}
               <div class="who"><span class="ring"><Avatar {conn} member={member || { name: t.name }} size={Math.max(28, Math.min(96, Math.round(tileW * 0.28)))} dot={false} /></span></div>
             {:else if t.playingHere}
@@ -1016,7 +1033,7 @@
             {:else if t.local}
               <div class="noprev"><button onclick={(e) => (e.stopPropagation(), voice.previewOwn(true))}>Show preview</button><span class="muted small">Off to spare your graphics card; others see it either way.</span></div>
             {:else if t.watching}
-              <div class="noprev"><span class="muted">Connecting to {t.name}'s PC...</span></div>
+              <div class="noprev"><span class="muted">Connecting to {t.name}'s PC... {waitedFor(t)} s</span>{#if waitedFor(t) >= 15}<span class="muted small">Taking a while: the first share after an update can wait while their PC gets its video tools.</span>{/if}</div>
             {:else}
               <!-- A small tile keeps only what fits: the Watch button must show (Dev Notes #298). -->
               <div class="noprev offer" class:small={tileW && tileW < 240} title="Click to watch">
@@ -1476,7 +1493,8 @@
   .lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: grid; place-items: center; border: none; border-radius: 0; z-index: 10; }
   .lightbox img { max-width: 92vw; max-height: 92vh; }
   .lightbox:hover { box-shadow: none; }
-  .noprev { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; }
+  .noprev { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; text-align: center; padding: 0 10px; }
+  .waitpic { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 0 10px; text-align: center; font-size: 13px; color: var(--text); background: #000; pointer-events: none; }
   .info { position: absolute; top: 8px; left: 8px; z-index: 3; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 6px; line-height: 1.5; pointer-events: auto; cursor: pointer; }
   .info .k { color: #aaa; display: inline-block; min-width: 96px; }
   .typing { height: 16px; line-height: 16px; font-size: 12px; padding: 0 4px; overflow: hidden; }
