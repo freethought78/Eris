@@ -70,6 +70,8 @@ git -C "$R" diff --quiet HEAD -- app server helper || CODE_ID=""
 STAMP="$R/dist/tested-$CODE_ID"
 if [ -n "$CAND" ]; then
   echo "== tests: skipped, the same code was tested as $CAND"
+elif [ -n "${SKIP_TESTS:-}" ]; then
+  echo "== tests: SKIPPED at the owner's word (SKIP_TESTS=1): to be tested by hand"
 elif [ -n "$CODE_ID" ] && [ -f "$STAMP" ]; then
   echo "== tests: skipped, this exact code passed them $(date -r "$STAMP" '+%F %H:%M')"
 else

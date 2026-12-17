@@ -69,6 +69,8 @@ Keep replies short.
   is promoted. The test server is up only while candidates wait; anyone with the link may
   join; it's stopped, not wiped, otherwise. *Owner's exception, 2026-12-16:* 0.20.1 (a
   player's controller fix) went straight to stable (NO_CANDIDATE=1) at the owner's word.
+  0.20.2 (the Linux controller fix) too, and without the test suite (SKIP_TESTS=1), to be
+  tested by hand at once.
 - **Publish a candidate only when it's worth it** (2026-12-15): when it holds changes worth
   testers' time, and only after its new parts were checked on this PC first (updates
   against a local copy of the update files, the app's screens locally). Changes collect on
