@@ -661,8 +661,9 @@ can't take controllers: share the whole screen.)
 - **Sound:** players and spectators hear your game and everything else your PC plays,
   except Eris itself: the call's voices are left out, so nobody hears themselves (on
   Windows this needs Windows 10 version 2004 or later, or Windows 11).
-- **Controllers:** a player's controller is read by Eris itself (Xbox controllers, and
-  others through Steam or DS4Windows, on Windows; most controllers on Linux), whichever
+- **Controllers:** a player's controller is read by Eris itself (on Windows: Xbox,
+  PlayStation, Switch and most other controllers, such as GameSir pads in any of their
+  modes; on Linux: most controllers), whichever
   they used last if several are plugged in.
 
 ---

@@ -67,7 +67,8 @@ Keep replies short.
 - **Two tracks (16.37):** work goes out first as a release candidate (X.Y.Z-rc.N) in the one
   rolling Eris Test app, against the test server; Eris (stable) moves only when a candidate
   is promoted. The test server is up only while candidates wait; anyone with the link may
-  join; it's stopped, not wiped, otherwise.
+  join; it's stopped, not wiped, otherwise. *Owner's exception, 2026-12-16:* 0.20.1 (a
+  player's controller fix) went straight to stable (NO_CANDIDATE=1) at the owner's word.
 - **Publish a candidate only when it's worth it** (2026-12-15): when it holds changes worth
   testers' time, and only after its new parts were checked on this PC first (updates
   against a local copy of the update files, the app's screens locally). Changes collect on

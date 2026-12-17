@@ -7,10 +7,14 @@ import { bridge } from './bridge.js'
 // applies a sequence number once), so one lost packet doesn't hold a change
 // back until the next; and at least every 100 ms.
 //
-// Read natively by the helper's key reader (eris-keys -padstate: XInput on
-// Windows, the joystick devices on Linux), since the browser's own reading
-// sent nothing but "untouched" for a player (Dev Notes #72); the browser's
-// is only used when the native reader has no controller.
+// Read natively by the helper's key reader (eris-keys -padstate: SDL's game
+// controllers on Windows, with its layouts for non-Xbox pads; the joystick
+// devices on Linux), since the browser's own reading sent nothing but
+// "untouched" for a player (Dev Notes #72). The browser's reading is used
+// only for a controller it knows the standard layout of: a raw one puts
+// buttons and axes in the wrong places, and one at rest looked in use (a
+// trigger resting at -1 read as half in), so it kept taking over from the
+// right reading, flashing between the two (a GameSir, 2026-12-16).
 import { playingPeer } from './peer.svelte.js'
 
 let timer = 0
@@ -50,7 +54,7 @@ const trig = (b) => Math.max(0, Math.min(255, Math.round((b?.value || 0) * 255))
 // pick: the first real controller (not the host's own virtual one, which a
 // player on the same PC would see).
 function pick() {
-  for (const g of navigator.getGamepads?.() || []) if (g && g.connected && !/Eris Pad/i.test(g.id)) return g
+  for (const g of navigator.getGamepads?.() || []) if (g && g.connected && g.mapping === 'standard' && !/Eris Pad/i.test(g.id)) return g
   return null
 }
 
@@ -100,7 +104,7 @@ function tick() {
   const src = active === 'browser' && br ? 'browser' : nat ? 'native' : br ? 'browser' : ''
   let [buttons, lx, ly, rx, ry, lt, rt] = src === 'native' ? nat : src === 'browser' ? br : [0, 0, 0, 0, 0, 0, 0]
   if (src === 'native') note(`${native.name} (read natively)`)
-  else if (src === 'browser') note(`${g.id} (read by the browser, mapping "${g.mapping || 'none'}")`)
+  else if (src === 'browser') note(`${g.id} (read by the browser, standard layout)`)
   else note('none found')
   const key = `${buttons},${lx},${ly},${rx},${ry},${lt},${rt}`
   if (key === last && now - lastSent < 100) {

@@ -3053,6 +3053,22 @@ at the end (every release test passed on the first run, 155 s).
 - **Left for later, each its own decision:** the streaming helper's prototype modes (its
   standalone network mode, the external-FFmpeg path, experiment options).
 
+### 16.42 Controllers read through SDL on Windows (2026-12-16; released straight to stable)
+
+danny's GameSir pad, in a non-Xbox mode, came through with its buttons and axes in the
+wrong places (Y as LB, a trigger as the right stick, the left trigger half in at rest), and
+flashed between that and the right reading. Two causes: the player's native reader
+(eris-keys -padstate) read only XInput, so a pad in another mode fell back to the browser's
+raw reading; and that raw reading, never at rest (a trigger resting at -1), kept taking
+over from the right one. Now the Windows reader uses SDL's game controllers (SDL2.dll
+already ships with the helper; its database knows the layouts of GameSir, PlayStation,
+Switch and most other pads, in their various modes), and the browser's reading is used
+only for a controller it knows the standard layout of (app/src/lib/pads.js). Linux keeps
+its reader (the kernel's standard controller codes). Checked: the reader builds for
+Windows and, run under Wine, finds a controller through SDL and reads it right at rest.
+**The owner's exception (2026-12-16):** released straight to stable as 0.20.1, no
+candidate, so a player wasn't asked to test on Eris Test.
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
 The web client was started on 2026-12-14 at the owner's request, as the on-ramp from the
