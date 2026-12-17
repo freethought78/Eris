@@ -3069,6 +3069,20 @@ Windows and, run under Wine, finds a controller through SDL and reads it right a
 **The owner's exception (2026-12-16):** released straight to stable as 0.20.1, no
 candidate, so a player wasn't asked to test on Eris Test.
 
+**0.20.1 didn't fix it, because danny is on Linux Mint, not Windows** (found after the
+release, from the owner). On Linux the reader read the joystick devices *by position*,
+assuming every pad lists its controls in the Xbox order; the GameSir T7 there has two
+extra buttons (C, Z) and its right stick on Z/RZ, triggers on brake/gas, so everything
+shifted: exactly the symptoms seen (reproduced with a simulated pad of that layout: Y as
+LB, LB as Back, Select as R3, Start nothing, the left trigger as the right one, the right
+trigger as the right stick, and at rest half a trigger and the right stick up). The Linux
+reader now reads the input devices by the controls' names (kernel codes) with each axis's
+range, and knows both layouts (eris-keys/padstate_linux.go, TestPadLayouts); the same
+simulated pad then comes through right. Also: the native reading always wins over the
+browser's when it has a controller, and the player's app tells the host which controller
+it reads, so the host's log shows it. Lesson: confirm the player's platform and which
+reading is used before fixing.
+
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
 The web client was started on 2026-12-14 at the owner's request, as the on-ramp from the

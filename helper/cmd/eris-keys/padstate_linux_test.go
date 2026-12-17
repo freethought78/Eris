@@ -1,38 +1,60 @@
 package main
 
-import (
-	"encoding/binary"
-	"os"
-	"testing"
-)
+import "testing"
 
-// js events in the xpad layout become the pad's state; a button or a
-// stick moved makes that controller the one reported.
-func TestJoystickEvents(t *testing.T) {
-	rd, wr, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+// Controls are read by their names, in both axis layouts: Xbox's (xpad),
+// and the other common one, the GameSir T7's on Linux (two extra buttons,
+// right stick on Z/RZ, triggers on brake/gas), which reading by position
+// got wrong (2026-12-16).
+func TestPadLayouts(t *testing.T) {
+	gamesir := map[uint16]bool{absX: true, absY: true, absZ: true, absRZ: true, absGas: true, absBrake: true, absHat0X: true, absHat0Y: true}
+	d := &jsDev{lay: makeLayout(func(c uint16) bool { return gamesir[c] })}
+	for _, c := range []uint16{absX, absY, absZ, absRZ} {
+		d.lay.min[c], d.lay.max[c] = 0, 255 // an 8-bit pad: sticks 0..255, middle 128
 	}
-	r := &padReader{devs: map[string]*jsDev{"js0": {name: "Pad A"}, "js1": {name: "Pad B"}}}
-	ev := func(typ, n byte, v int16) {
-		var b [8]byte
-		binary.LittleEndian.PutUint16(b[4:], uint16(v))
-		b[6], b[7] = typ, n
-		wr.Write(b[:])
+	for _, c := range []uint16{absGas, absBrake} {
+		d.lay.min[c], d.lay.max[c] = 0, 255
 	}
-	ev(0x81, 0, 1) // initial state: not a use
-	ev(1, 0, 1)    // A down
-	ev(2, 0, 20000)
-	ev(2, 1, -12000)
-	ev(2, 5, 32767) // RT fully in
-	ev(2, 7, -32767)
-	wr.Close()
-	r.readDev("js1", rd)
-	st, name, ok := r.read()
-	if !ok || name != "Pad B" {
-		t.Fatalf("reported %q (ok %v), want the one used, Pad B", name, ok)
+	// At rest: sticks in the middle, triggers out: nothing held, nothing up.
+	for _, c := range []uint16{absX, absY, absZ, absRZ} {
+		d.event(evAbs, c, 128)
 	}
-	if st.Buttons != bA|bUp || st.LX != 20000 || st.LY != -12000 || st.RT != 255 || st.LT != 0 {
-		t.Fatalf("state %+v", st)
+	d.event(evAbs, absGas, 0)
+	d.event(evAbs, absBrake, 0)
+	if s := d.st; s.LT != 0 || s.RT != 0 || s.Buttons != 0 || abs16(s.LX) > 300 || abs16(s.RY) > 300 {
+		t.Fatalf("at rest: %+v", s)
 	}
+	// Y is Y (not LB), Select is Back (not R3), Start is Start.
+	for _, c := range []uint16{btnWest, btnSelect, btnStart} {
+		d.event(evKey, c, 1)
+	}
+	if d.st.Buttons != bY|bBack|bStart {
+		t.Fatalf("buttons %016b", d.st.Buttons)
+	}
+	// The left trigger is LT, the right one RT; the right stick is Z/RZ.
+	if !d.event(evAbs, absBrake, 255) || d.st.LT != 255 || d.st.RT != 0 {
+		t.Fatalf("left trigger: %+v", d.st)
+	}
+	d.event(evAbs, absRZ, 0) // right stick up
+	if d.st.RY != -32768 || d.st.LT != 255 {
+		t.Fatalf("right stick: %+v", d.st)
+	}
+
+	// Xbox's layout (xpad): right stick RX/RY, triggers Z/RZ.
+	xbox := map[uint16]bool{absX: true, absY: true, absZ: true, absRX: true, absRY: true, absRZ: true}
+	x := &jsDev{lay: makeLayout(func(c uint16) bool { return xbox[c] })}
+	x.lay.min[absZ], x.lay.max[absZ] = 0, 1023
+	x.lay.min[absRY], x.lay.max[absRY] = -32768, 32767
+	x.event(evAbs, absZ, 1023)
+	x.event(evAbs, absRY, 32767)
+	if x.st.LT != 255 || x.st.RY != 32767 || x.st.RT != 0 {
+		t.Fatalf("xbox: %+v", x.st)
+	}
+}
+
+func abs16(v int16) int {
+	if v < 0 {
+		return -int(v)
+	}
+	return int(v)
 }

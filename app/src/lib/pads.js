@@ -58,8 +58,6 @@ function pick() {
   return null
 }
 
-let active = '' // the reading used last: 'native' or 'browser'
-
 // fromBrowser reads a browser gamepad as [buttons, lx, ly, rx, ry, lt, rt].
 function fromBrowser(g) {
   let buttons = 0
@@ -84,6 +82,10 @@ function note(s) {
   if (s === source) return
   source = s
   console.info(`controller: ${s}`)
+  // The host logs it too ("name ..." on the same channel; a host from before
+  // this ignores it: not a controller packet's size), so a wrong reading can
+  // be seen from the host's side.
+  playingPeer()?.send('eris-pad', new TextEncoder().encode('name ' + s))
 }
 
 function tick() {
@@ -92,16 +94,19 @@ function tick() {
     secondAt = now
     onSecond()
   }
-  // Both readings, each tick: the native one (XInput / Linux's joystick
-  // devices) and the browser's. Whichever was used last is sent: a pad
-  // Windows only knows as DirectInput shows in the browser but not in
-  // XInput, where another device may sit idle.
+  // The native reading (SDL on Windows, Linux's joystick devices) whenever
+  // it has a controller; the browser's only when it has none. Windows shows
+  // an Xbox controller twice: through XInput (right) and as a generic HID
+  // device, whose triggers share one axis resting in the middle (half a
+  // trigger "held" at rest) and whose axes and buttons sit elsewhere; the
+  // browser saw that one, and since its rest looked like use it kept taking
+  // over from the right reading, flashing between the two (danny's GameSir
+  // T7, 2026-12-16). SDL's layouts cover the pads the native reader used to
+  // miss, so the browser's reading isn't needed alongside it.
   const nat = native ? native.st : null
-  const g = pick()
+  const g = nat ? null : pick()
   const br = g ? fromBrowser(g) : null
-  if (used(br) && !used(nat)) active = 'browser'
-  else if (used(nat)) active = 'native'
-  const src = active === 'browser' && br ? 'browser' : nat ? 'native' : br ? 'browser' : ''
+  const src = nat ? 'native' : br ? 'browser' : ''
   let [buttons, lx, ly, rx, ry, lt, rt] = src === 'native' ? nat : src === 'browser' ? br : [0, 0, 0, 0, 0, 0, 0]
   if (src === 'native') note(`${native.name} (read natively)`)
   else if (src === 'browser') note(`${g.id} (read by the browser, standard layout)`)
@@ -143,7 +148,6 @@ export function startPads(second) {
   stopPads()
   native = null
   source = ''
-  active = ''
   offNative = bridge.onPadState?.(fromNative) || null
   bridge.padReader?.(true)
   onSecond = second || null

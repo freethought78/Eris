@@ -15,6 +15,7 @@ package main
 // how long its own input takes to come back on its screen (Dev Notes #176).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -428,6 +429,11 @@ func (p *lkPub) endPlayer(id string, pl *lkPlayer) {
 func (p *lkPub) handle(who, topic string, payload []byte, reply func([]byte)) {
 	switch topic {
 	case "eris-pad":
+		if len(payload) != pad.Size && bytes.HasPrefix(payload, []byte("name ")) {
+			// Which controller the player's app reads, and how (pads.js).
+			log.Printf("call: player %s's controller: %s", who, strings.TrimSpace(string(payload[5:min(len(payload), 200)])))
+			return
+		}
 		t0 := time.Now()
 		st, err := pad.Unmarshal(payload)
 		if err != nil {
