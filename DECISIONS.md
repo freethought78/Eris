@@ -55,8 +55,8 @@ Keep replies short.
   **Code updates (16.38, 2026-12-15):** releases and candidates upload only Eris's code,
   changed helper files and the compressed server programs (~15 MB a candidate, not
   ~300); full installers only when Electron changes; promotion skips the tests and
-  re-uploads nothing unchanged. Stable releases keep the uncompressed servers too, for
-  servers from before 0.20.0, until the owner drops them (RAW_SERVERS=0).
+  re-uploads nothing unchanged. Only compressed server programs go up (the uncompressed
+  ones, for servers from before 0.20.0, dropped at the owner's word after 0.20.1).
   **Third-party programs come from their makers** (16.39, 2026-12-15): FFmpeg from BtbN's
   month-end builds (kept two years; ffmpeg.json says until when), checked by checksum;
   LiveKit later from LiveKit's own releases. Eris hosts no copies of others' programs.

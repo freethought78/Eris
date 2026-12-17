@@ -2977,10 +2977,10 @@ doubled that.
 - **The server programs go up compressed** (gzip, 31 MB to 13 MB; xz would reach 10 MB but
   neither Go's nor Node's standard library reads it): servers from 0.20.0 on update from
   eris-server-*.gz, checked against the program's own checksum in SHA256SUMS
-  (server/update.go), as do code updates and tools/test-server.sh. Candidates carry only
-  the compressed ones. Stable releases also carry the uncompressed ones for servers from
-  before 0.20.0, which update on their owners' word and know only those, until the owner
-  decides they've had their chance (RAW_SERVERS=0).
+  (server/update.go), as do code updates and tools/test-server.sh. Releases carry only
+  the compressed ones; 0.20.0 and 0.20.1 also carried the uncompressed ones for servers
+  from before 0.20.0, dropped after 0.20.1 at the owner's word (RAW_SERVERS=1 brings them
+  back). A server from before 0.20.0 updates from 0.20.1's uncompressed programs, the last.
 - **Sizes:** a candidate uploads ~15 MB (Eris's code and the two compressed servers), a
   stable release ~46 MB while it keeps the uncompressed servers; it was ~300 MB. Members
   download a few MB.

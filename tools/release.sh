@@ -172,12 +172,11 @@ else
 fi
 
 (cd "$OUT" && sha256sum -- eris-server-linux-amd64 eris-server-windows-amd64.exe code-*.json > SHA256SUMS)
-# What goes up: the compressed servers; a stable release also the uncompressed
-# ones, for servers from before 0.20.0, which only know those (they update on
-# their owners' word, so some may come late). RAW_SERVERS=0 drops them once
-# the owner decides those have had their chance.
+# What goes up: the compressed servers only (servers from 0.20.0 on update
+# from them). The uncompressed ones, for servers from before 0.20.0, stopped
+# at the owner's word after 0.20.1 (2026-12-16); RAW_SERVERS=1 adds them back.
 SERVERS=("$OUT"/eris-server-*.gz)
-[ -z "$RC" ] && [ "${RAW_SERVERS:-1}" = 1 ] && SERVERS+=("$OUT/eris-server-linux-amd64" "$OUT/eris-server-windows-amd64.exe")
+[ -z "$RC" ] && [ "${RAW_SERVERS:-0}" = 1 ] && SERVERS+=("$OUT/eris-server-linux-amd64" "$OUT/eris-server-windows-amd64.exe")
 NEW=$( (du -cb "${SERVERS[@]}" "$OUT"/code-*.json "$OUT"/blobs/* "$OUT"/installers/* 2>/dev/null || true) | tail -1 | cut -f1)
 echo "== built in $OUT ($((SECONDS - B0)) s); to upload: $((NEW / 1000000)) MB"
 
