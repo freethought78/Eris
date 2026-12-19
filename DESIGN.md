@@ -1469,37 +1469,50 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 |---|---|---|
 | 16.1 | The server carries only voices; cameras go peer to peer | released in 0.11.0; not yet tried between two homes |
 | 16.2 | Watch-only streams re-planned when viewers come and go | released in 0.13.0 |
-| 16.3 | Direct connections for practically everyone (no relay) | steps A (measuring) and B (recovering by themselves) built on next (16.18); C–E to be decided |
+| 16.3 | Direct connections for practically everyone (no relay) | steps A (measuring) and B (recovering by themselves) released in 0.14.0 (16.18); the introducer in 0.15.0 (16.23) |
 | 16.4 | The owner's server on a rented machine (VPS) | done: moved to a VPS on 2026-12-03 (ft.zapto.org points there); backups restored once to check |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
 | 16.6 | Modules, then bots, then plugins | planned |
 | 16.7 | OBS: the first module, making Eris a streamer's single tool | planned |
-| 16.8 | Licence: AGPL-3.0 | decided, waiting on tinducvo's agreement |
+| 16.8 | Licence: AGPL-3.0 | done: AGPL-3.0-or-later since 0.18.0 (16.32) |
 | 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
-| 16.12 | The server's daily self-check, reported in Dev Notes | released in 0.13.0, running on the VPS; its report room is still to be picked in the app |
+| 16.12 | The server's daily self-check, reported in Dev Notes | released in 0.13.0, running on the VPS; reports go to Dev Notes |
 | 16.13 | A server moving to a new name without breaking anyone's links | released in 0.13.0 |
 | 16.14 | Everyone always on the newest Eris: updating is compulsory | released in 0.12.0 |
 | 16.15 | Calls from outside never break again the way they did twice | released in 0.12.0; releases also stop on the call and network-change tests (16.18) |
-| 16.16 | Temporary: system error logs in diagnostics (until commercial use) | released in 0.13.0 (Windows untested) |
+| 16.16 | Temporary: system error logs in diagnostics (while Eris is being tested) | released in 0.13.0 (Windows untested) |
 | 16.17 | Dev Notes #198–210 pass: chat drags, share sound over 100%, the voice leveller | released in 0.13.0 |
 | 16.18 | After the move: YouTube titles, PC sound, share fixes, measuring and recovering direct connections, release checks | released in 0.14.0 |
 | 16.19 | Going around a VPN, for every VPN | released in 0.14.0 (steps from each VPN's documents; Mullvad tried) |
-| 16.20 | Who is in a call, checked by the server | built on next (LiveKit's webhook plus a check each minute) |
-| 16.21 | Sounds with character, heard first on the preview page | built on next; event sounds heard by the owner, ringtones not yet |
-| 16.22 | Tests wait on events; hidden polls; Electron 45 | built on next |
+| 16.20 | Who is in a call, checked by the server | released in 0.15.0; since 0.18.0 without LiveKit (16.34) |
+| 16.21 | Sounds with character, heard first on the preview page | released in 0.15.0 |
+| 16.22 | Tests wait on events; hidden polls; Electron 45 | released in 0.15.0 |
 | 16.27 | A member as the call's hub for big calls (never the server) | proposed; not built |
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
 | 16.26 | Direct messages across servers: own identities, introduced, straight between PCs | proposed; the owner likes it; not built |
-| 16.25 | Voice only straight between PCs (Option C); LiveKit kept as a switch back | built on next; the default for every server |
-| 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | built on next (all but audit 3, backups off the machine, which waits for the external storage, and 7, the domain) |
-| 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): built on next; Eris's introducer not yet running on the owner's server |
+| 16.25 | Voice only straight between PCs (Option C) | released in 0.16.0; the switch back to LiveKit removed in 0.18.0 (16.34) |
+| 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
+| 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
+| 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up not built |
+| 16.32 | Licence and free code signing | licence done; signing waits for the owner's SignPath application |
+| 16.33 | Smaller releases, shorter tests | done, and kept to |
+| 16.34 | Servers never carry calls | released in 0.18.0 |
+| 16.35 | The web client, on Cloudflare Pages | released in 0.19.1 |
+| 16.36 | One account everywhere: a key pair and one-time links | released in 0.19.0 |
+| 16.37 | Two tracks: Eris and Eris Test | in use since 0.20.0 |
+| 16.38, 16.39 | Code updates; others' programs from their makers | released in 0.20.0 |
+| 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1 |
+| 16.41 | The stripping pass | released in 0.20.1 |
+| 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
+| 16.43 | Voice & video lists the devices again | built on next |
+| 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
+| 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
 
 Order: 16.1 first (the owner's call: nothing should ever send video through a server they
-pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 as soon as
-tinducvo agrees.
+pay for), then 16.4, then 16.3 and 16.2, then 16.5, then 16.6 and 16.7. 16.8 is done.
 
 ### 16.1 The server carries only voices; cameras go peer to peer
 
@@ -2003,7 +2016,7 @@ container, which has none of the host's Docker addresses.
 
 ### 16.16 Temporary: system error logs in diagnostics
 
-The owner's decision (2026-12-01): until Eris goes into production and commercial use,
+The owner's decision (2026-12-01): while Eris is being tested,
 diagnostics may include the PC's own error log around the time something went wrong.
 That covers a share dropping, the helper ending abnormally, a game freezing, or a
 graphics driver reset. Chunkatuff's "nvlddmkm" (NVIDIA's driver) note is the kind of
@@ -2023,7 +2036,7 @@ thing it would have caught.
 - **Who gets it:** the same opt-in as the rest of the diagnostics ("Help server owners
   fix problems"), going to the server the problem happened on and kept 14 days. The
   setting's wording will say it includes these.
-- **Remove it before Eris goes commercial.** That's when a privacy review decides what,
+- **Remove it when testing ends.** That's when a privacy review decides what,
   if anything, stays.
 
 ### 16.17 Dev Notes #198–210 pass (2026-12-01)
@@ -2161,7 +2174,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   with everything needed to run and maintain it working (16.4, 16.12). Then the move of
   the owner's server and its name, and a check that the daily name check works. Only
   after that are the new Dev Notes read and worked on.
-- 2026-12-01: temporary system error logs in diagnostics, until commercial use (16.16).
+- 2026-12-01: temporary system error logs in diagnostics, while Eris is being tested (16.16).
 - 2026-12-01: OBS is to be the first module, making Eris a streamer's single tool (16.7).
   Our own voice leveller replaces Chromium's automatic gain (16.17).
 - 2026-12-01: built for the move: storage settings from the app, the machine's ceilings
@@ -2178,6 +2191,13 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   decision, loaded after each compaction; every design is checked against it first. The
   release-candidate uploads (16.37) conflict with 16.33 (don't re-upload what hasn't changed)
   and wait on the owner before more is published.
+- 2026-12-15: settled the same day: code updates (16.38), FFmpeg from its makers (16.39),
+  never a silent wait (16.40).
+- 2026-12-16: the stripping pass (16.41); the first traceability audit and its fixes.
+  0.20.1 and 0.20.2 went straight to stable at the owner's word (16.42).
+- 2026-12-19: 0.20.2's controller fix confirmed in play. A second traceability matrix: the
+  decisions hook split in three so nothing is cut off, this plan's statuses brought up to
+  date. The device lists fixed (16.43).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2496,7 +2516,7 @@ pictures: a member as the go-between.)
 - **Never by default:** the load is never put on the server's owner (their PC hosting a
   server at home isn't made a hub unless they opt in) and never on the owner's VPS.
 
-### 16.28 Files in external storage behind signed links (built on next 2026-12-07; not released)
+### 16.28 Files in external storage behind signed links (released in 0.17.0, 2026-12-07)
 
 The owner's server keeps files on its own disk today (server/chat.go: `files/<id>`), and
 every upload and download passes through it. With external storage (Cloudflare R2, which
@@ -2614,7 +2634,7 @@ road never had.
   first plan now shares the line with anyone already watching, and the tested watcher's
   start re-plans too. cmd/ptsend/replan_test.go checks it.
 
-### 16.31 Accounts: more than one device, merging, leaving, and clean-up (planned 2026-12-08; not built)
+### 16.31 Accounts: more than one device, merging, leaving, and clean-up (planned 2026-12-08; linking built as 16.36, the rest not built)
 
 danny moved to a new PC on 2026-12-08 and joined again as a second "danny": a member is one
 login (a token on one PC), and nothing moves it. Claude merged the two by hand on the live
@@ -2685,7 +2705,7 @@ server keeps only its SHA-256, and every connection is TLS to a pinned certifica
 - **Abuse limits** follow the existing join limits: per-address limits on link codes and
   failed tries, and every link, merge, removal and sign-out written to the server log.
 
-### 16.32 License and free code signing (decided 2026-12-09; license added on next, signing not started)
+### 16.32 License and free code signing (decided 2026-12-09; license released in 0.18.0, signing not applied for)
 
 Unsigned Windows installers meet "Windows protected your PC", where many people give up. The
 owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a month): the
@@ -2733,9 +2753,6 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
     and small, so the application may be refused. Then the cheapest paid fallback is
     Certum's open-source certificate (about EUR 49 a year, the owner's name shown, meant
     for non-commercial open source), then Artifact Signing.
-  - **Open question for SignPath:** whether the project's maintainers may also sell
-    hosting of Eris servers while the app stays free and open source. Their terms don't
-    say.
 - **Order:** the owner applies at signpath.org/apply (the account and the form are theirs)
   once the license is on master (the next release); then the workflow is built and checked
   on a test release; then releases are signed from then on.
@@ -2842,7 +2859,7 @@ button or straight from a link.
   (its content policy). PRIVACY.md has a web section.
 - **One account on the desktop and in the browser:** 16.36.
 
-### 16.36 One account everywhere: a key pair, moved by one-time links (the owner's plan, 2026-12-14; built, not released)
+### 16.36 One account everywhere: a key pair, moved by one-time links (the owner's plan, 2026-12-14; released in 0.19.0)
 
 The owner's requirement before the web client goes live: a member is one account on every
 device and client (desktop, browser, later phones), seeing the same history, online on
@@ -2891,7 +2908,7 @@ members ("Bob", "Bob (web)"). No central account service (16.26; the VPS load ru
   Your account, with the link's QR code: uqr), web/functions/api/link/[id].js (the mailbox,
   a KV namespace made by tools/pages-deploy.sh). The Pages token needs Pages and Workers KV.
 
-### 16.37 Two tracks: Eris (stable) and Eris Test (rolling candidates) (the owner's decisions, 2026-12-15; built on next, first candidate not yet published)
+### 16.37 Two tracks: Eris (stable) and Eris Test (rolling candidates) (the owner's decisions, 2026-12-15; in use since 0.20.0)
 
 The owner's model: work goes out first on a rolling test track; the main app becomes the
 stable track, which only moves when a candidate is promoted.
@@ -3053,7 +3070,7 @@ at the end (every release test passed on the first run, 155 s).
 - **Left for later, each its own decision:** the streaming helper's prototype modes (its
   standalone network mode, the external-FFmpeg path, experiment options).
 
-### 16.42 Controllers read through SDL on Windows (2026-12-16; released straight to stable)
+### 16.42 Controllers: SDL on Windows, kernel codes on Linux (2026-12-16; 0.20.1 and 0.20.2, straight to stable)
 
 danny's GameSir pad, in a non-Xbox mode, came through with its buttons and axes in the
 wrong places (Y as LB, a trigger as the right stick, the left trigger half in at rest), and
@@ -3082,6 +3099,24 @@ simulated pad then comes through right. Also: the native reading always wins ove
 browser's when it has a controller, and the player's app tells the host which controller
 it reads, so the host's log shows it. Lesson: confirm the player's platform and which
 reading is used before fixing.
+
+### 16.43 Voice & video lists the devices again (2026-12-19; built on next)
+
+Settings showed "None found" for every microphone, speaker and camera from 0.18.0 to 0.20.2,
+while calls worked. The list came from a function of LiveKit's library; the import went with
+LiveKit in 0.18.0, the call to it stayed, and an empty `catch {}` turned the error into an
+empty list. The browser's own list (enumerateDevices) is used now; if listing fails, the
+menu says so and the log says why.
+- **Eris's own sound device** (it catches a share's sound on Linux) is left out of the menus.
+- **The speakers menu had also stopped doing anything** in the same change. Calls and
+  shares play through the speakers picked again; event sounds and ringtones stay on the
+  system's default, as before. Speakers saved by older versions are ignored, so nobody's
+  sound moves when they update; with nothing picked, nothing is touched.
+- **Why nothing caught it:** no test looked at Settings; the stripping pass (16.41) looked
+  for "livekit" by name; and the traceability matrix checks decisions, not whether features
+  work. The calls test now checks that the lists aren't empty and that picking speakers
+  works. A one-time scan of all 87 of the app's source files for names that no longer exist
+  found this one and no other.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
