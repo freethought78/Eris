@@ -1509,6 +1509,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
 | 16.43 | Voice & video lists the devices again | built on next |
 | 16.44 | Voice buttons always there; panels resizable | built on next |
+| 16.45 | The push-to-talk key comes back; old introducer name | built on next |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
 
@@ -2202,6 +2203,9 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-19: Join voice moves from beside Send (#186, 15.8) to the buttons under the rooms,
   which are always there; the side panels are resizable (16.44). Designed on a working
   drawing the owner approved.
+- 2026-12-19: two fixes added to the same batch (16.45), chosen by the owner from a review
+  of every open request. Left for later: the whiteboard (#267), leaving a server and the
+  inactive clean-up (16.31), cross-server DMs (16.26), call hubs (16.27).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3153,6 +3157,20 @@ The owner's notes, designed together on a working drawing first.
 Checked in the real app on a hidden display with 30 rooms and real mouse events (every
 state, switching, double-click, dragging, limits, a small window, a phone's size, widths
 kept after a restart), and the calls test.
+
+### 16.45 The push-to-talk key comes back; the old introducer name (2026-12-19; built on next)
+
+- **The key reader (eris-keys) is started again when it stops by itself**, after half a
+  second, then longer each time; when it has stopped more than five times in a row (each
+  within a minute of starting) Eris gives up, says so, and the key works only while Eris
+  has focus. Before, it stayed stopped; and ended by a signal it said nothing, so Eris
+  still believed the key was watched and ignored it in its own window too: dead everywhere
+  until a restart. Possibly jarro's "my push to talk died" (#275), but there are no
+  diagnostics of it. A key held as the reader stops counts as let go, so the microphone
+  doesn't stay open. app/test-keys.sh now kills the reader mid-call and presses the key
+  again.
+- **Links that name ft.zapto.org as their introducer** (from before 2026-12-07) use
+  ft.erischat.net: the old name no longer exists, so that road to a server at home was shut.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
