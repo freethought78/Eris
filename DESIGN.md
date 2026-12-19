@@ -1365,7 +1365,7 @@ data stalled, then arrived in a burst. That's the line pausing, not the bitrate.
 - **Pictures keep their colours (#182).** Every button brightened on hover (`filter: brightness(1.25)`), so a picture in
   a button changed: a screenshot's pale yellow turned white under the mouse. A button holding a picture now lightens
   its background behind the picture instead (app.css), and a chat picture gets an outline.
-- **Join voice beside Send (#186):** the same shape as Send, just left of it; gone from the rooms list.
+- **Join voice beside Send (#186):** the same shape as Send, just left of it; gone from the rooms list. *(Replaced by 16.44.)*
 - **The share picker (#187):** only its list scrolls, so Share and Cancel stay in view however many windows are open
   (on Windows they were scrolled out of sight). Enter shares, Esc cancels.
 - **Messages (#188), notes.svelte.js:** two kinds only.
@@ -1508,6 +1508,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.41 | The stripping pass | released in 0.20.1 |
 | 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
 | 16.43 | Voice & video lists the devices again | built on next |
+| 16.44 | Voice buttons always there; panels resizable | built on next |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
 
@@ -2198,6 +2199,9 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-19: 0.20.2's controller fix confirmed in play. A second traceability matrix: the
   decisions hook split in three so nothing is cut off, this plan's statuses brought up to
   date. The device lists fixed (16.43).
+- 2026-12-19: Join voice moves from beside Send (#186, 15.8) to the buttons under the rooms,
+  which are always there; the side panels are resizable (16.44). Designed on a working
+  drawing the owner approved.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3118,6 +3122,37 @@ menu says so and the log says why.
   works. And every release now starts with a scan of the app's source files for names that
   no longer exist (app/test-names.mjs, a second; the owner's yes, 2026-12-19), also when the
   other tests are skipped: it finds this bug in 0.20.2's code, and nothing else.
+
+### 16.44 Voice buttons always there; panels resizable (Dev Notes #308, #309; 2026-12-19; built on next)
+
+The owner's notes, designed together on a working drawing first.
+- **The button bar (VoiceBar.svelte) is always there**, with the same five buttons in the
+  same places: mute, deafen, camera, share, phone. The phone is green and joins the room
+  looked at (or calls, in a direct message), and is the red hang-up button in a call. Join
+  voice beside Send is gone. On phones the Join button in the header stays, since the bar
+  is in a drawer there.
+- **The line above** says what the phone would join and how many are there, or where you are.
+- **Four looks:** faint and dashed, not now; solid, ready; green, on or go; red, muted or
+  leave. A button that can't be used now still answers, saying why in the corner.
+- **Switching rooms in a call:** the phone hangs up then, so *Switch to #room* appears above
+  the buttons while another room is looked at.
+- **Camera and share wait for the call** (they don't join by themselves): a stray press
+  can't put someone's camera or screen in front of people.
+- **PC sound and taking controllers back** show only when they apply: seven buttons are
+  cramped at the usual width.
+- **Mute and deafen work before joining.** Joining used to switch the call's sound on even
+  when deafened (also on rejoining after leaving deafened); it stays off now.
+- **The bar is pinned** under the rooms list, which scrolls by itself; it used to scroll
+  away with a long list.
+- **The rooms' and the members' panels** are sized by dragging their edge (Grip.svelte; arrow
+  keys too, double-click to put back), kept on each PC. The chat keeps at least 360 px: in a
+  small window the panels give way first. The rooms go down to 180 px, the members to 150.
+- **The profile card** opens beside the members list however wide that is, and stays on
+  screen on a phone.
+
+Checked in the real app on a hidden display with 30 rooms and real mouse events (every
+state, switching, double-click, dragging, limits, a small window, a phone's size, widths
+kept after a restart), and the calls test.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

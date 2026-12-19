@@ -1307,9 +1307,6 @@
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
         {#if conn.canIn('send', room)}<button class="emojibtn icon" title="Make a poll" onclick={() => (pollDraft = pollDraft ? null : { question: '', options: ['', ''], multi: false, hidden: false })}><Vote size={19} /></button>{/if}
-        <!-- Join voice sits just left of Send, shaped like it (Dev Notes #186);
-             on a phone it's in the header instead (App.svelte), leaving room to type. -->
-        {#if conn.voiceOn && room.access && !voice.isIn(conn, room.id)}<button class="primary joinvoice" title={dm ? 'Call them' : "Join this room's voice"} onclick={() => voice.join(conn, room.id)}>{dm ? 'Call' : 'Join voice'}</button>{/if}
         <button class="primary" onclick={send} disabled={uploading || (!text.trim() && !pending.some((p) => p.info))}>Send</button>
       </div>
     </div>
@@ -1329,7 +1326,6 @@
 </section>
 
 <style>
-  @media (max-width: 700px) { .joinvoice { display: none; } }
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }

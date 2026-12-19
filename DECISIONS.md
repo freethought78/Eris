@@ -115,6 +115,8 @@ Keep replies short.
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.
+- **The voice buttons are always there, in the same places** (16.44, 2026-12-19): greyed
+  when they can't be used, saying why, not hidden. Join voice is one of them.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy

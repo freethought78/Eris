@@ -10,6 +10,7 @@
   import { DEV_SERVER, WEB_SERVER, TEST } from './lib/defaults.js'
   import Rooms from './lib/Rooms.svelte'
   import Chat from './lib/Chat.svelte'
+  import Grip from './lib/Grip.svelte'
   import Members from './lib/Members.svelte'
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
@@ -52,6 +53,11 @@
   const shown = (k) => localStorage.getItem(k) !== '0'
   let showServers = $state(shown('eris-show-servers'))
   let showMembers = $state(shown('eris-show-members'))
+  // The rooms' and the members' widths, dragged at their edges (Grip.svelte,
+  // Dev Notes #308), kept on this PC; 0: their own.
+  const keptWidth = (key) => Number(localStorage.getItem(key)) || 0
+  let roomsW = $state(keptWidth('eris-rooms-width'))
+  let membersW = $state(keptWidth('eris-members-width'))
   function togglePanel(which) {
     if (which === 'servers') showServers = !showServers
     else showMembers = !showMembers
@@ -1488,7 +1494,7 @@
         {/each}
       </div>
 
-      <div class="body">
+      <div class="body" style:--rooms-w={roomsW ? `${roomsW}px` : null} style:--members-w={membersW ? `${membersW}px` : null}>
         {#if !narrow || phonePanel === 'rooms'}
         <Rooms
           {conn}
@@ -1500,6 +1506,7 @@
           canHost={info.canHost}
         />
         {/if}
+        {#if !narrow}<Grip before bind:width={roomsW} min={180} save="eris-rooms-width" label="The rooms panel's width" />{/if}
         {#if notes.open}
           <ErisInbox server={conn?.entry.address || ''} />
         {:else if room}
@@ -1507,6 +1514,7 @@
         {:else}
           <section class="tests muted">{conn.status === 'online' ? 'No rooms yet.' : 'Connecting...'}</section>
         {/if}
+        {#if !narrow && showMembers}<Grip bind:width={membersW} min={150} save="eris-members-width" label="The members panel's width" />{/if}
         {#if narrow ? phonePanel === 'members' : showMembers}<Members {conn} />{/if}
         {#if narrow && phonePanel}<button class="scrim" aria-label="Close" onclick={() => (phonePanel = null)}></button>{/if}
       </div>
@@ -1581,6 +1589,7 @@
   .toasts .note:hover { filter: none; color: var(--text); }
   .toasts .note.bad { color: var(--text); border-color: color-mix(in srgb, var(--highlight) 60%, var(--border)); }
   .body { flex: 1; display: flex; min-height: 0; }
+  .layout:not(.narrow) .body > :global(.chat), .layout:not(.narrow) .body > :global(.inbox) { min-width: 360px; } /* (Grip.svelte's CHAT_MIN) */
   .tests { flex: 1; overflow: auto; padding: 16px 24px; }
   .empty { flex: 1; max-width: 420px; margin: 18vh auto; text-align: center; display: grid; gap: 12px; justify-items: center; align-content: start; }
   /* Phones: one thing at a time (the rooms or the members slide over the chat). */

@@ -5,7 +5,7 @@ import { bridge } from './bridge.js'
 // time, across all servers.
 //
 // Reading a room and being in its voice are separate: joining is deliberate
-// (double-click the room, or Join voice).
+// (double-click the room, or the phone button under the rooms).
 //
 // Only voices go through the call. Cameras go peer to peer (DESIGN.md
 // 16.1): the server says whose camera is on, and each app connects straight
@@ -294,7 +294,7 @@ class Voice {
       this.error = `Your microphone couldn't be used (${err.message || err}); you can still listen.`
     }
     if (this.conn !== conn || this.roomId !== roomId || this.state !== 'connecting') return this.#mic?.stop() // left meanwhile
-    this.#ctx?.resume().catch(() => {})
+    this.#applyDeafen() // deafened before joining: nothing is heard, as the button says
     this.state = 'connected'
     conn.send({ type: 'voice', room_id: roomId })
     if (this.camera) conn.send({ type: 'camera', on: true, room_id: roomId })

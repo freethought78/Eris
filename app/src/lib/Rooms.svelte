@@ -3,9 +3,10 @@
   // on rooms with unread messages (a count for messages for you), your
   // direct messages under them, and under each room who's in its voice
   // (their picture ringed green while they speak, when you're in that voice too).
-  // Click a room to look at it (its Join voice button is beside Send, Dev
-  // Notes #186); double-clicking a room joins straight away. The
-  // owner and admins add and change rooms. The voice bar sits at the bottom.
+  // Click a room to look at it (the phone button at the bottom joins its
+  // voice, Dev Notes #309); double-clicking a room joins straight away. The
+  // owner and admins add and change rooms. The voice bar stays at the bottom,
+  // however long the list.
   import { voice } from './voice.svelte.js'
   import VoiceBar from './VoiceBar.svelte'
   import { menu } from './menu.svelte.js'
@@ -133,6 +134,7 @@
 {/snippet}
 
 <div class="rooms">
+  <div class="list">
   <div class="head">
     <span>Rooms</span>
     {#if staff || conn.can('createrooms')}<button class="add" title={staff ? 'Add a room' : 'Add a room of your own (it goes when everyone has left)'} onclick={oncreate}>+</button>{/if}
@@ -202,12 +204,15 @@
     <div class="head sep"><span>Direct messages</span></div>
     {@render eris()}
   {/if}
-  <div class="spacer"></div>
-  <VoiceBar {onsettings} {conn} {canHost} />
+  </div>
+  <VoiceBar {onsettings} {conn} {canHost} room={conn.room(selected)} />
 </div>
 
 <style>
-  .rooms { width: 230px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 10px 8px 0; gap: 2px; overflow-y: auto; }
+  /* Its dragged width (Grip.svelte), giving way before the chat gets narrow. */
+  .rooms { width: var(--rooms-w, 230px); min-width: 180px; flex: 0 1 auto; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; }
+  .list > * { flex: none; }
   .head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px 8px; }
   .add { background: none; border: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--muted); }
   .room { display: flex; align-items: center; border-radius: var(--radius); }
@@ -236,8 +241,7 @@
   button.who:hover { text-decoration: underline; }
   .icon { display: grid; place-items: center; color: var(--muted); }
   .volume { display: flex; align-items: center; gap: 6px; padding: 2px 8px 6px 44px; font-size: 11px; color: var(--muted); }
-  .volume input { width: 110px; padding: 0; }
-  .spacer { flex: 1; }
+  .volume input { flex: 1; min-width: 0; max-width: 220px; padding: 0; }
   .tune { background: none; border: none; padding: 0; cursor: pointer; color: var(--good); }
   .tune:hover { color: var(--text); }
 </style>

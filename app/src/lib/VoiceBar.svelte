@@ -1,7 +1,12 @@
 <script>
-  // The panel under the rooms, like Discord's: while in a room's voice, the
-  // call's controls (mute, deafen, camera, share your screen, leave); always,
-  // who you are, Go Live (Play Together, on Linux) and ⚙ for settings.
+  // The panel under the rooms, always there (Dev Notes #309, DESIGN.md 16.44):
+  // mute, deafen, camera, share your screen and the phone (join the room
+  // you're looking at, or leave the call), each in its own place; above them,
+  // where you are or what the phone would join; below, who you are and ⚙.
+  // How a button looks: faint and dashed, not now (pressing it says why);
+  // solid, ready; green, on or go; red, muted or leave. Mute and deafen work
+  // before joining too. PC sound and taking controllers back show only when
+  // they apply.
   import ProfileDialog from './ProfileDialog.svelte'
   import { voice } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
@@ -11,6 +16,7 @@
   import HeadphoneOff from '@lucide/svelte/icons/headphone-off'
   import Video from '@lucide/svelte/icons/video'
   import MonitorUp from '@lucide/svelte/icons/monitor-up'
+  import Phone from '@lucide/svelte/icons/phone'
   import PhoneOff from '@lucide/svelte/icons/phone-off'
   import Gamepad from '@lucide/svelte/icons/gamepad-2'
   import Music from '@lucide/svelte/icons/disc-3'
@@ -19,13 +25,39 @@
   import { ask } from './ask.svelte.js'
   import Avatar from './Avatar.svelte'
   import { setPicture } from './picture.svelte.js'
+  import { notes } from './notes.svelte.js'
 
   const I = 18 // icon size
 
-  // conn: the server shown; canHost: this PC can go live (Linux, for now).
-  let { onsettings, conn, canHost = false } = $props()
+  // conn: the server shown; room: the room looked at; canHost: this PC can go
+  // live (Linux, for now).
+  let { onsettings, conn, room = null, canHost = false } = $props()
 
-  let roomName = $derived(voice.conn?.room(voice.roomId)?.name || '')
+  // A room's name with its sign: #Lobby, or the person for a direct message.
+  const called = (c, r) => (!r ? '' : r.private === 'dm' ? c.roomName(r) : '#' + c.roomName(r))
+  let dm = $derived(room?.private === 'dm')
+  let there = $derived(room ? Object.values(conn?.voice || {}).filter((id) => id === room.id).length : 0)
+
+  // Why the room looked at can't be joined now ('' when it can).
+  let cannot = $derived(
+    conn?.status !== 'online' ? "Not connected to this server: voice waits until it's back."
+      : !room ? 'Open a room to join its voice.'
+      : !conn.voiceOn ? 'Voice is off on this server.'
+      : !room.access ? "This room is private: you can't join its voice until you're let in."
+      : voice.privateMode ? 'Private mode is on, and calls go straight between PCs. Turn it off in Settings, Voice & video.'
+      : '')
+
+  // What's said above the buttons.
+  let here = $derived(called(voice.conn, voice.conn?.room(voice.roomId)) + (voice.conn && voice.conn !== conn ? ` · ${voice.conn.serverName}` : ''))
+  let where = $derived(
+    voice.state ? `${voice.state === 'connected' ? 'In voice' : voice.state === 'connecting' ? 'Connecting' : 'Reconnecting'}: ${here}`
+      : cannot ? (room && !room.access ? `No voice for you in ${called(conn, room)}` : 'Voice not available now')
+      : dm ? `Call ${called(conn, room)}${there ? ' · in the call now' : ''}`
+      : `Voice in ${called(conn, room)} · ${there ? `${there} there` : 'empty'}`)
+
+  // A button that can't be used now still answers: why, in the corner.
+  const first = (what) => `Join voice first ${what}.`
+  const orSay = (why, act) => (why ? () => notes.say(why) : act)
 
   // A call that takes turns (Dev Notes #60): your place in the line, your
   // hand, and passing on.
@@ -59,55 +91,56 @@
 
 {#if editProfile && conn?.you}<ProfileDialog {conn} onclose={() => (editProfile = false)} />{/if}
 <div class="bar">
-  {#if voice.state}
-    <div class="call">
-      <div class="where">
-        <span class="status" class:ok={voice.state === 'connected'}>
-          {voice.state === 'connected' ? 'In voice' : voice.state === 'connecting' ? 'Connecting...' : 'Reconnecting...'}
+  <div class="call">
+    <span class="where" class:ok={voice.state === 'connected'} class:wait={voice.state && voice.state !== 'connected'} title={voice.state ? where : cannot || where}>{where}</span>
+    {#if voice.state && room && !cannot && !voice.isIn(conn, room.id)}
+      <!-- In one room's voice, looking at another: the phone hangs up, this moves. -->
+      <button class="switch" title="Leave {here} and {dm ? 'call' : 'join the voice of'} {called(conn, room)}" onclick={() => voice.join(conn, room.id)}>{dm ? 'Call' : 'Switch to'} {called(conn, room)}</button>
+    {/if}
+    {#if turns}
+      <div class="turns">
+        <span class="where-q" title="This room's call takes turns: raise your hand, and speak when you're first in line">
+          {place === 0 ? "✋ You're speaking" : place > 0 ? `✋ ${nth(place + 1)} in line` : runs ? 'Taking turns (you can always speak)' : 'Taking turns'}
+          {#if line.length && place !== 0} · {voice.conn.member(line[0])?.name || '?'} speaking{/if}
         </span>
-        <span class="room">#{roomName} · {voice.conn?.serverName || ''}</span>
+        {#if place === 0}<button title="Done: the next in line speaks" onclick={() => voice.conn.queueNext(voice.roomId)}>Done</button>
+        {:else if place > 0}<button title="Lower your hand" onclick={() => voice.conn.lowerHand(voice.roomId)}>Lower</button>
+        {:else}<button title="Raise your hand to speak" onclick={() => voice.conn.raiseHand(voice.roomId)}>✋ Raise</button>{/if}
+        {#if runs && line.length && place !== 0}<button title="Pass the turn on to the next in line" onclick={() => voice.conn.queueNext(voice.roomId)}>Next</button>{/if}
       </div>
-      {#if turns}
-        <div class="turns">
-          <span class="where-q" title="This room's call takes turns: raise your hand, and speak when you're first in line">
-            {place === 0 ? "✋ You're speaking" : place > 0 ? `✋ ${nth(place + 1)} in line` : runs ? 'Taking turns (you can always speak)' : 'Taking turns'}
-            {#if line.length && place !== 0} · {voice.conn.member(line[0])?.name || '?'} speaking{/if}
-          </span>
-          {#if place === 0}<button title="Done: the next in line speaks" onclick={() => voice.conn.queueNext(voice.roomId)}>Done</button>
-          {:else if place > 0}<button title="Lower your hand" onclick={() => voice.conn.lowerHand(voice.roomId)}>Lower</button>
-          {:else}<button title="Raise your hand to speak" onclick={() => voice.conn.raiseHand(voice.roomId)}>✋ Raise</button>{/if}
-          {#if runs && line.length && place !== 0}<button title="Pass the turn on to the next in line" onclick={() => voice.conn.queueNext(voice.roomId)}>Next</button>{/if}
-        </div>
+    {/if}
+    <div class="buttons">
+      <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={() => voice.toggleMute()}>
+        {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
+        {#if voice.inputMode === 'ptt' && !voice.muted}<span class="ptt" class:down={voice.pttDown}>PTT</span>{/if}
+        {#if voice.inputMode === 'ptm' && !voice.muted}<span class="ptt" class:muting={voice.pttDown}>PTM</span>{/if}
+      </button>
+      <button class:on={voice.deafened} title={voice.deafened ? 'Undeafen' : 'Deafen (hear nobody, and mute)'} onclick={() => voice.toggleDeafen()}>
+        {#if voice.deafened}<HeadphoneOff size={I} />{:else}<Headphones size={I} />{/if}
+      </button>
+      <button class:lit={voice.camera} class:off={!voice.state} aria-disabled={!voice.state} title={!voice.state ? first('to use your camera') : voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={orSay(!voice.state && first('to use your camera'), () => voice.toggleCamera())}>
+        <Video size={I} /><!-- no slash when off: the button's colour says it (Dev Notes #169) -->
+      </button>
+      <button class:lit={voice.sharing} class:off={!voice.state} aria-disabled={!voice.state} title={!voice.state ? first('to share your screen') : voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={orSay(!voice.state && first('to share your screen'), () => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare()))}>
+        <MonitorUp size={I} />
+      </button>
+      {#if pcSoundHere || voice.pcSound}
+        <button class:lit={voice.pcSound}
+          title={voice.pcSound ? "Stop mixing your PC's sound into your voice" : "Mix your PC's sound (music, a video) into your voice. Eris's own sound is left out; it goes when your voice goes (muting stops both)."}
+          onclick={() => voice.setPcSound(!voice.pcSound)}><Music size={I} /></button>
       {/if}
-      <div class="buttons">
-        <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={() => voice.toggleMute()}>
-          {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
-          {#if voice.inputMode === 'ptt' && !voice.muted}<span class="ptt" class:down={voice.pttDown}>PTT</span>{/if}
-          {#if voice.inputMode === 'ptm' && !voice.muted}<span class="ptt" class:muting={voice.pttDown}>PTM</span>{/if}
-        </button>
-        <button class:on={voice.deafened} title={voice.deafened ? 'Undeafen' : 'Deafen (hear nobody, and mute)'} onclick={() => voice.toggleDeafen()}>
-          {#if voice.deafened}<HeadphoneOff size={I} />{:else}<Headphones size={I} />{/if}
-        </button>
-        <button class:lit={voice.camera} title={voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={() => voice.toggleCamera()}>
-          <Video size={I} /><!-- no slash when off: the button's colour says it (Dev Notes #169) -->
-        </button>
-        <button class:lit={voice.sharing} title={voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={() => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare())}>
-          <MonitorUp size={I} />
-        </button>
-        {#if pcSoundHere || voice.pcSound}
-          <button class:lit={voice.pcSound}
-            title={voice.pcSound ? "Stop mixing your PC's sound into your voice" : "Mix your PC's sound (music, a video) into your voice. Eris's own sound is left out; it goes when your voice goes (muting stops both)."}
-            onclick={() => voice.setPcSound(!voice.pcSound)}><Music size={I} /></button>
-        {/if}
-        {#if canHost && conn && (stream.players.length || stream.offered.length)}
-          <!-- Controllers (Dev Notes #188): offered by right-clicking someone in the call; this only takes them back. -->
-          <button class="lit" title={`Take your controller back from ${[...stream.players.map((p) => p.name), ...stream.offered.map((id) => conn.member(id)?.name || '?')].join(', ')} (your share goes on)`}
-            onclick={() => stream.controllersOff()}><Gamepad size={I} /></button>
-        {/if}
+      {#if canHost && conn && (stream.players.length || stream.offered.length)}
+        <!-- Controllers (Dev Notes #188): offered by right-clicking someone in the call; this only takes them back. -->
+        <button class="lit" title={`Take your controller back from ${[...stream.players.map((p) => p.name), ...stream.offered.map((id) => conn.member(id)?.name || '?')].join(', ')} (your share goes on)`}
+          onclick={() => stream.controllersOff()}><Gamepad size={I} /></button>
+      {/if}
+      {#if voice.state}
         <button class="leave" title="Leave the voice (your share and stream end too)" onclick={() => (stream.hosting && stream.stopLive(), voice.leave())}><PhoneOff size={I} /></button>
-      </div>
+      {:else}
+        <button class="join" class:lit={!cannot} class:off={!!cannot} aria-disabled={!!cannot} title={cannot || (dm ? `Call ${called(conn, room)}` : `Join the voice of ${called(conn, room)}`)} onclick={orSay(cannot, () => voice.join(conn, room.id))}><Phone size={I} /></button>
+      {/if}
     </div>
-  {/if}
+  </div>
   <div class="me">
     {#if conn?.you}
       <button class="mebtn" title="Your status and picture" onclick={meMenu} oncontextmenu={meMenu}>
@@ -120,19 +153,21 @@
 </div>
 
 <style>
-  .bar { margin: 8px -8px 0; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
+  .bar { flex: none; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
   .call { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
   .turns { display: flex; align-items: center; gap: 4px; font-size: 12px; }
   .where-q { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .turns button { height: 24px; padding: 0 8px; width: auto; font-size: 12px; }
-  .where { display: grid; font-size: 12px; min-width: 0; }
-  .status { color: var(--warn); font-weight: 600; }
-  .status.ok { color: var(--good); }
-  .room { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where.ok { color: var(--good); font-weight: 600; }
+  .where.wait { color: var(--warn); font-weight: 600; }
+  .switch { display: block; height: 26px; padding: 0 8px; font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
   button { padding: 0; height: 32px; display: grid; place-items: center; background: var(--surface-2); min-width: 0; }
   button.on { background: var(--highlight); }
-  button.lit { background: var(--good); }
+  button.lit { background: var(--good); color: #102; }
+  button.off { background: none; border: 1px dashed var(--border); color: color-mix(in srgb, var(--muted) 60%, transparent); cursor: default; }
+  button.off:hover { filter: none; }
   .leave { background: var(--highlight); }
   .me { display: flex; align-items: center; gap: 4px; }
   .mebtn { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 2px 4px; min-width: 0; width: auto !important; text-align: left; }

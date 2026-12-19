@@ -17,7 +17,8 @@
   let offline = $derived(sorted.filter((m) => !m.online))
   let you = $derived(conn.you)
 
-  let card = $state(null) // {id, y}: the profile card open
+  let card = $state(null) // {id, y, right}: the profile card open, beside the list
+  let list = $state() // the list, however wide it is now
   let cardMember = $derived(card ? conn.members.find((m) => m.id === card.id) : null)
 
   // Shift+wheel over the list sizes it (names and pictures), kept on this PC.
@@ -38,18 +39,22 @@
 
   function open(e, m) {
     const r = e.currentTarget.getBoundingClientRect()
-    card = card?.id === m.id ? null : { id: m.id, y: Math.min(r.top, window.innerHeight - 330) }
+    card = card?.id === m.id ? null : {
+      id: m.id,
+      y: Math.min(r.top, window.innerHeight - 330),
+      right: Math.max(8, Math.min(window.innerWidth - list.getBoundingClientRect().left + 8, window.innerWidth - 278)), // (on a phone: over it)
+    }
   }
 
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (card = null)} />
 
-<aside class="members" style="--s: {scale}" onwheel={wheel}>
-  {#each [['Online', online], ['Offline', offline]] as [title, list]}
-    {#if list.length}
-      <h4>{title} — {list.length}</h4>
-      {#each list as m (m.id)}
+<aside class="members" style="--s: {scale}" onwheel={wheel} bind:this={list}>
+  {#each [['Online', online], ['Offline', offline]] as [title, group]}
+    {#if group.length}
+      <h4>{title} — {group.length}</h4>
+      {#each group as m (m.id)}
         <div class="m" class:off={!m.online} class:sel={card?.id === m.id} role="button" tabindex="0" title="Click for their card, right-click for more"
           onclick={(e) => open(e, m)}
           onkeydown={(e) => e.key === 'Enter' && open(e, m)}
@@ -74,7 +79,7 @@
 
 {#if cardMember}
   <div class="shade" role="presentation" onclick={() => (card = null)}></div>
-  <div class="card" class:banner={!!(cardMember.banner || cardMember.profile?.accent)} style="top: {Math.max(8, card.y)}px" style:border-color={cardMember.profile?.accent || null}>
+  <div class="card" class:banner={!!(cardMember.banner || cardMember.profile?.accent)} style="top: {Math.max(8, card.y)}px; right: {card.right}px" style:border-color={cardMember.profile?.accent || null}>
     {#if cardMember.banner}<img class="bannerimg" src={conn.bannerUrl(cardMember)} alt="" />{:else if cardMember.profile?.accent}<div class="bannerimg" style:background={cardMember.profile.accent}></div>{/if}
     <div class="top">
       <Avatar {conn} member={cardMember} size={64} />
@@ -100,7 +105,7 @@
 {/if}
 
 <style>
-  .members { font-size: calc(14px * var(--s, 1)); width: calc(220px * min(var(--s, 1), 1.4)); background: var(--surface); border-left: 1px solid var(--border); padding: 12px 10px; overflow-y: auto; }
+  .members { font-size: calc(14px * var(--s, 1)); width: var(--members-w, calc(220px * min(var(--s, 1), 1.4))); min-width: 150px; flex: 0 1 auto; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border); padding: 12px 10px; overflow-y: auto; }
   h4 { margin: 10px 4px 6px; font-size: calc(11px * var(--s, 1)); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
   .m { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); cursor: pointer; }
   .m:hover, .m.sel { background: var(--surface-2); }
@@ -112,7 +117,7 @@
   .small { font-size: 11px; }
   .live button { padding: 3px 8px; font-size: 12px; }
   .shade { position: fixed; inset: 0; z-index: 15; }
-  .card { position: fixed; right: 232px; z-index: 16; width: 270px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); display: grid; gap: 12px; }
+  .card { position: fixed; z-index: 16; width: 270px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); display: grid; gap: 12px; }
   .top { display: flex; gap: 12px; align-items: center; }
   .card.banner { padding-top: 0; overflow: hidden; }
   .bannerimg { display: block; margin: 0 -14px; width: calc(100% + 28px); aspect-ratio: 17 / 6; object-fit: cover; }

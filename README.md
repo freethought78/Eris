@@ -168,15 +168,21 @@ link, and you join as a new member.
 
 ## Talking, cameras and sharing your screen
 
-- **Join a room's voice:** click the room, then **Join voice**, just left of **Send** under
-  its chat (for a direct message, **Call**), or double-click the room. You can read another
-  room's chat while you talk in one.
+- **Join a room's voice:** click the room, then the green **phone** button at the bottom of
+  the rooms list (in a direct message it calls them), or double-click the room. The line
+  above the buttons says which room it joins and how many are there. On a phone, the button
+  is at the top too. You can read another room's chat while you talk in one; **Switch to**
+  appears above the buttons to move your voice there.
 - Who's in each room's voice is listed under the room, with their picture; a green ring
   round it shows who's speaking (measured on your PC, so it follows their voice straight
   away).
-- The panel at the bottom of the rooms list has **mute**, **deafen** (hear nobody, and
-  mute), **camera** (lit while it's on), **share your screen** and **leave** (point at a
-  button for its name).
+- The buttons at the bottom of the rooms list are always there: **mute**, **deafen** (hear
+  nobody, and mute), **camera**, **share your screen** and the **phone**, which turns red
+  and leaves the call while you're in one (point at a button for its name). Faint and
+  dashed means not now (press it to hear why); solid, ready; green, on; red, muted or
+  leave. You can mute or deafen yourself before joining.
+- **Make the rooms or the members list wider or narrower** by dragging its edge beside the
+  chat; double-click the edge to put it back. Each PC keeps its own widths.
 - **The media area**, above the room's chat while you're in its call (or beside it: the ◨
   button switches; drag the edge to resize), works as Discord's does: everyone in the call
   has a tile with their picture (or their camera, when it's on), ringed green while they
