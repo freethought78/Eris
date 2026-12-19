@@ -1507,10 +1507,10 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1 |
 | 16.41 | The stripping pass | released in 0.20.1 |
 | 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
-| 16.43 | Voice & video lists the devices again | in 0.21.0-rc.1 |
-| 16.44 | Voice buttons always there; panels resizable | in 0.21.0-rc.1 |
-| 16.45 | The push-to-talk key comes back; old introducer name | in 0.21.0-rc.1 |
-| 16.46 | Each panel sized by itself with Shift+wheel | built on next |
+| 16.43 | Voice & video lists the devices again | released in 0.21.0 |
+| 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
+| 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
 
@@ -2209,6 +2209,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   inactive clean-up (16.31), cross-server DMs (16.26), call hubs (16.27).
 - 2026-12-19: 0.21.0-rc.1 published. From trying it, the owner: each panel is sized by
   itself, and scrolling never sizes the whole app (16.46).
+- 2026-12-19: 0.21.0 released (16.43 to 16.46), promoted from rc.2 at the owner's word; the
+  owner's server updated with it, the test server down.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3111,7 +3113,7 @@ browser's when it has a controller, and the player's app tells the host which co
 it reads, so the host's log shows it. Lesson: confirm the player's platform and which
 reading is used before fixing.
 
-### 16.43 Voice & video lists the devices again (2026-12-19; built on next)
+### 16.43 Voice & video lists the devices again (2026-12-19; released in 0.21.0)
 
 Settings showed "None found" for every microphone, speaker and camera from 0.18.0 to 0.20.2,
 while calls worked. The list came from a function of LiveKit's library; the import went with
@@ -3130,7 +3132,7 @@ menu says so and the log says why.
   no longer exist (app/test-names.mjs, a second; the owner's yes, 2026-12-19), also when the
   other tests are skipped: it finds this bug in 0.20.2's code, and nothing else.
 
-### 16.44 Voice buttons always there; panels resizable (Dev Notes #308, #309; 2026-12-19; built on next)
+### 16.44 Voice buttons always there; panels resizable (Dev Notes #308, #309; 2026-12-19; released in 0.21.0)
 
 The owner's notes, designed together on a working drawing first.
 - **The button bar (VoiceBar.svelte) is always there**, with the same five buttons in the
@@ -3161,7 +3163,7 @@ Checked in the real app on a hidden display with 30 rooms and real mouse events 
 state, switching, double-click, dragging, limits, a small window, a phone's size, widths
 kept after a restart), and the calls test.
 
-### 16.45 The push-to-talk key comes back; the old introducer name (2026-12-19; built on next)
+### 16.45 The push-to-talk key comes back; the old introducer name (2026-12-19; released in 0.21.0)
 
 - **The key reader (eris-keys) is started again when it stops by itself**, after half a
   second, then longer each time; when it has stopped more than five times in a row (each
@@ -3175,7 +3177,7 @@ kept after a restart), and the calls test.
 - **Links that name ft.zapto.org as their introducer** (from before 2026-12-07) use
   ft.erischat.net: the old name no longer exists, so that road to a server at home was shut.
 
-### 16.46 Each panel sized by itself with Shift+wheel (2026-12-19; built on next)
+### 16.46 Each panel sized by itself with Shift+wheel (2026-12-19; released in 0.21.0)
 
 The owner's intention with Dev Notes #48 and #53 all along: every panel zooms on its own.
 Built at the time as the whole app by Shift+wheel, and only the members list by itself.
