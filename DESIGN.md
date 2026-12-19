@@ -3252,6 +3252,9 @@ voice), never the way back.
   since an Away left by the old apps can't be told from a chosen one.
 - **Tests:** server/idle_test.go: restart, reconnect, two devices, every other status,
   invisible, and the one-time change.
+- **Checked in the real app** (two copies on a hidden display, one watching the other): idle
+  to Away and back within about 5 seconds, Eris restarted while away, coming back while the
+  connection was down, and a chosen Away staying.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
