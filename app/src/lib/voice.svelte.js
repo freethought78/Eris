@@ -224,6 +224,11 @@ class Voice {
       if (/^watching /.test(t)) {
         this.keyWatched = true
         this.keyProblem = ''
+      } else if (/keeps stopping/.test(t)) {
+        // Started again several times and it won't stay up (main.js).
+        this.keyWatched = false
+        this.keyProblem = 'This key works only while Eris has focus now: the part that watches it keeps stopping. Restart Eris to try again'
+        this.error = `${this.keyProblem}.`
       } else if (/unknown key|can't watch|missing|stopped|no X11|can't be watched|has no key/.test(t)) {
         this.keyWatched = false
         // The first reason wins (an unknown key is followed by "stopped").

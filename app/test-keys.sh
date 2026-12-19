@@ -7,6 +7,8 @@
 # must switch exactly once (muted, unmuted, muted), and the other member
 # must see it as muted each time (Dev Notes #167). NumLock only worked
 # inside Eris's window before (the reader didn't know it, 2026-12-01).
+# Then the key reader is killed: it must come back by itself, and a fourth
+# press must still switch (it stayed dead before: DESIGN.md 16.45).
 #
 #   app/test-keys.sh [key-code] [x11-keysym]     (defaults: NumLock Num_Lock)
 #
@@ -49,7 +51,15 @@ waitfor "B to hear A" -- grep -q "auto test: hearing" $LB
 count() { echo "$(grep -c 'auto test: mute key muted' $L) $(grep -c 'auto test: mute key unmuted' $L)"; }
 seen() { echo "$(grep -c 'auto test: sees A muted' $LB) $(grep -c 'auto test: sees A unmuted' $LB)"; }
 got=""; saw=""
-for n in 1 2 3; do
+APP=${pids[3]} # A's app
+reader() { for p in $(tree "$APP"); do ps -o args= -p "$p" | grep -q "eris-keys -key " && echo "$p"; done; }
+for n in 1 2 3 4; do
+  if [ $n = 4 ]; then
+    old=$(reader); up=$(grep -c "push-to-talk: watching" $L)
+    kill -9 $old # (this test's own app's)
+    waitfor "the key reader to come back" 15 -- eval '[ "$(grep -c "push-to-talk: watching" $L)" -gt "$up" ]'
+    new=$(reader); echo "== key reader killed ($old), back as $new"
+  fi
   before=$(count); seenbefore=$(seen)
   DISPLAY=:93 xdotool keydown $SYM; sleep 0.1; DISPLAY=:93 xdotool keyup $SYM # (a tenth of a second held, as a finger does)
   # Until A has switched and B has seen it (or, if a press did nothing, until nothing moves).
@@ -58,8 +68,8 @@ for n in 1 2 3; do
 done
 echo "== after each press (muted unmuted): $got"
 echo "== B sees A (muted unmuted): $saw"
-if grep -q "auto test: mute key watched" $L && [ "$got" = "1 0;1 1;2 1;" ] && [ "$saw" = "1 0;1 1;2 1;" ]; then
-  echo "PASS: the key reader watched $CODE_KEY, each press switched once, and the other member saw it"
+if grep -q "auto test: mute key watched" $L && [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ] && [ "$got" = "1 0;1 1;2 1;2 2;" ] && [ "$saw" = "1 0;1 1;2 1;2 2;" ]; then
+  echo "PASS: the key reader watched $CODE_KEY, each press switched once, the other member saw it, and it came back after being killed"
 else
   echo "FAIL${STALLED:+ (stalled:$STALLED)}"; exit 1
 fi

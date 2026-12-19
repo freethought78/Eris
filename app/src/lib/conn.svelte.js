@@ -81,7 +81,12 @@ function quietInfo(key, text) {
   console.info(q?.text === text && q.n ? `${text} (and ${q.n} times more in the last ${Math.round((now - q.at) / 60000)} min)` : text)
   quiet.set(key, { text, at: now, n: 0 })
 }
-const viaOf = (address) => localStorage.getItem('eris-via:' + address) || ''
+// The introducer a server's link named. Links from before 2026-12-07 name
+// Eris's own by its first address, which is gone: the new one stands in.
+const viaOf = (address) => {
+  const via = localStorage.getItem('eris-via:' + address) || ''
+  return /^ft\.zapto\.org(:|$)/i.test(via) ? VIA_DEFAULT : via
+}
 // A server last reached through its introducer is reached that way first
 // next time (its router still blocks the way in, most likely), instead of
 // waiting out two direct tries first (~25 s).

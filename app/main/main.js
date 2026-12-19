@@ -88,13 +88,22 @@ function send(channel, data) {
 
 // Push-to-talk: the key reader (helper/cmd/eris-keys) watches one key
 // wherever you are and says when it goes down and up. '' stops it.
+// If it stops by itself it's started again (it used to stay stopped, and the
+// key was dead from then on: DESIGN.md 16.45), up to KEY_TRIES in a row.
+const KEY_TRIES = 5
 let keys = null
+let keyFails = 0 // times in a row it stopped soon after starting
+let keyAgain = 0 // the timer to start it again
 function pushToTalk(code) {
+  clearTimeout(keyAgain)
+  keyFails = 0
   if (keys) {
     keys.kill()
     keys = null
   }
-  if (!code) return
+  if (code) watchKey(code)
+}
+function watchKey(code) {
   const exe = helperExe('eris-keys')
   // What the reader says (the key it watches, or why it can't) goes to the
   // window too, so it reaches the diagnostics (Dev Notes #114: F7 failed on
@@ -106,17 +115,26 @@ function pushToTalk(code) {
   }
   const child = spawn(exe, ['-key', code], { stdio: ['pipe', 'pipe', 'pipe'] })
   keys = child
+  const started = Date.now()
+  let watching = false // it could watch the key (else it has said why not)
   readline.createInterface({ input: child.stdout }).on('line', (l) => send('ptt', { down: l.trim() === 'down' }))
   readline.createInterface({ input: child.stderr }).on('line', (l) => {
     console.error(`push-to-talk: ${l}`)
+    if (l.startsWith('watching ')) watching = true
     note(l)
   })
-  child.on('exit', (exitCode) => {
-    if (keys === child) {
-      keys = null
-      if (exitCode) note(`the key reader stopped (exit code ${exitCode}) watching ${code}`)
-    }
-  })
+  const gone = (why) => {
+    if (keys !== child) return // we stopped it, or another took over
+    keys = null
+    send('ptt', { down: false }) // a key held as it stopped counts as let go
+    if (!watching) return note(`the key reader stopped (${why}) watching ${code}`)
+    if (Date.now() - started > 60000) keyFails = 0
+    if (++keyFails > KEY_TRIES) return note(`the key reader keeps stopping (${why}) watching ${code}; given up`)
+    note(`the key reader stopped (${why}) watching ${code}; starting it again`)
+    keyAgain = setTimeout(() => watchKey(code), 250 * 2 ** keyFails)
+  }
+  child.on('error', (err) => gone(err.message)) // it couldn't be started
+  child.on('exit', (exitCode, signal) => gone(signal || `exit code ${exitCode}`))
 }
 ipcMain.handle('push-to-talk', (_e, code) => pushToTalk(typeof code === 'string' ? code : ''))
 
