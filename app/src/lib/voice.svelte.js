@@ -85,7 +85,10 @@ class Voice {
   #pcs = null
   hearing = $state(0) // others' audio tracks being played
   volumes = $state(store.get('volumes', {})) // member id -> 0..1
-  devices = $state(store.get('devices', {})) // audioinput, audiooutput, videoinput -> device id
+  // audioinput, audiooutput, videoinput -> device id. The speakers are kept on
+  // their own: a choice saved before 0.20.3 had done nothing since 0.18.0, and
+  // bringing it back to life could move someone's sound without their asking.
+  devices = $state({ ...store.get('devices', {}), audiooutput: store.get('speakers', undefined) })
   // Noise reduction on our microphone: 'off', 'standard' (the browser
   // engine's own, the lightest) or 'strong' (RNNoise, noise.js).
   noise = $state(store.get('noise', 'strong'))
@@ -272,6 +275,7 @@ class Voice {
       return this.#privateNote('voice in this server (its calls go straight between PCs)')
     }
     this.#ctx = new AudioContext()
+    this.#useSpeakers()
     return this.#joinDirect(conn, roomId)
   }
 
@@ -930,14 +934,30 @@ class Voice {
   // out: Windows' "Communications - X" entries, the same device listed under
   // several profiles with one name (PipeWire), and the USB codes like
   // "(1852:5110)" that Chromium adds to names.
+  // What went wrong, if the devices couldn't be listed, is in `failed`.
   async listDevices() {
+    const md = navigator.mediaDevices
+    let all = []
+    let failed = ''
+    try {
+      all = await md.enumerateDevices()
+      // A browser names devices only once it may use them: asked for then (the
+      // desktop app always may, so nothing is opened there).
+      for (const [ask, kind] of [[{ audio: true }, 'audioinput'], [{ video: true }, 'videoinput']]) {
+        if (!all.some((d) => d.kind === kind && !d.label)) continue
+        const s = await md.getUserMedia(ask).catch(() => null) // refused: listed without names
+        if (!s) continue
+        all = await md.enumerateDevices()
+        for (const t of s.getTracks()) t.stop()
+      }
+    } catch (err) {
+      failed = String(err?.message || err)
+      console.warn(`voice: couldn't list this device's microphones, speakers and cameras: ${failed}`)
+    }
     const tidy = (l) => l.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim()
-    const out = {}
+    const out = { failed }
     for (const kind of ['audioinput', 'audiooutput', 'videoinput']) {
-      let list = []
-      try {
-        list = await Room.getLocalDevices(kind, true)
-      } catch {}
+      const list = all.filter((d) => d.kind === kind && !d.label.startsWith('Eris-game-sound')) // (not Eris's own, which catches a share's sound)
       out[kind] = []
       const def = list.find((d) => d.deviceId === 'default')
       if (def) {
@@ -959,6 +979,10 @@ class Voice {
   async setDevice(kind, id) {
     this.devices[kind] = id
     store.set('devices', $state.snapshot(this.devices))
+    if (kind === 'audiooutput') {
+      store.set('speakers', id)
+      return this.#useSpeakers()
+    }
     if (kind === 'videoinput') {
       // Our camera isn't in the call: switch it on every connection.
       if (!this.#cam) return
@@ -978,6 +1002,29 @@ class Voice {
         this.error = `Couldn't switch to that device (${err.message || err}).`
       }
     }
+  }
+
+  // #useSpeakers: calls and shares play through the speakers picked in
+  // Settings. Nothing picked: the system's default, and nothing is touched.
+  // Picked ones that aren't there (unplugged): the default until they're back.
+  async #useSpeakers() {
+    const ctx = this.#ctx
+    if (!ctx?.setSinkId) return
+    const id = this.devices.audiooutput
+    const want = id && id !== 'default' ? id : ''
+    if (ctx.sinkId === want) return
+    try {
+      const there = !want || (await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === 'audiooutput' && d.deviceId === want)
+      await ctx.setSinkId(there ? want : '')
+    } catch (err) {
+      if (ctx.state === 'closed') return // the call ended meanwhile
+      console.warn(`voice: couldn't use the speakers picked: ${err.message || err}`)
+      await ctx.setSinkId('').catch(() => {})
+    }
+  }
+  // speakersInUse: where this call's sound goes ('' is the system's default).
+  get speakersInUse() {
+    return this.#ctx?.sinkId ?? ''
   }
 
   // #capture: how the microphone is opened. The browser engine's noise

@@ -56,7 +56,7 @@
     ['audioinput', 'Microphone'],
     ['audiooutput', 'Speakers or headphones'],
     ['videoinput', 'Camera'],
-  ]
+  ].filter(([kind]) => kind !== 'audiooutput' || 'setSinkId' in AudioContext.prototype) // (some browsers can't choose speakers)
 
   // Ringtone (yours: what you hear when called) and message sounds.
   let tone = $state(ringtoneChoice())
@@ -120,7 +120,7 @@
         <label>
           {label}
           <select value={chosen(kind)} onchange={(e) => voice.setDevice(kind, e.target.value)}>
-            {#if !devices[kind].length}<option value="default">None found</option>{/if}
+            {#if !devices[kind].length}<option value="default">{devices.failed ? "Couldn't list them" : 'None found'}</option>{/if}
             {#each devices[kind] as d (d.deviceId)}
               <option value={d.deviceId}>{d.label || (d.deviceId === 'default' ? 'Default' : kind)}</option>
             {/each}

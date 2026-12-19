@@ -30,7 +30,7 @@ Xvfb :96 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
 xready :95; xready :96
 cd $R/app
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=calls-host DISPLAY=:95 $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
-  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"answerCalls\":true,\"camOn\":true,\"pcSound\":\"send\"}" > $T/app-host.log 2>&1 & pids+=($!)
+  --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"answerCalls\":true,\"devices\":true,\"camOn\":true,\"pcSound\":\"send\"}" > $T/app-host.log 2>&1 & pids+=($!)
 waitfor "the Host's app to start" -- grep -q "auto test: Eris" $H
 ERIS_FAKE_MEDIA=1 ERIS_PROFILE=calls-player DISPLAY=:96 $R/app/node_modules/electron/dist/electron . --no-sandbox --disable-gpu \
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"Player\"},\"call\":\"Host\"}" > $T/app-player.log 2>&1 & pids+=($!)
@@ -39,6 +39,11 @@ waitfor "both apps in the call" -- atleast 2 "auto test: in the call" $H $P
 ring=$(grep -c "auto test: call from Player ringing" $H 2>/dev/null)
 incall=$(cat $H $P 2>/dev/null | grep -c 'auto test: in the call "Call: Player & Host" (private: list, vanishes: true)')
 echo "== the Host was rung: $ring of 1; both in the call's private, vanishing room: $incall of 2"
+# Settings lists this PC's devices (empty from 0.18.0 to 0.20.2, unnoticed), and
+# the speakers picked there are the ones the call plays through.
+waitfor "the Host's devices" -- grep -q "auto test: devices:" $H
+devs=$(grep -c "auto test: devices: microphones true, speakers true, cameras true; speakers default true, picked true, back true" $H 2>/dev/null)
+echo "== Settings lists the devices, and picking speakers works: $devs of 1"
 # The Host's camera reaches the Player, straight from its PC.
 waitfor "the Host's camera to reach the Player" -- grep -q "auto test: camera on:" $H
 cam=$(grep -c "auto test: camera on: true, sending to 1" $H 2>/dev/null)
@@ -56,4 +61,4 @@ stopall "${apps[@]}"
 gone=0
 waitfor "the call's room to go" 30 -- grep -q "everyone had left, so it went" $T/server.log && gone=1
 echo "== the call's room vanished once everyone left: $gone of 1"
-if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "${cam:-0}" -ge 1 ] && [ "$pcs" -ge 1 ] && [ "${unlev:-0}" -ge 1 ] && [ "$gone" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi
+if [ "$ring" -ge 1 ] && [ "$incall" -ge 2 ] && [ "${devs:-0}" -ge 1 ] && [ "${cam:-0}" -ge 1 ] && [ "$pcs" -ge 1 ] && [ "${unlev:-0}" -ge 1 ] && [ "$gone" -ge 1 ]; then echo PASS; rm -rf "$T"; else echo "FAIL (logs: $T)${STALLED:+; stalled:$STALLED}"; cp -r ~/.config/Eris-calls-host/logs $T/logs-host 2>/dev/null; cp -r ~/.config/Eris-calls-player/logs $T/logs-player 2>/dev/null; exit 1; fi

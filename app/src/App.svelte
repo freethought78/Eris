@@ -838,6 +838,16 @@
       })
       const r = c.rooms.find((r) => r.name.startsWith('Call:'))
       console.info(`auto test: in the call "${r.name}" (private: ${r.private}, vanishes: ${!!r.temporary})`)
+      if (a.devices) {
+        // Settings' device lists, and speakers picked there and back again.
+        const d = await voice.listDevices()
+        const sp = d.audiooutput.find((x) => x.deviceId !== 'default')
+        const before = voice.speakersInUse
+        if (sp) await voice.setDevice('audiooutput', sp.deviceId)
+        const moved = !!sp && voice.speakersInUse === sp.deviceId
+        await voice.setDevice('audiooutput', 'default')
+        console.info(`auto test: devices: microphones ${d.audioinput.length > 0}, speakers ${d.audiooutput.length > 0}, cameras ${d.videoinput.length > 0}; speakers default ${before === ''}, picked ${moved}, back ${voice.speakersInUse === ''}`)
+      }
       // Private mode (DESIGN.md 16.10): the other's camera is on, and nothing
       // direct happens either way.
       if (a.camOn || a.privateMode) {

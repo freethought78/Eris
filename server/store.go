@@ -64,8 +64,7 @@ func (s Settings) fileRetention() int    { return orDefault(s.FileRetentionDays,
 // Limits are hard ceilings for this server's settings, set by whoever runs
 // the machine (-limits FILE, DESIGN.md 16.5): the owner's settings in the
 // app can't go above them, so the machine's costs stay predictable (the
-// owner's rule: a ~5 euro VPS must never cost more). Later, a rented
-// server's plan sets them. 0 means no ceiling.
+// owner's rule: a ~5 euro VPS must never cost more). 0 means no ceiling.
 type Limits struct {
 	MaxStorageGB int `json:"max_storage_gb"`
 	MaxFileMB    int `json:"max_file_mb"`

@@ -710,7 +710,7 @@ ipcMain.handle('api', async (_e, { method, url, token, body, timeout }) => {
 })
 
 // The PC's own error log around a problem, for diagnostics (DESIGN.md
-// 16.16; temporary, until Eris goes commercial): the last few minutes,
+// 16.16; temporary, while Eris is being tested): the last few minutes,
 // only graphics drivers, crashes and hangs, and sound devices. Windows: the
 // System and Application logs (no admin needed). Linux: the kernel's
 // messages in the journal (GPU errors and resets).
