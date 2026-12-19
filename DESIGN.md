@@ -1510,6 +1510,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.48 | Away that always comes back | built on next |
 | 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check built on next |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
@@ -2214,6 +2215,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   owner's server updated with it, the test server down.
 - 2026-12-19: the owner: the stranded old apps (16.47) are to be a logged decision, traced
   in the matrix, so it can't come back.
+- 2026-12-19: the owner stayed on Away for good; the cause found, and idle kept apart from
+  the chosen status at their word (16.48).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3227,6 +3230,28 @@ themselves.
 - **Fixed the same day**, straight to stable at the owner's word and with no new release: the
   two files were added to 0.21.0. Chunkatuff's 0.19.1 on Windows then updated.
 - **The error on screen** is one short line now, the whole of it in the log.
+
+### 16.48 Away that always comes back (2026-12-19; built on next)
+
+The owner, typing and talking, was shown as Away and never came back by himself. The app
+stored "away" on the server as if he had chosen it, and remembered only in its own window
+that it had done so. Anything that lost that memory left him there for good: Eris restarting
+while away (every update does), coming back while it was reconnecting, or a second PC going
+idle. Dev Notes #63 and #83 had each fixed what counts as being active (controllers, the
+voice), never the way back.
+- **The status is only what the member chose.** Each open Eris says whether it's idle
+  (`idle`, when it changes: nobody has used it for 10 minutes). The server keeps that with
+  the connection, in memory, and shows an Online member as Away while all of theirs are idle
+  (Hub.idle). A connection that goes takes its idle with it, so nothing is left to undo.
+- **Never for another status:** a chosen Away, Busy or Do not disturb stays as it is, and an
+  invisible member's idling is told to nobody (it would give them away).
+- **The browser version** says it too (the last time its page was used); before, it never did.
+- **Cost:** one small message when a device goes idle and one when it's back, then the usual
+  news of a member's change. Nothing polled or stored.
+- **Once, at the server's first start on this version:** everyone on Away becomes Online,
+  since an Away left by the old apps can't be told from a chosen one.
+- **Tests:** server/idle_test.go: restart, reconnect, two devices, every other status,
+  invisible, and the one-time change.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

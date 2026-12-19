@@ -817,6 +817,15 @@ export class Conn {
     this.send({ type: 'emoji-delete', text: name })
   }
 
+  // sayIdle: whether anyone is using this device, said when it changes. The
+  // server shows us as Away while all of ours are idle (App.svelte checks).
+  #saidIdle = false
+  sayIdle(on) {
+    if (this.status !== 'online' || on === this.#saidIdle) return
+    this.#saidIdle = on
+    this.send({ type: 'idle', on })
+  }
+
   setStatus(status) {
     this.send({ type: 'status', text: status })
   }
@@ -893,6 +902,7 @@ export class Conn {
         break
       case 'hello':
         this.status = 'online'
+        this.#saidIdle = false // (a new connection: nothing said on it yet)
         this.error = ''
         this.serverVersion = m.server?.version || this.serverVersion
         this.homeAddress = m.server?.address || ''
@@ -1032,10 +1042,10 @@ export class Conn {
       }
       case 'presence': {
         const i = this.members.findIndex((x) => x.id === m.member.id)
-        const entry = { ...m.member, online: m.online }
+        const entry = { ...m.member, online: m.online, idle: m.idle }
         if (i >= 0) this.members[i] = entry
         else this.members.push(entry)
-        if (this.you && m.member.id === this.you.id) this.you = { ...this.you, ...m.member } // our role, status, picture
+        if (this.you && m.member.id === this.you.id) this.you = { ...this.you, ...m.member, idle: m.idle } // our role, status, picture
         break
       }
       case 'member-removed':

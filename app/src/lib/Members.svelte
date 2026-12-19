@@ -7,6 +7,7 @@
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
   import { sizes, sizer } from './sizes.svelte.js'
+  import { shownStatus } from './status.js'
   import { memberActions } from './memberMenu.js'
 
   let { conn } = $props()
@@ -26,7 +27,7 @@
   let scale = $derived(sizes.members)
 
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
-  const statusText = (m) => (!m.online ? 'Offline' : m.status === 'away' ? 'Away' : m.status === 'busy' ? 'Busy' : m.status === 'dnd' ? 'Do not disturb' : 'Online')
+  const statusText = (m) => (!m.online ? 'Offline' : { away: 'Away', busy: 'Busy', dnd: 'Do not disturb' }[shownStatus(m)] || 'Online')
 
   const actions = (m) => memberActions(conn, m, { onclose: () => (card = null) })
 

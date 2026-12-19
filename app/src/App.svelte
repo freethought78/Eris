@@ -12,6 +12,7 @@
   import Chat from './lib/Chat.svelte'
   import Grip from './lib/Grip.svelte'
   import { sizesBack } from './lib/sizes.svelte.js'
+  import { IDLE_AFTER } from './lib/status.js'
   import Members from './lib/Members.svelte'
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
@@ -396,12 +397,12 @@
     bridge.voiceState?.({ inCall: !!voice.state, sending: voice.sending, muted: voice.muted || voice.deafened })
   })
 
-  // Away by itself after 10 minutes without keyboard, mouse, controller or
-  // your voice going out in a call (Dev Notes #83: talking is being there)
-  // on this PC (never while live or playing Play Together),
-  // and back when you return (only if you were Online: Busy and Invisible
-  // stay as you set them).
-  let autoAway = false
+  // Shown as Away after 10 minutes without keyboard, mouse, controller or your
+  // voice going out in a call (Dev Notes #83: talking is being there) on this
+  // device (never while live or playing Play Together), and back as soon as you
+  // return. Each server is only told whether this device is idle: your own
+  // status is never changed, so there's nothing to put back (DESIGN.md 16.48:
+  // remembering that here left people on Away after a restart).
   let lastSpoke = 0
   $effect(() => {
     if (voice.sending) lastSpoke = Date.now()
@@ -413,15 +414,8 @@
       if (voice.sending) lastSpoke = Date.now()
       if (lastSpoke) idle = Math.min(idle, Math.floor((Date.now() - lastSpoke) / 1000))
       if (stream.hosting || stream.playing) idle = 0 // playing together: not away
-      for (const c of Object.values(conns)) {
-        if (c.status !== 'online' || !c.you) continue
-        if (idle > 600 && c.you.status === 'online') {
-          c.setStatus('away')
-          autoAway = true
-        } else if (idle < 30 && autoAway && c.you.status === 'away') c.setStatus('online')
-      }
-      if (idle < 30) autoAway = false
-    }, 20000)
+      for (const c of Object.values(conns)) c.sayIdle(idle > IDLE_AFTER)
+    }, 5000)
     return () => clearInterval(t)
   })
 

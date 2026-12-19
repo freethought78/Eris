@@ -118,8 +118,10 @@ link, and you join as a new member.
   profile...**: an **About me**, a **banner** picture and a colour for your card, and a
   colour for your name (or two, fading from one to the other). Everyone on that server sees
   them on your card. After 10
-  minutes away from the keyboard, mouse and game controllers you show as Away (never while
-  playing Play Together), and Online again when you come back.
+  minutes away from the keyboard, mouse, game controllers and your microphone you show as
+  Away (never while playing Play Together), and Online again as soon as you're back. With
+  Eris open on several devices, you show as Away only when you're away from all of them. An
+  **Away** you choose yourself stays until you change it.
 - **Others:** click someone in the members list for their card (message, mention); right-click
   them (there, under a room's voice, or a direct message) for the same as a menu.
 - **Direct messages:** from someone's card or menu, **Message**.

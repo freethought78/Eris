@@ -35,8 +35,14 @@ const ours = (list) => (Array.isArray(list) ? list : []).filter((s) => s && type
 
 let helperListener = null
 
+// When this page was last used, for showing as Away (App.svelte). A browser
+// says only what happens in the page itself.
+let used = Date.now()
+for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) globalThis.addEventListener?.(e, () => (used = Date.now()), { capture: true, passive: true })
+
 export const webBridge = {
   web: true,
+  idleSeconds: async () => Math.floor((Date.now() - used) / 1000),
   info: async () => ({ version, platform: 'web', canHost: false, dev: false, auto: null, test: false }),
   loadServers: async () => {
     try {

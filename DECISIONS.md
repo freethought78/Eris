@@ -127,6 +127,9 @@ Keep replies short.
   when they can't be used, saying why, not hidden. Join voice is one of them.
 - **Each panel is sized by itself** with Shift+wheel (16.46, 2026-12-19); scrolling never
   sizes the whole app.
+- **A member's status is only ever what they chose** (16.48, 2026-12-19). Being idle is told
+  separately by each open Eris, never stored, and shows as Away only while all are idle.
+  Nothing the app works out by itself is saved as if the member had chosen it.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy

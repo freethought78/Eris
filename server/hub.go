@@ -27,6 +27,7 @@ import (
 //	{"type":"message","room_id":ID,"text":"...","files":["id",...]}
 //	{"type":"edit","id":ID,"text":"..."}  {"type":"delete","id":ID}
 //	{"type":"voice","room_id":ID}  joined that room's voice (0: left voice)
+//	{"type":"idle","on":true}      nobody has used this device for a while (false: back)
 //	{"type":"room-unlock","id":ID,"password":"..."}
 //	{"type":"room-create","room":{name,private,password,allowed}}  (owner and admins)
 //	{"type":"room-update","id":ID,"room":{...}}  {"type":"room-delete","id":ID}
@@ -34,7 +35,7 @@ import (
 // and to the app:
 //
 //	{"type":"hello","you":{...},"members":[...],"live":[...],"server":{...}}
-//	{"type":"presence","member":{...},"online":true}
+//	{"type":"presence","member":{...},"online":true,"idle":false}
 //	{"type":"live","member_id":ID,"on":true,"title":"..."}
 //	{"type":"share","member_id":ID,"on":true,"kind":"window","room_id":ID}
 //	{"type":"signal","from":ID,"data":...}
@@ -55,6 +56,7 @@ type client struct {
 	send chan []byte
 	kick chan string // closes the connection with a reason (removed, banned)
 	tok  string      // the token it signed in with, hashed (keys.go: replacing a key keeps the asking device's)
+	idle bool        // nobody is using this device (it says so; under the hub's lock, never stored: see idle)
 }
 
 // who is the connection's member now (their role and status can change
@@ -167,6 +169,38 @@ func (h *Hub) broadcast(msg []byte) {
 type memberView struct {
 	Member
 	Online bool `json:"online"`
+	Idle   bool `json:"idle"` // shown as Away (Hub.idle)
+}
+
+// idle: a member who's Online is shown as Away while every Eris they have
+// open is idle. It's worked out from the connections there are now and never
+// stored, so nothing is left behind when one restarts, drops or reconnects
+// (DESIGN.md 16.48). Never for another status: an invisible member's would
+// give them away. Called with h.mu held.
+func (h *Hub) idle(m Member) bool {
+	if m.Status != "online" || len(h.clients[m.ID]) == 0 {
+		return false
+	}
+	for c := range h.clients[m.ID] {
+		if !c.idle {
+			return false
+		}
+	}
+	return true
+}
+
+// setIdle: a device says whether anyone is using it. Everyone hears only
+// when it changes how the member is shown.
+func (h *Hub) setIdle(c *client, on bool) {
+	m := c.who()
+	h.mu.Lock()
+	was := h.idle(m)
+	c.idle = on
+	changed := h.idle(m) != was
+	h.mu.Unlock()
+	if changed {
+		h.memberChanged(m.ID)
+	}
 }
 
 func (h *Hub) hello(you Member) ([]byte, error) {
@@ -178,7 +212,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	defer h.mu.Unlock()
 	view := make([]memberView, 0, len(all))
 	for _, m := range all {
-		view = append(view, memberView{m, len(h.clients[m.ID]) > 0 && (m.Status != "invisible" || m.ID == you.ID)})
+		view = append(view, memberView{m, len(h.clients[m.ID]) > 0 && (m.Status != "invisible" || m.ID == you.ID), h.idle(m)})
 	}
 	live := make([]liveInfo, 0, len(h.live))
 	for _, l := range h.live {
@@ -220,12 +254,13 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 func (h *Hub) add(c *client) {
 	h.mu.Lock()
 	first := len(h.clients[c.who().ID]) == 0
+	wasIdle := h.idle(c.who())
 	if h.clients[c.who().ID] == nil {
 		h.clients[c.who().ID] = map[*client]bool{}
 	}
 	h.clients[c.who().ID][c] = true
 	h.mu.Unlock()
-	if first {
+	if first || wasIdle { // (a device just opened isn't idle)
 		h.memberChanged(c.who().ID)
 	}
 }
@@ -240,6 +275,7 @@ func (h *Hub) memberChanged(id int64) {
 	}
 	h.mu.Lock()
 	connected := len(h.clients[id]) > 0
+	idle := h.idle(m)
 	for c := range h.clients[id] {
 		c.set(m)
 	}
@@ -250,8 +286,8 @@ func (h *Hub) memberChanged(id int64) {
 		}
 	}
 	h.mu.Unlock()
-	shown := encode(map[string]any{"type": "presence", "member": m, "online": connected && m.Status != "invisible"})
-	mine := encode(map[string]any{"type": "presence", "member": m, "online": connected})
+	shown := encode(map[string]any{"type": "presence", "member": m, "online": connected && m.Status != "invisible", "idle": idle})
+	mine := encode(map[string]any{"type": "presence", "member": m, "online": connected, "idle": idle})
 	for _, c := range all {
 		msg := shown
 		if c.who().ID == id {
@@ -296,8 +332,10 @@ func (h *Hub) kick(id int64, why string) {
 func (h *Hub) remove(c *client) {
 	h.leaveTables(c)
 	h.mu.Lock()
+	wasIdle := h.idle(c.who())
 	delete(h.clients[c.who().ID], c)
 	last := len(h.clients[c.who().ID]) == 0
+	nowIdle := !wasIdle && h.idle(c.who()) // the one in use closed; those left are idle
 	_, wasLive := h.live[c.who().ID]
 	share, wasSharing := h.shares[c.who().ID]
 	camRoom, hadCam := h.cameras[c.who().ID]
@@ -327,8 +365,10 @@ func (h *Hub) remove(c *client) {
 			h.toRoom(camRoom, encode(map[string]any{"type": "camera", "member_id": c.who().ID, "on": false, "room_id": camRoom}))
 		}
 		if m, ok := h.store.ByID(c.who().ID); ok {
-			h.broadcast(encode(map[string]any{"type": "presence", "member": m, "online": false}))
+			h.broadcast(encode(map[string]any{"type": "presence", "member": m, "online": false, "idle": false}))
 		}
+	} else if nowIdle {
+		h.memberChanged(c.who().ID)
 	}
 }
 
@@ -709,6 +749,8 @@ func (h *Hub) handle(c *client, in inMsg) {
 		if err := h.moveVoice(c.who(), in.ID, in.RoomID); err != nil {
 			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
 		}
+	case "idle":
+		h.setIdle(c, in.On)
 	case "status":
 		if err := h.store.SetStatus(c.who().ID, in.Text); err != nil {
 			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})

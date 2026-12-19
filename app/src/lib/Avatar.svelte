@@ -2,6 +2,7 @@
   // A member's picture (or their initials on a colour of their own), with
   // their status as a dot: green online, yellow away, red busy, grey
   // offline (or invisible).
+  import { shownStatus } from './status.js'
   let { conn, member, size = 32, dot = true } = $props()
 
   let url = $derived(conn.avatarUrl(member))
@@ -11,7 +12,7 @@
     failed = false
   })
   const hue = (s) => [...(s || '?')].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7)
-  let state = $derived(!member?.online ? 'offline' : ['away', 'busy', 'dnd'].includes(member.status) ? member.status : 'online')
+  let state = $derived(!member?.online ? 'offline' : ['away', 'busy', 'dnd'].includes(shownStatus(member)) ? shownStatus(member) : 'online')
 </script>
 
 <span class="av" style="width: {size}px; height: {size}px; font-size: {Math.round(size * 0.42)}px; --h: {hue(member?.name)}">
