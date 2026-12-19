@@ -1,6 +1,7 @@
 <script>
   // "Eris": the app's own conversation (notes.svelte.js), in place of a
   // room's chat. Things to answer or come back to; each can be removed.
+  import { sizes, sizer } from './sizes.svelte.js'
   import { notes } from './notes.svelte.js'
   let { server = '' } = $props() // the server whose notes these are (Dev Notes #250)
   let list = $derived(notes.for(server))
@@ -12,7 +13,7 @@
   }
 </script>
 
-<section class="inbox" aria-label="Eris">
+<section class="inbox" aria-label="Eris" style:--z={sizes.chat} onwheel={sizer('chat')}>
   <header>
     <h2>@Eris</h2>
     <span class="muted">Things from this app to answer or come back to. Only on this PC.</span>
@@ -45,6 +46,7 @@
 </section>
 
 <style>
+  .inbox > * { zoom: var(--z, 1); } /* (sized with the chat, whose place it takes) */
   .inbox { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
   header { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   h2 { margin: 0; font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--text); }

@@ -316,8 +316,9 @@ link, and you join as a new member.
   news goes by itself after a few seconds (or press ×), and questions (a call, someone
   asking to play) stay until you answer.
 
-- **Sizes:** Shift+wheel (or Ctrl with +, - or 0) makes everything bigger or smaller; over
-  the members list, Shift+wheel sizes just the list. The window opens again where and how
+- **Sizes:** Shift and the mouse wheel over the rooms, the chat or the members list makes
+  just that one bigger or smaller. Ctrl with + or - sizes all of Eris, and Ctrl+0 puts
+  everything back. The window opens again where and how
   you left it (maximized too).
 - **Appearance:** the colour palette on this PC: Classic, Slate (darker), Light, Midnight,
   Forest, Plum, Ember, Nord, Dracula, Solarized (dark and light), Gruvbox, Sakura, Sumi-e,

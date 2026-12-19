@@ -6,6 +6,7 @@
   import { stream } from './stream.svelte.js'
   import { menu } from './menu.svelte.js'
   import Avatar from './Avatar.svelte'
+  import { sizes, sizer } from './sizes.svelte.js'
   import { memberActions } from './memberMenu.js'
 
   let { conn } = $props()
@@ -21,16 +22,8 @@
   let list = $state() // the list, however wide it is now
   let cardMember = $derived(card ? conn.members.find((m) => m.id === card.id) : null)
 
-  // Shift+wheel over the list sizes it (names and pictures), kept on this PC.
-  let scale = $state(Number(localStorage.getItem('eris-members-scale')) || 1)
-  function wheel(e) {
-    if (!e.shiftKey || e.ctrlKey) return
-    e.preventDefault()
-    scale = Math.round(Math.min(2.2, Math.max(0.7, scale + ((e.deltaY || e.deltaX) < 0 ? 0.1 : -0.1))) * 100) / 100
-    try {
-      localStorage.setItem('eris-members-scale', String(scale))
-    } catch {}
-  }
+  // Shift+wheel over the list sizes it: names and pictures (sizes.svelte.js).
+  let scale = $derived(sizes.members)
 
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
   const statusText = (m) => (!m.online ? 'Offline' : m.status === 'away' ? 'Away' : m.status === 'busy' ? 'Busy' : m.status === 'dnd' ? 'Do not disturb' : 'Online')
@@ -50,7 +43,7 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (card = null)} />
 
-<aside class="members" style="--s: {scale}" onwheel={wheel} bind:this={list}>
+<aside class="members" style="--s: {scale}" onwheel={sizer('members')} bind:this={list}>
   {#each [['Online', online], ['Offline', offline]] as [title, group]}
     {#if group.length}
       <h4>{title} — {group.length}</h4>

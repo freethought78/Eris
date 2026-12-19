@@ -10,6 +10,7 @@
 {#snippet seg(t)}{#each parts(t) as p}{#if p.link && ytTitle(ytId(p.link))}{@const yi = ytInfo[ytId(p.link)]}<a class="ytlink" href={p.link} target="_blank" rel="noreferrer" title={p.link}><b>{yi.title}</b>{#if yi.description}<span class="ytch">{yi.description}</span>{/if}</a>{:else if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}<a href={p.join} title="Add this server to your list" onclick={(e) => (e.preventDefault(), window.dispatchEvent(new CustomEvent('eris-join-link', { detail: p.join })))}>{p.join}</a>{:else if p.mention}<span class="mention" class:me={p.me}>{p.mention}</span>{:else if p.emoji}<img class="cemoji" src={conn.emojiUrl(p.emoji)} alt=":{p.emoji}:" title=":{p.emoji}:" />{:else}{p.text}{/if}{/each}{/snippet}
 
 <script>
+  import { sizes, sizer } from './sizes.svelte.js'
   import { bridge } from './bridge.js'
   // A room's text chat (DESIGN.md 4.3): history that loads as you scroll up,
   // sending with Enter (Shift+Enter for a new line), files by button, drag
@@ -459,6 +460,21 @@
       el.removeEventListener('load', again, true)
       el.removeEventListener('loadedmetadata', again, true)
     }
+  })
+
+  // Shift+wheel sizes the chat (sizes.svelte.js): at the bottom it stays
+  // there; scrolled up, what's at the top of the view stays in view. (Runs
+  // before the new size is drawn.)
+  $effect.pre(() => {
+    const z = sizes.chat
+    untrack(() => {
+      if (!list) return
+      if (atBottom) return void toBottom()
+      const top = list.getBoundingClientRect().top
+      const kept = [...list.children].find((c) => c.getBoundingClientRect().bottom > top)
+      const was = kept?.getBoundingClientRect().top
+      tick().then(() => list && kept && (list.scrollTop += (kept.getBoundingClientRect().top - was) / z))
+    })
   })
 
   async function toBottom() {
@@ -1086,6 +1102,8 @@
 <section
   class="chat"
   aria-label={title}
+  style:--z={sizes.chat}
+  onwheel={sizer('chat')}
   ondragover={dragOver}
   ondragleave={dragLeave}
   ondrop={drop}
@@ -1156,7 +1174,7 @@
       <!-- (loaded the first time a table is opened: it carries the drawing engine) -->
       {#await import('./Table.svelte')}<div class="tableload muted">Setting out the table...</div>{:then { default: Table }}<Table {conn} {room} />{/await}
     {:else}
-    <div class="messages" role="log" bind:this={list} onscroll={scrolled} onpointerdown={() => (seenNew(), yours())} onwheel={yours} onkeydown={yours}>
+    <div class="messages" role="log" bind:this={list} onscroll={scrolled} onpointerdown={() => (seenNew(), yours())} onwheel={(e) => e.shiftKey || yours()} onkeydown={yours}>
       {#if chat?.done}
         <p class="start muted">This is the start of {title}.</p>
       {:else if chat?.loading}
@@ -1327,12 +1345,15 @@
 
 <style>
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+  /* Shift+wheel's size: the words and their pictures. Not the videos (their
+     dividers size those), a table (its own zoom) or anything that pops up. */
+  .chat > header, .finder, .locked, .messages, .compose { zoom: var(--z, 1); }
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
   .tablebtn { padding: 4px 12px; font-size: 13px; }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .tablebtn.on { border-color: var(--focus); }
-  .hbtn { padding: 4px 8px; font-size: 13px; }
+  .hbtn { flex: none; padding: 4px 8px; font-size: 13px; }
   .hbtn.on { border-color: var(--focus); }
   .media { padding: 10px 18px 0; display: grid; gap: 6px; position: relative; }
   .media.inside { padding: 10px 12px; }
@@ -1389,7 +1410,7 @@
   .qacts button { padding: 3px 10px; font-size: 12px; }
   header .topic { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; border-left: 1px solid var(--border); padding-left: 8px; }
   header .topic a { color: var(--focus); }
-  header h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
+  header h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .mark { color: var(--muted); }
   .messages { flex: 1; overflow-y: auto; padding: 8px 18px 12px; }
   .tableload { flex: 1; display: grid; place-content: center; }
@@ -1476,7 +1497,7 @@
   .replying .muted { overflow: hidden; text-overflow: ellipsis; flex: 1; }
   .replying button { background: none; border: none; padding: 0 4px; }
   .edited { margin-left: 8px; }
-  .edit { width: 100%; min-height: 60px; max-height: 60vh; field-sizing: content; resize: vertical; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
+  .edit { width: 100%; min-height: 60px; max-height: calc(60vh / var(--z, 1)); field-sizing: content; resize: vertical; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
   .pic { display: block; width: fit-content; max-width: 100%; padding: 0; margin: 4px 0; background: none; border: none; } /* the picture's own size, no wider (Dev Notes #199) */
   .pic img { max-width: min(420px, 100%); max-height: 320px; border-radius: var(--radius); display: block; }
   .pic:hover img { outline: 2px solid var(--border); outline-offset: 2px; }
@@ -1493,8 +1514,10 @@
   .chip.bad { border: 1px solid var(--highlight); }
   .chip .thumb { height: 48px; max-width: 96px; object-fit: cover; border-radius: 4px; margin: 2px 2px 2px -6px; }
   .chip button { background: none; border: none; padding: 0 4px; }
-  .row { display: flex; gap: 8px; align-items: flex-end; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
-  .row textarea { flex: 1; resize: none; max-height: 200px; min-height: 22px; font: inherit; color: var(--text); background: none; border: none; outline: none; padding: 6px 4px; field-sizing: content; }
+  /* Short of room (a narrow chat, or a big size), the buttons go under the words. */
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-items: flex-end; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+  .row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row textarea { flex: 1 1 90px; min-width: 0; resize: none; max-height: min(200px, calc(30vh / var(--z, 1))); min-height: 22px; font: inherit; color: var(--text); background: none; border: none; outline: none; padding: 6px 4px; field-sizing: content; }
   .attach { font-size: 18px; line-height: 1; padding: 4px 10px; }
   .locked { margin: 40px auto; max-width: 380px; text-align: center; display: grid; gap: 10px; }
   .locked form { display: flex; gap: 8px; }

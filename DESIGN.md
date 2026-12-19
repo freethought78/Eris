@@ -1507,9 +1507,10 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1 |
 | 16.41 | The stripping pass | released in 0.20.1 |
 | 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
-| 16.43 | Voice & video lists the devices again | built on next |
-| 16.44 | Voice buttons always there; panels resizable | built on next |
-| 16.45 | The push-to-talk key comes back; old introducer name | built on next |
+| 16.43 | Voice & video lists the devices again | in 0.21.0-rc.1 |
+| 16.44 | Voice buttons always there; panels resizable | in 0.21.0-rc.1 |
+| 16.45 | The push-to-talk key comes back; old introducer name | in 0.21.0-rc.1 |
+| 16.46 | Each panel sized by itself with Shift+wheel | built on next |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
 
@@ -2206,6 +2207,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-19: two fixes added to the same batch (16.45), chosen by the owner from a review
   of every open request. Left for later: the whiteboard (#267), leaving a server and the
   inactive clean-up (16.31), cross-server DMs (16.26), call hubs (16.27).
+- 2026-12-19: 0.21.0-rc.1 published. From trying it, the owner: each panel is sized by
+  itself, and scrolling never sizes the whole app (16.46).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3171,6 +3174,26 @@ kept after a restart), and the calls test.
   again.
 - **Links that name ft.zapto.org as their introducer** (from before 2026-12-07) use
   ft.erischat.net: the old name no longer exists, so that road to a server at home was shut.
+
+### 16.46 Each panel sized by itself with Shift+wheel (2026-12-19; built on next)
+
+The owner's intention with Dev Notes #48 and #53 all along: every panel zooms on its own.
+Built at the time as the whole app by Shift+wheel, and only the members list by itself.
+- **Shift+wheel sizes the panel under the mouse** (sizes.svelte.js), 70% to 220%, kept on
+  each PC: the rooms (names, pictures, the voice buttons), the chat (its title, messages
+  and typing box; @Eris too) and the members. Over anything else it does nothing.
+- **Scrolling never sizes the whole app.** Ctrl with + or - still does; Ctrl+0 puts that and
+  every panel back.
+- **Left alone:** videos and shares (their dividers size those), a table (its own zoom) and
+  what pops up (menus, the emoji picker), which are drawn outside the sized parts.
+- **The chat keeps its place:** at the newest message it stays there; scrolled up, the
+  message at the top stays in view.
+- **When the chat is short of room**, the typing box's buttons go under the words, its hint
+  stays on one line and it never takes more than about a third of the window. Long room
+  names are cut with dots instead of pushing the buttons out.
+
+Checked in the real app on a hidden display (each panel alone, both limits, a restart,
+Ctrl+0, the emoji picker and search box in place, 80 messages).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

@@ -117,6 +117,8 @@ Keep replies short.
   own PC.
 - **The voice buttons are always there, in the same places** (16.44, 2026-12-19): greyed
   when they can't be used, saying why, not hidden. Join voice is one of them.
+- **Each panel is sized by itself** with Shift+wheel (16.46, 2026-12-19); scrolling never
+  sizes the whole app.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy

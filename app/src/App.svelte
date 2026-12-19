@@ -11,6 +11,7 @@
   import Rooms from './lib/Rooms.svelte'
   import Chat from './lib/Chat.svelte'
   import Grip from './lib/Grip.svelte'
+  import { sizesBack } from './lib/sizes.svelte.js'
   import Members from './lib/Members.svelte'
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
@@ -365,9 +366,9 @@
     return c
   }
 
-  // Shift+wheel (and Ctrl with +, - or 0) makes everything bigger or
-  // smaller; kept on this PC. Over the members list, Shift+wheel sizes just
-  // that list (Members.svelte), and the table has its own zoom.
+  // Ctrl with + or - makes everything bigger or smaller; kept on this PC.
+  // Scrolling never does (the owner, 2026-12-19): Shift+wheel sizes only the
+  // panel under the mouse (sizes.svelte.js). Ctrl+0 puts it all back.
   let zoom = Number(localStorage.getItem('eris-zoom')) || 1
   bridge.zoom?.(zoom)
   function setZoom(z) {
@@ -378,22 +379,16 @@
     } catch {}
   }
   $effect(() => {
-    const wheel = (e) => {
-      if (!e.shiftKey || e.ctrlKey || e.defaultPrevented) return
-      e.preventDefault()
-      setZoom(zoom + ((e.deltaY || e.deltaX) < 0 ? 0.1 : -0.1))
-    }
     const key = (e) => {
       if (!e.ctrlKey || e.altKey) return
       if (e.key === '=' || e.key === '+') setZoom(zoom + 0.1)
       else if (e.key === '-') setZoom(zoom - 0.1)
-      else if (e.key === '0') setZoom(1)
+      else if (e.key === '0') (setZoom(1), sizesBack())
       else return
       e.preventDefault()
     }
-    window.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('keydown', key)
-    return () => (window.removeEventListener('wheel', wheel), window.removeEventListener('keydown', key))
+    return () => window.removeEventListener('keydown', key)
   })
 
   // The tray icon (and Windows' taskbar button) shows your voice.

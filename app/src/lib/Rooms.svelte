@@ -9,6 +9,7 @@
   // however long the list.
   import { voice } from './voice.svelte.js'
   import VoiceBar from './VoiceBar.svelte'
+  import { sizes, sizer } from './sizes.svelte.js'
   import { menu } from './menu.svelte.js'
   import { memberActions } from './memberMenu.js'
   import Avatar from './Avatar.svelte'
@@ -133,7 +134,8 @@
   </div>
 {/snippet}
 
-<div class="rooms">
+<!-- Shift+wheel sizes it: names, pictures and the voice buttons. -->
+<div class="rooms" style:--z={sizes.rooms} onwheel={sizer('rooms')}>
   <div class="list">
   <div class="head">
     <span>Rooms</span>
@@ -210,8 +212,8 @@
 
 <style>
   /* Its dragged width (Grip.svelte), giving way before the chat gets narrow. */
-  .rooms { width: var(--rooms-w, 230px); min-width: 180px; flex: 0 1 auto; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-  .list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; }
+  .rooms { width: var(--rooms-w, calc(230px * min(var(--z, 1), 1.4))); min-width: 180px; flex: 0 1 auto; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  .list { zoom: var(--z, 1); flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; }
   .list > * { flex: none; }
   .head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px 8px; }
   .add { background: none; border: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--muted); }

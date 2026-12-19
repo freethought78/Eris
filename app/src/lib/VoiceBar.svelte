@@ -153,7 +153,7 @@
 </div>
 
 <style>
-  .bar { flex: none; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
+  .bar { zoom: var(--z, 1); flex: none; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
   .call { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
   .turns { display: flex; align-items: center; gap: 4px; font-size: 12px; }
   .where-q { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
