@@ -3221,8 +3221,9 @@ themselves.
 - **Servers:** one hosted through the app is refreshed from the app's own, so it follows the
   app. One run on its own from before 0.20.0 can't update itself since 0.20.2: it looks for
   the uncompressed program, dropped at the owner's word after 0.20.1 on the wrong
-  understanding that 0.20.1 would go on serving them. None is known to be running; its
-  program would be replaced by hand.
+  understanding that 0.20.1 would go on serving them. None is known to be running. The
+  owner, 2026-12-19: not a concern while Eris is being tested among friends; looked at
+  again when it's ready for everyone.
 - **Fixed the same day**, straight to stable at the owner's word and with no new release: the
   two files were added to 0.21.0. Chunkatuff's 0.19.1 on Windows then updated.
 - **The error on screen** is one short line now, the whole of it in the log.

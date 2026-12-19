@@ -95,7 +95,9 @@ Keep replies short.
   stable release carries latest.yml and latest-linux.yml for apps from before 0.20.0;
   release.sh runs app/test-oldupdate.mjs before and after publishing. The release holding
   the current installers (v0.20.0) is never deleted. Changing how updates are found or
-  named needs a check with the oldest updater still out there first.
+  named needs a check with the oldest updater still out there first. This is about members'
+  apps. **Old servers run on their own aren't a concern while Eris is being tested**
+  (2026-12-19): the owner's is the only one; don't spend work on them or raise them.
 - **Servers update only when the owner says** (Check for updates, or Claude on the owner's
   word); the hourly check only reports. Never automatic server updates.
 - **The owner installs Eris like a normal user** (from GitHub, updated by the app); never
