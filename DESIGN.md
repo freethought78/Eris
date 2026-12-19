@@ -3115,8 +3115,9 @@ menu says so and the log says why.
 - **Why nothing caught it:** no test looked at Settings; the stripping pass (16.41) looked
   for "livekit" by name; and the traceability matrix checks decisions, not whether features
   work. The calls test now checks that the lists aren't empty and that picking speakers
-  works. A one-time scan of all 87 of the app's source files for names that no longer exist
-  found this one and no other.
+  works. And every release now starts with a scan of the app's source files for names that
+  no longer exist (app/test-names.mjs, a second; the owner's yes, 2026-12-19), also when the
+  other tests are skipped: it finds this bug in 0.20.2's code, and nothing else.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

@@ -96,4 +96,4 @@ Summary: 38 rows. 29 comply, 5 partly, 2 conflict, 2 not yet.
   microphones, speakers or cameras, broken since 0.18.0 (DESIGN.md 16.43). A matrix of
   decisions says nothing about a feature no decision names. Two things cover that better:
   a test that looks at the feature (the calls test now does), and a scan for names that no
-  longer exist (run once by hand: no others).
+  longer exist (no others found; now part of every release, app/test-names.mjs).

@@ -62,6 +62,11 @@ gate() {
   echo "   $name: $((SECONDS - t0)) s"
 }
 
+# Names the app uses that no longer exist (a second; for every release, also
+# a promotion or one whose tests are skipped): DESIGN.md 16.43.
+mkdir -p "$R/dist"
+node "$R/app/test-names.mjs" > "$R/dist/release-names.log" 2>&1 || { cat "$R/dist/release-names.log" >&2; echo "the app uses something that no longer exists: no release" >&2; exit 1; }
+
 # The tested code: app, server and helper as committed (a release from a
 # changed tree tests that). Code that already passed isn't tested again (a
 # release that stopped after its tests, retried).

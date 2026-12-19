@@ -76,6 +76,8 @@ Keep replies short.
   against a local copy of the update files, the app's screens locally). Changes collect on
   next until then; a fix found while testing locally is not a new candidate. Never offer a
   publish after each change. Every upload, stored file and token is the owner's money.
+- **Every release starts with the scan for names that no longer exist** (16.43,
+  2026-12-19; app/test-names.mjs, a second), also when its tests are skipped.
 - **Branches:** master = released, next = development; all work on next.
 - **Tests are silent** (no sound on the owner's PC), run on their own ports and throwaway
   servers, kill only the PIDs they started (never by name), and refuse to run while the

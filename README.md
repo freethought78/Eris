@@ -685,7 +685,8 @@ can't take controllers: share the whole screen.)
   `app/test-share-loss.sh` shares a screen over a simulated lossy line, with and without
   re-sends (`PACE=1`: over an upload that drops bursts, with and without pacing);
   `app/test-calls.sh`
-  tests calling, ringing and the call's room vanishing.
+  tests calling, ringing and the call's room vanishing; `node app/test-names.mjs` finds
+  names the app uses that no longer exist.
 
 ## License, privacy and code signing
 
