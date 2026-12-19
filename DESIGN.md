@@ -1510,6 +1510,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check built on next |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
@@ -2211,6 +2212,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   itself, and scrolling never sizes the whole app (16.46).
 - 2026-12-19: 0.21.0 released (16.43 to 16.46), promoted from rc.2 at the owner's word; the
   owner's server updated with it, the test server down.
+- 2026-12-19: the owner: the stranded old apps (16.47) are to be a logged decision, traced
+  in the matrix, so it can't come back.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2996,6 +2999,7 @@ doubled that.
   base updates through them (electron-updater, generic feed). Stable installers are attached
   to the release that built them, with latest.yml beside them, so apps from before this
   (0.19.1, which only look there) update once more the old way; the feed points at them.
+  *(That held only while 0.20.0 was the newest: corrected in 16.47.)*
 - **The track is decided where Eris runs, not when it's built:** the installed app says
   (boot.js from its installer's package.json; the window asks the main process), and the
   web client goes by its address (test-app.erischat.net), so one build serves both tracks.
@@ -3010,7 +3014,8 @@ doubled that.
   (server/update.go), as do code updates and tools/test-server.sh. Releases carry only
   the compressed ones; 0.20.0 and 0.20.1 also carried the uncompressed ones for servers
   from before 0.20.0, dropped after 0.20.1 at the owner's word (RAW_SERVERS=1 brings them
-  back). A server from before 0.20.0 updates from 0.20.1's uncompressed programs, the last.
+  back). A server from before 0.20.0 looks only in the newest release, so since 0.20.2 it can't
+  update itself (16.47).
 - **Sizes:** a candidate uploads ~15 MB (Eris's code and the two compressed servers), a
   stable release ~46 MB while it keeps the uncompressed servers; it was ~300 MB. Members
   download a few MB.
@@ -3196,6 +3201,31 @@ Built at the time as the whole app by Shift+wheel, and only the members list by 
 
 Checked in the real app on a hidden display (each panel alone, both limits, a restart,
 Ctrl+0, the emoji picker and search box in place, 80 messages).
+
+### 16.47 No Eris is ever stranded: old apps can always update (the owner's rule, 2026-12-19)
+
+Chunkatuff, on 0.19.1, couldn't update to 0.21.0: "Cannot find latest.yml in the latest
+release artifacts". Apps from before code updates (16.38) look for latest.yml in the newest
+release and nowhere else. 16.38 promised them one more update the old way, but the files
+were attached only to releases with new installers: 0.20.0 had them, and 0.20.1, 0.20.2 and
+0.21.0 didn't. With updating compulsory (16.14) those apps were shut out and couldn't help
+themselves.
+- **Every stable release carries latest.yml and latest-linux.yml.** Without new installers
+  they point back at the release the installers sit in (`../v0.20.0/...`, which the old
+  updater resolves): about 1 KB, nothing re-uploaded. The old app installs 0.20.0, and that
+  takes the code update to the newest.
+- **Checked by the old updater's own code** (app/test-oldupdate.mjs): what 0.19.1 would
+  download on Windows and Linux, there, at its stated size. release.sh refuses to publish
+  when it fails, and checks the live release again afterwards.
+- **v0.20.0 must stay** (the installers' release), until new installers replace it.
+- **Servers:** one hosted through the app is refreshed from the app's own, so it follows the
+  app. One run on its own from before 0.20.0 can't update itself since 0.20.2: it looks for
+  the uncompressed program, dropped at the owner's word after 0.20.1 on the wrong
+  understanding that 0.20.1 would go on serving them. None is known to be running; its
+  program would be replaced by hand.
+- **Fixed the same day**, straight to stable at the owner's word and with no new release: the
+  two files were added to 0.21.0. Chunkatuff's 0.19.1 on Windows then updated.
+- **The error on screen** is one short line now, the whole of it in the log.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

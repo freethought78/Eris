@@ -7,7 +7,8 @@ tested, published or changed. Follows audits/2026-12-16-traceability.md.
 **Complies** / **partly** / **conflicts** / **not yet** (decided, not built or not due).
 Process rules are judged from the record of the work, not from code.
 
-Summary: 38 rows. 29 comply, 5 partly, 2 conflict, 2 not yet.
+Summary: 38 rows. 29 comply, 5 partly, 2 conflict, 2 not yet. (Later the same day: row 10
+was wrong, and row 39 added: see the follow-up.)
 
 ## The product and operations
 
@@ -22,7 +23,8 @@ Summary: 38 rows. 29 comply, 5 partly, 2 conflict, 2 not yet.
 | 7 | PC sound mixed into the mic | setMicMix (noise.js, pcsound.js) | complies | same |
 | 8 | Server runs headless on a rented machine | systemd on the VPS | complies | same |
 | 9 | No artificial limits | Only the owner's settings and the machine's -limits file | complies | same |
-| 10 | Updating is compulsory | hub.go closes older apps with 4004 | complies | same |
+| 10 | Updating is compulsory | hub.go closes older apps with 4004. *Corrected the same day:* this row checked only that old apps are turned away, not that they can then update. They couldn't (row 39) | complies since the row 39 fix | wrongly passed |
+| 39 | No Eris is ever stranded (16.47, new 2026-12-19) | `node app/test-oldupdate.mjs`: 0.19.1 can't update on Windows or Linux since 0.20.1 (2026-12-17). release.sh now checks it before and after every stable release. Fixed live the same day: the script passes, and Chunkatuff's 0.19.1 on Windows updated | complies (was: conflicts) | new |
 | 11 | Servers update only on the owner's word | No -auto-update in the VPS service; it only reported 0.20.1 | complies | same |
 | 12 | The owner installs like a normal user | Releases reach the owner through the app's updater only | complies | same |
 | 13 | One account everywhere; never shown twice | errNameTaken released; no duplicate names on the live server | complies | was: conflicts |
@@ -97,3 +99,7 @@ Summary: 38 rows. 29 comply, 5 partly, 2 conflict, 2 not yet.
   decisions says nothing about a feature no decision names. Two things cover that better:
   a test that looks at the feature (the calls test now does), and a scan for names that no
   longer exist (no others found; now part of every release, app/test-names.mjs).
+- **#10 and #39 (found by Chunkatuff's screenshot):** apps from before 0.20.0 couldn't
+  update. Row 10 passed because its evidence covered half the promise. From now on, a rule
+  with two halves ("old apps are turned away **and** update themselves") needs evidence for
+  both, and where a script can give it, the row names the script: run it, don't read code.

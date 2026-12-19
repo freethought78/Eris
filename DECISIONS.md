@@ -90,6 +90,12 @@ Keep replies short.
 - **Updating is compulsory (16.14):** a server turns older apps away (4004); apps update and
   restart by themselves with nothing to click; never reintroduce a way round it. Bots send
   `bot: true`.
+- **No Eris is ever stranded** (16.47, 2026-12-19): every stable release must be reachable
+  by the updater of every older app, whatever way that version looks for updates. Every
+  stable release carries latest.yml and latest-linux.yml for apps from before 0.20.0;
+  release.sh runs app/test-oldupdate.mjs before and after publishing. The release holding
+  the current installers (v0.20.0) is never deleted. Changing how updates are found or
+  named needs a check with the oldest updater still out there first.
 - **Servers update only when the owner says** (Check for updates, or Claude on the owner's
   word); the hourly check only reports. Never automatic server updates.
 - **The owner installs Eris like a normal user** (from GitHub, updated by the app); never

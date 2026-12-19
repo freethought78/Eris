@@ -42,7 +42,14 @@ function canUpdate() {
   return true
 }
 
-const fail = (err) => set({ state: 'error', error: String(err?.message || err) })
+// The log gets all of it; the window the first line, cut short (electron-updater
+// puts a whole HTTP answer and a stack in its messages).
+const fail = (err) => {
+  const all = String(err?.message || err)
+  console.error(`update: failed: ${all}`)
+  const line = all.split('\n')[0].replace(/\s+/g, ' ')
+  set({ state: 'error', error: line.length > 160 ? line.slice(0, 157) + '...' : line })
+}
 
 async function check() {
   if (!canUpdate()) {

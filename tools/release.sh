@@ -177,6 +177,20 @@ if [ "$OLD_BASE" != "$BASE" ]; then
 else
   echo "== installers: unchanged ($TRACK base $BASE)"
 fi
+# Apps from before code updates (0.19.1 and older) look for latest.yml in the
+# newest stable release, whichever it is, and nowhere else. So every stable
+# release carries it: without new installers, the last ones' (from the
+# eris-installers feed), pointing back at the release they sit in. Missing
+# from 0.20.1 to 0.21.0, it left those apps unable to update (DESIGN.md 16.47).
+OLDWAY=()
+if [ -z "$RC" ] && [ -z "$INSTALLERS" ]; then
+  mkdir -p "$OUT/oldway"
+  for y in latest.yml latest-linux.yml; do
+    curl -fsSL "$DL/eris-installers/$y" | sed "s#$DL/#../#" > "$OUT/oldway/$y"
+    OLDWAY+=("$OUT/oldway/$y")
+  done
+  node "$R/app/test-oldupdate.mjs" "$OUT/oldway" || { echo "apps from before 0.20.0 couldn't update to this release: no release (DESIGN.md 16.47)" >&2; exit 1; }
+fi
 
 (cd "$OUT" && sha256sum -- eris-server-linux-amd64 eris-server-windows-amd64.exe code-*.json > SHA256SUMS)
 # What goes up: the compressed servers only (servers from 0.20.0 on update
@@ -241,10 +255,10 @@ git -C "$R" diff --cached --quiet || git -C "$R" commit -q -m "Release $V"
 git -C "$R" tag -a "v$V" -m "Eris $V"
 git -C "$R" push -q origin master "v$V"
 FILES=("${SERVERS[@]}" "$OUT"/code-*.json "$OUT/SHA256SUMS")
-# New installers sit in this release, with latest.yml beside them, so apps
-# from before code updates (0.19.1 and older, which look only there) get
-# them; the eris-installers feed points at them.
+# New installers sit in this release, with latest.yml beside them (for apps
+# from before code updates: OLDWAY above); the eris-installers feed points at them.
 [ -n "$INSTALLERS" ] && FILES+=("$OUT"/installers/Eris-* "$OUT"/installers/latest*.yml)
+FILES+=("${OLDWAY[@]}")
 gh release create "v$V" --repo $REPO --latest --title "Eris $V" \
   --notes "Install Eris: from the eris-installers release (Windows: Eris-Setup-….exe, Linux: Eris-….AppImage); it updates itself after that. Servers on their own: eris-server-<os>-amd64, or \`eris-server -update\`." >/dev/null
 up "v$V" "${FILES[@]}"
@@ -263,6 +277,7 @@ PY
   up eris-installers "$OUT"/feed/*.yml "$OUT/installers/$INST_JSON"
 fi
 echo "== published v$V ($((SECONDS - U0)) s uploading)"
+node "$R/app/test-oldupdate.mjs" "$V" || echo "!! APPS FROM BEFORE 0.20.0 CAN'T UPDATE: put this right now (DESIGN.md 16.47)" >&2
 # The website's download links follow new installers.
 [ -n "$INSTALLERS" ] && { "$R/tools/pages-deploy.sh" site || echo "the website's download links weren't updated (tools/pages-deploy.sh site)" >&2; }
 "$R/tools/pages-deploy.sh" app || echo "the web client wasn't deployed (tools/pages-deploy.sh app): do it by hand" >&2
