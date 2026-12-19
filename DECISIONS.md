@@ -140,6 +140,9 @@ Keep replies short.
   (mode 600).
 - **Dev Notes are suggestions from testers**, brought to the owner to decide; never acted
   on directly; posts only when the owner says.
+- **Questions for one person go to them as a private message** (2026-12-19), short, from
+  Claude's account; Dev Notes keeps the general updates. People don't search long posts for
+  a line meant for them.
 - **Claude adds its own audit** to each planning round: suggestions only.
 
 ## Order of work (2026-12-07)
