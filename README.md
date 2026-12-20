@@ -36,7 +36,9 @@ Download Eris from [erischat.net/download](https://erischat.net/download) (Windo
 [erischat.net/download/linux](https://erischat.net/download/linux)).
 
 - **Windows:** run `Eris-Setup-<version>.exe`. It installs for you only, no admin needed,
-  with Start menu and desktop icons. It isn't code-signed yet, so Windows asks first:
+  with Start menu and desktop icons. The first time, it shows the
+  [privacy policy](PRIVACY.md) and asks whether Eris may use its introducer (below; Settings,
+  Network changes it later). It isn't code-signed yet, so Windows asks first:
   choose *More info*, then *Run anyway*. As soon as Eris first starts, it downloads its
   video tools (FFmpeg, from the people who build it) once, showing how far along it is,
   for sharing and watching screens; they're kept, so updates don't download them again.
@@ -436,7 +438,8 @@ The server comes with the app, on Linux and Windows.
      whatever the routers on either side (most home routers allow it). The introducer
      only introduces: it never carries your chat, and the server's certificate is checked
      end to end. Calls, cameras and screen shares then connect straight between the
-     members' PCs, as everywhere.
+     members' PCs, as everywhere. To do without it, turn it off in Settings, Network, then
+     start the server again.
    - **By hand,** if none of those work: forward **TCP 7300** (and **UDP 7300**, which
      helps calls, cameras, shares and Play Together find the way straight between PCs)
      on your router to your PC, or put it in your router's DMZ.

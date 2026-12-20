@@ -158,6 +158,8 @@ Keep replies short.
   (16.32). Free code signing through SignPath (no paid signing). What's published for Windows
   is built on GitHub's machines, never on a PC (agreed 2026-12-09, built 2026-12-20).
   SignPath is asked only once Eris meets all its conditions (2026-12-20).
+- **The introducer can be turned off** (16.51, 2026-12-20): off means Eris contacts none, for
+  anything. Whatever new uses it checks that setting.
 - **The owner's server address may be in the repo during development** (Dev Notes #149);
   scrub it from the repo and history when Eris goes public.
 

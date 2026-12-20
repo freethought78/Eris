@@ -1513,6 +1513,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.51 | Privacy page in the Windows installer; the introducer can be turned off | on next |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
 | 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | released in 0.22.0 |
 | 16.48 | Away that always comes back | released in 0.22.0; its one-time change taken out on next |
@@ -2245,6 +2246,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   undone until the owner asked why.
 - 2026-12-20: SignPath: meet every condition first, then apply (the owner). Names and versions
   in the programs, uninstalling, and others' privacy policies done the same day.
+- 2026-12-20: the installer's privacy page and the introducer's switch built (16.51).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2895,7 +2897,7 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
 | Warns before changing the system | the controller driver asks first | |
 | Ways to uninstall | Windows uninstaller (tried by windows.yml); README says how, for both systems | |
 | Privacy policy, others' included | PRIVACY.md | |
-| **Privacy policy shown while installing, with a way to turn off what it describes** | not there: the installer shows no pages; the introducer can't be turned off in the app | to design with the owner |
+| Privacy policy shown while installing, with a way to turn off what it describes | done on next (16.51): shown on a first install, with the introducer's switch. Updates can't be turned off (16.14), and the page says so | they may ask about updates |
 | Two-factor sign-in for everyone with write access | unknown: can't be seen from outside | the owner and tinducvo to confirm |
 | Code signing policy on the home and release pages | website footer; release notes from the next release on | |
 | **A verifiable reputation** | 0 stars, about 20 installer downloads | people |
@@ -3456,6 +3458,24 @@ that took the time needed doing then.
     with the picture after 0.7 s;
   - where no address server answers: about 10 s before, 2 to 4 s now.
 - **Not yet tried between two homes.** The first share with each person still has the test.
+
+### 16.51 A privacy page in the Windows installer; the introducer can be turned off (2026-12-20; on next)
+
+For SignPath's conditions (16.32), designed with the owner.
+- **The page** (app/build/installer.nsh): two lines, the whole of PRIVACY.md (made into plain
+  text at each build, so they can't drift apart), and a box, ticked: *Use Eris's introducer to
+  reach servers behind home routers*. Only on a first install: not for updates, not over an
+  installed Eris, not with /S. The choice waits in installer.json for the app's first start.
+- **The switch** (Settings, Network; app.json `introducer`): off, no introducer is asked
+  anything: not to reach a server, not for this PC's outside address, and a server hosted here
+  doesn't register with one (from its next start). The main process refuses too. A road
+  already open ends at once. A server known to need it says so instead of just not answering.
+- **The link says goodbye when it ends** (server/link.go): the server showed people who came in
+  through an introducer as online for up to a minute after they closed Eris.
+- Settings said diagnostics are kept for 14 days; it's 3, as PRIVACY.md says.
+- **Checked:** windows.yml clicks through the page on GitHub's Windows machine at every
+  installer build (the policy's all there, box unticked, installed, choice followed, not asked
+  again); here, the app with the switch on, off and on again through a real introducer.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

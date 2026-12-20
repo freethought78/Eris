@@ -33,7 +33,12 @@ When a server can't be reached directly (it's behind a home router), the app ask
 introducer (`ft.erischat.net`, run by the Eris project) to introduce the two. The
 introducer learns which server address you're trying to reach and your internet address.
 It never carries your chat, voice or files, and the server's certificate is checked end to
-end. A server that's reachable directly never needs it.
+end. A server that's reachable directly never needs it. When a server is on your own home
+network, the app also asks the introducer for your PC's internet address, so that calls can
+connect. If you host a server, it registers with the introducer, so friends can get in.
+
+You can turn this off: on the Windows installer's privacy page, or any time in Settings,
+Network. Eris then contacts no introducer at all.
 
 ## Updates
 
@@ -68,7 +73,7 @@ encrypted copy for up to 10 minutes with the web client's mailbox on Cloudflare
 ## Hosting a server
 
 If you run a server, it keeps what its members send it (as above) on your PC or in the
-outside storage you pick, and it keeps in touch with the introducer if you turn that on.
+outside storage you pick, and it keeps in touch with the introducer unless you've turned that off.
 You are the one responsible for that data.
 
 ## Others' privacy policies
