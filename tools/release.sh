@@ -19,8 +19,15 @@
 #   SDL2_DIR=... FFMPEG_DIR=... tools/release.sh 0.1.1-rc.1 --publish    # and publish the candidate
 #   SDL2_DIR=... FFMPEG_DIR=... tools/release.sh 0.1.1 --publish         # promote it
 #
+# The Windows programs and installer of everything published are built on
+# GitHub's machines (.github/workflows/windows.yml, DESIGN.md 16.32), from
+# exactly the code released, while the tests run here. ON_GITHUB=1 does that
+# for a build that isn't published too; ON_GITHUB=0 builds them here (only if
+# GitHub is down: what's signed has to come from there). NEW_INSTALLERS=1 makes
+# installers though Electron didn't change.
+#
 # SDL2_DIR and FFMPEG_DIR are the Windows libraries for the helper (see
-# helper/build-windows.sh). Publishing needs a clean, committed tree and the
+# helper/build-windows.sh), for builds made here. Publishing needs a clean, committed tree and the
 # gh CLI logged in as freethought78. Bring README.md (the user manual) up to
 # date with every user-visible change first.
 set -euo pipefail
@@ -53,6 +60,32 @@ if [ "$PUBLISH" = "--publish" ] && [ -z "$RC" ] && [ -z "${NO_CANDIDATE:-}" ]; t
   git -C "$R" diff --quiet "$CAND" HEAD -- . ':!app/package.json' ':!app/package-lock.json' ||
     { echo "the code changed since $CAND: publish another candidate first" >&2; exit 1; }
   echo "== promoting $CAND to $V"
+fi
+
+# base: what the installers are for (installed apps update by code as long as
+# it stays the same). New installers only when this track's base changed (or
+# it has none yet).
+BASE="$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1])).get('erisBase', 1))" "$R/app/package.json")-$(node -p "require('$R/app/node_modules/electron/package.json').version")"
+INST_JSON="installers-$TRACK.json"
+OLD_BASE=$(curl -fsSL "$DL/eris-installers/$INST_JSON" 2>/dev/null | python3 -I -c "import json,sys; print(json.load(sys.stdin)['base'])" 2>/dev/null || true)
+INSTALLERS=""
+if [ "$OLD_BASE" != "$BASE" ] || [ "${NEW_INSTALLERS:-0}" = 1 ]; then INSTALLERS=1; fi
+
+# The Windows build starts on GitHub now, beside the tests: this commit with
+# the version set, pushed to the github-build branch (nothing else moves).
+ON_GITHUB=${ON_GITHUB:-$([ "$PUBLISH" = "--publish" ] && echo 1 || echo 0)}
+GHSHA=""
+if [ "$ON_GITHUB" = 1 ]; then
+  git -C "$R" diff --quiet HEAD || { echo "commit your changes first" >&2; exit 1; }
+  WT=$(mktemp -d)
+  git -C "$R" worktree add -q --detach "$WT/eris" HEAD
+  (cd "$WT/eris/app" && npm version --no-git-tag-version --allow-same-version "$V" >/dev/null)
+  MARK=""; [ -n "$INSTALLERS" ] && MARK=" [installer${RC:+ test}]"
+  git -C "$WT/eris" commit -q --allow-empty -am "Windows build of $V$MARK"
+  GHSHA=$(git -C "$WT/eris" rev-parse HEAD)
+  git -C "$WT/eris" push -q -f origin "HEAD:refs/heads/github-build" 2>/dev/null || { echo "the code for the Windows build didn't reach GitHub" >&2; exit 1; }
+  git -C "$R" worktree remove --force "$WT/eris"; rmdir "$WT"
+  echo "== Windows build started on GitHub"
 fi
 
 # gate NAME LOG CMD...: one release test, timed; a failure stops the release.
@@ -127,25 +160,39 @@ fi
 B0=$SECONDS
 echo "== version $V ($TRACK)"
 (cd "$R/app" && npm version --no-git-tag-version --allow-same-version "$V" >/dev/null)
-BASE="$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1])).get('erisBase', 1))" "$R/app/package.json")-$(node -p "require('$R/app/node_modules/electron/package.json').version")"
+mkdir -p "$R/server/bin" "$R/server/bin-windows" "$R/helper/dist/windows"
+if [ -n "$GHSHA" ]; then
+  # Exactly this code, or nothing (next merged into master must still be it).
+  git -C "$R" diff --quiet "$GHSHA" -- app server helper || { echo "GitHub built other code than this: no release" >&2; exit 1; }
+  RUN=""
+  for _ in $(seq 60); do
+    RUN=$(gh run list --repo $REPO --workflow windows --branch github-build --limit 5 --json databaseId,headSha --jq ".[]|select(.headSha==\"$GHSHA\")|.databaseId" | head -1)
+    [ -n "$RUN" ] && break; sleep 2
+  done
+  [ -n "$RUN" ] || { echo "GitHub never started the Windows build" >&2; exit 1; }
+  echo "== Windows, from GitHub: https://github.com/$REPO/actions/runs/$RUN"
+  gh run watch "$RUN" --repo $REPO --interval 5 --exit-status >/dev/null || { echo "the Windows build failed on GitHub: no release" >&2; exit 1; }
+  mkdir -p "$OUT/github"
+  gh run download "$RUN" --repo $REPO --dir "$OUT/github"
+  cp "$OUT/github/programs/server/bin-windows/eris-server.exe" "$R/server/bin-windows/"
+  cp "$OUT/github/programs/helper/dist/windows/"* "$R/helper/dist/windows/"
+fi
 
 echo "== server"
-for t in linux/amd64 windows/amd64; do
-  os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe
-  (cd "$R/server" && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$V" \
-    -o "$OUT/eris-server-$os-$arch$ext" .)
-done
+server() { (cd "$R/server" && CGO_ENABLED=0 GOOS=$1 GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o "$2" .); }
+server linux "$OUT/eris-server-linux-amd64"
+[ -n "$GHSHA" ] || server windows "$R/server/bin-windows/eris-server.exe"
+cp "$R/server/bin-windows/eris-server.exe" "$OUT/eris-server-windows-amd64.exe"
 # Compressed copies (a third of the size): what new servers, the test server
 # and code updates download. SHA256SUMS keeps the programs' own checksums.
 for s in "$OUT"/eris-server-*; do gzip -9 -n -c "$s" > "$s.gz"; done
 # The apps carry the server too, for hosting (Host).
-mkdir -p "$R/server/bin" "$R/server/bin-windows"
 cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eris-server.new" && mv -f "$R/server/bin/eris-server.new" "$R/server/bin/eris-server"
-cp "$OUT/eris-server-windows-amd64.exe" "$R/server/bin-windows/eris-server.exe"
 echo "== helper"
 # (-buildvcs=false: no commit stamped in, so unchanged code gives the same
 # files, which are then neither uploaded nor downloaded again: 16.38)
-(cd "$R/helper" && go build -trimpath -buildvcs=false -ldflags "-s -w" -o bin/ ./cmd/... && ./build-windows.sh >/dev/null)
+(cd "$R/helper" && go build -trimpath -buildvcs=false -ldflags "-s -w" -o bin/ ./cmd/...)
+[ -n "$GHSHA" ] || "$R/helper/build-windows.sh" >/dev/null
 
 # Eris's code: one app.asar for both platforms and both tracks (the track is
 # the installed app's, 16.38), taken from an unpacked build.
@@ -156,23 +203,17 @@ SERVER_URL="$DL/v$V"; [ -n "$RC" ] && SERVER_URL="$DL/test"
 gh release view eris-files --repo $REPO --json assets --jq '.assets[].name' > "$OUT/have.txt" 2>/dev/null || : > "$OUT/have.txt"
 python3 -I "$R/tools/codelist.py" "$OUT" "$V" "$BASE" "$SERVER_URL" "$OUT/have.txt"
 
-# Installers, only when this track's base changed (or it has none yet).
-INST_JSON="installers-$TRACK.json"
-OLD_BASE=$(curl -fsSL "$DL/eris-installers/$INST_JSON" 2>/dev/null | python3 -I -c "import json,sys; print(json.load(sys.stdin)['base'])" 2>/dev/null || true)
-INSTALLERS=""
-if [ "$OLD_BASE" != "$BASE" ]; then
-  INSTALLERS=1
+# Installers (see BASE above): Windows' from GitHub, Linux' from here.
+if [ -n "$INSTALLERS" ]; then
   echo "== installers ($TRACK: base ${OLD_BASE:-none} -> $BASE)"
   mkdir -p "$OUT/installers"
-  if [ -n "$RC" ]; then
-    (cd "$R/app" && npx electron-builder --config builder-test.cjs --win nsis --x64 --linux AppImage --publish never >/dev/null)
-    cp "$R/app/out/Eris-Test-Setup-$V.exe" "$R/app/out/Eris-Test-Setup-$V.exe.blockmap" "$R/app/out/test.yml" \
-       "$R/app/out/Eris-Test-$V.AppImage" "$R/app/out/test-linux.yml" "$OUT/installers/"
-  else
-    (cd "$R/app" && npx electron-builder --win nsis --x64 --linux AppImage --publish never >/dev/null)
-    cp "$R/app/out/Eris-Setup-$V.exe" "$R/app/out/Eris-Setup-$V.exe.blockmap" "$R/app/out/latest.yml" \
-       "$R/app/out/Eris-$V.AppImage" "$R/app/out/latest-linux.yml" "$OUT/installers/"
-  fi
+  CFG=(); NAME=Eris; YML=latest
+  if [ -n "$RC" ]; then CFG=(--config builder-test.cjs); NAME=Eris-Test; YML=test; fi
+  WIN=(--win nsis --x64); [ -n "$GHSHA" ] && WIN=()
+  (cd "$R/app" && npx electron-builder "${CFG[@]}" "${WIN[@]}" --linux AppImage --publish never >/dev/null)
+  FROM="$R/app/out"; [ -n "$GHSHA" ] && FROM="$OUT/github/installer/app/out"
+  cp "$FROM/$NAME-Setup-$V.exe" "$FROM/$NAME-Setup-$V.exe.blockmap" "$FROM/$YML.yml" \
+     "$R/app/out/$NAME-$V.AppImage" "$R/app/out/$YML-linux.yml" "$OUT/installers/"
   printf '{"base": "%s", "version": "%s"}\n' "$BASE" "$V" > "$OUT/installers/$INST_JSON"
 else
   echo "== installers: unchanged ($TRACK base $BASE)"
