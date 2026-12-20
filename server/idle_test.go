@@ -89,28 +89,44 @@ func TestIdle(t *testing.T) {
 	}
 }
 
-// Those left on Away by older apps are Online again, once; an Away chosen
-// after that stays.
+// Those left on Away by older apps are Online again, once, at the server's
+// first start on this version; an Away chosen after that stays. The database
+// is opened as a server does: 0.22.0 passed a test that called the change by
+// itself, while a real start never came to it.
 func TestAwayOffOnce(t *testing.T) {
 	dir := t.TempDir()
-	store, _, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
+	var id int64
+	start := func(do func(*Store)) {
+		t.Helper()
+		s, _, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		do(s)
+		if err := s.db.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
-	m, _, err := store.Join("Alex", store.Settings().OwnerCode, "")
-	if err != nil {
-		t.Fatal(err)
+	want := func(s *Store, when, status string) {
+		t.Helper()
+		if m, _ := s.ByID(id); m.Status != status {
+			t.Fatalf("%s: %s, want %s", when, m.Status, status)
+		}
 	}
-	status := func() string { m, _ := store.ByID(m.ID); return m.Status }
-	_ = store.SetStatus(m.ID, "away")
-	if _, err := store.db.Exec(`DELETE FROM done_once WHERE name LIKE 'away-off%'`); err != nil { // as a server from before
-		t.Fatal(err)
-	}
-	if err := store.awayOffOnce(); err != nil || status() != "online" {
-		t.Fatalf("first start: %v, %s", err, status())
-	}
-	_ = store.SetStatus(m.ID, "away")
-	if err := store.awayOffOnce(); err != nil || status() != "away" {
-		t.Fatalf("later start: %v, %s", err, status())
-	}
+	start(func(s *Store) { // a server from before: members, rooms and tables there, this change never made
+		m, _, err := s.Join("Alex", s.Settings().OwnerCode, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id = m.ID
+		_ = s.SetStatus(id, "away")
+		if _, err := s.db.Exec(`DELETE FROM done_once WHERE name LIKE 'away-off%'`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	start(func(s *Store) {
+		want(s, "first start", "online")
+		_ = s.SetStatus(id, "away")
+	})
+	start(func(s *Store) { want(s, "later start, Away chosen", "away") })
 }

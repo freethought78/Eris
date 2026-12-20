@@ -1515,7 +1515,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
 | 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | released in 0.22.0 |
-| 16.48 | Away that always comes back | released in 0.22.0 |
+| 16.48 | Away that always comes back | released in 0.22.0; its one-time change fixed on next |
 | 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check in use since 0.22.0 |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
@@ -3329,7 +3329,9 @@ voice), never the way back.
 - **Cost:** one small message when a device goes idle and one when it's back, then the usual
   news of a member's change. Nothing polled or stored.
 - **Once, at the server's first start on this version:** everyone on Away becomes Online,
-  since an Away left by the old apps can't be told from a chosen one.
+  since an Away left by the old apps can't be told from a chosen one. *(0.22.0 never came to
+  it on a database older than it: the call sat behind a return for one just made. Found on the
+  owner's server as it was updated; fixed on next.)*
 - **Tests:** server/idle_test.go: restart, reconnect, two devices, every other status,
   invisible, and the one-time change.
 - **Checked in the real app** (two copies on a hidden display, one watching the other): idle

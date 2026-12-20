@@ -25,7 +25,7 @@ was wrong, and row 39 added: see the follow-up.)
 | 9 | No artificial limits | Only the owner's settings and the machine's -limits file | complies | same |
 | 10 | Updating is compulsory | hub.go closes older apps with 4004. *Corrected the same day:* this row checked only that old apps are turned away, not that they can then update. They couldn't (row 39) | complies since the row 39 fix | wrongly passed |
 | 39 | No Eris is ever stranded (16.47, new 2026-12-19) | `node app/test-oldupdate.mjs`: 0.19.1 can't update on Windows or Linux since 0.20.1 (2026-12-17). release.sh now checks it before and after every stable release. Fixed live the same day: the script passes, and Chunkatuff's 0.19.1 on Windows updated | complies (was: conflicts) | new |
-| 40 | A member's status is only what they chose (16.48, new 2026-12-19) | server/idle_test.go (TestIdle, TestAwayOffOnce). Released in 0.22.0 | complies | new |
+| 40 | A member's status is only what they chose (16.48, new 2026-12-19) | server/idle_test.go (TestIdle, TestAwayOffOnce). Released in 0.22.0. Its one-time change (those left on Away) didn't run on a real server: its test called it directly. Fixed on next, tested by opening a database as a server does | partly | new |
 | 11 | Servers update only on the owner's word | No -auto-update in the VPS service; it only reported 0.20.1 | complies | same |
 | 12 | The owner installs like a normal user | Releases reach the owner through the app's updater only | complies | same |
 | 13 | One account everywhere; never shown twice | errNameTaken released; no duplicate names on the live server | complies | was: conflicts |

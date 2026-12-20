@@ -696,10 +696,7 @@ func (s *Store) initTables() error {
 	if _, err := s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id IN (SELECT room_id FROM tables)`); err != nil {
 		return err
 	}
-	if err := s.tablesOffOnce(); err != nil {
-		return err
-	}
-	return s.awayOffOnce()
+	return s.tablesOffOnce()
 }
 
 // tablesOffOnce: tables are something a room has added, not part of every
