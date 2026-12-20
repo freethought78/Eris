@@ -135,27 +135,82 @@ func virtual(name string) bool {
 // sender and receiver reports), without re-sends. When opts.NetProfile is
 // set, the returned Net has the simulated network's counters.
 func NewAPI(o Options) (*webrtc.API, *netsim.Net, error) {
-	se, sim, err := settings(o)
+	n, err := Open(o)
 	if err != nil {
 		return nil, nil, err
 	}
+	se := n.se
+	if err := offerPublic(&se, o.PublicAddr); err != nil {
+		return nil, nil, err
+	}
 	api, err := build(o, se, false)
-	return api, sim, err
+	return api, n.Sim, err
 }
 
-// NewAPIs builds two APIs on the same network (the same UDP port): plain,
-// as NewAPI (players: never wait for a re-send), and resend, for watchers
-// of a share, whose lost packets are sent again when they ask (ViewerCodec).
-func NewAPIs(o Options) (plain, resend *webrtc.API, sim *netsim.Net, err error) {
+// Net is this side's network, opened once (its UDP port): APIs can be made
+// on it again when its public address is learnt later.
+type Net struct {
+	o   Options
+	se  webrtc.SettingEngine
+	Sim *netsim.Net // the simulated network's counters (opts.NetProfile)
+}
+
+// Open opens the network o describes.
+func Open(o Options) (*Net, error) {
 	se, sim, err := settings(o)
+	if err != nil {
+		return nil, err
+	}
+	return &Net{o: o, se: se, Sim: sim}, nil
+}
+
+// APIs builds two APIs on the same network (the same UDP port): plain, as
+// NewAPI (players: never wait for a re-send), and resend, for watchers of a
+// share, whose lost packets are sent again when they ask (ViewerCodec).
+// public, if known, is offered as this side's address too (PublicAddr).
+func (n *Net) APIs(public string) (plain, resend *webrtc.API, err error) {
+	se := n.se
+	if err = offerPublic(&se, public); err != nil {
+		return nil, nil, err
+	}
+	if plain, err = build(n.o, se, false); err != nil {
+		return nil, nil, err
+	}
+	resend, err = build(n.o, se, true)
+	return plain, resend, err
+}
+
+// NewAPIs opens the network and builds its two APIs.
+func NewAPIs(o Options) (plain, resend *webrtc.API, sim *netsim.Net, err error) {
+	n, err := Open(o)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if plain, err = build(o, se, false); err != nil {
-		return nil, nil, nil, err
+	plain, resend, err = n.APIs(o.PublicAddr)
+	return plain, resend, n.Sim, err
+}
+
+// offerPublic has addr (an IP or a name; "": none) offered as this side's.
+func offerPublic(se *webrtc.SettingEngine, addr string) error {
+	if addr != "" {
+		ip := addr
+		if net.ParseIP(ip) == nil {
+			addrs, err := net.LookupHost(addr)
+			if err != nil || len(addrs) == 0 {
+				return fmt.Errorf("public address %q: %v", addr, err)
+			}
+			ip = addrs[0]
+		}
+		// Offered as an extra local address, so it keeps the forwarded port
+		// (as a "server reflexive" one it would get a port of its own).
+		if err := se.SetICEAddressRewriteRules(webrtc.ICEAddressRewriteRule{
+			External: []string{ip}, AsCandidateType: webrtc.ICECandidateTypeHost, Mode: webrtc.ICEAddressRewriteAppend,
+		}); err != nil {
+			return err
+		}
+		log.Printf("offering public address %s (port forwarding needed on the router)", ip)
 	}
-	resend, err = build(o, se, true)
-	return plain, resend, sim, err
+	return nil
 }
 
 // build makes one API: our codecs, loss reports, and with resend the
@@ -248,24 +303,6 @@ func settings(o Options) (webrtc.SettingEngine, *netsim.Net, error) {
 			pc = sim.Wrap(c)
 		}
 		se.SetICEUDPMux(ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: pc, Net: tnet}))
-	}
-	if o.PublicAddr != "" {
-		ip := o.PublicAddr
-		if net.ParseIP(ip) == nil {
-			addrs, err := net.LookupHost(o.PublicAddr)
-			if err != nil || len(addrs) == 0 {
-				return se, nil, fmt.Errorf("public address %q: %v", o.PublicAddr, err)
-			}
-			ip = addrs[0]
-		}
-		// Offered as an extra local address, so it keeps the forwarded port
-		// (as a "server reflexive" one it would get a port of its own).
-		if err := se.SetICEAddressRewriteRules(webrtc.ICEAddressRewriteRule{
-			External: []string{ip}, AsCandidateType: webrtc.ICECandidateTypeHost, Mode: webrtc.ICEAddressRewriteAppend,
-		}); err != nil {
-			return se, nil, err
-		}
-		log.Printf("offering public address %s (port forwarding needed on the router)", ip)
 	}
 	return se, sim, nil
 }

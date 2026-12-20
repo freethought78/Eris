@@ -206,6 +206,7 @@ async function startHelper(role, opts) {
     const prof = process.env.ERIS_PROFILE || ''
     const udpPort = opts.udpPort || (prof.startsWith('e2e') ? 7421 : 7401)
     args.push('-region', region, '-udp-port', String(udpPort))
+    args.push('-lines', userFile('lines.json')) // tested lines, so a viewer known before doesn't wait for a test (DESIGN.md 16.50)
     // Captured as often as this screen refreshes (up to 120 a second): the
     // stream's frame rate is then the lower of this and the watcher's
     // screen (helper/cmd/ptsend/upfront.go).

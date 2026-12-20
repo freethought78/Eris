@@ -13,6 +13,25 @@
 // or drops, it says so.
 import { measure, parsePong, pingBytes } from './playstats.js'
 import { LineTest } from './upfront.js'
+
+// addresses: until a connection has the addresses worth offering. The other
+// side can't start before it hears them, so it doesn't wait for every last
+// one: the browser calls it complete only once each network card has had its
+// answer or given up, which took seconds with a VPN's in the way (DESIGN.md
+// 16.50). The address the outside sees is the one that matters: a moment
+// after it (a second card's may be close behind), or 1.5 s without one.
+function addresses(pc) {
+  return new Promise((res) => {
+    if (pc.iceGatheringState === 'complete') return res()
+    let soon = 0
+    const most = setTimeout(() => done(), 1500)
+    const done = () => (clearTimeout(soon), clearTimeout(most), res())
+    pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && done())
+    pc.addEventListener('icecandidate', (e) => {
+      if (e.candidate?.type === 'srflx') soon ||= setTimeout(done, 200)
+    })
+  })
+}
 import { SvelteMap } from 'svelte/reactivity'
 
 const OPEN = { ordered: false, maxRetransmits: 0 } // a newer packet replaces a lost one
@@ -103,11 +122,7 @@ export class Peer {
     this.#t0 = performance.now()
     setTimeout(() => pc === this.#pc && this.state === 'connecting' && this.#fail("the two PCs couldn't reach each other in 15 seconds"), 15000)
     await pc.setLocalDescription(await pc.createOffer())
-    await new Promise((res) => {
-      if (pc.iceGatheringState === 'complete') return res()
-      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res()
-      setTimeout(res, 3000)
-    })
+    await addresses(pc)
     if (pc !== this.#pc) return
     signal(pc.localDescription.sdp)
   }
@@ -258,11 +273,7 @@ export class AppShare {
       }
     }
     await pc.setLocalDescription(await pc.createAnswer())
-    await new Promise((res) => {
-      if (pc.iceGatheringState === 'complete') return res()
-      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res()
-      setTimeout(res, 3000)
-    })
+    await addresses(pc)
     pc.onconnectionstatechange = () => ['failed', 'closed'].includes(pc.connectionState) && this.end(from)
     return pc.localDescription.sdp
   }
@@ -326,11 +337,7 @@ export class CamSend {
     tr.direction = 'sendonly'
     await tr.sender.replaceTrack(this.track)
     await pc.setLocalDescription(await pc.createAnswer())
-    await new Promise((res) => {
-      if (pc.iceGatheringState === 'complete') return res()
-      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res()
-      setTimeout(res, 3000)
-    })
+    await addresses(pc)
     pc.onconnectionstatechange = () => ['failed', 'closed'].includes(pc.connectionState) && this.#peers.get(from) === pc && this.end(from)
     this.#plan()
     return pc.localDescription.sdp

@@ -492,6 +492,10 @@ func (p *lkPub) handle(who, topic string, payload []byte, reply func([]byte)) {
 			watcher(who, true)
 		}
 		p.reports[who] = s
+		if d := p.direct[who]; d != nil {
+			d.lossSum += s.Lost
+			d.lossN++
+		}
 		p.mu.Unlock()
 	}
 }

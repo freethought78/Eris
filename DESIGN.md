@@ -1313,6 +1313,9 @@ tested: when two PCs can't reach each other, Watch says so.
 
 ### 15.7 Stream settings worked out up front, then held (2026-12-01)
 
+*(Since 16.50 the line is tested once for each pair of connections, not for each first
+watcher.)*
+
 The owner's decision: no adjusting during a stream ("we don't want to be jumping around").
 Automatic settings are worked out once from what both PCs report and one line test, set,
 and never changed while anyone watches; if the equation is off, it is tuned between tests.
@@ -1510,6 +1513,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.50 | A share appears at once: no repeated tests, no waiting on routers | built on next |
 | 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | built on next |
 | 16.48 | Away that always comes back | built on next |
 | 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check built on next |
@@ -2222,6 +2226,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   owner's word (16.49).
 - 2026-12-20: danny's game freezing while he shared (noted 2026-12-01): closed by the owner,
   he does well on the current streaming. What he wants of relays noted in 16.27.
+- 2026-12-20: the faster start (16.50) built first, before any relays, at the owner's word.
 - 2026-12-20: 16.26 rewritten as the owner means it: home servers, like email, with nothing
   carried on the owner's own network; the friends list designed with it.
 
@@ -2592,18 +2597,13 @@ watching a share to someone taking a controller, or back.
   - **the line test: 1.9 to 2.0 s, every time**, also when every setting is set by hand (then
     it decides only how frames are spread out, directpace.go). It also fills the line: 9 to
     14% of it was lost;
-  - **asking the sharer's router for an open port: about 1.7 and 2.8 s**, first viewer only.
-    directSetup does it when the first viewer's offer arrives, not when the share starts,
-    and may wait 4 s; both times the router said no;
+  - **waiting for the sharer's router: about 1.7 and 2.8 s**, for a first viewer soon after
+    the share began. The router is asked to open a port as the share starts, and this one
+    takes 6 s to say nothing; whoever pressed Watch meanwhile waited for the rest of it;
   - everything else, about 0.9 s: finding each other, and at the same time measuring the
     viewer's screen (about 0.4 s of frame timing, done afresh each time);
   - the share itself is up at once: the encoder ran 0.1 s after it started.
-  (An earlier note here blamed gathering addresses for the rest: wrong, it was the router.)
-- **Ways to shorten it, proposed:** ask the router when the share starts, not when someone
-  watches; show the picture before knowing the line's speed, starting from what's known
-  (settings by hand, the last time with that person) and learning from the stream itself;
-  remember the viewer's screen. Frames are paced by the tested speed today, so that needs
-  another source first, or controller players could lose by it.
+- **The faster start is built: 16.50.**
 
 ### 16.28 Files in external storage behind signed links (released in 0.17.0, 2026-12-07)
 
@@ -3346,6 +3346,34 @@ Two reports from Chunkatuff.
 
 Checked in the real app on a hidden display: seven mixes of size and width with nothing
 outside its panel, and real connection attempts counted at a server that's off.
+
+### 16.50 A share appears at once (2026-12-20; built on next)
+
+Pressing Watch to the first picture took 2.8 to 5.6 s between the owner and danny (traced in
+16.27). Nothing that took the time needed doing then.
+- **The line is tested once for each pair of internet connections** (helper lines.go). The
+  result is kept in lines.json beside the app's settings and used at once from then on, for
+  the settings and for the pacing (16.30), which is what keeps controller play smooth. The
+  file holds a hash of the two addresses, not the addresses, and goes nowhere. Tested again:
+  a new pair (someone new, another network, a VPN switched on), one whose last stream lost
+  over 3% on average, one not used for 30 days, and a watcher who's watching other shares
+  too (the test says what's left beside those).
+- **Nobody waits for a router.** At most 1 s from when it was asked, as the share starts. If
+  it agrees later, whoever connects after that is offered its address too.
+- **Addresses: enough, not all** (peer.svelte.js, direct.go). Each side used to wait until
+  every network card had had its answer or given up, up to 3 s and then 5 s where an address
+  server couldn't be reached. Now 0.2 s after the outside address is known, or 1.5 s without
+  one. Cameras connect this way too.
+- **The viewer's screen** is measured once for each screen, and again in the background.
+- **Measured** on one PC over a simulated 22 Mbps line with 30 ms each way, Eris outside the
+  VPN as the owner runs it, 0.21.0 against this, one at a time:
+  - watching: 2.5 s before; now 0.4 s on a known line, 2.5 s the first time; both then 60 fps
+    with nothing lost and no freezes;
+  - playing with a controller, five runs each in turn: 36 ms behind and 62 ms for input to
+    come back, before and after (medians); on a remembered line 33 to 37 ms and 60 to 64 ms,
+    with the picture after 0.7 s;
+  - where no address server answers: about 10 s before, 2 to 4 s now.
+- **Not yet tried between two homes.** The first share with each person still has the test.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

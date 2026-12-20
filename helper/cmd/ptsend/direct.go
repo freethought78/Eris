@@ -53,53 +53,95 @@ type lkDirect struct {
 	viewer  bool
 	specs   viewerSpecs
 	probe   chan *webrtc.DataChannel // their eris-probe channel, once open
-	replies chan []byte              // ...and what they answer on it
+	lineKey string                   // whose line the stream was planned on (lines.go)
+	lossSum float64                  // their loss reports, to judge it by
+	lossN   int
+	replies chan []byte // ...and what they answer on it
 }
 
 var (
 	directMu   sync.Mutex
+	directNet  *sig.Net
 	directAPI  *webrtc.API // players: never a re-send
 	directView *webrtc.API // viewers of a share: lost packets sent again (sig.ViewerCodec)
 	directErr  error
 	directFwd  *portmap.Forward
 	directDone bool
+	directOver bool          // the helper is ending (directClose)
+	routerSaid chan struct{} // closed once the router has answered, or hasn't
+	routerAt   time.Time     // when it was asked
+	routerUDP  = portmap.UDP // (a test's own router)
 )
 
-// directSetup makes the direct road's WebRTC setup once: its port, forwarded
-// on the router if it will, and the router's internet address offered. It
-// gives the players' API and the viewers' (both on that port).
+// routerWait: how long after the router was asked anyone waits for it. One
+// that forwards ports says so well within this; one that doesn't can take 6
+// seconds to say nothing, and the first viewer used to wait for all of it
+// (DESIGN.md 16.50).
+const routerWait = time.Second
+
+// directSetup makes the direct road's WebRTC setup once: its port, and the
+// router asked to forward it, whose internet address is offered from when it
+// agrees. It gives the players' API and the viewers' (both on that port).
 func directSetup() (*webrtc.API, *webrtc.API, error) {
 	directMu.Lock()
-	defer directMu.Unlock()
-	if directDone {
-		return directAPI, directView, directErr
-	}
-	directDone = true
-	port, addr := 0, ""
-	if *udpPort > 0 {
-		port = *udpPort + 1
-	}
-	if port > 0 && *useRouter {
-		f, err := portmap.UDP(port, 4*time.Second)
-		if err != nil {
-			log.Printf("direct: the router didn't forward UDP %d (%v): only players on this network can connect straight", port, err)
+	if !directDone {
+		directDone = true
+		port := 0
+		if *udpPort > 0 {
+			port = *udpPort + 1
+		}
+		// -public: the app's idea of our address (it may need forwarding by hand).
+		directNet, directErr = sig.Open(sig.Options{NetProfile: *netSim, UDPPort: port, Iface: *iface, CallCodec: true})
+		if directErr == nil {
+			directAPI, directView, directErr = directNet.APIs(*public)
+		}
+		routerSaid, routerAt = make(chan struct{}), time.Now()
+		if directErr == nil && port > 0 && *useRouter {
+			go askRouter(port)
 		} else {
-			directFwd = f
-			addr = f.IP
-			log.Printf("direct: the router (%s) forwards UDP %d; players reach %s", f.Kind, port, f.IP)
+			close(routerSaid)
 		}
 	}
-	if addr == "" && *public != "" {
-		addr = *public // the app's idea of our address (it may need forwarding by hand)
+	said, asked := routerSaid, routerAt
+	directMu.Unlock()
+	select {
+	case <-said:
+	case <-time.After(time.Until(asked.Add(routerWait))):
 	}
-	directAPI, directView, _, directErr = sig.NewAPIs(sig.Options{NetProfile: *netSim, UDPPort: port, PublicAddr: addr, Iface: *iface, CallCodec: true})
+	directMu.Lock()
+	defer directMu.Unlock()
 	return directAPI, directView, directErr
+}
+
+// askRouter asks for the port's forward; once it's there, whoever connects
+// from then on is offered the router's internet address too.
+func askRouter(port int) {
+	defer close(routerSaid)
+	f, err := routerUDP(port, 4*time.Second)
+	if err != nil {
+		log.Printf("direct: the router didn't forward UDP %d (%v): others connect without it", port, err)
+		return
+	}
+	directMu.Lock()
+	defer directMu.Unlock()
+	if directOver {
+		go f.Close()
+		return
+	}
+	directFwd = f
+	log.Printf("direct: the router (%s) forwards UDP %d; players reach %s (after %.1f s)", f.Kind, port, f.IP, time.Since(routerAt).Seconds())
+	if plain, view, err := directNet.APIs(f.IP); err != nil {
+		log.Printf("direct: the router's address can't be offered: %v", err)
+	} else {
+		directAPI, directView = plain, view
+	}
 }
 
 // directClose takes the router's forward down (the helper is ending).
 func directClose() {
 	directMu.Lock()
 	defer directMu.Unlock()
+	directOver = true
 	if directFwd != nil {
 		directFwd.Close()
 		directFwd = nil
@@ -242,7 +284,7 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 		pc.Close()
 		return "", err
 	}
-	gathered := webrtc.GatheringCompletePromise(pc)
+	gathered := addresses(pc)
 	if err := pc.SetLocalDescription(ans); err != nil {
 		pc.Close()
 		return "", err
@@ -255,6 +297,30 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 	p.direct[who] = d
 	p.mu.Unlock()
 	return pc.LocalDescription().SDP, nil
+}
+
+// addresses is closed once a connection has the addresses worth answering
+// with: all of them, or a moment after the one the outside sees, or 1.5 s
+// (as the app's side does: peer.svelte.js). An address server that can't be
+// reached used to hold the answer for 5 s.
+func addresses(pc *webrtc.PeerConnection) <-chan struct{} {
+	done := make(chan struct{})
+	var once sync.Once
+	end := func() { once.Do(func() { close(done) }) }
+	all := webrtc.GatheringCompletePromise(pc)
+	go func() {
+		select {
+		case <-all:
+		case <-time.After(1500 * time.Millisecond):
+		}
+		end()
+	}()
+	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
+		if c != nil && c.Typ == webrtc.ICECandidateTypeSrflx {
+			time.AfterFunc(200*time.Millisecond, end)
+		}
+	})
+	return done
 }
 
 // pcPair says which addresses the connection uses (for the diagnostics).
@@ -302,6 +368,14 @@ func (p *lkPub) dropDirect(d *lkDirect, why string) {
 	}
 	if was {
 		p.note("%s's direct connection ended (%s)", d.who, why)
+		if d.lineKey != "" && d.lossN >= 20 { // (a report a second)
+			if lost := d.lossSum / float64(d.lossN); lost > lineForget {
+				lines.forget(d.lineKey)
+				p.note("%.1f%% lost on average: their line is tested again next time", lost)
+			} else {
+				lines.keep(d.lineKey)
+			}
+		}
 		if p.enc != nil {
 			p.enc.RequestKeyframe()
 		}
@@ -409,11 +483,24 @@ func (p *lkPub) pong(who string, ping []byte) []byte {
 func (p *lkPub) settle(d *lkDirect, route string) {
 	var line lineResult
 	var lineErr error
-	select {
-	case dc := <-d.probe:
-		line, lineErr = lineTest(dc, d.replies)
-	case <-time.After(3 * time.Second):
-		lineErr = errors.New("their app has no line test")
+	// A line tested before, between these same two connections, isn't tested
+	// again: the picture goes at once (lines.go). Not while they watch other
+	// shares: then the test says what's left beside those.
+	key, alone := lineKey(d.pc), d.specs.Busy == 0
+	known, seen := lines.get(key)
+	if known = known && alone; known {
+		line = lineResult{Kbps: seen.Kbps, Avg: seen.Kbps}
+	} else {
+		select {
+		case dc := <-d.probe:
+			line, lineErr = lineTest(dc, d.replies)
+		case <-time.After(3 * time.Second):
+			lineErr = errors.New("their app has no line test")
+		}
+		if lineErr == nil && alone {
+			planned, _ := plannedLine(line)
+			lines.put(key, planned)
+		}
 	}
 	rtt := pairRTT(d.pc)
 
@@ -424,6 +511,9 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 		}
 		p.mu.Unlock()
 		return
+	}
+	if alone {
+		d.lineKey = key
 	}
 	in := upInputs{
 		CapW: width, CapH: height, CapFPS: *fps,
@@ -454,6 +544,8 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 	lineNote := "no line test"
 	if lineErr != nil {
 		lineNote += " (" + lineErr.Error() + ")"
+	} else if known {
+		lineNote = fmt.Sprintf("line %.1f Mbps, as tested %s ago", line.Kbps/1000, time.Since(time.Unix(seen.Tested, 0)).Round(time.Minute))
 	} else {
 		lineNote = fmt.Sprintf("line %.1f Mbps (%.1f on average), %.1f%% of the test lost", line.Kbps/1000, line.Avg/1000, 100*line.Lost)
 		if lossy != "" {

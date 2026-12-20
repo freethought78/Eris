@@ -16,7 +16,15 @@ export async function viewerSpecs(busy = 0) {
   const dpr = window.devicePixelRatio || 1
   const w = real?.w || Math.round(screen.width * dpr)
   const h = real?.h || Math.round(screen.height * dpr)
-  const hz = (await refreshRate()) || real?.hz || 0
+  // Measured once for each screen, then remembered (it takes 0.4 s, and the
+  // sharer waits for it); measured again meanwhile, for the next time.
+  const key = `eris-screen-hz:${w}x${h}`
+  const kept = Number(localStorage.getItem(key)) || 0
+  const measured = refreshRate().then((r) => {
+    if (r) localStorage.setItem(key, String(r))
+    return r
+  })
+  const hz = kept || (await measured) || real?.hz || 0
   const dec = await decoding(Math.min(w, 1920), Math.min(h, 1080), hz || 60)
   const specs = { w, h, hz, hw: dec ? !!dec.powerEfficient : null, cores: navigator.hardwareConcurrency || 0, busy: Math.round(busy) }
   console.info(`stream: this PC: ${w}x${h} at ${hz || '?'} Hz, H.264 decoded on ${specs.hw === null ? '?' : specs.hw ? 'the graphics card' : 'the processor'}, ${specs.cores} cores${busy ? `, already receiving ${(busy / 1000).toFixed(1)} Mbps from other shares` : ''}`)
