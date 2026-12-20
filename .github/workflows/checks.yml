@@ -5,6 +5,8 @@ name: checks
 on:
   pull_request:
     branches: [next, master]
+  push:
+    branches: [github-build] # (for trying changes to these workflows)
 permissions:
   contents: read
 jobs:
@@ -24,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libavdevice-dev libavformat-dev libavfilter-dev libavcodec-dev libavutil-dev libx11-dev pkg-config
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libavdevice-dev libavformat-dev libavfilter-dev libavcodec-dev libavutil-dev libsdl2-dev libx11-dev pkg-config
       - uses: actions/setup-go@v5
         with:
           go-version-file: helper/go.mod

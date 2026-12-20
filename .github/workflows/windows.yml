@@ -1,0 +1,77 @@
+# Builds Eris for Windows on GitHub's own machines, from this repository's
+# source (DESIGN.md 16.32): what SignPath signs has to be built here, not on
+# anyone's PC. Same steps and tools as tools/release.sh. It publishes nothing:
+# the programs are kept with the run for a few days.
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [github-build] # (for trying changes to this build)
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: '*/go.sum'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Tools and libraries, checked by checksum
+        run: |
+          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64-win32 wine wine64 > /dev/null) & apt=$!
+          (cd app && npm ci --no-audit --no-fund) & npm=$!
+          W="$RUNNER_TEMP/win"; mkdir -p "$W/vigem"; cd "$W"
+          get() { curl -fsSL --retry 3 -o "$1" "$3" && echo "$2  $1" | sha256sum -c -; }
+          get sdl.tar.gz 83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2 \
+            https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-mingw.tar.gz
+          get vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe 89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a \
+            https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe
+          curl -fsSL --retry 3 -o vigem/LICENSE.txt https://raw.githubusercontent.com/nefarius/ViGEmBus/v1.22.0/LICENSE
+          F="$GITHUB_WORKSPACE/app/main/ffmpeg.json"
+          get ffmpeg.zip "$(jq -r .sha256 "$F")" "$(jq -r .url "$F")"
+          tar xzf sdl.tar.gz; unzip -q ffmpeg.zip
+          { echo "SDL2_DIR=$W/SDL2-2.32.10/x86_64-w64-mingw32"
+            echo "FFMPEG_DIR=$W/$(jq -r .tag "$F")"
+            echo "VIGEM_EXE=$W/vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe"
+            echo "V=$(jq -r .version "$GITHUB_WORKSPACE/app/package.json")"; } >> "$GITHUB_ENV"
+          wait $apt; wait $npm
+      - name: Server and helper
+        run: |
+          (cd server && mkdir -p bin-windows && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w -X main.version=$V" -o bin-windows/eris-server.exe .)
+          helper/build-windows.sh
+      - name: App and installer
+        working-directory: app
+        run: |
+          npx vite build
+          npx electron-builder --win nsis --x64 --publish never
+      - name: What was built
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          sha256sum helper/dist/windows/{ptsend,ptrecv,eris-keys}.exe server/bin-windows/eris-server.exe \
+            app/out/win-unpacked/resources/app.asar app/out/win-unpacked/Eris.exe app/out/Eris-Setup-*.exe | tee SHA256SUMS
+          { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eris-windows
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            SHA256SUMS
+            app/out/Eris-Setup-*.exe
+            helper/dist/windows/ptsend.exe
+            helper/dist/windows/ptrecv.exe
+            helper/dist/windows/eris-keys.exe
+            server/bin-windows/eris-server.exe
