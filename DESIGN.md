@@ -1492,7 +1492,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
-| 16.26 | Friends, and messages across servers through home servers | outline agreed 2026-12-20; details to confirm; not built |
+| 16.26 | Friends, and messages across servers through home servers | the working plan, 2026-12-20; waiting for Chunkatuff's thoughts; not built |
 | 16.25 | Voice only straight between PCs (Option C) | released in 0.16.0; the switch back to LiveKit removed in 0.18.0 (16.34) |
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
@@ -2471,7 +2471,7 @@ the link is tried again every 30 seconds. No relay, ever.
 LiveKit on the server; in the release check). The tests of the LiveKit path (calls,
 restart, shared LiveKit, voice from outside) switch it back on for their servers.
 
-### 16.26 Friends, and messages between people on different servers (agreed in outline 2026-12-20; not built)
+### 16.26 Friends, and messages between people on different servers (the working plan, 2026-12-20; not built)
 
 Members keep asking for a buddy list, and to message people they don't share a server with.
 
@@ -2486,9 +2486,10 @@ Members keep asking for a buddy list, and to message people they don't share a s
 - **The server directory**, when it comes, shows which servers take new people as a home
   server now, and can be filtered by it.
 - **The friends list** is designed together with this, not after it.
-- **Nothing is built** until the whole plan is agreed.
+- **Nothing is built** until Chunkatuff has had the chance to raise concerns (asked privately,
+  2026-12-20) and the owner says to go on. The owner decides; the feedback informs it.
 
-**Proposed with it, waiting for the owner's yes:**
+**Claude's additions, taken by the owner as part of the working plan the same day:**
 - No home server, no messages across servers: never a fallback to the owner's. Friends who
   share a server can still message there, as today.
 - The owner's choice for their server: off (the default), members can use it, or closed to
