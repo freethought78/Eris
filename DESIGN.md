@@ -2586,11 +2586,24 @@ watching a share to someone taking a controller, or back.
 - **Not to be proposed again:** a second controller player fed by the first, or spectators
   turned away because a player can't relay at full quality. Both were Claude's, and against
   the priority: players with controllers see and act as near instantly as possible, always.
-- **Measured that day, from the streams of 2026-12-16:** pressing Watch to the first picture
-  took 2.8 to 5.6 s. The line test took 1.9 to 2.0 s of it every time (the sums themselves
-  take no time), and had decided no setting: all were set by hand. The rest is the two PCs
-  finding each other: each end gathers all its addresses before saying any. The test also
-  fills the line: 9 to 14% of it was lost.
+- **Why a share takes seconds to appear** (traced 2026-12-20 from the streams of 2026-12-16,
+  pressing Watch to the first picture; each figure from one PC's own clock):
+  - the first viewer of a stream waited 4.5 and 5.6 s, later viewers 2.8 to 3.0 s;
+  - **the line test: 1.9 to 2.0 s, every time**, also when every setting is set by hand (then
+    it decides only how frames are spread out, directpace.go). It also fills the line: 9 to
+    14% of it was lost;
+  - **asking the sharer's router for an open port: about 1.7 and 2.8 s**, first viewer only.
+    directSetup does it when the first viewer's offer arrives, not when the share starts,
+    and may wait 4 s; both times the router said no;
+  - everything else, about 0.9 s: finding each other, and at the same time measuring the
+    viewer's screen (about 0.4 s of frame timing, done afresh each time);
+  - the share itself is up at once: the encoder ran 0.1 s after it started.
+  (An earlier note here blamed gathering addresses for the rest: wrong, it was the router.)
+- **Ways to shorten it, proposed:** ask the router when the share starts, not when someone
+  watches; show the picture before knowing the line's speed, starting from what's known
+  (settings by hand, the last time with that person) and learning from the stream itself;
+  remember the viewer's screen. Frames are paced by the tested speed today, so that needs
+  another source first, or controller players could lose by it.
 
 ### 16.28 Files in external storage behind signed links (released in 0.17.0, 2026-12-07)
 
