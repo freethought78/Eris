@@ -2557,13 +2557,27 @@ pictures: a member as the go-between.)
 **The owner, 2026-12-20 (being discussed; nothing decided or built):** he wants relays for
 shares as well as voices, working so that nothing shifts when a call goes from a group
 watching a share to someone taking a controller, or back.
-- To settle: who relays first, how many people one member can carry, how many spare relays
-  a call needs for the number watching the same stream.
-- His starting point: the first controller player is the first relay, as long as their
-  connection isn't overloaded.
+- **His rules, as he put them straight the same day:**
+  - While one person has the controller, the streamer sends to that person alone. Never a
+    second copy to anyone else from the streamer.
+  - Delay matters only between the streamer and whoever has a controller, both ways.
+  - The controller player is the first relay. Their controller data always goes out first;
+    what they relay waits behind it.
+  - Spectators are fed from there on by each other, through as many steps as it takes to
+    spread the load evenly. Being 3 to 10 seconds behind is fine for them.
 - Weaker viewers should get a lighter picture on the fly, without changing the sharer's
   encoding or adding delay for anyone with a controller.
 - The wait between sharing and the picture (2 to 5 seconds) is far too long.
+- **Claude's mistakes, corrected by him:** a spectator relay fed by the streamer beside the
+  player (a second copy from a low upload), relaying by the player treated as a risk to
+  their controller, and a limit of two steps nobody asked for.
+- **Why the player can relay safely:** controller data is tiny (2026-12-16: about 35 updates
+  a second, some 30 kbit/s, against 10,000 for the picture). Eris sends both, so it decides
+  the order. The one condition: what's relayed is kept below what the player's line takes,
+  or it would queue in their router, where Eris can't put the controller first. The
+  spectators' buffer makes that easy: relayed pictures can wait.
+- **Still to settle:** more than one controller player at once; a player whose upload can't
+  carry the stream on.
 - **Measured that day, from the streams of 2026-12-16:** pressing Watch to the first picture
   took 2.8 to 5.6 s. The line test took 1.9 to 2.0 s of it every time (the sums themselves
   take no time), and had decided no setting: all were set by hand. The rest is the two PCs
