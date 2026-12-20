@@ -1,7 +1,7 @@
 # Code signing policy
 
-**Not in use yet.** Windows releases aren't signed so far; this is how they will be once signing
-starts.
+**Signing hasn't started yet.** Windows releases are built as described here, but not signed so
+far; this is how they will be once it starts.
 
 Windows releases of Eris are signed so that Windows can tell they come from this project
 and haven't been changed.
@@ -12,7 +12,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 ## How releases are built and signed
 
 - Every signed file is built from this repository's source code by GitHub Actions, on
-  GitHub's own machines, from a tagged release on the `master` branch. Nothing is built
+  GitHub's own machines, from the exact code of the release. Nothing is built
   or signed on anyone's own PC.
 - Each signing request is approved by hand by one of the approvers below before it is
   signed.

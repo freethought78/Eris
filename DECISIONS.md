@@ -155,7 +155,8 @@ Keep replies short.
 - **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are
   encrypted by the apps (16.28).
 - **License AGPL-3.0-or-later**; nothing in Eris depends on anyone else's permission
-  (16.32). Free code signing through SignPath (no paid signing).
+  (16.32). Free code signing through SignPath (no paid signing). What's published for Windows
+  is built on GitHub's machines, never on a PC (agreed 2026-12-09, built 2026-12-20).
 - **The owner's server address may be in the repo during development** (Dev Notes #149);
   scrub it from the repo and history when Eris goes public.
 

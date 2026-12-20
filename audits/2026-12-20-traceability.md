@@ -95,8 +95,10 @@ Summary: 48 rows. 39 comply, 5 partly, 1 conflicts (on `next`, not live), 3 not 
   stays as the way back. Old apps still update (test-oldupdate.mjs, run after).
 - **#19, #20:** messages are now read as Claude's own member, through a command that takes only
   Dev Notes and Claude's private messages, and only their text: no keys, no other rooms.
-- **#15:** the application is drafted but not worth sending yet: it asks for proof of wide use
-  and a build on GitHub's machines. CODE_SIGNING_POLICY.md said releases are signed already;
+- **#15:** this row missed the real gap: it said only that the application was outstanding, as
+  the last two matrices did, not that the GitHub build agreed on 12-09 had never been started.
+  Built the same day (DESIGN.md 16.32). From now on a row for agreed work names whose turn it
+  is and since when. The application is drafted; it asks for proof of wide use. CODE_SIGNING_POLICY.md said releases are signed already;
   it now says they aren't yet.
 - **#44, #46:** still open: they need two homes. First in the next round.
 

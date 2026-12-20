@@ -1500,7 +1500,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
 | 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up not built |
-| 16.32 | Licence and free code signing | licence done; the application is drafted, best sent once Eris is more widely used and the signing build exists |
+| 16.32 | Licence and free code signing | licence done; Windows builds run on GitHub (on next); next: the owner's application, then the signing step |
 | 16.33 | Smaller releases, shorter tests | done, and kept to |
 | 16.34 | Servers never carry calls | released in 0.18.0 |
 | 16.35 | The web client, on Cloudflare Pages | released in 0.19.1 |
@@ -2241,6 +2241,9 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-20: first in the next round, before any relay is built: a share and some controller
   play between two homes on 0.22.0, as the fresh baseline (16.27, 16.50).
 
+- 2026-12-20: the Windows build moved to GitHub's machines (16.32), agreed on 12-09 and left
+  undone until the owner asked why.
+
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
 Apps say which room's call they're in, and that's the list everyone sees; but the
@@ -2859,12 +2862,25 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
     and small, so the application may be refused. Then the cheapest paid fallback is
     Certum's open-source certificate (about EUR 49 a year, the owner's name shown, meant
     for non-commercial open source), then Artifact Signing.
-- **The form, read 2026-12-20:** it requires proof of reputation and an automated build on
-  GitHub Actions or GitLab. Eris has neither yet, so applying now would most likely be
-  refused. Better order: the signing build first, the application once Eris has more users.
-- **Order (as first planned):** the owner applies at signpath.org/apply (the account and the form are theirs)
-  once the license is on master (the next release); then the workflow is built and checked
-  on a test release; then releases are signed from then on.
+- **The Windows build runs on GitHub's machines** (2026-12-20, on next):
+  .github/workflows/windows.yml builds the server and helper (on Linux, the same compilers
+  and libraries as here, by checksum) and, when asked, the installer on a Windows machine,
+  where it's installed and started too. tools/release.sh pushes a release's exact code to the
+  `github-build` branch, runs its tests meanwhile, and takes the Windows files from there. It
+  publishes nothing by itself. The programs come out byte for byte the same as built here
+  (no build time or id in them), so unchanged ones still aren't uploaded again. Tried whole
+  without publishing: 4 minutes, installers included; not yet used for a published release.
+- **What happened (2026-12-09 to 12-20):** the owner asked on 12-09 to get this started. The
+  licence reached master the same day, with 0.18.0. The GitHub build was Claude's to do and
+  needed nothing from anyone, but was written down as coming after the application; the
+  owner was never told it was their turn to apply, nor given the promised answers, only a line
+  in later reports that it wasn't applied for. Meanwhile CODE_SIGNING_POLICY.md said it was
+  all in use. GitHub's own checks had also failed on every run since 12-05 (a library
+  missing), unseen. Both fixed on 12-20.
+- **Still to do:** the application (the owner's account; answers drafted, the form read on
+  12-20: it asks for proof of reputation, Eris's weak point); once accepted, a signing step
+  in windows.yml, the updater told the publisher, and the first signed installer
+  (NEW_INSTALLERS=1). The warning only starts to fade from then.
 
 ### 16.33 Smaller releases, shorter tests (2026-12-09)
 
