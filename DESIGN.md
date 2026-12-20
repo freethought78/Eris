@@ -2363,7 +2363,7 @@ nothing to pay. What stops a home server today, and what Eris does about each:
      register with it (`-via auto`; `-via off` turns it off, `-via host:port` names
      another), and their join links carry it (`?via=`).
 
-### 16.24 After 0.15.0: Dev Notes #238-253, and an audit (2026-12-06; built on next)
+### 16.24 After 0.15.0: Dev Notes #238-253, and an audit (2026-12-06; released in 0.16.0)
 
 **Seen in real use:** a friend joined Chunkatuff's server at home through the introducer
 (16.23), chat and voice worked; screen shares and Play Together on it timed out.
@@ -3285,7 +3285,7 @@ Built at the time as the whole app by Shift+wheel, and only the members list by 
 Checked in the real app on a hidden display (each panel alone, both limits, a restart,
 Ctrl+0, the emoji picker and search box in place, 80 messages).
 
-### 16.47 No Eris is ever stranded: old apps can always update (the owner's rule, 2026-12-19)
+### 16.47 No Eris is ever stranded: old apps can always update (the owner's rule, 2026-12-19; in use since 0.22.0)
 
 Chunkatuff, on 0.19.1, couldn't update to 0.21.0: "Cannot find latest.yml in the latest
 release artifacts". Apps from before code updates (16.38) look for latest.yml in the newest
