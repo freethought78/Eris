@@ -27,7 +27,10 @@ serverready $T/server.log
 waitfor "the server to register" 30 -- grep -q "introducer: registered" $T/server.log
 CODE=$(grep -oE "Owner code \(first join only\): \S+" $T/server.log | awk '{print $NF}')
 FP=$(grep -oE "Join link: \S+" $T/server.log | sed 's/.*#//')
-LINK="127.0.0.1:7385?via=127.0.0.1:7391#$FP" # nothing answers on 7385
+# An address kept for examples (RFC 5737): nothing ever answers there, as at a
+# home whose router lets nobody in. Not this PC's own: Eris doesn't ask an
+# introducer about that (DESIGN.md 16.49).
+LINK="192.0.2.1:7385?via=127.0.0.1:7391#$FP"
 Xvfb :92 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
 Xvfb :91 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & pids+=($!)
 xready :92; xready :91
