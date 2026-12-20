@@ -128,11 +128,13 @@ Keep replies short.
 - **Today's controller sharing and stream settings are the baseline** (2026-12-20): they work
   very well, so no change (relays, lighter pictures, a faster start) may add delay or
   trouble for someone with a controller. Measure before and after, against real sessions.
-- **Who a stream goes to (16.27, 2026-12-20):** while one person has the controller, the
-  streamer sends to them alone, never a second copy. They're the first relay, with their
-  controller data always sent first. Spectators feed each other from there, any number of
-  steps, and may be seconds behind: delay matters only between streamer and controller.
-  (For the relays to come; not built.)
+- **Who a stream goes to (16.27, 2026-12-20):** controller players come first, always.
+  Everyone with a controller gets it straight from the streamer, never from a relay; while
+  anyone has one, the streamer sends to nobody else. Picture quality is given up first, to
+  keep delay and stability. Controller players are the first tier of relays (controller data
+  sent first; a lower quality version if their upload can't carry more), and spectators pass
+  it on from there, any number of steps, seconds behind is fine. With no controllers, the
+  best connections come first. (For the relays to come; not built.)
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.

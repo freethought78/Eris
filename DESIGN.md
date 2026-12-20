@@ -2558,13 +2558,20 @@ pictures: a member as the go-between.)
 shares as well as voices, working so that nothing shifts when a call goes from a group
 watching a share to someone taking a controller, or back.
 - **His rules, as he put them straight the same day:**
-  - While one person has the controller, the streamer sends to that person alone. Never a
-    second copy to anyone else from the streamer.
+  - Everyone with a controller gets the stream straight from the streamer. Nobody with a
+    controller is ever given it by a relay, whether there's one of them or several.
+  - While anyone has a controller, the streamer sends to nobody else: no spectators.
+  - Picture quality is the first thing given up, to keep the delay low and the stream steady
+    (so also when the streamer's upload has to carry a second controller player).
   - Delay matters only between the streamer and whoever has a controller, both ways.
-  - The controller player is the first relay. Their controller data always goes out first;
-    what they relay waits behind it.
+  - The controller players are the first tier of relays. Their controller data always goes
+    out first; what they relay waits behind it.
+  - A player whose upload can't carry the stream on relays a lower quality version until that
+    changes.
   - Spectators are fed from there on by each other, through as many steps as it takes to
     spread the load evenly. Being 3 to 10 seconds behind is fine for them.
+  - With no controllers (everyone just watching), the members whose connections carry it best
+    come first, and it goes on down from there.
 - Weaker viewers should get a lighter picture on the fly, without changing the sharer's
   encoding or adding delay for anyone with a controller.
 - The wait between sharing and the picture (2 to 5 seconds) is far too long.
@@ -2576,8 +2583,9 @@ watching a share to someone taking a controller, or back.
   the order. The one condition: what's relayed is kept below what the player's line takes,
   or it would queue in their router, where Eris can't put the controller first. The
   spectators' buffer makes that easy: relayed pictures can wait.
-- **Still to settle:** more than one controller player at once; a player whose upload can't
-  carry the stream on.
+- **Not to be proposed again:** a second controller player fed by the first, or spectators
+  turned away because a player can't relay at full quality. Both were Claude's, and against
+  the priority: players with controllers see and act as near instantly as possible, always.
 - **Measured that day, from the streams of 2026-12-16:** pressing Watch to the first picture
   took 2.8 to 5.6 s. The line test took 1.9 to 2.0 s of it every time (the sums themselves
   take no time), and had decided no setting: all were set by hand. The rest is the two PCs
