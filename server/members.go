@@ -97,26 +97,6 @@ func (s *Store) SetStatus(id int64, status string) error {
 	return err
 }
 
-// awayOffOnce: apps up to 0.21.0 stored Away when their member was idle, and
-// could leave it there for good (DESIGN.md 16.48). Being idle isn't stored
-// any more, and those can't be told from an Away someone chose, so everyone
-// who was Away is Online again, once.
-func (s *Store) awayOffOnce() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS done_once (name TEXT PRIMARY KEY, at INTEGER NOT NULL)`); err != nil {
-		return err
-	}
-	const name = "away-off-2026-12-19"
-	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM done_once WHERE name = ?`, name).Scan(&n); err != nil || n > 0 {
-		return err
-	}
-	if _, err := s.db.Exec(`UPDATE members SET status = 'online' WHERE status = 'away'`); err != nil {
-		return err
-	}
-	_, err := s.db.Exec(`INSERT INTO done_once (name, at) VALUES (?, ?)`, name, time.Now().Unix())
-	return err
-}
-
 // SetAvatar stores a member's picture, cut to the chosen square and made
 // small (avatarimg.go); nil removes it. It returns the picture's new name (a
 // hash, so apps fetch it again when it changes).

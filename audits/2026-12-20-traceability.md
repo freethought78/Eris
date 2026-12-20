@@ -87,6 +87,19 @@ Summary: 48 rows. 39 comply, 5 partly, 1 conflicts (on `next`, not live), 3 not 
 5. **#1:** the unused `relayFor` and the stale comments (also the one in preload.js about
    Shift+wheel), when those files are next touched.
 
+**Done the same day, at the owner's word** (on `next`, for the next release; not published):
+- **#40:** the one-time reset is out, so the row complies on `next` too.
+- **#26:** the play view counts the seconds and says why, watched in the real app.
+- **#35:** deleted: the twelve server programs, LiveKit and the three database copies on the
+  VPS (237 MB), and 0.19.1's installers and servers (306 MB). The server's own copy of 0.21.0
+  stays as the way back. Old apps still update (test-oldupdate.mjs, run after).
+- **#19, #20:** messages are now read as Claude's own member, through a command that takes only
+  Dev Notes and Claude's private messages, and only their text: no keys, no other rooms.
+- **#15:** the application is drafted but not worth sending yet: it asks for proof of wide use
+  and a build on GitHub's machines. CODE_SIGNING_POLICY.md said releases are signed already;
+  it now says they aren't yet.
+- **#44, #46:** still open: they need two homes. First in the next round.
+
 ## Before the relays
 
 - **Two decisions meet.** 15.7 says settings are never changed mid-stream. 16.27 says that

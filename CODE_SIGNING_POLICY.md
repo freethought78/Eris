@@ -1,5 +1,8 @@
 # Code signing policy
 
+**Not in use yet.** Windows releases aren't signed so far; this is how they will be once signing
+starts.
+
 Windows releases of Eris are signed so that Windows can tell they come from this project
 and haven't been changed.
 

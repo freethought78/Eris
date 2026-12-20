@@ -21,6 +21,22 @@
   // show it. The host's capture and encoding (a few ms) come on top.
   let delay = $derived(st ? Math.round(st.rtt / 2 + st.processing + 1000 / Math.max(30, st.fps || 60)) : 0)
 
+  // Until the first picture is on screen: what we wait for, and for how long
+  // (DESIGN.md 16.40), as a share's tile does (Chat.svelte).
+  let live = $state(false)
+  let waited = $state(0)
+  let waiting = $derived(!track || !live)
+  $effect(() => {
+    if (!track) live = false
+  })
+  $effect(() => {
+    if (!waiting) return
+    const since = Date.now()
+    waited = 0
+    const i = setInterval(() => (waited = Math.round((Date.now() - since) / 1000)), 1000)
+    return () => clearInterval(i)
+  })
+
   function poke() {
     bar = true
     clearTimeout(timer)
@@ -46,9 +62,13 @@
 
 <div class="game" class:hide={!bar} bind:this={el} role="presentation" onmousemove={poke} ondblclick={toggleFull}>
   {#if track}
-    <div class="screen" use:attach={track}></div>
-  {:else}
-    <p class="wait">Waiting for {host}'s picture...</p>
+    <div class="screen" use:attach={track} onerislive={() => (live = true)} oneriswait={() => (live = false)}></div>
+  {/if}
+  {#if waiting}
+    <div class="wait">
+      <p>{track ? `Waiting for the first picture from ${host}'s PC` : `Connecting to ${host}'s PC`}... {waited} s</p>
+      {#if waited >= 15}<p class="small">{track ? 'Still nothing' : 'Taking a while'}: the first share after an update can take longer while their PC gets its video tools.</p>{/if}
+    </div>
   {/if}
   <div class="bar" class:show={bar}>
     <span class="title">Playing {host}'s game</span>
@@ -72,7 +92,9 @@
   .game.hide { cursor: none; }
   .screen { width: 100%; height: 100%; }
   .screen :global(video) { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .wait { color: var(--muted); }
+  .wait { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--muted); pointer-events: none; }
+  .wait p { margin: 4px 0; }
+  .small { font-size: 13px; }
   .bar { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: rgba(0, 0, 0, 0.7); opacity: 0; transition: opacity 0.2s; font-size: 13px; }
   .bar.show { opacity: 1; }
   .title { font-weight: 600; }

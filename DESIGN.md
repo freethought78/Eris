@@ -1500,14 +1500,14 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
 | 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up not built |
-| 16.32 | Licence and free code signing | licence done; signing waits for the owner's SignPath application |
+| 16.32 | Licence and free code signing | licence done; the application is drafted, best sent once Eris is more widely used and the signing build exists |
 | 16.33 | Smaller releases, shorter tests | done, and kept to |
 | 16.34 | Servers never carry calls | released in 0.18.0 |
 | 16.35 | The web client, on Cloudflare Pages | released in 0.19.1 |
 | 16.36 | One account everywhere: a key pair and one-time links | released in 0.19.0 |
 | 16.37 | Two tracks: Eris and Eris Test | in use since 0.20.0 |
 | 16.38, 16.39 | Code updates; others' programs from their makers | released in 0.20.0 |
-| 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1 |
+| 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1; the play view on next |
 | 16.41 | The stripping pass | released in 0.20.1 |
 | 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
@@ -1515,7 +1515,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
 | 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | released in 0.22.0 |
-| 16.48 | Away that always comes back | released in 0.22.0; its one-time change fixed on next |
+| 16.48 | Away that always comes back | released in 0.22.0; its one-time change taken out on next |
 | 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check in use since 0.22.0 |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
@@ -2234,6 +2234,13 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-20: 16.26 rewritten as the owner means it: home servers, like email, with nothing
   carried on the owner's own network; the friends list designed with it.
 
+- 2026-12-20: from the traceability matrix, at the owner's word, for the next release: the
+  one-time Away change out (16.48), and the play view says what it waits for (16.40). Files
+  nobody used deleted: old server programs, LiveKit and database copies on the VPS, 0.19.1's
+  installers and servers on GitHub. SignPath's form read and its answers drafted (16.32).
+- 2026-12-20: first in the next round, before any relay is built: a share and some controller
+  play between two homes on 0.22.0, as the fresh baseline (16.27, 16.50).
+
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
 Apps say which room's call they're in, and that's the list everyone sees; but the
@@ -2852,7 +2859,10 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
     and small, so the application may be refused. Then the cheapest paid fallback is
     Certum's open-source certificate (about EUR 49 a year, the owner's name shown, meant
     for non-commercial open source), then Artifact Signing.
-- **Order:** the owner applies at signpath.org/apply (the account and the form are theirs)
+- **The form, read 2026-12-20:** it requires proof of reputation and an automated build on
+  GitHub Actions or GitLab. Eris has neither yet, so applying now would most likely be
+  refused. Better order: the signing build first, the application once Eris has more users.
+- **Order (as first planned):** the owner applies at signpath.org/apply (the account and the form are theirs)
   once the license is on master (the next release); then the workflow is built and checked
   on a test release; then releases are signed from then on.
 
@@ -3142,7 +3152,8 @@ its first picture; and full installs on Windows ran silently.
 - **The Windows installer** shows its own progress window instead of running silently.
 - **Share tiles** say what they wait for, with the seconds: connecting to the sharer's PC,
   or the first picture (attach() reports when it's on screen); after 15 s they say why it
-  may take longer.
+  may take longer. The play view (GameView.svelte) says the same since 2026-12-20 (on next);
+  it said only that it was waiting, and nothing once the connection was up.
 - **Files being sent** (2026-12-16, from the audit) show encrypting %, then MB done of
   total, speed and time left, through outside storage or the server's own.
 
@@ -3328,12 +3339,12 @@ voice), never the way back.
 - **The browser version** says it too (the last time its page was used); before, it never did.
 - **Cost:** one small message when a device goes idle and one when it's back, then the usual
   news of a member's change. Nothing polled or stored.
-- **Once, at the server's first start on this version:** everyone on Away becomes Online,
-  since an Away left by the old apps can't be told from a chosen one. *(0.22.0 never came to
-  it on a database older than it: the call sat behind a return for one just made. Found on the
-  owner's server as it was updated; fixed on next.)*
+- **No one-time change.** 0.22.0 was meant to set everyone left on Away back to Online once, at
+  the server's start, and never came to it on an older database. The four it was for were set
+  by hand on the owner's server (2026-12-20), so it was taken out, at the owner's word: run
+  later, it could only have undone an Away someone chose.
 - **Tests:** server/idle_test.go: restart, reconnect, two devices, every other status,
-  invisible, and the one-time change.
+  invisible.
 - **Checked in the real app** (two copies on a hidden display, one watching the other): idle
   to Away and back within about 5 seconds, Eris restarted while away, coming back while the
   connection was down, and a chosen Away staying.

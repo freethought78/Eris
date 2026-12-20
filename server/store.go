@@ -210,9 +210,6 @@ func Open(dir string) (*Store, bool, error) {
 	if err := s.initMembers(); err != nil {
 		return nil, false, err
 	}
-	if err := s.awayOffOnce(); err != nil { // (here: every database passes, whatever its age)
-		return nil, false, err
-	}
 	return s, first, nil
 }
 
