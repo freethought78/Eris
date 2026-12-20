@@ -349,9 +349,10 @@ link, and you join as a new member.
 - **Your stream:** the picture your whole-screen share or Go Live sends: **resolution**,
   **bitrate** and **frame rate**, each set by hand or *Automatic*, and **Automatic** for all
   three. Automatic is worked out once, when the first person starts watching, and then
-  held for as long as anyone watches: nothing changes mid-stream. Eris tests the line
-  between your two PCs for about a second and a half (before their picture starts) and
-  uses half of what it carries. The frame rate is the lower of your screen's refresh and
+  held for as long as anyone watches: nothing changes mid-stream. The first time
+  you share with someone, Eris tests the line between your two PCs for about a second and
+  a half before their picture starts; it remembers the result on your PC, so after that
+  the picture comes at once. It uses half of what the line carries. The frame rate is the lower of your screen's refresh and
   theirs. The resolution is the biggest that bitrate keeps clean, up to their screen, and
   up to 1080p when either PC encodes or decodes on the processor. Your share card shows
   the result. Changes by hand work straight away, even while you stream, and each one
