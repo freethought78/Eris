@@ -53,18 +53,33 @@ function userFile(name) {
   return path.join(app.getPath('userData'), name)
 }
 
-// The app's own settings (app.json): closeToTray.
+// The app's own settings (app.json): closeToTray; introducer, whether Eris
+// may use an introducer at all (DESIGN.md 16.51).
+const APP_DEFAULTS = { closeToTray: true, introducer: true }
 function appSettings() {
   try {
-    return { closeToTray: true, ...JSON.parse(fs.readFileSync(userFile('app.json'), 'utf8')) }
+    return { ...APP_DEFAULTS, ...JSON.parse(fs.readFileSync(userFile('app.json'), 'utf8')) }
   } catch {
-    return { closeToTray: true }
+    return { ...APP_DEFAULTS }
   }
 }
 function saveAppSettings(s) {
   try {
     fs.writeFileSync(userFile('app.json'), JSON.stringify(s))
   } catch {}
+}
+
+// What was chosen on the Windows installer's privacy page (build/installer.nsh)
+// becomes the app's setting, once.
+try {
+  const f = userFile('installer.json')
+  if (fs.existsSync(f)) {
+    const c = JSON.parse(fs.readFileSync(f, 'utf8'))
+    if (typeof c.introducer === 'boolean') saveAppSettings({ ...appSettings(), introducer: c.introducer })
+    fs.rmSync(f, { force: true })
+  }
+} catch (err) {
+  console.error("the installer's choices:", err)
 }
 
 function showWindow() {
@@ -650,7 +665,9 @@ ipcMain.handle('share-picked', (_e, { n, id, audio }) => {
 // own (Chromium sends *.localhost to this PC), pinned to the server's
 // fingerprint like any server's address.
 const links = new Map() // fingerprint -> Promise of {ok, address, server} or {ok: false, error}
+const linkChildren = new Set() // the running ones, to end when the introducer is turned off
 function linkStart(fp, via) {
+  if (!appSettings().introducer) return Promise.resolve({ ok: false, error: 'the introducer is turned off' })
   if (links.has(fp)) return links.get(fp)
   const p = new Promise((resolve) => {
     let exe
@@ -660,6 +677,7 @@ function linkStart(fp, via) {
       return resolve({ ok: false, error: String(err.message || err) })
     }
     const child = spawn(exe, ['-link', fp, '-via', via], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    linkChildren.add(child)
     let buf = ''
     let done = false
     const finish = (r) => {
@@ -697,6 +715,7 @@ function linkStart(fp, via) {
       }
     })
     child.on('exit', () => {
+      linkChildren.delete(child)
       links.delete(fp)
       finish({ ok: false, error: 'the link stopped' })
     })
@@ -827,6 +846,7 @@ ipcMain.handle('voice-state', (_e, s) => trayIcon.voice(win, s || {}))
 ipcMain.handle('app-settings', (_e, change) => {
   const s = { ...appSettings(), ...(change || {}) }
   if (change) saveAppSettings(s)
+  if (change?.introducer === false) for (const c of linkChildren) c.stdin.end() // (it says goodbye to the server, then ends)
   return s
 })
 
@@ -986,7 +1006,7 @@ ipcMain.handle('host-status', async () => ({
   serverIcon: linuxInstall.hasServerIcon(),
 }))
 ipcMain.handle('host-add-icon', () => linuxInstall.addServerIcon())
-ipcMain.handle('host-start', () => host.start())
+ipcMain.handle('host-start', () => host.start(appSettings()))
 ipcMain.handle('host-action', (_e, what) => (['stop', 'restart', 'update'].includes(what) ? host.action(what) : null))
 ipcMain.handle('host-log', () => host.log())
 ipcMain.handle('host-public', (_e, name) => host.setPublic(name))
@@ -994,7 +1014,7 @@ ipcMain.handle('host-public', (_e, name) => host.setPublic(name))
 if (serverMode) {
   app.whenReady().then(async () => {
     linuxInstall.integrate()
-    const r = await host.start()
+    const r = await host.start(appSettings())
     if (!r.ok) dialog.showErrorBox('Eris server', r.error)
     app.quit()
   })

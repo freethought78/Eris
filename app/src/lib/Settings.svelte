@@ -18,6 +18,7 @@
   import { update } from './update.svelte.js'
   import StreamQuality from './StreamQuality.svelte'
   import VpnPanel from './VpnPanel.svelte'
+  import { introducer, setIntroducer } from './conn.svelte.js'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
   let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
@@ -72,7 +73,15 @@
     {:else if current === 'sounds'}
       <DeviceSettings part="sounds" />
     {:else if current === 'network'}
-      <VpnPanel />
+      <div class="stack">
+        <div class="pane">
+          <h2>Reaching servers behind home routers</h2>
+          <label class="check"><input type="checkbox" checked={introducer.on} onchange={(e) => setIntroducer(e.target.checked)} />
+            Use an introducer when a server can't be reached straight.</label>
+          <p class="muted small">Eris's introducer (ft.erischat.net) puts your PC and the server in touch when a home router is in the way, and then they connect straight. It learns your internet address and which server you're looking for, never what you say or send. With this off, Eris never contacts one: servers on rented machines, or with their router set up, work as before; some servers at people's homes can't be reached, and calls on them may not connect.{info.canHostServer ? ' A server you host from this PC follows this from the next time you start it.' : ''}</p>
+        </div>
+        <VpnPanel />
+      </div>
     {:else if current === 'bans' && conn}
       <BansPanel {conn} />
     {:else if current === 'look'}
@@ -122,7 +131,7 @@
           <input type="checkbox" checked={diag.enabled} onchange={(e) => diag.setEnabled(e.target.checked)} />
           Help server owners fix problems: send them this app's diagnostics
         </label>
-        <p class="muted small">That's this app's log, connection stats while in voice, and Play Together sessions' logs, sent to the server they're about; and, while Eris is being tested, when a share drops or the streaming helper fails, a few minutes of this PC's own error log (graphics drivers, crashes, sound devices: Windows' Event Viewer, Linux's kernel log). Never your messages. They're kept for 14 days.</p>
+        <p class="muted small">That's this app's log, connection stats while in voice, and Play Together sessions' logs, sent to the server they're about; and, while Eris is being tested, when a share drops or the streaming helper fails, a few minutes of this PC's own error log (graphics drivers, crashes, sound devices: Windows' Event Viewer, Linux's kernel log). Never your messages. They're kept for 3 days.</p>
       </div>
     {/if}
   </main>
@@ -141,6 +150,7 @@
   main :global(.panel) { padding: 0; }
   .close { position: absolute; top: 16px; right: 28px; border-radius: 50%; width: 36px; height: 36px; padding: 0; z-index: 1; }
   .private { margin-top: 24px; }
+  .stack { display: grid; gap: 28px; align-content: start; flex: 1; }
   .pane { display: grid; gap: 12px; align-content: start; flex: 1; }
   .pane h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .pane p { margin: 0; }

@@ -123,6 +123,51 @@ jobs:
           foreach ($i in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep 1 }
           if (Test-Path $exe.FullName) { throw 'the uninstaller left Eris there' }
           'uninstalled'
+      - name: The privacy page, its box unticked, is followed
+        shell: pwsh
+        run: |
+          $PSStyle.OutputRendering = 'PlainText'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Win -Name Api -MemberDefinition @'
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
+            [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr p, int id);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+          '@
+          function Shot { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height); [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save("$PWD/page.png") }
+          function Wait($what, $f) { foreach ($i in 1..240) { $r = & $f; if ($r -and $r -ne [IntPtr]::Zero) { Write-Host "found: $what"; return $r }; Start-Sleep -Milliseconds 250 }; Shot; throw "waited a minute for: $what" }
+          $setup = Get-ChildItem app/out/*Setup*.exe
+          $name = ($setup.VersionInfo.ProductName)
+          $p = Start-Process $setup.FullName -PassThru
+          $win = Wait 'the installer window' { [Win.Api]::FindWindow('#32770', "$name Setup") }
+          $page = Wait 'the page' { $h = [IntPtr]::Zero; do { $h = [Win.Api]::FindWindowEx($win, $h, '#32770', [NullString]::Value) } while ($h -ne [IntPtr]::Zero -and [Win.Api]::FindWindowEx($h, [IntPtr]::Zero, 'Edit', [NullString]::Value) -eq [IntPtr]::Zero); $h }
+          $length = [int][Win.Api]::SendMessage([Win.Api]::FindWindowEx($page, [IntPtr]::Zero, 'Edit', [NullString]::Value), 0x000E, 0, 0) # WM_GETTEXTLENGTH
+          "the policy shown: $length characters"
+          if ($length -lt 3000) { throw 'the policy is not all there' }
+          $box = Wait 'the box' { [Win.Api]::FindWindowEx($page, [IntPtr]::Zero, 'Button', [NullString]::Value) }
+          if ([int][Win.Api]::SendMessage($box, 0x00F0, 0, 0) -ne 1) { throw 'the box is not ticked to begin with' } # BM_GETCHECK
+          [void][Win.Api]::SendMessage($box, 0x00F5, 0, 0) # BM_CLICK
+          if ([int][Win.Api]::SendMessage($box, 0x00F0, 0, 0) -ne 0) { throw 'the box did not untick' }
+          Shot
+          [void][Win.Api]::PostMessage([Win.Api]::GetDlgItem($win, 1), 0x00F5, 0, 0) # Install
+          $said = Wait 'Eris to start and take the choice' { Get-Content "$env:APPDATA/$name/app.json" -ErrorAction SilentlyContinue }
+          "app.json: $said"
+          if (($said | ConvertFrom-Json).introducer -ne $false) { throw 'the choice was not followed' }
+          if (Test-Path "$env:APPDATA/$name/installer.json") { throw 'the choice is still waiting' }
+          # Installing over it (an update by hand) doesn't ask again.
+          Get-Process | Where-Object Path -like "$env:LOCALAPPDATA*Programs*Eris*" | Stop-Process -Force
+          Start-Sleep 2
+          $p = Start-Process $setup.FullName -PassThru
+          $p.WaitForExit(120000) | Out-Null
+          if (-not $p.HasExited) { throw 'asked again over an installed Eris' }
+          'installed over it without asking'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: privacy-page
+          retention-days: 3
+          path: page.png
       - name: What was built
         run: |
           sha256sum helper/dist/windows/{ptsend,ptrecv,eris-keys}.exe server/bin-windows/eris-server.exe \

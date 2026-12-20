@@ -32,11 +32,17 @@ export const httpBase = (entry) => {
 // usual connection to it; routes holds where (server address -> a local
 // name and port). The server's certificate is checked as always.
 const routes = new Map()
-const relays = new Map() // server address -> the local port of the call's relay, through the same link (server/turn.go)
 
-// relayFor: the local port of the call's relay when this server is reached
-// through an introducer (the call goes through the tunnel too), or 0.
-export const relayFor = (entry) => (routes.has(entry.address) && relays.get(entry.address)) || 0
+// Whether Eris may use an introducer at all (Settings, Network; the Windows
+// installer asks: DESIGN.md 16.51). Off: none is asked anything, to reach a
+// server or for this PC's outside address; the main process refuses too.
+export const introducer = $state({ on: true })
+bridge.appSettings?.().then((s) => (introducer.on = s.introducer !== false))
+export async function setIntroducer(on) {
+  if (!on) routes.clear() // (servers reached that way are tried straight again)
+  introducer.on = on
+  await bridge.appSettings({ introducer: on })
+}
 
 // introducerFor: where an app on this server should ask "what's my outside
 // address?" (STUN) for direct connections (cameras, shares, Play Together):
@@ -47,21 +53,20 @@ export const relayFor = (entry) => (routes.has(entry.address) && relays.get(entr
 export function introducerFor(entry) {
   const host = entry.address.replace(/^\w+:\/\//, '').replace(/[/#?].*$/, '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase()
   const local = host === 'localhost' || host.endsWith('.localhost') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|169\.254\.)/.test(host) || /^(::1|f[cd]|fe80)/.test(host) || !host.includes('.') && !host.includes(':')
-  if (!routes.has(entry.address) && !local) return ''
+  if (!introducer.on || (!routes.has(entry.address) && !local)) return ''
   return viaOf(entry.address) || VIA_DEFAULT
 }
 
 // reach: before a first join, a server that doesn't answer straight is
 // tried through its introducer (a friend adding a server at home).
 async function reach(entry) {
-  if (routes.has(entry.address) || !entry.pin || !bridge.linkStart || onThisPC(entry.address)) return
+  if (!introducer.on || routes.has(entry.address) || !entry.pin || !bridge.linkStart || onThisPC(entry.address)) return
   const info = await bridge.api({ method: 'GET', url: httpBase(entry) + '/api/info', timeout: viaOf(entry.address) ? 3000 : undefined })
   if (info.status !== 0) return
   const via = viaOf(entry.address) || VIA_DEFAULT
   const r = await bridge.linkStart(entry.pin, via)
   if (r?.ok) {
     routes.set(entry.address, r.address)
-    if (r.turn) relays.set(entry.address, r.turn)
     console.info(`server ${entry.address}: not reachable straight; joining through the introducer ${via} (${r.server})`)
   }
 }
@@ -324,6 +329,11 @@ export class Conn {
       console.info(`server ${address}: the introducer's road stopped answering; trying straight again`)
       return true
     }
+    if (!introducer.on) {
+      // Said only of a server known to need it.
+      this.#viaWhy = viaOf(address) || wentVia(address) ? "it may need Eris's introducer, which is turned off: Settings, Network" : ''
+      return false
+    }
     if ((!now && this.#fails < 1) || !this.entry.pin || !bridge.linkStart || onThisPC(address)) return false
     const via = viaOf(address) || VIA_DEFAULT
     const r = await bridge.linkStart(this.entry.pin, via)
@@ -336,7 +346,6 @@ export class Conn {
     }
     this.#viaWhy = ''
     routes.set(address, r.address)
-    if (r.turn) relays.set(address, r.turn)
     this.via = true
     this.#fails = 0
     console.info(`server ${address}: not reachable straight; through the introducer ${via} (${r.server})`)

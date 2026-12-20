@@ -8,6 +8,7 @@
   import { onDestroy } from 'svelte'
   import { bridge } from './bridge.js'
   import { update } from './update.svelte.js'
+  import { introducer } from './conn.svelte.js'
 
   let { api, local = false, title, onjoin = null, listed = () => true, appVersion = '' } = $props()
 
@@ -328,6 +329,9 @@
                 {#if st.link.registered}<span class="ok">✓</span> Registered with the introducer {st.link.via}: friends who can't reach you straight get in through it (chat, files, tables and voice), with no router setup.
                 {:else}<span class="warn">!</span> Not registered with the introducer {st.link.via}{st.link.error ? ` (${st.link.error})` : ''}: trying again every 20 seconds.{/if}
               </div>
+            {/if}
+            {#if !st.link?.on && local && !introducer.on}
+              <div class="ck"><span class="x">–</span> No introducer: it's turned off (Settings, Network). Friends need one of the other ways in.</div>
             {/if}
             {#if r.ip6}
               <div class="ck">

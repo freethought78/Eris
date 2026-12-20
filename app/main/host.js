@@ -187,7 +187,8 @@ function which(name) {
 }
 
 // start opens the server in its own window, unless it's already running.
-async function start() {
+// introducer false: it isn't to register with one (the app's setting).
+async function start({ introducer = true } = {}) {
   if ((await status()).running) return { ok: true, already: true }
   const s = settings()
   let exe
@@ -199,7 +200,7 @@ async function start() {
   if (!fs.existsSync(exe)) return { ok: false, error: `The server program is missing (${exe}).` }
   saveSettings(s)
   fs.mkdirSync(s.data, { recursive: true })
-  const cmd = [exe, '-data', s.data, '-addr', s.addr, ...(s.public ? ['-public', s.public] : []), ...(s.media_port ? ['-media-port', String(s.media_port)] : [])]
+  const cmd = [exe, '-data', s.data, '-addr', s.addr, ...(s.public ? ['-public', s.public] : []), ...(s.media_port ? ['-media-port', String(s.media_port)] : []), ...(introducer ? [] : ['-via', 'off'])]
   // Not ours to keep: the window's process lives on after the app closes.
   const env = { ...process.env }
   for (const k of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'CHROME_DESKTOP', 'ELECTRON_RUN_AS_NODE', 'GDK_BACKEND']) delete env[k]

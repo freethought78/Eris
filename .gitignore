@@ -16,3 +16,4 @@ tools/sound-preview/old.js
 .claude/settings.local.json
 .wrangler/
 *.syso
+app/build/privacy.txt

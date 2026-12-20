@@ -38,6 +38,7 @@
   "build": {
     "appId": "net.eris.app",
     "productName": "Eris",
+    "beforePack": "./tools/privacy-text.cjs",
     "afterSign": "./tools/same-version.cjs",
     "electronLanguages": [
       "en-US"

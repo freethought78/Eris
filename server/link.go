@@ -562,12 +562,16 @@ func runLink(id, via, listen string) {
 		say(map[string]any{"type": "error", "error": err.Error()})
 		os.Exit(1)
 	}
-	go func() { // the app is gone: so are we
-		io.Copy(io.Discard, bufio.NewReader(os.Stdin))
-		os.Exit(0)
-	}()
 	var mu sync.Mutex
 	var conn *quic.Conn
+	go func() { // the app is gone: so are we
+		io.Copy(io.Discard, bufio.NewReader(os.Stdin))
+		mu.Lock()
+		if conn != nil { // the server hears it now, not a minute later
+			conn.CloseWithError(0, "closed")
+		}
+		os.Exit(0)
+	}()
 	ready := make(chan struct{}, 1)
 	go func() {
 		backoff := time.Second

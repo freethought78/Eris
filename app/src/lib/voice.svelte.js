@@ -17,7 +17,7 @@ import { bridge } from './bridge.js'
 import { Mic } from './mic.js' // our microphone (no LiveKit library any more: DESIGN.md 16.41)
 import { PcSound } from './pcsound.js'
 import { netState } from './netstate.svelte.js'
-import { httpBase, wsBase, relayFor } from './conn.svelte.js'
+import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
 import { watchers, playingPeer, preview, Peer, AppShare, CamSend } from './peer.svelte.js'
