@@ -1500,7 +1500,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
 | 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up not built |
-| 16.32 | Licence and free code signing | licence done; Windows builds run on GitHub (on next); next: the owner's application, then the signing step |
+| 16.32 | Licence and free code signing | licence done; Windows builds run on GitHub (on next); meeting SignPath's conditions first, then the application: the list is there |
 | 16.33 | Smaller releases, shorter tests | done, and kept to |
 | 16.34 | Servers never carry calls | released in 0.18.0 |
 | 16.35 | The web client, on Cloudflare Pages | released in 0.19.1 |
@@ -2243,6 +2243,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 
 - 2026-12-20: the Windows build moved to GitHub's machines (16.32), agreed on 12-09 and left
   undone until the owner asked why.
+- 2026-12-20: SignPath: meet every condition first, then apply (the owner). Names and versions
+  in the programs, uninstalling, and others' privacy policies done the same day.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2877,10 +2879,36 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
   in later reports that it wasn't applied for. Meanwhile CODE_SIGNING_POLICY.md said it was
   all in use. GitHub's own checks had also failed on every run since 12-05 (a library
   missing), unseen. Both fixed on 12-20.
-- **Still to do:** the application (the owner's account; answers drafted, the form read on
-  12-20: it asks for proof of reputation, Eris's weak point); once accepted, a signing step
-  in windows.yml, the updater told the publisher, and the first signed installer
-  (NEW_INSTALLERS=1). The warning only starts to fade from then.
+- **Meet the criteria, then ask** (the owner, 2026-12-20). Every condition in their terms, read
+  in full that day, and where Eris stands:
+
+| Their condition | Eris | Left |
+|---|---|---|
+| No malware; no hacking tools | nothing of the kind | |
+| Open-source licence, nothing proprietary | AGPL; everything included is open source | |
+| Maintained | yes | |
+| Already released in the form to be signed | installers so far were built on the owner's PC | a release with installers from GitHub (NEW_INSTALLERS=1) |
+| What it does is described on the download page | erischat.net | |
+| Built from source in a verifiable way | windows.yml on GitHub, same bytes as here | |
+| Every program says Eris and the same version | done on next: tools/winres.sh, app/tools/same-version.cjs; checked by windows.yml | |
+| Own programs only are signed | Electron's, SDL's, ViGEmBus' and FFmpeg's files aren't | |
+| Warns before changing the system | the controller driver asks first | |
+| Ways to uninstall | Windows uninstaller (tried by windows.yml); README says how, for both systems | |
+| Privacy policy, others' included | PRIVACY.md | |
+| **Privacy policy shown while installing, with a way to turn off what it describes** | not there: the installer shows no pages; the introducer can't be turned off in the app | to design with the owner |
+| Two-factor sign-in for everyone with write access | unknown: can't be seen from outside | the owner and tinducvo to confirm |
+| Code signing policy on the home and release pages | website footer; release notes from the next release on | |
+| **A verifiable reputation** | 0 stars, about 20 installer downloads | people |
+
+- **What "reputation" looks like** (measured 2026-12-20, a random 100 of the 388 projects on
+  signpath.org, 97 found on GitHub; as they are now, not when they were accepted): the middle
+  one has about 700 stars; nine in ten have 89 or more; four have under 50, the smallest 7
+  stars and 57 downloads (a university museum's). They publish no number. A sensible mark to
+  ask at: about 100 stars and a few hundred downloads by people we don't know.
+- **After that:** apply; then a signing step in windows.yml, the updater told the publisher,
+  and the first signed installer. The warning only starts to fade from then.
+- The Windows helper carries its version now, so it would be a new download every release;
+  release.sh keeps the last published one while its source is unchanged (16.38).
 
 ### 16.33 Smaller releases, shorter tests (2026-12-09)
 

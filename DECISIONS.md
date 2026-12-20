@@ -157,6 +157,7 @@ Keep replies short.
 - **License AGPL-3.0-or-later**; nothing in Eris depends on anyone else's permission
   (16.32). Free code signing through SignPath (no paid signing). What's published for Windows
   is built on GitHub's machines, never on a PC (agreed 2026-12-09, built 2026-12-20).
+  SignPath is asked only once Eris meets all its conditions (2026-12-20).
 - **The owner's server address may be in the repo during development** (Dev Notes #149);
   scrub it from the repo and history when Eris goes public.
 
