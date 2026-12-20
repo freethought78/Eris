@@ -1492,7 +1492,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
-| 16.26 | Direct messages across servers: own identities, introduced, straight between PCs | proposed; the owner likes it; not built |
+| 16.26 | Friends, and messages across servers through home servers | outline agreed 2026-12-20; details to confirm; not built |
 | 16.25 | Voice only straight between PCs (Option C) | released in 0.16.0; the switch back to LiveKit removed in 0.18.0 (16.34) |
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
@@ -2220,6 +2220,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   the chosen status at their word (16.48).
 - 2026-12-20: Chunkatuff's two reports (Dev Notes #320, and #266 again) fixed at the
   owner's word (16.49).
+- 2026-12-20: 16.26 rewritten as the owner means it: home servers, like email, with nothing
+  carried on the owner's own network; the friends list designed with it.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2469,35 +2471,46 @@ the link is tried again every 30 seconds. No relay, ever.
 LiveKit on the server; in the release check). The tests of the LiveKit path (calls,
 restart, shared LiveKit, voice from outside) switch it back on for their servers.
 
-### 16.26 Direct messages between people on different servers (proposed 2026-12-06; the owner likes it, not built)
+### 16.26 Friends, and messages between people on different servers (agreed in outline 2026-12-20; not built)
 
-Members keep asking to message people they don't share a server with. A central message
-service would carry everyone's messages, its cost growing with use and uncapped, and
-would make Eris one central service, against separate communities. Instead, the same
-pattern as voice (16.25): **an identity of one's own, introductions only, messages
-straight between the PCs.**
-- **Identity:** each person has a key pair on their own PC, shown as a friend code. No
-  central account; it belongs to the person, not to any server, so it works across them.
-- **Online:** while the app is open it checks in with an introducer (16.23's 2-byte
-  heartbeat). To message a friend, the two apps are introduced and connect straight to
-  each other, end-to-end encrypted (texts, pictures, files). The introducer only
-  introduces: ~300 bytes per conversation.
-- **Friends only:** nobody can message you until you accept their friend request; block
-  anyone. (No central moderator: this is the protection.)
-- **Offline:** (1) the sender's app keeps the message and delivers it the next time both
-  are online; and (2) optionally a **mailbox** on a server the recipient already belongs
-  to, chosen by them: on a server at home it costs that host a little disk, on a hosted
-  server it counts against that community's own plan. **Never a mailbox on the owner's
-  machine for free** (that would bring back the uncapped cost); at most a paid extra with
-  a hard size limit.
-- **Several PCs:** without a central server a message read on one PC doesn't appear on
-  another by itself; a mailbox server can keep them in step (the main reason to pick one).
-- **Cost on the introducer's machine:** with 100,000 people online at once, ~2 Mbit/s of
-  heartbeats and ~25 MB of memory; it grows with how many are online, not with how much
-  they write, and the introducer can refuse check-ins past a set limit, so it can't run
-  away. The messages themselves never touch it.
-- **Size:** large (identities and friend codes, friend requests and blocking, encrypted
-  direct links, holding messages, mailboxes): several sessions, like direct voice.
+Members keep asking for a buddy list, and to message people they don't share a server with.
+
+**Settled (the owner's words, 2026-12-20, building on 2026-12-06):**
+- **Like email, through home servers.** Each person picks one server they belong to as their
+  *home server*. Messages for them are delivered there and wait until they're read.
+- **Nobody is carried for free on the owner's network.** Not only the owner's machine:
+  nothing of theirs (the VPS, the introducer, the storage, the Cloudflare account) carries or
+  keeps these messages or friends lists. The load sits only on servers whose own owners
+  provide them, so any number of free users can't become the owner's cost.
+- **A server's owner decides whether it can be anyone's home server.**
+- **The server directory**, when it comes, shows which servers take new people as a home
+  server now, and can be filtered by it.
+- **The friends list** is designed together with this, not after it.
+- **Nothing is built** until the whole plan is agreed.
+
+**Proposed with it, waiting for the owner's yes:**
+- No home server, no messages across servers: never a fallback to the owner's. Friends who
+  share a server can still message there, as today.
+- The owner's choice for their server: off (the default), members can use it, or closed to
+  new people while keeping those it has; with limits on how many people and how much each.
+- A home server must be reachable without the introducer, so friends' messages never lean on
+  it (it belongs to the owner's network).
+- Friend links carry the person's public key and their home server's address, so no lookup
+  service is needed.
+- Friends only: nobody can message you until you accept. Blocking is enforced by your home
+  server.
+- End-to-end encrypted with the account keys (16.36): a home server sees who wrote to whom
+  and when, not what.
+- The friends list is kept on your devices and, encrypted, on your home server. Home servers
+  tell each other when a friend is online; Invisible stays invisible.
+- Changing home: your Eris tells your friends the new address, signed with your key. An owner
+  who stops offering it gives notice; if a home server disappears, you pick another and keep
+  your friends and what your devices hold, losing only messages still waiting there.
+- First version: text and pictures. Calls between friends later.
+
+**Replaced:** 2026-12-06's main road, straight from PC to PC through the introducer, with a
+home server as an option: it needed both people online at once, can't work in a browser, and
+left a person's devices out of step.
 
 ### 16.27 A member as the call's hub, when a call gets big (proposed 2026-12-06; not built)
 

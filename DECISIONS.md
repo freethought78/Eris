@@ -117,6 +117,10 @@ Keep replies short.
 - **Static things live on Cloudflare Pages, never on a server**: the website, the web
   client (app.erischat.net, test-app.erischat.net for candidates), the link mailbox (16.35,
   16.36).
+- **Messages between people on different servers go through home servers, like email**
+  (16.26, 2026-12-20): servers whose owners choose to offer it. Nothing of the owner's
+  (machines, introducer, storage, Cloudflare) carries or keeps them for people who aren't
+  members of the owner's own server. Not to be built until the plan is agreed.
 - **Link previews are fetched by each app, never by a server** (15.3).
 - **Shares and controller input are peer to peer only, NVENC wherever it works** (15.6);
   stream settings are worked out up front and held, never changed mid-stream (15.7).
