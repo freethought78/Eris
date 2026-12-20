@@ -102,7 +102,7 @@ jobs:
           $v = (Get-Content app/package.json | ConvertFrom-Json).version
           $ours = @($setup) + (Get-Item app/out/win-unpacked/Eris*.exe, helper/dist/windows/ptsend.exe, helper/dist/windows/ptrecv.exe, helper/dist/windows/eris-keys.exe, server/bin-windows/eris-server.exe)
           $ours | ForEach-Object { $i = $_.VersionInfo; '{0}: {1} {2}, {3}' -f $_.Name, $i.ProductName, $i.ProductVersion, $i.FileDescription }
-          $bad = $ours | Where-Object { $_.VersionInfo.ProductName -notlike 'Eris*' -or $_.VersionInfo.ProductVersion -notlike "$v*" }
+          $bad = $ours | Where-Object { $_.VersionInfo.ProductName -notlike 'Eris*' -or $_.VersionInfo.ProductVersion -ne $v }
           if ($bad) { throw "without the right name or version: $($bad.Name -join ', ')" }
           Start-Process $setup.FullName -ArgumentList /S -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs/*/Eris*.exe" | Where-Object Name -notlike 'Uninstall*' | Select-Object -First 1

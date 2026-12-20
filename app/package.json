@@ -9,6 +9,7 @@
   "type": "commonjs",
   "private": true,
   "scripts": {
+    "version": "npm pkg set shortVersionWindows=$npm_package_version",
     "build": "vite build",
     "start": "vite build && electron .",
     "dev": "vite build && electron . --no-sandbox",
@@ -124,5 +125,6 @@
         "channel": "latest"
       }
     ]
-  }
+  },
+  "shortVersionWindows": "0.22.0"
 }
