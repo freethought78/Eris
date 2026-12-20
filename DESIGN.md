@@ -2898,7 +2898,7 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
 | Ways to uninstall | Windows uninstaller (tried by windows.yml); README says how, for both systems | |
 | Privacy policy, others' included | PRIVACY.md | |
 | Privacy policy shown while installing, with a way to turn off what it describes | done on next (16.51): shown on a first install, with the introducer's switch. Updates can't be turned off (16.14), and the page says so | they may ask about updates |
-| Two-factor sign-in for everyone with write access | unknown: can't be seen from outside | the owner and tinducvo to confirm |
+| Two-factor sign-in for everyone with write access | the owner's is on (2026-12-20) | tinducvo, asked privately on 2026-12-20 |
 | Code signing policy on the home and release pages | website footer; release notes from the next release on | |
 | **A verifiable reputation** | 0 stars, about 20 installer downloads | people |
 
