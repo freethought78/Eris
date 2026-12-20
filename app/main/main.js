@@ -883,13 +883,21 @@ ipcMain.handle('ffmpeg-status', () => ffmpeg.status())
 app.whenReady().then(() => ffmpeg.ensure(path.dirname(helperExe('ptsend'))).catch((err) => console.info(`ffmpeg: not downloaded yet (${err.message || err})`)))
 app.whenReady().then(() => {
   netSig = netSignature()
+  // Said twice: at once, so the servers are looked after first (DESIGN.md
+  // 16.52), and when it has settled (a VPN takes a second to come up).
+  const changed = () => {
+    send('net-moved')
+    clearTimeout(netTimer)
+    netTimer = setTimeout(() => send('net-change'), 2500)
+  }
   setInterval(() => {
     const now = netSignature()
     if (now === netSig) return
     netSig = now
-    clearTimeout(netTimer)
-    netTimer = setTimeout(() => send('net-change', now.split(',').filter(Boolean).length), 2500)
-  }, 3000)
+    changed()
+  }, 1000)
+  // Waking up: connections may have died in their sleep, with nothing else changed.
+  powerMonitor.on('resume', changed)
 })
 
 // Going around a VPN (vpn.js, DESIGN.md 16.19).

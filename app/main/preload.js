@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('eris', {
     ipcRenderer.on('cert-refused', h)
     return () => ipcRenderer.removeListener('cert-refused', h)
   },
+  onNetMoved: (fn) => ipcRenderer.on('net-moved', () => fn()),
   onNetChange: (fn) => {
     const h = () => fn()
     ipcRenderer.on('net-change', h)

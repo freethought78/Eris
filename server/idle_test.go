@@ -88,3 +88,19 @@ func TestIdle(t *testing.T) {
 		t.Fatalf("stored: %s", m.Status)
 	}
 }
+
+// An app whose network changed asks whether its connection still lives, and is
+// answered at once (DESIGN.md 16.52).
+func TestPing(t *testing.T) {
+	store, _, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(routes(store, newHub(store)))
+	defer srv.Close()
+	_, alex := post(t, srv.URL+"/api/join", "", map[string]any{"name": "Alex", "owner_code": store.Settings().OwnerCode})
+	c := dial(t, srv, alex["token"].(string))
+	c.next("hello")
+	c.send(map[string]any{"type": "ping"})
+	c.next("pong")
+}

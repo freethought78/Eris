@@ -92,15 +92,44 @@
       voice.join(i.c, i.room)
     } else i.c.declineCall(i.room, i.from)
   }
-  // The connection to a server dropping, and coming back (a sound each).
-  const lastStatus = {}
+  // This PC's network changed, or it woke up: is every server still there?
+  // (One that isn't is connected to again at once: conn.svelte.js check.)
+  // Asked as soon as anything moves, and again once it has settled.
+  const stillThere = () => Object.values(conns).forEach((c) => c.check())
+  bridge.onNetMoved?.(stillThere)
+  bridge.onNetChange?.(stillThere)
+
+  // The connection to a server dropping, and coming back: a sound each, and a
+  // note from Eris saying when and why, for whoever wasn't looking. Only when
+  // it's gone for 15 seconds: a short break is mended without a word
+  // (DESIGN.md 16.52). Being removed from a server is told at once.
+  const drops = {} // address -> {at, told, timer}, while a server that was connected isn't
+  const wasOn = new Set()
   $effect(() => {
     for (const [addr, c] of Object.entries(conns)) {
-      const was = lastStatus[addr]
       const now = c.status
-      if (was === 'online' && now !== 'online' && now !== 'connecting') play('connection', false)
-      if (was && was !== 'online' && was !== 'connecting' && now === 'online') play('connection', true)
-      if (now !== 'connecting') lastStatus[addr] = now
+      const d = drops[addr]
+      if (now === 'online') {
+        wasOn.add(addr)
+        if (!d) continue
+        clearTimeout(d.timer)
+        delete drops[addr]
+        const s = Math.round((Date.now() - d.at) / 1000)
+        console.info(`server ${addr}: connected again after ${s} s`)
+        if (!d.told) continue
+        play('connection', true)
+        const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        untrack(() => notes.post(`Lost the connection to ${c.serverName || addr} at ${clock(d.at)}, back at ${clock(Date.now())} (${s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`}). ${c.lost}`.trim(), { key: 'drop:' + addr, server: addr }))
+      } else if (wasOn.has(addr) && !d && now !== 'outdated') {
+        const n = (drops[addr] = { at: Date.now(), told: false })
+        const tell = () => {
+          if (conns[addr] !== c || drops[addr] !== n || c.status === 'outdated') return
+          n.told = true
+          play('connection', false)
+        }
+        if (now === 'rejected') tell()
+        else n.timer = setTimeout(tell, 15000)
+      }
     }
   })
 

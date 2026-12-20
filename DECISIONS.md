@@ -146,6 +146,9 @@ Keep replies short.
 - **A member's status is only ever what they chose** (16.48, 2026-12-19). Being idle is told
   separately by each open Eris, never stored, and shows as Away only while all are idle.
   Nothing the app works out by itself is saved as if the member had chosen it.
+- **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
+  notices by itself and is back within seconds. A sound only for a real loss, and then a note
+  says when and why.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy

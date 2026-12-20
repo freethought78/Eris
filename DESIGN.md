@@ -1513,6 +1513,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.52 | A VPN switched on or off no longer cuts Eris off | on next |
 | 16.51 | Privacy page in the Windows installer; the introducer can be turned off | on next |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
 | 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | released in 0.22.0 |
@@ -2247,6 +2248,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-20: SignPath: meet every condition first, then apply (the owner). Names and versions
   in the programs, uninstalling, and others' privacy policies done the same day.
 - 2026-12-20: the installer's privacy page and the introducer's switch built (16.51).
+- 2026-12-20: the connection to a server survives a VPN switch or is back within seconds, without
+  a sound (16.52), at the owner's word.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3476,6 +3479,34 @@ For SignPath's conditions (16.32), designed with the owner.
 - **Checked:** windows.yml clicks through the page on GitHub's Windows machine at every
   installer build (the policy's all there, box unticked, installed, choice followed, not asked
   again); here, the app with the switch on, off and on again through a real introducer.
+
+### 16.52 A VPN switched on or off no longer cuts Eris off (2026-12-20; on next)
+
+The owner, whose Eris runs outside Mullvad, kept hearing the server connection drop for no
+reason. Three drops that day, each 7 min 26 to 36 s after Mullvad was switched on or off; the
+server had him as gone about 20 to 30 s after each switch, and for the 7 minutes between no
+message or call could reach him, with Eris looking connected.
+- **Why, though Eris goes around the VPN** (from Mullvad's source, and shown in a sealed-off
+  network, app/test-vpnswitch.sh): split tunnelling decides where packets go, but
+  - a connection opened while the VPN is on still has the VPN's own address on this PC,
+    rewritten on the way out. Switched off, that address is gone and the connection dead,
+    without a word;
+  - switched on, the VPN's firewall drops whatever arrives on a connection it hasn't marked as
+    going around, and it marks one only when this PC speaks on it. Eris sat quiet, the
+    server's "are you there?" was dropped, and the server gave up.
+  New connections were always fine. Nothing was wrong with the owner's setup.
+- **Why 7 minutes:** nothing told Eris, and Linux asks a quiet connection whether it lives
+  after 45 s and then 9 times more: 450 s.
+- **Now:** the app looks at the PC's network every second (it was 3). When something moves, or
+  the PC wakes up, it asks each server at once whether it's there (`ping`, `pong`), and again
+  when it has settled. No answer in 1.5 s: a new connection (conn.svelte.js check). In a call,
+  cameras, shares and voices are made again after the server is.
+- **The sound only for a real loss:** over 15 s. Then Eris also leaves a note (@Eris) saying
+  when it went, when it came back and why; before, nothing on screen said so.
+- **Cost:** one tiny message each way per network change or wake-up; nothing regular.
+- **Checked** (test-vpnswitch.sh, the real app): switched off, connected again in 2.4 s, nothing
+  said; switched on, the same connection goes on; the internet gone for 25 s, back with a note.
+  The network-change and call tests pass. Not yet tried with the owner's real VPN.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

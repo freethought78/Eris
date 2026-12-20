@@ -215,7 +215,11 @@ class Voice {
     })
     // Push-to-talk: the key reader (anywhere) and this window's own keys.
     bridge.onPtt?.((down) => this.setPtt(down))
-    bridge.onNetChange?.(() => this.netChanged())
+    // (The server first: it passes on what the others need to hear.)
+    bridge.onNetChange?.(async () => {
+      await this.conn?.check()
+      this.netChanged()
+    })
     // The key reader's own words (which key codes it watches, or why it
     // can't), for the diagnostics, and for Settings: a key it can't watch
     // works only while Eris has focus, and Settings says so.

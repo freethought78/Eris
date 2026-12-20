@@ -280,9 +280,17 @@ export class Conn {
     }
     this.#ws = ws
     ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: this.entry.token, version: Conn.appVersion }))
-    ws.onmessage = (ev) => this.#handle(JSON.parse(ev.data))
+    ws.onmessage = (ev) => {
+      if (this.#ws !== ws) return
+      this.#heard++
+      this.#handle(JSON.parse(ev.data))
+    }
     ws.onclose = (ev) => {
       if (this.#ws !== ws) return
+      if (this.status === 'online') {
+        this.lost = ev.code === 1001 ? 'The server stopped or restarted.' : 'The connection broke off.'
+        console.info(`server ${this.entry.address}: connection closed (${ev.code}${ev.reason ? ' ' + ev.reason : ''})`)
+      }
       if (ev.code === 4001) {
         this.status = 'rejected'
         this.error = 'This server no longer knows us (the member token was refused). Remove it and join again.'
@@ -393,6 +401,38 @@ export class Conn {
     this.#ws?.close()
   }
   #onOnline = () => this.retryNow(true)
+
+  // check: is the connection still alive? Asked when this PC's network
+  // changed or it woke up (App.svelte). A connection can die without a word:
+  // one opened while a VPN is on hangs on the VPN's address even when its
+  // traffic goes around the VPN, and the PC takes 7 and a half minutes to give
+  // up on it (DESIGN.md 16.52). No answer in 1.5 s: a new one, at once. Resolves
+  // when that's settled: online again, or after 10 s at most.
+  #heard = 0 // messages that came, ever
+  #checking = null
+  lost = '' // why the connection was last lost, in plain words (App.svelte)
+  check() {
+    if (this.#closed || this.#parked) return Promise.resolve()
+    if (this.status !== 'online') return Promise.resolve(this.retryNow(true))
+    return (this.#checking ||= this.#check().finally(() => (this.#checking = null)))
+  }
+  async #check() {
+    const ws = this.#ws
+    const heard = this.#heard
+    const until = async (ms, f) => {
+      for (const end = Date.now() + ms; Date.now() < end && !f(); ) await new Promise((r) => setTimeout(r, 50))
+      return f()
+    }
+    this.send({ type: 'ping' })
+    if (await until(1500, () => this.#heard !== heard || this.#ws !== ws) || this.#closed) return
+    console.info(`server ${this.entry.address}: no answer since this PC's network changed; connecting again`)
+    this.lost = "This PC's network changed (a VPN switched on or off, another network, or waking up)."
+    this.#ws = null // (its end, whenever the PC notices, is no news)
+    ws.close()
+    this.#offline = 0
+    this.connect()
+    await until(8000, () => this.status === 'online')
+  }
 
   send(msg) {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(msg))

@@ -27,6 +27,7 @@ import (
 //	{"type":"message","room_id":ID,"text":"...","files":["id",...]}
 //	{"type":"edit","id":ID,"text":"..."}  {"type":"delete","id":ID}
 //	{"type":"voice","room_id":ID}  joined that room's voice (0: left voice)
+//	{"type":"ping"}                are you still there? (answered with pong)
 //	{"type":"idle","on":true}      nobody has used this device for a while (false: back)
 //	{"type":"room-unlock","id":ID,"password":"..."}
 //	{"type":"room-create","room":{name,private,password,allowed}}  (owner and admins)
@@ -587,6 +588,8 @@ func (h *Hub) chat(c *client, in inMsg) {
 		for _, id := range h.store.reopenDM(m.RoomID) { // a closed conversation comes back
 			h.sendRoomsTo(id)
 		}
+	case "ping": // are you still there? (asked when their network changed: DESIGN.md 16.52)
+		c.send <- encode(map[string]any{"type": "pong"})
 	case "typing": // someone's typing in a room (Dev Notes #87): only to those who can read it
 		if h.store.CanAccess(c.who(), in.RoomID) {
 			h.toRoom(in.RoomID, encode(map[string]any{"type": "typing", "room_id": in.RoomID, "member_id": c.who().ID}))

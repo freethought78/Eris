@@ -261,7 +261,8 @@ link, and you join as a new member.
   one click with Mullvad. Some VPNs can't do it on some systems, and it says so. **Check
   again** shows whether it worked: Eris compares the address it comes out from with your
   home address (learnt while no VPN is on). Outside the VPN, the server and the people you
-  connect to straight see your home address, as with no VPN.
+  connect to straight see your home address, as with no VPN. Switching the VPN on or off
+  while Eris runs is fine: it's connected again within seconds.
 - **Private mode** (Settings, Voice & video): when two PCs connect directly, each can
   learn the other's internet address (a rough location; it doesn't open your PC). With
   private mode on, your PC makes no direct connections at all, so nobody learns your
@@ -357,6 +358,8 @@ link, and you join as a new member.
   stopping watching your stream, someone asking to play, being let in to play, muting,
   and the server connection dropping or coming back), each with its own switch and a ▶
   to hear it, one switch for all of them, and their volume.
+- **If a server is lost** for more than 15 seconds, Eris plays a sound, and a note from **@Eris**
+  says when it went, when it came back and why. Shorter breaks are mended quietly.
 - **Network:** whether a VPN carries Eris's traffic, and how to leave Eris outside it.
 - **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
 - **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
