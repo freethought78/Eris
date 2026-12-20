@@ -125,6 +125,9 @@ Keep replies short.
 - **Link previews are fetched by each app, never by a server** (15.3).
 - **Shares and controller input are peer to peer only, NVENC wherever it works** (15.6);
   stream settings are worked out up front and held, never changed mid-stream (15.7).
+- **Today's controller sharing and stream settings are the baseline** (2026-12-20): they work
+  very well, so no change (relays, lighter pictures, a faster start) may add delay or
+  trouble for someone with a controller. Measure before and after, against real sessions.
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.

@@ -2220,6 +2220,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   the chosen status at their word (16.48).
 - 2026-12-20: Chunkatuff's two reports (Dev Notes #320, and #266 again) fixed at the
   owner's word (16.49).
+- 2026-12-20: danny's game freezing while he shared (noted 2026-12-01): closed by the owner,
+  he does well on the current streaming. What he wants of relays noted in 16.27.
 - 2026-12-20: 16.26 rewritten as the owner means it: home servers, like email, with nothing
   carried on the owner's own network; the friends list designed with it.
 
@@ -2551,6 +2553,22 @@ pictures: a member as the go-between.)
   arrives, at the cost of some extra download.
 - **Never by default:** the load is never put on the server's owner (their PC hosting a
   server at home isn't made a hub unless they opt in) and never on the owner's VPS.
+
+**The owner, 2026-12-20 (being discussed; nothing decided or built):** he wants relays for
+shares as well as voices, working so that nothing shifts when a call goes from a group
+watching a share to someone taking a controller, or back.
+- To settle: who relays first, how many people one member can carry, how many spare relays
+  a call needs for the number watching the same stream.
+- His starting point: the first controller player is the first relay, as long as their
+  connection isn't overloaded.
+- Weaker viewers should get a lighter picture on the fly, without changing the sharer's
+  encoding or adding delay for anyone with a controller.
+- The wait between sharing and the picture (2 to 5 seconds) is far too long.
+- **Measured that day, from the streams of 2026-12-16:** pressing Watch to the first picture
+  took 2.8 to 5.6 s. The line test took 1.9 to 2.0 s of it every time (the sums themselves
+  take no time), and had decided no setting: all were set by hand. The rest is the two PCs
+  finding each other: each end gathers all its addresses before saying any. The test also
+  fills the line: 9 to 14% of it was lost.
 
 ### 16.28 Files in external storage behind signed links (released in 0.17.0, 2026-12-07)
 
