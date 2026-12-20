@@ -71,4 +71,13 @@ If you run a server, it keeps what its members send it (as above) on your PC or 
 outside storage you pick, and it keeps in touch with the introducer if you turn that on.
 You are the one responsible for that data.
 
+## Others' privacy policies
+
+Eris uses a few services run by others, as described above. Theirs:
+[GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
+(updates, and FFmpeg's download),
+[Cloudflare](https://www.cloudflare.com/privacypolicy/) (the website, the web client, sign-in
+links, and files on servers whose owner chose its storage) and
+[Google](https://policies.google.com/privacy) (YouTube links).
+
 Questions: [open an issue on GitHub](https://github.com/freethought78/Eris/issues).

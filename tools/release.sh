@@ -181,7 +181,10 @@ fi
 echo "== server"
 server() { (cd "$R/server" && CGO_ENABLED=0 GOOS=$1 GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o "$2" .); }
 server linux "$OUT/eris-server-linux-amd64"
-[ -n "$GHSHA" ] || server windows "$R/server/bin-windows/eris-server.exe"
+if [ -z "$GHSHA" ]; then
+  "$R/tools/winres.sh" "$V" "$R/server" eris-server.exe "Eris server"
+  server windows "$R/server/bin-windows/eris-server.exe"
+fi
 cp "$R/server/bin-windows/eris-server.exe" "$OUT/eris-server-windows-amd64.exe"
 # Compressed copies (a third of the size): what new servers, the test server
 # and code updates download. SHA256SUMS keeps the programs' own checksums.
@@ -201,7 +204,21 @@ echo "== code"
 cp "$R/app/out/linux-unpacked/resources/app.asar" "$OUT/app.asar"
 SERVER_URL="$DL/v$V"; [ -n "$RC" ] && SERVER_URL="$DL/test"
 gh release view eris-files --repo $REPO --json assets --jq '.assets[].name' > "$OUT/have.txt" 2>/dev/null || : > "$OUT/have.txt"
-python3 -I "$R/tools/codelist.py" "$OUT" "$V" "$BASE" "$SERVER_URL" "$OUT/have.txt"
+# The Windows helper says its version, so it would be a new download every
+# time. While its source is the same, the last published one stays (16.38).
+# Not with new installers: those hold today's.
+PREV=""
+if [ -z "$INSTALLERS" ]; then
+  for u in "$DL/test" "https://github.com/$REPO/releases/latest/download"; do
+    curl -fsSL "$u/code-windows-amd64.json" -o "$OUT/prev.json" 2>/dev/null || continue
+    PV=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$OUT/prev.json")
+    git -C "$R" rev-parse -q --verify "v$PV^{commit}" >/dev/null || continue
+    if git -C "$R" diff --quiet "v$PV" HEAD -- helper tools/winres.sh; then
+      PREV="$OUT/prev.json"; echo "   the Windows helper is unchanged since $PV: kept"; break
+    fi
+  done
+fi
+python3 -I "$R/tools/codelist.py" "$OUT" "$V" "$BASE" "$SERVER_URL" "$OUT/have.txt" $PREV
 
 # Installers (see BASE above): Windows' from GitHub, Linux' from here.
 if [ -n "$INSTALLERS" ]; then
@@ -301,7 +318,7 @@ FILES=("${SERVERS[@]}" "$OUT"/code-*.json "$OUT/SHA256SUMS")
 [ -n "$INSTALLERS" ] && FILES+=("$OUT"/installers/Eris-* "$OUT"/installers/latest*.yml)
 FILES+=("${OLDWAY[@]}")
 gh release create "v$V" --repo $REPO --latest --title "Eris $V" \
-  --notes "Install Eris: from the eris-installers release (Windows: Eris-Setup-….exe, Linux: Eris-….AppImage); it updates itself after that. Servers on their own: eris-server-<os>-amd64, or \`eris-server -update\`." >/dev/null
+  --notes "Install Eris: from the eris-installers release (Windows: Eris-Setup-….exe, Linux: Eris-….AppImage); it updates itself after that. Servers on their own: eris-server-<os>-amd64, or \`eris-server -update\`. [Code signing policy](https://github.com/$REPO/blob/master/CODE_SIGNING_POLICY.md) · [Privacy](https://github.com/$REPO/blob/master/PRIVACY.md) · [Installing and removing](https://github.com/$REPO#installing)" >/dev/null
 up "v$V" "${FILES[@]}"
 if [ -n "$INSTALLERS" ]; then
   ensure eris-installers "Eris installers" "Eris and Eris Test installers. After installing, Eris updates itself."

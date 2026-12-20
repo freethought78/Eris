@@ -16,9 +16,10 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
   or signed on anyone's own PC.
 - Each signing request is approved by hand by one of the approvers below before it is
   signed.
-- Only Eris's own programs are signed. Programs from other open-source projects that Eris
-  includes (FFmpeg, SDL, LiveKit and the ViGEmBus controller driver's installer) keep their
-  own authors' signatures, or none.
+- Only Eris's own programs are signed, each carrying Eris's name and the release's version.
+  Parts from other open-source projects that Eris includes (Electron, SDL and the ViGEmBus
+  controller driver's installer) or downloads (FFmpeg) keep their own authors' signatures, or
+  none.
 
 ## Team roles
 

@@ -47,6 +47,7 @@ jobs:
           wait $apt
       - name: Server and helper
         run: |
+          tools/winres.sh "$V" server eris-server.exe "Eris server"
           (cd server && mkdir -p bin-windows && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
             go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o bin-windows/eris-server.exe .)
           helper/build-windows.sh
@@ -90,13 +91,19 @@ jobs:
           npm ci --no-audit --no-fund
           npx vite build
           npx electron-builder $CONFIG --win nsis --x64 --publish never
-      - name: It installs and starts
+      - name: It installs, starts and uninstalls
         shell: pwsh
         env:
           ERIS_PROFILE: smoke
           ERIS_FAKE_MEDIA: 1
         run: |
           $setup = Get-ChildItem app/out/*Setup*.exe
+          # Every program of ours says it's Eris, and which version (what SignPath asks).
+          $v = (Get-Content app/package.json | ConvertFrom-Json).version
+          $ours = @($setup) + (Get-Item app/out/win-unpacked/Eris*.exe, helper/dist/windows/ptsend.exe, helper/dist/windows/ptrecv.exe, helper/dist/windows/eris-keys.exe, server/bin-windows/eris-server.exe)
+          $ours | ForEach-Object { $i = $_.VersionInfo; '{0}: {1} {2}, {3}' -f $_.Name, $i.ProductName, $i.ProductVersion, $i.FileDescription }
+          $bad = $ours | Where-Object { $_.VersionInfo.ProductName -notlike 'Eris*' -or $_.VersionInfo.ProductVersion -notlike "$v*" }
+          if ($bad) { throw "without the right name or version: $($bad.Name -join ', ')" }
           Start-Process $setup.FullName -ArgumentList /S -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs/*/Eris*.exe" | Where-Object Name -notlike 'Uninstall*' | Select-Object -First 1
           if (-not $exe) { throw 'nothing was installed' }
@@ -108,6 +115,14 @@ jobs:
           if (-not $log) { throw 'Eris wrote no log' }
           Get-Content $log.FullName -TotalCount 20
           Stop-Process -Id $p.Id -Force
+          Get-Process | Where-Object Path -like "$($exe.DirectoryName)*" | Stop-Process -Force
+          # And it goes again.
+          $un = Get-ChildItem "$($exe.DirectoryName)/Uninstall*.exe"
+          '{0}: {1} {2}' -f $un.Name, $un.VersionInfo.ProductName, $un.VersionInfo.ProductVersion
+          Start-Process $un.FullName -ArgumentList /S -Wait
+          foreach ($i in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep 1 }
+          if (Test-Path $exe.FullName) { throw 'the uninstaller left Eris there' }
+          'uninstalled'
       - name: What was built
         run: |
           sha256sum helper/dist/windows/{ptsend,ptrecv,eris-keys}.exe server/bin-windows/eris-server.exe \

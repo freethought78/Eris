@@ -64,6 +64,18 @@ candidate and joins only the Eris test server, as you (with your account's key).
 server is only up while there's something to test. Eris itself stays on the released
 version until a candidate has been tested and is released.
 
+**Removing Eris:**
+- **Windows:** *Settings*, *Apps*, *Installed apps*, **Eris**, *Uninstall*. If you ever shared
+  your controller, its driver is listed there too, as **ViGEm Bus Driver** (other programs may
+  use it).
+- **Linux:** delete the AppImage, its icon on the desktop, and
+  `~/.local/share/applications/eris.desktop`.
+- **Your own data stays**, in case you come back: your account's key, your servers, your
+  settings and the video tools. To remove those too, delete the folder `%APPDATA%\Eris`
+  (Windows) or `~/.config/Eris` (Linux). Your account can't be recovered without its key, so
+  make a sign-in link on another device first if you want to keep it. A server you hosted
+  from this PC is in `Eris-server`, beside that folder.
+
 ## Joining a server
 
 1. Get the **join link** from the server's host. It looks like

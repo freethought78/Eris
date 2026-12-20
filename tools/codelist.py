@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The code update lists for a release (DESIGN.md 16.38; app/main/codeupdate.js).
 
-  tools/codelist.py OUT VERSION BASE SERVER_URL HAVE_FILE
+  tools/codelist.py OUT VERSION BASE SERVER_URL HAVE_FILE [PREVIOUS_WINDOWS_LIST]
 
 For each platform it writes OUT/code-<os>-amd64.json: Eris's code (app.asar),
 the helper's files and the server, each with its sha256 and address. The code
@@ -10,7 +10,8 @@ a file whose content is already there (listed in HAVE_FILE, one name a line)
 keeps its address and isn't uploaded again. The ones that are new are written
 to OUT/blobs/ for tools/release.sh to upload. The server is the release's own
 compressed eris-server-<os>-amd64.gz asset (servers download it from there
-anyway), at SERVER_URL/<name>.gz.
+anyway), at SERVER_URL/<name>.gz. With a previous list, the Windows helper's
+entries are taken from it as they are: its source hasn't changed since.
 """
 import gzip
 import hashlib
@@ -29,6 +30,9 @@ HELPER = {
 
 def main():
     out, version, base, server_url, have_file = sys.argv[1:6]
+    kept = {}
+    if len(sys.argv) > 6:
+        kept = {f["path"]: f for f in json.load(open(sys.argv[6]))["files"] if f["path"].startswith("helper/")}
     have = set(open(have_file).read().split()) if os.path.exists(have_file) else set()
     blobs = os.path.join(out, "blobs")
     os.makedirs(blobs, exist_ok=True)
@@ -51,6 +55,9 @@ def main():
     for os_name, (hdir, names) in HELPER.items():
         files = [entry("app.asar", asar)]
         for n in names:
+            if os_name == "windows" and f"helper/{n}" in kept:
+                files.append(kept[f"helper/{n}"])
+                continue
             files.append(entry(f"helper/{n}", os.path.join(R, hdir, n), 0o755 if os_name == "linux" else None))
         exe = "eris-server.exe" if os_name == "windows" else "eris-server"
         asset = f"eris-server-{os_name}-amd64" + (".exe" if os_name == "windows" else "")

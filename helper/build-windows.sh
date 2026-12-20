@@ -49,6 +49,12 @@ fi
 # 16.32), so files that haven't changed aren't uploaded or downloaded again.
 LD="-s -w -buildid= -extldflags=-Wl,--no-insert-timestamp"
 
+# Eris's name and version in each program's details.
+V=$(python3 -I -c "import json; print(json.load(open('../app/package.json'))['version'])")
+../tools/winres.sh "$V" cmd/ptsend ptsend.exe "Eris: screen sharing and Play Together"
+../tools/winres.sh "$V" cmd/ptrecv ptrecv.exe "Eris: stream player"
+../tools/winres.sh "$V" cmd/eris-keys eris-keys.exe "Eris: push-to-talk key and controller reader"
+
 # Only these libraries' pkg-config files, never the Linux ones.
 CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
   PKG_CONFIG_LIBDIR="$FFMPEG_DIR/lib/pkgconfig" PKG_CONFIG_PATH= \
