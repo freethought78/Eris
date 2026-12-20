@@ -1513,10 +1513,10 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
-| 16.50 | A share appears at once: no repeated tests, no waiting on routers | built on next |
-| 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | built on next |
-| 16.48 | Away that always comes back | built on next |
-| 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check built on next |
+| 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
+| 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | released in 0.22.0 |
+| 16.48 | Away that always comes back | released in 0.22.0 |
+| 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check in use since 0.22.0 |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
 | 16.23 | Hosting at home without touching the router | PCP, shared-address check, IPv6, the checklist, the introducer steps A and B (chat, files, tables, voice): released in 0.15.0; the introducer runs on the owner's server |
@@ -2229,6 +2229,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-20: the faster start (16.50) built first, before any relays, at the owner's word.
 - 2026-12-20: 16.27 rewritten as one plan, with the owner's rules for shares. Relays are the
   next round, after this release.
+- 2026-12-20: 0.22.0 released (16.47 to 16.50), promoted from rc.1 at the owner's word; the
+  owner's server updated with it, the test server down.
 - 2026-12-20: 16.26 rewritten as the owner means it: home servers, like email, with nothing
   carried on the owner's own network; the friends list designed with it.
 
@@ -3309,7 +3311,7 @@ themselves.
   two files were added to 0.21.0. Chunkatuff's 0.19.1 on Windows then updated.
 - **The error on screen** is one short line now, the whole of it in the log.
 
-### 16.48 Away that always comes back (2026-12-19; built on next)
+### 16.48 Away that always comes back (2026-12-19; released in 0.22.0)
 
 The owner, typing and talking, was shown as Away and never came back by himself. The app
 stored "away" on the server as if he had chosen it, and remembered only in its own window
@@ -3334,7 +3336,7 @@ voice), never the way back.
   to Away and back within about 5 seconds, Eris restarted while away, coming back while the
   connection was down, and a chosen Away staying.
 
-### 16.49 Side panels that hold what's in them; no needless retries (2026-12-20; built on next)
+### 16.49 Side panels that hold what's in them; no needless retries (2026-12-20; released in 0.22.0)
 
 Two reports from Chunkatuff.
 - **Big sizes in narrow panels (Dev Notes #320).** With the side panels at 220% and narrow,
@@ -3355,7 +3357,7 @@ Two reports from Chunkatuff.
 Checked in the real app on a hidden display: seven mixes of size and width with nothing
 outside its panel, and real connection attempts counted at a server that's off.
 
-### 16.50 A share appears at once (2026-12-20; built on next)
+### 16.50 A share appears at once (2026-12-20; released in 0.22.0)
 
 Pressing Watch to the first picture took 2.8 to 5.6 s between the owner and danny, and nothing
 that took the time needed doing then.
