@@ -44,21 +44,26 @@ PY
   echo "Building for Wine (Go's UDP setup patched; see the script)."
 fi
 
+# No build time and no build id (it depends on where the libraries sit): the
+# same code gives the same bytes, here and on GitHub's machines (DESIGN.md
+# 16.32), so files that haven't changed aren't uploaded or downloaded again.
+LD="-s -w -buildid= -extldflags=-Wl,--no-insert-timestamp"
+
 # Only these libraries' pkg-config files, never the Linux ones.
 CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
   PKG_CONFIG_LIBDIR="$FFMPEG_DIR/lib/pkgconfig" PKG_CONFIG_PATH= \
   CGO_CFLAGS="-I$SDL2_DIR/include -I$SDL2_DIR/include/SDL2" CGO_LDFLAGS="-L$SDL2_DIR/lib" \
-  go build -trimpath -buildvcs=false "${OVERLAY[@]}" -ldflags "-s -w" -o "$OUT/ptrecv.exe" ./cmd/ptrecv
+  go build -trimpath -buildvcs=false "${OVERLAY[@]}" -ldflags "$LD" -o "$OUT/ptrecv.exe" ./cmd/ptrecv
 # The host (Go Live on Windows: ddagrab capture, NVENC/AMF/QSV/Media
 # Foundation encoding, ViGEmBus controller).
 CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
   PKG_CONFIG_LIBDIR="$FFMPEG_DIR/lib/pkgconfig" PKG_CONFIG_PATH= \
-  go build -trimpath -buildvcs=false "${OVERLAY[@]}" -ldflags "-s -w" -o "$OUT/ptsend.exe" ./cmd/ptsend
+  go build -trimpath -buildvcs=false "${OVERLAY[@]}" -ldflags "$LD" -o "$OUT/ptsend.exe" ./cmd/ptsend
 # The push-to-talk key reader, which also reads a player's controller through
 # SDL (its layouts for non-Xbox pads), so it's built against SDL2 like ptrecv.
 CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64 \
   CGO_CFLAGS="-I$SDL2_DIR/include -I$SDL2_DIR/include/SDL2" CGO_LDFLAGS="-L$SDL2_DIR/lib" \
-  go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$OUT/eris-keys.exe" ./cmd/eris-keys
+  go build -trimpath -buildvcs=false -ldflags "$LD" -o "$OUT/eris-keys.exe" ./cmd/eris-keys
 
 cp "$SDL2_DIR/bin/SDL2.dll" "$OUT/"
 # FFmpeg's DLLs beside the helper, for running it from here (development

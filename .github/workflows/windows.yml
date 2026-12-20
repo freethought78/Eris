@@ -2,13 +2,16 @@
 # source (DESIGN.md 16.32): what SignPath signs has to be built here, not on
 # anyone's PC. The programs are built as tools/release.sh does (same compilers
 # and libraries, on Linux), the app and its installer on Windows. It publishes
-# nothing: the results are kept with the run for a few days.
+# nothing: the results are kept with the run for a few days. tools/release.sh
+# pushes each release's code to the github-build branch and takes the Windows
+# files from here. The installer is made only when asked for, as it's mostly
+# Electron: started by hand, or with [installer] (Eris) or [installer test]
+# (Eris Test) in the commit's message.
 name: windows
 on:
   workflow_dispatch:
   push:
-    branches: [github-build] # (for trying changes to this build)
-    tags: ['v*']
+    branches: [github-build]
 permissions:
   contents: read
 concurrency:
@@ -45,7 +48,7 @@ jobs:
       - name: Server and helper
         run: |
           (cd server && mkdir -p bin-windows && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
-            go build -trimpath -ldflags "-s -w -X main.version=$V" -o bin-windows/eris-server.exe .)
+            go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o bin-windows/eris-server.exe .)
           helper/build-windows.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -62,6 +65,7 @@ jobs:
             helper/dist/windows/VIGEMBUS-LICENSE.txt
   installer:
     needs: programs
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[installer')
     runs-on: windows-2025
     timeout-minutes: 15
     defaults:
@@ -80,14 +84,34 @@ jobs:
           name: programs
       - name: App and installer
         working-directory: app
+        env:
+          CONFIG: ${{ contains(github.event.head_commit.message, '[installer test]') && '--config builder-test.cjs' || '' }}
         run: |
           npm ci --no-audit --no-fund
           npx vite build
-          npx electron-builder --win nsis --x64 --publish never
+          npx electron-builder $CONFIG --win nsis --x64 --publish never
+      - name: It installs and starts
+        shell: pwsh
+        env:
+          ERIS_PROFILE: smoke
+          ERIS_FAKE_MEDIA: 1
+        run: |
+          $setup = Get-ChildItem app/out/*Setup*.exe
+          Start-Process $setup.FullName -ArgumentList /S -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs/*/Eris*.exe" | Where-Object Name -notlike 'Uninstall*' | Select-Object -First 1
+          if (-not $exe) { throw 'nothing was installed' }
+          & "$($exe.DirectoryName)/resources/server/eris-server.exe" -version
+          $p = Start-Process $exe.FullName -PassThru
+          foreach ($i in 1..30) { Start-Sleep 1; $log = Get-ChildItem "$env:APPDATA/*smoke*/logs/app.log" -ErrorAction SilentlyContinue; if ($log) { break } }
+          Start-Sleep 5
+          if ($p.HasExited) { throw "Eris closed by itself (code $($p.ExitCode))" }
+          if (-not $log) { throw 'Eris wrote no log' }
+          Get-Content $log.FullName -TotalCount 20
+          Stop-Process -Id $p.Id -Force
       - name: What was built
         run: |
           sha256sum helper/dist/windows/{ptsend,ptrecv,eris-keys}.exe server/bin-windows/eris-server.exe \
-            app/out/win-unpacked/resources/app.asar app/out/win-unpacked/Eris.exe app/out/Eris-Setup-*.exe | tee SHA256SUMS
+            app/out/win-unpacked/resources/app.asar app/out/win-unpacked/Eris*.exe app/out/*Setup*.exe | tee SHA256SUMS
           { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -96,5 +120,8 @@ jobs:
           if-no-files-found: error
           path: |
             SHA256SUMS
-            app/out/Eris-Setup-*.exe
+            app/out/*Setup*.exe
+            app/out/*Setup*.exe.blockmap
+            app/out/latest.yml
+            app/out/test.yml
             app/out/win-unpacked/resources/app.asar

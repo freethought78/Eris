@@ -1,6 +1,6 @@
 module github.com/freethought78/eris/server
 
-go 1.26.5
+go 1.26.8
 
 require (
 	github.com/coder/websocket v1.8.15
