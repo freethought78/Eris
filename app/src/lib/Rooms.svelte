@@ -213,10 +213,11 @@
 <style>
   /* Its dragged width (Grip.svelte), giving way before the chat gets narrow. */
   .rooms { width: var(--rooms-w, calc(230px * min(var(--z, 1), 1.4))); min-width: 180px; flex: 0 1 auto; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-  .list { zoom: var(--z, 1); flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; }
+  .list { zoom: var(--z, 1); flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; }
   .list > * { flex: none; }
   .head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px 8px; }
-  .add { background: none; border: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--muted); }
+  .head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .add { flex: none; background: none; border: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--muted); }
   .room { display: flex; align-items: center; border-radius: var(--radius); }
   .room:hover { background: var(--surface-2); }
   .room.sel { background: var(--accent); }
@@ -224,7 +225,7 @@
   .room.sel .name, .room.unread .name { color: var(--text); }
   .room.unread .text { font-weight: 600; }
   .mark { width: 16px; text-align: center; font-size: 12px; opacity: 0.8; }
-  .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge { margin-left: auto; flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--highlight); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); margin-left: auto; flex: none; }
   .hover { background: none; border: none; padding: 4px 6px; color: var(--muted); visibility: hidden; display: grid; place-items: center; }
@@ -232,17 +233,17 @@
   .room.drop { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; }
   .talker[draggable='true'] { cursor: grab; }
   .hand { font-size: 11px; color: var(--warn); background: none; border: none; padding: 0; }
-  .talker { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 30px; font-size: 13px; color: var(--muted); }
+  .talker { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px min(30px, 12%); font-size: 13px; color: var(--muted); }
   /* Speaking: a green ring round their picture, as Discord does (Dev Notes #189). */
   .ring { display: inline-flex; border-radius: 50%; flex: none; transition: box-shadow 0.08s; }
   .talker.away { opacity: 0.45; }
   .head.sep { margin-top: 8px; }
   .talker.speaking .ring { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--good); }
   .talker.speaking .who { color: var(--text); }
-  .who { background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who { min-width: 0; background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.who:hover { text-decoration: underline; }
   .icon { display: grid; place-items: center; color: var(--muted); }
-  .volume { display: flex; align-items: center; gap: 6px; padding: 2px 8px 6px 44px; font-size: 11px; color: var(--muted); }
+  .volume { display: flex; align-items: center; gap: 6px; padding: 2px 8px 6px min(44px, 16%); font-size: 11px; color: var(--muted); }
   .volume input { flex: 1; min-width: 0; max-width: 220px; padding: 0; }
   .tune { background: none; border: none; padding: 0; cursor: pointer; color: var(--good); }
   .tune:hover { color: var(--text); }

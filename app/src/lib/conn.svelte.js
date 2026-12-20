@@ -54,7 +54,7 @@ export function introducerFor(entry) {
 // reach: before a first join, a server that doesn't answer straight is
 // tried through its introducer (a friend adding a server at home).
 async function reach(entry) {
-  if (routes.has(entry.address) || !entry.pin || !bridge.linkStart) return
+  if (routes.has(entry.address) || !entry.pin || !bridge.linkStart || onThisPC(entry.address)) return
   const info = await bridge.api({ method: 'GET', url: httpBase(entry) + '/api/info', timeout: viaOf(entry.address) ? 3000 : undefined })
   if (info.status !== 0) return
   const via = viaOf(entry.address) || VIA_DEFAULT
@@ -83,6 +83,8 @@ function quietInfo(key, text) {
 }
 // The introducer a server's link named. Links from before 2026-12-07 name
 // Eris's own by its first address, which is gone: the new one stands in.
+// onThisPC: a server at this PC's own address: no introducer can help there.
+const onThisPC = (address) => /^(\w+:\/\/)?(127\.\d+\.\d+\.\d+|localhost|\[::1\])(:|\/|$)/i.test(address)
 const viaOf = (address) => {
   const via = localStorage.getItem('eris-via:' + address) || ''
   return /^ft\.zapto\.org(:|$)/i.test(via) ? VIA_DEFAULT : via
@@ -322,7 +324,7 @@ export class Conn {
       console.info(`server ${address}: the introducer's road stopped answering; trying straight again`)
       return true
     }
-    if ((!now && this.#fails < 1) || !this.entry.pin || !bridge.linkStart) return false
+    if ((!now && this.#fails < 1) || !this.entry.pin || !bridge.linkStart || onThisPC(address)) return false
     const via = viaOf(address) || VIA_DEFAULT
     const r = await bridge.linkStart(this.entry.pin, via)
     if (!r?.ok) {
@@ -345,18 +347,33 @@ export class Conn {
   // restart or an update is back in seconds), then less and less often, at
   // most once a minute: a private server switched off for a day was tried
   // every few seconds all day, each try also asking the introducer on Eris's
-  // own server (3,167 lines in one app's log, 2026-12-08). retryNow (the
-  // network back, or the server opened) tries at once.
+  // own server (3,167 lines in one app's log, 2026-12-08). Opening the
+  // server tries at once and then keeps the pace it had: starting over at 3 s
+  // is what people saw whenever they looked (Dev Notes #266). The network
+  // coming back does start over.
   #offline = 0 // tries in a row that found the server off
   #later() {
     if (this.#closed) return
     const n = ++this.#offline
+    if (this.#parked) return
     this.#retry = setTimeout(() => this.connect(), retryWait(n))
   }
 
-  retryNow() {
+  // park: this PC's own server, and it isn't running (the app knows:
+  // App.svelte). Nothing to try until it is; then at once.
+  #parked = false
+  park(on) {
+    if (on === this.#parked) return
+    this.#parked = on
+    if (on) clearTimeout(this.#retry)
+    else this.retryNow(true)
+  }
+
+  // retryNow: a try at once. fresh: and quickly again after it, as for a
+  // server just lost (the network came back); else the pace stays as it was.
+  retryNow(fresh = false) {
     if (this.#closed || this.status === 'online' || this.status === 'connecting' || this.status === 'outdated' || this.status === 'rejected') return
-    this.#offline = 0
+    if (fresh) this.#offline = 0
     this.connect()
   }
 
@@ -366,7 +383,7 @@ export class Conn {
     window.removeEventListener('online', this.#onOnline)
     this.#ws?.close()
   }
-  #onOnline = () => this.retryNow()
+  #onOnline = () => this.retryNow(true)
 
   send(msg) {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(msg))

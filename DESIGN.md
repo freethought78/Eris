@@ -1510,6 +1510,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | built on next |
 | 16.48 | Away that always comes back | built on next |
 | 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check built on next |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
@@ -2217,6 +2218,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   in the matrix, so it can't come back.
 - 2026-12-19: the owner stayed on Away for good; the cause found, and idle kept apart from
   the chosen status at their word (16.48).
+- 2026-12-20: Chunkatuff's two reports (Dev Notes #320, and #266 again) fixed at the
+  owner's word (16.49).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3255,6 +3258,27 @@ voice), never the way back.
 - **Checked in the real app** (two copies on a hidden display, one watching the other): idle
   to Away and back within about 5 seconds, Eris restarted while away, coming back while the
   connection was down, and a chosen Away staying.
+
+### 16.49 Side panels that hold what's in them; no needless retries (2026-12-20; built on next)
+
+Two reports from Chunkatuff.
+- **Big sizes in narrow panels (Dev Notes #320).** With the side panels at 220% and narrow,
+  the voice buttons and the name under them ran out over the chat, the rooms list scrolled
+  sideways, and the Owner sign pushed a name out. The voice buttons now go onto more rows
+  when they don't fit, nothing is wider than its panel, and the Owner or Admin sign goes
+  before the name does (it's on their card too). 16.46's check had covered this size, but
+  only that the buttons worked: look at the picture as well.
+- **Retries of a server that's off (#266).** 0.17.2 slowed them to one a minute, but opening
+  the server started over at one every 3 seconds, so that's what anyone looking saw (his
+  log: 9 tries in 10 minutes left alone, 25 while he looked). Opening it now tries once and
+  keeps the slow pace; only the network coming back starts over.
+- **This PC's own server, when it isn't running,** isn't tried at all: the app knows, and
+  says so with *Start server*. It connects within 15 seconds of it running, or at once when
+  it's started there. A server at this PC's own address never asks the introducer either:
+  it couldn't help, and each try cost the owner's server a question.
+
+Checked in the real app on a hidden display: seven mixes of size and width with nothing
+outside its panel, and real connection attempts counted at a server that's off.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

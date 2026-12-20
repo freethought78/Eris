@@ -99,12 +99,15 @@
 {/if}
 
 <style>
-  .members { font-size: calc(14px * var(--s, 1)); width: var(--members-w, calc(220px * min(var(--s, 1), 1.4))); min-width: 150px; flex: 0 1 auto; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border); padding: 12px 10px; overflow-y: auto; }
+  .members { font-size: calc(14px * var(--s, 1)); width: var(--members-w, calc(220px * min(var(--s, 1), 1.4))); min-width: 150px; flex: 0 1 auto; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border); padding: 12px 10px; overflow: hidden auto; container-type: inline-size; }
+  /* Short of room, the name stays and the Owner or Admin sign goes (it's on
+     their card too): Dev Notes #320. */
+  @container (max-width: 11em) { .m .role { display: none; } }
   h4 { margin: 10px 4px 6px; font-size: calc(11px * var(--s, 1)); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
   .m { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); cursor: pointer; }
   .m:hover, .m.sel { background: var(--surface-2); }
   .m.off { opacity: 0.5; }
-  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .role { margin-left: auto; font-size: calc(11px * var(--s, 1)); color: var(--muted); }
   .live { display: flex; align-items: center; gap: 6px; padding: 0 6px 6px 42px; flex-wrap: wrap; }
   .badge { background: var(--highlight); color: white; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; }

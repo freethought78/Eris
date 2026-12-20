@@ -243,6 +243,17 @@
     return names.some((h) => c.entry.address === `${h}:${port}`)
   }
 
+  // Our own server on this PC, and it isn't running: no tries until it is
+  // (checkHost looks every 15 s, and at once when it's started here). Only at
+  // this PC's own address: a public name may lead to another machine.
+  $effect(() => {
+    const off = !!hostInfo && !hostInfo.running
+    for (const c of Object.values(conns)) {
+      const parked = off && /^(127\.0\.0\.1|localhost):/.test(c.entry.address) && isLocalServer(c)
+      untrack(() => c.park(parked))
+    }
+  })
+
   let startingLocal = $state(false)
   async function startLocal() {
     startingLocal = true

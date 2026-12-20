@@ -153,8 +153,8 @@
 </div>
 
 <style>
-  .bar { zoom: var(--z, 1); flex: none; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; gap: 8px; }
-  .call { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .bar { zoom: var(--z, 1); flex: none; padding: 8px; background: var(--bg); border-top: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .call { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
   .turns { display: flex; align-items: center; gap: 4px; font-size: 12px; }
   .where-q { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .turns button { height: 24px; padding: 0 8px; width: auto; font-size: 12px; }
@@ -162,7 +162,9 @@
   .where.ok { color: var(--good); font-weight: 600; }
   .where.wait { color: var(--warn); font-weight: 600; }
   .switch { display: block; height: 26px; padding: 0 8px; font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+  /* One row while they fit; a narrow panel or a big size (Shift+wheel) makes
+     more rows, never wider than the panel (Dev Notes #320). */
+  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(26px, 1fr)); gap: 4px; }
   button { padding: 0; height: 32px; display: grid; place-items: center; background: var(--surface-2); min-width: 0; }
   button.on { background: var(--highlight); }
   button.lit { background: var(--good); color: #102; }
@@ -170,10 +172,11 @@
   button.off:hover { filter: none; }
   .leave { background: var(--highlight); }
   .me { display: flex; align-items: center; gap: 4px; }
-  .mebtn { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 2px 4px; min-width: 0; width: auto !important; text-align: left; }
+  .mebtn { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 2px 0 2px 1px; min-width: 0; width: auto !important; text-align: left; }
   .mebtn:hover { background: var(--surface-2); }
   .me .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-  .me button { width: 34px; }
+  .me button { width: 34px; flex: 0 1 34px; }
+  .me .mebtn { flex: 1 1 0; overflow: hidden; }
   /* The mic button lights while your voice goes out; push-to-talk shows PTT. */
   .buttons button.talk { box-shadow: inset 0 -3px 0 var(--good); }
   .buttons button { position: relative; }
