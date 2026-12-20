@@ -1491,7 +1491,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | released in 0.15.0; since 0.18.0 without LiveKit (16.34) |
 | 16.21 | Sounds with character, heard first on the preview page | released in 0.15.0 |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | released in 0.15.0 |
-| 16.27 | A member as the call's hub for big calls (never the server) | proposed; not built |
+| 16.27 | Relays: members' PCs pass streams and voices on, never a server | the plan agreed 2026-12-20; next round; not built |
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
@@ -2227,6 +2227,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-20: danny's game freezing while he shared (noted 2026-12-01): closed by the owner,
   he does well on the current streaming. What he wants of relays noted in 16.27.
 - 2026-12-20: the faster start (16.50) built first, before any relays, at the owner's word.
+- 2026-12-20: 16.27 rewritten as one plan, with the owner's rules for shares. Relays are the
+  next round, after this release.
 - 2026-12-20: 16.26 rewritten as the owner means it: home servers, like email, with nothing
   carried on the owner's own network; the friends list designed with it.
 
@@ -2520,90 +2522,96 @@ Members keep asking for a buddy list, and to message people they don't share a s
 home server as an option: it needed both people online at once, can't work in a browser, and
 left a person's devices out of step.
 
-### 16.27 A member as the call's hub, when a call gets big (proposed 2026-12-06; not built)
+### 16.27 Relays: members' PCs pass streams and voices on (the plan, 2026-12-20; not built)
 
-The owner's idea, keeping Option C (16.25: no server ever carries a call): straight
-between the PCs most of the time; but when a call grows big (about 10 or more), or someone
-in it can't upload a copy for everyone, **one of the members becomes the call's hub**:
-the others send their voice to the hub once, and the hub passes each voice on to everyone
-else. Never the server, automatically or otherwise. (16.3 E had the same idea for
-pictures: a member as the go-between.)
-- **Choosing the hub:** the member who can carry it best: most upload to spare (measured
-  from the call's own links), reachable straight by everyone in the call, on a computer
-  rather than a phone, not in private mode. Members can opt out in Settings ("never make
-  me a call's hub").
-- **Mixed, not all-or-nothing:** only those who need it go through the hub (a weak
-  uploader sends once, to the hub); pairs doing fine stay direct.
-- **Rolling over:** if the hub leaves, drops, or runs short of upload, the next best takes
-  over; links are remade at once (as after a network change), a second or two of gap.
-- **What the hub does:** passes on what it receives, without decoding it (WebRTC can send a
-  received track on to other links), so it costs it upload (about 35 kbit/s per voice per
-  listener) and a little processing, not quality. It hears the call anyway, so nothing
-  more is shared with it; it learns the others' internet addresses, as direct links do.
-- **Cost to the owner's servers:** none. A pair that can't reach the hub either is the
-  same case as today: too strict for Eris (the owner's rule, 16.25).
-- **To check first:** how often calls really get big, and how often someone's upload runs
-  short (the diagnostics record each call's links); how well Chromium forwards received
-  audio to many links on an ordinary PC.
-- **Size:** medium to large, after direct voice has had real use.
-- **Spread over several hubs, before it's needed (the owner, 2026-12-06):** as a call
-  reaches medium load (before any one member is near its limit), the work is shared out:
-  several members each relay for a group of the others, and bigger calls can chain hubs
-  (a hub feeding other hubs). Members are moved between hubs, swapped, or taken back to
-  direct links as load and connections change, so no one carries more than their share.
-- **No skip when a hub drops:** each listener has a standby route already connected (a
-  second hub's links set up and idle, or in a small group the direct link kept open), so a
-  drop switches over at once instead of setting up new links; for the most important
-  voices (whoever is talking) a listener can take both routes briefly and play whichever
-  arrives, at the cost of some extra download.
-- **Never by default:** the load is never put on the server's owner (their PC hosting a
-  server at home isn't made a hub unless they opt in) and never on the owner's VPS.
+Straight between the PCs, one copy per viewer or listener, stops working when one upload
+can't carry them all. Then members' PCs pass on what they receive. Never a server, ever
+(16.1, 16.25, 16.34). Voices were planned on 2026-12-06; shares, and the rules below, are the
+owner's of 2026-12-20.
 
-**The owner, 2026-12-20 (being discussed; nothing decided or built):** he wants relays for
-shares as well as voices, working so that nothing shifts when a call goes from a group
-watching a share to someone taking a controller, or back.
-- **His rules, as he put them straight the same day:**
-  - Everyone with a controller gets the stream straight from the streamer. Nobody with a
-    controller is ever given it by a relay, whether there's one of them or several.
-  - While anyone has a controller, the streamer sends to nobody else: no spectators.
-  - Picture quality is the first thing given up, to keep the delay low and the stream steady
-    (so also when the streamer's upload has to carry a second controller player).
-  - Delay matters only between the streamer and whoever has a controller, both ways.
-  - The controller players are the first tier of relays. Their controller data always goes
-    out first; what they relay waits behind it.
-  - A player whose upload can't carry the stream on relays a lower quality version until that
-    changes.
-  - Spectators are fed from there on by each other, through as many steps as it takes to
-    spread the load evenly. Being 3 to 10 seconds behind is fine for them.
-  - With no controllers (everyone just watching), the members whose connections carry it best
-    come first, and it goes on down from there.
-- Weaker viewers should get a lighter picture on the fly, without changing the sharer's
-  encoding or adding delay for anyone with a controller.
-- The wait between sharing and the picture (2 to 5 seconds) is far too long.
-- **Claude's mistakes, corrected by him:** a spectator relay fed by the streamer beside the
-  player (a second copy from a low upload), relaying by the player treated as a risk to
-  their controller, and a limit of two steps nobody asked for.
-- **Why the player can relay safely:** controller data is tiny (2026-12-16: about 35 updates
-  a second, some 30 kbit/s, against 10,000 for the picture). Eris sends both, so it decides
-  the order. The one condition: what's relayed is kept below what the player's line takes,
-  or it would queue in their router, where Eris can't put the controller first. The
-  spectators' buffer makes that easy: relayed pictures can wait.
-- **Not to be proposed again:** a second controller player fed by the first, or spectators
-  turned away because a player can't relay at full quality. Both were Claude's, and against
-  the priority: players with controllers see and act as near instantly as possible, always.
-- **Why a share takes seconds to appear** (traced 2026-12-20 from the streams of 2026-12-16,
-  pressing Watch to the first picture; each figure from one PC's own clock):
-  - the first viewer of a stream waited 4.5 and 5.6 s, later viewers 2.8 to 3.0 s;
-  - **the line test: 1.9 to 2.0 s, every time**, also when every setting is set by hand (then
-    it decides only how frames are spread out, directpace.go). It also fills the line: 9 to
-    14% of it was lost;
-  - **waiting for the sharer's router: about 1.7 and 2.8 s**, for a first viewer soon after
-    the share began. The router is asked to open a port as the share starts, and this one
-    takes 6 s to say nothing; whoever pressed Watch meanwhile waited for the rest of it;
-  - everything else, about 0.9 s: finding each other, and at the same time measuring the
-    viewer's screen (about 0.4 s of frame timing, done afresh each time);
-  - the share itself is up at once: the encoder ran 0.1 s after it started.
-- **The faster start is built: 16.50.**
+**The priority everything follows from:** players with controllers see the game, and have
+their input arrive, as near instantly as possible, always. When something has to give,
+picture quality goes first. Delay matters only between the streamer and the controller
+players; spectators may be 3 to 10 seconds behind.
+
+**Who gets a share from whom**
+1. Everyone with a controller gets it straight from the streamer, whether there's one of them
+   or several. No controller player is ever given it by a relay.
+2. While anyone has a controller, the streamer sends to nobody else.
+3. If the streamer's upload can't carry every controller player at full quality, the quality
+   drops until it does. The delay doesn't grow.
+4. The controller players are the first tier of relays. Spectators are split between them and
+   pass the stream on to each other from there, any number of steps, spreading the load
+   evenly.
+5. With no controllers (everyone just watching), the members whose connections carry it best
+   come first, and it goes on down from there.
+
+| Situation | The streamer sends to | Everyone else |
+|---|---|---|
+| One controller player, nobody else | That player | (as today) |
+| One controller player, spectators | Only that player | Fed by the player, then by each other |
+| Several controller players, spectators | Every player, straight | Split between the players |
+| The streamer's upload is too small for all the players | Still every player, at lower quality | As above |
+| A player's upload can't pass the stream on in full | No change | Fed a lower quality version until that changes |
+| No controllers | Whoever carries it best | Passed on down by connection |
+| A spectator is handed a controller | Them too, straight | They move to the first tier |
+| The last controller is handed back | Whoever carries it best | Arranged by connection again |
+
+**What a relay does**
+- **Controller data always goes out first.** What's relayed waits behind it. It's tiny: about
+  35 updates a second, some 30 kbit/s against 10,000 for the picture (2026-12-16).
+- **What it relays stays below what its line takes**, and gives way first. Beyond that, it
+  would queue in the home router, where Eris can't put the controller first.
+- **Its own picture and play are never touched** by relaying.
+- **Lighter pictures for weaker viewers** are made by whoever sends to them: some frames left
+  out, or a smaller second version. A receiver can't do it alone: by then the whole stream has
+  crossed its line. Never at a controller player's expense,
+  and never by changing what the streamer encodes for the players.
+- **Never by default on someone hosting a server at home, never on a phone or in private
+  mode**, and anyone can opt out in Settings.
+
+**Changes nobody should notice**
+- A call going from group watching to someone playing, or back, is the same stream with people
+  moved about. A new route is up before the old one goes; a controller starts working once its
+  player is fed straight by the streamer.
+- Spectators keep a few seconds in hand, so a relay pausing for controller data, or leaving
+  while its viewers are moved to another, isn't seen.
+- Enough room is kept spare that the others can take over the viewers of any one relay that
+  leaves. How much, for how many watching, comes from everyone's measured upload, not from a
+  fixed table: passing on 10 Mbps takes more than 10 Mbps of upload for each viewer.
+
+**Voices** (2026-12-06): about 35 kbit/s each, so one member can pass on dozens. Wanted from
+about 10 in a call, or when someone's upload can't reach everyone. Members doing fine stay
+direct; the work is shared before anyone is near their limit; each listener has a standby
+route already connected.
+
+**The baseline to protect.** Between the owner and danny on 2026-12-16 (1080p30 at 10 Mbps,
+about 60 ms apart): about 115 ms from pressing a button to seeing it (medians 113 to 115), the
+input itself 0.01 ms in the streamer's PC. On one PC (16.50's bench: 22 Mbps, 30 ms each way):
+36 ms behind, 62 ms for input to come back, 60 fps. Every step is measured against these, old
+and new in turn, before it goes further.
+
+**To find out before building** (none of it is decided)
+- Each member's own upload. Today the streamer's line to each viewer is tested and remembered
+  (16.50); a relay needs its own upload known, without flooding its line.
+- Passing a stream on without decoding it and without touching the player's own picture:
+  Chromium re-encodes a received track it sends on, so the helper (Go) most likely does the
+  relaying, given the received frames on the side. To be proven first, with the player's delay
+  measured. Earlier notes said members would need LiveKit for this; that may not be so.
+- Which lighter picture costs least: NVENC can mark frames as safe to leave out
+  (`nonref_p`), to be measured for its effect on the players' picture; a second version costs
+  a second encoder somewhere.
+- Pairs that can't connect straight (too strict routers) need another relay that can reach
+  both.
+
+**Order:** a relay for one spectator behind one controller player, proven against the
+baseline; then spectators passing on to each other; then several players; then group watching
+without controllers; then lighter pictures; voices after that.
+
+**Settled against, not to be proposed again:** a second controller player fed by the first; a
+spectator fed by the streamer while anyone plays; a limit on the number of steps; keeping a
+player from relaying for fear of their controller data; turning spectators away because a
+player can't relay in full.
 
 ### 16.28 Files in external storage behind signed links (released in 0.17.0, 2026-12-07)
 
@@ -3349,8 +3357,23 @@ outside its panel, and real connection attempts counted at a server that's off.
 
 ### 16.50 A share appears at once (2026-12-20; built on next)
 
-Pressing Watch to the first picture took 2.8 to 5.6 s between the owner and danny (traced in
-16.27). Nothing that took the time needed doing then.
+Pressing Watch to the first picture took 2.8 to 5.6 s between the owner and danny, and nothing
+that took the time needed doing then.
+
+**Why a share took seconds to appear** (traced 2026-12-20 from the streams of 2026-12-16,
+  pressing Watch to the first picture; each figure from one PC's own clock):
+  - the first viewer of a stream waited 4.5 and 5.6 s, later viewers 2.8 to 3.0 s;
+  - **the line test: 1.9 to 2.0 s, every time**, also when every setting is set by hand (then
+    it decides only how frames are spread out, directpace.go). It also fills the line: 9 to
+    14% of it was lost;
+  - **waiting for the sharer's router: about 1.7 and 2.8 s**, for a first viewer soon after
+    the share began. The router is asked to open a port as the share starts, and this one
+    takes 6 s to say nothing; whoever pressed Watch meanwhile waited for the rest of it;
+  - everything else, about 0.9 s: finding each other, and at the same time measuring the
+    viewer's screen (about 0.4 s of frame timing, done afresh each time);
+  - the share itself is up at once: the encoder ran 0.1 s after it started.
+
+**What changed:**
 - **The line is tested once for each pair of internet connections** (helper lines.go). The
   result is kept in lines.json beside the app's settings and used at once from then on, for
   the settings and for the pacing (16.30), which is what keeps controller play smooth. The

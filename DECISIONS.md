@@ -110,7 +110,7 @@ Keep replies short.
   PCs. Pairs that can't connect: split tunnelling for VPNs (16.19), the introducer for
   difficult routers (16.23); if neither works, the app says so: no relay.
 - **Members' PCs will relay for each other** in big calls, spread evenly with spares
-  (16.27): members need LiveKit, servers never do.
+  (16.27); servers never do. Whether with LiveKit or Eris's own helper is to be proven.
 - **Servers stay slim.** Anything that runs on or talks to a server/the VPS (checks,
   introducers, polling, caches, jobs) needs its traffic, memory and CPU worked out at scale
   and the owner's OK first; prefer work on members' PCs.
@@ -177,5 +177,6 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
-member call hubs 16.27). Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+member call hubs 16.27). **The relays (16.27) are the next round** (2026-12-20), after the
+release of what was built before them; 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
 features stop arriving.
