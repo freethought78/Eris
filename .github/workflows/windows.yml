@@ -2,7 +2,7 @@
 # source (DESIGN.md 16.32): what SignPath signs has to be built here, not on
 # anyone's PC. The programs are built as tools/release.sh does (same compilers
 # and libraries, on Linux), the app and its installer on Windows. It publishes
-# nothing: the results are kept with the run for a few days. tools/release.sh
+# nothing: the results are kept with the run for a day. tools/release.sh
 # pushes each release's code to the github-build branch and takes the Windows
 # files from here. The installer is made only when asked for, as it's mostly
 # Electron: started by hand, or with [installer] (Eris) or [installer test]
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: programs
-          retention-days: 3
+          retention-days: 1
           if-no-files-found: error
           path: |
             server/bin-windows/eris-server.exe
@@ -166,7 +166,7 @@ jobs:
         if: always()
         with:
           name: privacy-page
-          retention-days: 3
+          retention-days: 1
           path: page.png
       - name: What was built
         run: |
@@ -176,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: installer
-          retention-days: 3
+          retention-days: 1
           if-no-files-found: error
           path: |
             SHA256SUMS

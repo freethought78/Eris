@@ -1500,24 +1500,24 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
 | 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up not built |
-| 16.32 | Licence and free code signing | licence done; Windows builds run on GitHub (on next); meeting SignPath's conditions first, then the application: the list is there |
+| 16.32 | Licence and free code signing | licence done; Windows builds run on GitHub since 0.23.0; meeting SignPath's conditions first, then the application: the list is there |
 | 16.33 | Smaller releases, shorter tests | done, and kept to |
 | 16.34 | Servers never carry calls | released in 0.18.0 |
 | 16.35 | The web client, on Cloudflare Pages | released in 0.19.1 |
 | 16.36 | One account everywhere: a key pair and one-time links | released in 0.19.0 |
 | 16.37 | Two tracks: Eris and Eris Test | in use since 0.20.0 |
 | 16.38, 16.39 | Code updates; others' programs from their makers | released in 0.20.0 |
-| 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1; the play view on next |
+| 16.40 | Never a silent wait | released in 0.20.0; files being sent in 0.20.1; the play view in 0.23.0 |
 | 16.41 | The stripping pass | released in 0.20.1 |
 | 16.42 | Controllers read by what their controls are | released in 0.20.2; confirmed with a GameSir T7 on Linux Mint |
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
-| 16.52 | A VPN switched on or off no longer cuts Eris off | on next |
-| 16.51 | Privacy page in the Windows installer; the introducer can be turned off | on next |
+| 16.52 | A VPN switched on or off no longer cuts Eris off | released in 0.23.0; confirmed by the owner with Mullvad |
+| 16.51 | Privacy page in the Windows installer; the introducer can be turned off | released in 0.23.0 |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
 | 16.49 | Side panels that hold what's in them; no needless retries (Chunkatuff) | released in 0.22.0 |
-| 16.48 | Away that always comes back | released in 0.22.0; its one-time change taken out on next |
+| 16.48 | Away that always comes back | released in 0.22.0; its one-time change taken out in 0.23.0 |
 | 16.47 | No Eris is ever stranded: old apps can always update | fixed live in 0.21.0 (2026-12-19); the release check in use since 0.22.0 |
 | 16.46 | Each panel sized by itself with Shift+wheel | released in 0.21.0 |
 | 16.24 | After 0.15.0: Dev Notes #238-253 fixes and the audit | released in 0.16.0; backups off the machine and the domain in 0.17.0 |
@@ -2250,6 +2250,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-20: the installer's privacy page and the introducer's switch built (16.51).
 - 2026-12-20: the connection to a server survives a VPN switch or is back within seconds, without
   a sound (16.52), at the owner's word.
+- 2026-12-20: 0.23.0 released from rc.1 at the owner's word, with the first installers built on
+  GitHub; the owner's server updated with it, the test server down.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2869,14 +2871,17 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
     and small, so the application may be refused. Then the cheapest paid fallback is
     Certum's open-source certificate (about EUR 49 a year, the owner's name shown, meant
     for non-commercial open source), then Artifact Signing.
-- **The Windows build runs on GitHub's machines** (2026-12-20, on next):
+- **The Windows build runs on GitHub's machines** (2026-12-20; since 0.23.0):
   .github/workflows/windows.yml builds the server and helper (on Linux, the same compilers
   and libraries as here, by checksum) and, when asked, the installer on a Windows machine,
   where it's installed and started too. tools/release.sh pushes a release's exact code to the
   `github-build` branch, runs its tests meanwhile, and takes the Windows files from there. It
   publishes nothing by itself. The programs come out byte for byte the same as built here
   (no build time or id in them), so unchanged ones still aren't uploaded again. Tried whole
-  without publishing: 4 minutes, installers included; not yet used for a published release.
+  without publishing: 4 minutes, installers included. A promotion builds the programs again, as the version is written in
+  them; left so by the owner (2026-12-20), since it costs nothing: GitHub's standard machines
+  are free for public projects (its pricing page; 0 billable minutes on our runs). The files
+  are kept there for a day, as storage isn't clearly free.
 - **What happened (2026-12-09 to 12-20):** the owner asked on 12-09 to get this started. The
   licence reached master the same day, with 0.18.0. The GitHub build was Claude's to do and
   needed nothing from anyone, but was written down as coming after the application; the
@@ -2892,17 +2897,17 @@ owner chose the free route over paying (Microsoft Artifact Signing, $9.99 a mont
 | No malware; no hacking tools | nothing of the kind | |
 | Open-source licence, nothing proprietary | AGPL; everything included is open source | |
 | Maintained | yes | |
-| Already released in the form to be signed | installers so far were built on the owner's PC | a release with installers from GitHub (NEW_INSTALLERS=1) |
+| Already released in the form to be signed | done: 0.23.0's installers were built on GitHub | |
 | What it does is described on the download page | erischat.net | |
 | Built from source in a verifiable way | windows.yml on GitHub, same bytes as here | |
-| Every program says Eris and the same version | done on next: tools/winres.sh, app/tools/same-version.cjs; checked by windows.yml | |
+| Every program says Eris and the same version | done in 0.23.0: tools/winres.sh, app/tools/same-version.cjs; checked by windows.yml | |
 | Own programs only are signed | Electron's, SDL's, ViGEmBus' and FFmpeg's files aren't | |
 | Warns before changing the system | the controller driver asks first | |
 | Ways to uninstall | Windows uninstaller (tried by windows.yml); README says how, for both systems | |
 | Privacy policy, others' included | PRIVACY.md | |
-| Privacy policy shown while installing, with a way to turn off what it describes | done on next (16.51): shown on a first install, with the introducer's switch. Updates can't be turned off (16.14), and the page says so | they may ask about updates |
+| Privacy policy shown while installing, with a way to turn off what it describes | done in 0.23.0 (16.51): shown on a first install, with the introducer's switch. Updates can't be turned off (16.14), and the page says so | they may ask about updates |
 | Two-factor sign-in for everyone with write access | the owner's is on (2026-12-20) | tinducvo, asked privately on 2026-12-20 |
-| Code signing policy on the home and release pages | website footer; release notes from the next release on | |
+| Code signing policy on the home and release pages | website footer, and the release notes since 0.23.0 | |
 | **A verifiable reputation** | 0 stars, about 20 installer downloads | people |
 
 - **What "reputation" looks like** (measured 2026-12-20, a random 100 of the 388 projects on
@@ -3462,7 +3467,7 @@ that took the time needed doing then.
   - where no address server answers: about 10 s before, 2 to 4 s now.
 - **Not yet tried between two homes.** The first share with each person still has the test.
 
-### 16.51 A privacy page in the Windows installer; the introducer can be turned off (2026-12-20; on next)
+### 16.51 A privacy page in the Windows installer; the introducer can be turned off (2026-12-20; released in 0.23.0)
 
 For SignPath's conditions (16.32), designed with the owner.
 - **The page** (app/build/installer.nsh): two lines, the whole of PRIVACY.md (made into plain
@@ -3480,7 +3485,7 @@ For SignPath's conditions (16.32), designed with the owner.
   installer build (the policy's all there, box unticked, installed, choice followed, not asked
   again); here, the app with the switch on, off and on again through a real introducer.
 
-### 16.52 A VPN switched on or off no longer cuts Eris off (2026-12-20; on next)
+### 16.52 A VPN switched on or off no longer cuts Eris off (2026-12-20; released in 0.23.0)
 
 The owner, whose Eris runs outside Mullvad, kept hearing the server connection drop for no
 reason. Three drops that day, each 7 min 26 to 36 s after Mullvad was switched on or off; the
@@ -3506,7 +3511,9 @@ message or call could reach him, with Eris looking connected.
 - **Cost:** one tiny message each way per network change or wake-up; nothing regular.
 - **Checked** (test-vpnswitch.sh, the real app): switched off, connected again in 2.4 s, nothing
   said; switched on, the same connection goes on; the internet gone for 25 s, back with a note.
-  The network-change and call tests pass. Not yet tried with the owner's real VPN.
+  The network-change and call tests pass. Confirmed by the owner with the real
+  Mullvad on the candidate, and in the logs: three switches, back in about 3 s, about 2 s, and
+  no break at all.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
