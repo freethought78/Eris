@@ -194,6 +194,10 @@ export class Conn {
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
   emoji = $state([]) // the server's own emoji: [{name, file, by}]
+  modules = $state([]) // what its owner put on besides chat and voice (server/modules.go)
+  hasModule = (key) => this.modules.includes(key)
+  // shownPerms: a list of permissions without those of modules it hasn't.
+  shownPerms = (list) => list.filter((p) => !p.module || this.hasModule(p.module))
   roomPermList = $state([]) // the permissions a room can change (none: a server from before)
   queues = $state({})
   wallet = $state(null) // your server-wide chips: {chips, resets, rules, asks (admins)} // room id -> member ids waiting to speak, the speaker first (rooms whose call takes turns)
@@ -983,6 +987,7 @@ export class Conn {
         this.roles = m.roles || []
         this.permList = m.perm_list || []
         this.roomPermList = m.room_perm_list || []
+        this.modules = m.server?.modules || ['table'] // (a server from before had the table)
         this.myPerms = m.my_perms ?? 0
         this.live = Object.fromEntries((m.live || []).map((l) => [l.member_id, l]))
         this.shares = Object.fromEntries((m.shares || []).map((sh) => [sh.member_id, sh]))
@@ -1005,6 +1010,7 @@ export class Conn {
         this.icon = m.server?.icon || ''
         if (m.server?.name) this.serverName = m.server.name
         if (m.server?.max_file_mb) this.maxFileMB = m.server.max_file_mb
+        if (m.server?.modules) this.modules = m.server.modules
 
         break
       case 'voice':
@@ -1046,7 +1052,9 @@ export class Conn {
         const r = this.room(m.message.room_id)
         if (r && m.message.id > r.last_id) r.last_id = m.message.id
         const c = this.chat[m.message.room_id]
-        if (c) c.messages.push(m.message)
+        // (One that came with the room's messages as they loaded is there already.
+        // Not stored ones have no number: always new.)
+        if (c && !(m.message.id && c.messages.some((x) => x.id === m.message.id))) c.messages.push(m.message)
         const lvl = this.level(m.message.room_id)
         const forYou = this.forYou(m.message)
         if (lvl !== 'none' && forYou) this.mentions[m.message.room_id] = (this.mentions[m.message.room_id] || 0) + 1

@@ -24,7 +24,7 @@
 
 > **Early days.** Text chat with replies, reactions, mentions and
 > direct messages, files, private rooms, voice, cameras, screen sharing, hosting and Play
-> Together work, with push-to-talk, and every room has a table for card and board games. Hosting and going live on Windows are new and still
+> Together work, with push-to-talk, and a server can have tables for card and board games in its rooms. Hosting and going live on Windows are new and still
 > being tried out.
 
 ---
@@ -585,12 +585,24 @@ days.
 
 ## The table: board games, cards and tiles
 
-A room can have a table for board, card and tile games. Its owner (or anyone who manages
+The table is a **module**: something a server can have besides chat, voice and video. A new
+server has none; its owner puts them on in Settings, *Server: (name)*, **Modules** (a server
+from before there was a choice has the table). One that's off isn't seen anywhere, and what
+rooms had in it is kept.
+
+A room can then have a table for board, card and tile games. Its owner (or anyone who manages
 tables) switches it on: tick *It has a table* when adding the room or in its ⚙, or
 right-click the room, **Add a table** (and **Remove the table**, which takes it away with
-everything on it). Then everyone presses
-**🎲 Table** to see it (the message box stays below it, to talk while playing), or **⧉** to
-open it in a window of its own, as big as you like (closing that window brings it back).
+everything on it). Then the room has two
+tabs, **Chat** and **Table** (a room with only chat has none). The message box stays below the
+table, to talk while playing; a dot on *Chat* says there are new messages; a call goes on
+whichever tab you're on. At the right of the tabs:
+- **⛶** fills the screen with the table and nothing else of Eris. A new message shows for a
+  moment, someone who speaks with their camera on comes up while they do, and **Enter**
+  writes to the room. **Esc** leaves it.
+- **⧉** opens the table in a window of its own, as big as you like (closing that window brings
+  it back).
+
 Rooms have no table until one is added. Everyone in the room can play on it, and it's kept,
 so a game can carry on another night. The table doesn't enforce any game's rules: you play
 by the rules, as at a real table.

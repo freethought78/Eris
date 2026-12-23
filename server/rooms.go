@@ -94,7 +94,9 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	}
 	rows.Close()
 	out := all[:0]
+	table := s.hasModule("table")
 	for _, r := range all {
+		r.Table = r.Table && table
 		if r.Private == "list" && !s.CanAccess(m, r.ID) {
 			continue // a members-list room isn't shown to those not on it
 		}

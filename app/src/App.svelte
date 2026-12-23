@@ -970,8 +970,8 @@
       const r = c.roomList[0]
       roomSel[c.entry.address] = r.id
       if (!r.table) c.send({ type: 'table-add', room_id: r.id })
-      await until(() => document.querySelector('.tablebtn'))
-      if (!document.querySelector('.tablebtn.on')) document.querySelector('.tablebtn').click()
+      await until(() => document.querySelector('.tabletab'))
+      if (!document.querySelector('.tabletab.on')) document.querySelector('.tabletab').click()
       await until(() => document.querySelector('.pixi'))
       await settled()
       const centre = () => document.querySelector('.pixi')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
@@ -1031,9 +1031,35 @@
         }
       })
       // The host (the server's owner) puts a table in the room first (Dev Notes #78).
+      if (a.table === 'host' && !c.hasModule('table')) {
+        // A new server has no modules: no tabs, nothing of the table anywhere;
+        // its owner puts the table on (DESIGN.md 16.53).
+        const none = !document.querySelector('.tabs') && !c.shownPerms(c.permList).some((p) => p.key === 'tables')
+        settings = 'server'
+        await until(() => document.querySelector('.module input'))
+        const r1 = { ok: !document.querySelector('.module input').checked }
+        document.querySelector('.module input').click()
+        await until(() => c.hasModule('table'))
+        document.querySelector('.module').scrollIntoView({ block: 'center' })
+        await new Promise((res) => setTimeout(res, 300))
+        await bridge.testShot('modules')
+        settings = null
+        console.info(`auto test: modules: nothing of the table before ${none}, put on ${r1.ok}, permission listed ${c.shownPerms(c.permList).some((p) => p.key === 'tables')}, tabs still none ${!document.querySelector('.tabs')}`)
+      }
       if (a.table === 'host' && !r.table) c.send({ type: 'table-add', room_id: r.id })
-      await until(() => document.querySelector('.tablebtn'))
-      if (!document.querySelector('.tablebtn.on')) document.querySelector('.tablebtn').click()
+      if (a.tabs && a.table === 'host') {
+        c.sendMessage(r.id, 'an earlier message', [])
+        await until(() => c.chat[r.id]?.messages.length && !c.unread(c.room(r.id)))
+      }
+      await until(() => document.querySelector('.tabletab'))
+      if (!document.querySelector('.tabletab.on')) document.querySelector('.tabletab').click()
+      if (a.tabs && a.table !== 'host') {
+        await until(() => players.length >= 2)
+        c.sendMessage(r.id, 'psst, over here', [])
+        // (one more once the host, back at the table, fills the screen with it)
+        await until(() => c.chat[r.id]?.messages.length)
+        const again = setInterval(() => c.chat[r.id].messages.some((m) => m.text === 'saw that') ? clearInterval(again) : c.sendMessage(r.id, 'your move! 🎲', []), 2500)
+      }
       if (a.table === 'host') {
         await until(() => players.length >= 2)
         c.tableOp(r.id, { op: 'setup', pack: 'cards', x: 0, y: 0 })
@@ -1050,6 +1076,41 @@
         ;[...document.querySelectorAll('.tableaway button')].find((b) => b.textContent.includes('Bring it back')).click()
         await until(() => !document.querySelector('.tableaway') && document.querySelector('.table'))
         console.info('auto test: table popped out and brought back')
+        // The tabs: back to the chat and to the table; a message that comes
+        // while the table's open marks the Chat tab, and is under "New".
+        if (a.tabs) {
+          const names = [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim()).join(', ')
+          await until(() => c.chat[r.id]?.messages.some((m) => m.text === 'psst, over here'))
+          await until(() => document.querySelector('.chattab .new'))
+          await bridge.testShot('tab-table')
+          document.querySelector('.chattab').click()
+          await until(() => document.querySelector('.messages'))
+          await until(() => !document.querySelector('.chattab .new'))
+          await new Promise((res) => setTimeout(res, 300))
+          await bridge.testShot('tab-chat')
+          console.info(`auto test: tabs: ${names}; the message marked the Chat tab, and shows under New ${!!document.querySelector('.newline')}; read now ${!c.unread(c.room(r.id))}`)
+          document.querySelector('.tabletab').click()
+          await until(() => document.querySelector('.table'))
+          // Filling the screen: a message shows for a moment, Enter writes.
+          document.querySelector('.tabact').click()
+          await until(() => document.querySelector('.mod.full'))
+          console.info('auto test: tabs: full screen')
+          await until(() => document.querySelector('.bubble'))
+          const box = document.querySelector('.mod.full').getBoundingClientRect()
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+          await until(() => document.querySelector('.write'))
+          await new Promise((res) => setTimeout(res, 600))
+          await bridge.testShot('tab-full')
+          const w = document.querySelector('.write')
+          w.value = 'saw that'
+          w.dispatchEvent(new Event('input', { bubbles: true }))
+          w.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+          await until(() => c.chat[r.id].messages.some((m) => m.text === 'saw that'))
+          const fills = box.width === innerWidth && box.height === innerHeight
+          document.querySelector('.out').click()
+          await until(() => !document.querySelector('.mod.full') && !document.fullscreenElement)
+          console.info(`auto test: tabs: full screen fills it ${fills}, a message seen, one sent, and back`)
+        }
         // Games step 2: chess set out, a piece moved and the move undone, a
         // game pack (as from a file) set out.
         c.tableOp(r.id, { op: 'setup', pack: 'chess', x: 0, y: 700 })

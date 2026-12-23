@@ -182,6 +182,15 @@
   $effect(() => {
     if (st?.storage && !sto) sto = { ...st.storage }
   })
+  // Modules (server/modules.go): what the server has besides chat and voice.
+  let modError = $state('')
+  async function setModule(key, on) {
+    modError = ''
+    const want = st.modules.filter((m) => (m.key === key ? on : m.on)).map((m) => m.key)
+    const r = await api.saveSettings({ modules: want })
+    if (!r.ok) modError = r.error
+    if (r.modules) st.modules = r.modules
+  }
   const gb = (b) => (b / 2 ** 30).toFixed(b < 2 ** 30 ? 2 : 1)
   async function saveStorage() {
     stoError = ''
@@ -355,6 +364,14 @@
       {/if}
       {#if local}<span class="muted">Data</span><b>{st.data}</b>{/if}
     </div>
+    {#if api.saveSettings && st.modules?.length}
+      <h3>Modules</h3>
+      <p class="muted small">What this server has besides chat, voice and video. Each room is then given the ones it wants (its ⚙), as a tab beside Chat. One that's off isn't seen anywhere; what rooms had in it is kept.</p>
+      {#each st.modules as m (m.key)}
+        <label class="module"><input type="checkbox" checked={m.on} onchange={(e) => setModule(m.key, e.target.checked)} /> <span><b>{m.name}</b> <span class="muted small">{m.help}</span></span></label>
+      {/each}
+      {#if modError}<span class="bad small">{modError}</span>{/if}
+    {/if}
     {#if api.saveSettings && sto}
       <h3>Storage</h3>
       <div class="facts">
@@ -468,4 +485,6 @@
   .numrow { font-weight: 400; word-break: normal; }
   .numrow input { width: 90px; font: inherit; }
   select { font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 2px 6px; }
+  .module { display: flex; gap: 10px; align-items: baseline; justify-content: flex-start; font-size: 13px; background: var(--surface); border-radius: var(--radius); padding: 10px 16px; }
+  .module input { width: auto; flex: none; margin: 0; }
 </style>

@@ -2274,6 +2274,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   measured: no delay for the player.
 - 2026-12-23: relays tied up as far as simulation goes; real groups' results are collected by themselves, not
   waited for (the owner). Next: 16.54, then modules as tabs (16.53).
+- 2026-12-23: modules built, with the table as the first (16.53); a mute button on streams and hearing how
+  you sound (16.54).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3682,15 +3684,29 @@ message or call could reach him, with Eris looking connected.
   Mullvad on the candidate, and in the logs: three switches, back in about 3 s, about 2 s, and
   no break at all.
 
-### 16.53 Modules as tabs in a room (the owner's design, talked through 2026-12-23; not built)
+### 16.53 Modules as tabs in a room (the owner's design, talked through 2026-12-23; the table built that day, on next)
 
-How modules (16.6) are met. Not started; the relays (16.27) stay next.
+How modules (16.6) are met.
+
+**Built (2026-12-23): the common part, and the table as the first.**
+- `server/modules.go`: the list of modules, and which are on (`modules` in settings.json; owners change it
+  in Settings, Server, Modules). A new server has none; one from before keeps the table. Off: rooms
+  don't show it, its commands are refused, its permissions aren't listed (`module` on each), and what rooms had is kept.
+- `conn.hasModule`, `shownPerms`; `Chat.svelte` `tabs`: Chat first, then what the room has; none at all with only
+  chat. While another tab shows, messages stay unread: a dot on Chat, and "New" above them on coming back.
+- `ModuleView.svelte` holds whatever a tab shows, also filling the screen: messages for 7 s, cameras of who speaks,
+  Enter to write. For every module, not only the table (that was to be settled).
+- The message box stays under the table when it isn't filling the screen, as before.
+- Its cost to a server: nothing new is sent or stored but the list itself.
+- `app/test-table.sh`: two players in the real app, 20 s. Not in the gate.
+
+**Next:** files.
+
 - **Eris with no modules is the Eris most people want** (the owner, 2026-12-23): plain,
   straightforward chat and voice, with communities in charge of their own servers. Modules are for
   particular communities (board games, streamers), and most will use few or none. So a module
   that's off leaves no trace: no tab, menu, setting or permission of its own, and nothing
-  downloaded or run for it. (Not so for the table yet: everyone sees *Chips* in Settings, and
-  the roles list its permissions.)
+  downloaded or run for it.
 - **Which modules will come isn't known**, on purpose. The common part is made from what the
   table and files turn out to share, not guessed ahead.
 - **The chat, voice and video tab is always there** and open by default. A server has further
@@ -3714,7 +3730,7 @@ How modules (16.6) are met. Not started; the relays (16.27) stay next.
 - **OBS (16.7) isn't a room's tab** and no longer the first module: it's for whoever streams,
   perhaps several modules. The aim stands: Eris as a streamer's one place for the stream and
   the community. A longer talk of its own, later.
-- **To settle:** what to do once permanent files alone fill the limit; whether full screen's bubble, camera and typing belong to the table or to every module.
+- **To settle:** what to do once permanent files alone fill the limit.
 
 ### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; agreed and built 2026-12-23, on next)
 

@@ -155,7 +155,7 @@ Keep replies short.
 - **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
   notices by itself and is back within seconds. A sound only for a real loss, and then a note
   says when and why.
-- **Modules are tabs in a room** (16.53, 2026-12-23; not built, after the relays): chat, voice and
+- **Modules are tabs in a room** (16.53, 2026-12-23; the common part and the table built, files next): chat, voice and
   video always there; others where the server's owner allows them and the room has them; no tabs
   when there's only chat; a call goes on whatever tab is open. Files in the file module are
   permanent and count against the server's one storage limit; one that doesn't fit may push out
@@ -202,6 +202,6 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
-member call hubs 16.27). The relays (16.27) are done as far as they can be tested here. **Now:** 16.54, then modules as tabs
-(16.53); 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+member call hubs 16.27). The relays (16.27) are done as far as they can be tested here. 16.54 is done, and modules as tabs
+(16.53) with the table. **Now:** files (16.53); 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
 features stop arriving.

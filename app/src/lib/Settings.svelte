@@ -40,7 +40,7 @@
     ...(owner ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
     ...(conn?.can('ban') ? [['bans', 'Bans']] : []),
-    ...(conn ? [['chips', 'Chips']] : []),
+    ...(conn?.hasModule('table') ? [['chips', 'Chips']] : []),
     ['look', 'Appearance'],
     ['about', 'About Eris'],
   ])
@@ -72,7 +72,7 @@
         <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). Calls go straight between PCs too, so with this on you chat as usual but can't be in calls, send or see cameras, share, watch or play. Kept on this PC.</p>
       </div>
     {:else if current === 'sounds'}
-      <DeviceSettings part="sounds" />
+      <DeviceSettings part="sounds" table={!conn || conn.hasModule('table')} />
     {:else if current === 'network'}
       <div class="stack">
         <div class="pane">

@@ -38,6 +38,7 @@ func TestPackLibrary(t *testing.T) {
 		t.Fatal("the picture file isn't there")
 	}
 	// Set out on a table, with its rules.
+	withTable(t, s)
 	h := newHub(s)
 	s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id = 1`)
 	if err := h.setOutPack(owner, 1, p, 0, 0); err != nil {

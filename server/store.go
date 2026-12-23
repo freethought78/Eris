@@ -49,6 +49,9 @@ type Settings struct {
 
 	// New members only with an invite (invites.go).
 	InviteOnly bool `json:"invite_only,omitempty"`
+
+	// Which modules it has (modules.go).
+	Modules *[]string `json:"modules,omitempty"`
 }
 
 func orDefault(p *int, d int) int {
@@ -208,6 +211,9 @@ func Open(dir string) (*Store, bool, error) {
 		return nil, false, err
 	}
 	if err := s.initMembers(); err != nil {
+		return nil, false, err
+	}
+	if err := s.initModules(first); err != nil {
 		return nil, false, err
 	}
 	return s, first, nil

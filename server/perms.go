@@ -326,8 +326,22 @@ func roomPermList() []any {
 		"help": "Without it, the room is hidden from them."}}
 	for _, p := range permList {
 		if p.Bit&roomPermsMask != 0 {
-			out = append(out, p)
+			out = append(out, permView(p.Bit, p.Key, p.Group, p.Name, p.Help))
 		}
+	}
+	return out
+}
+
+// permView: a permission as apps list it, with the module it's about, if any
+// (modules.go), so that one whose module is off isn't shown.
+func permView(bit Perm, key, group, name, help string) map[string]any {
+	return map[string]any{"bit": bit, "key": key, "group": group, "name": name, "help": help, "module": moduleOf(key)}
+}
+
+func permViews() []any {
+	out := []any{}
+	for _, p := range permList {
+		out = append(out, permView(p.Bit, p.Key, p.Group, p.Name, p.Help))
 	}
 	return out
 }

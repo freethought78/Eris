@@ -26,6 +26,7 @@ members' PCs; servers never carry them (LiveKit, later, only for members relayin
   its own terminal window: app/main/host.js, server/control.go).
   The release tests (tools/release.sh) run them together on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
+  `app/test-table.sh` plays at the table with two in the real app, with the tabs (DESIGN.md 16.53);
   `app/test-scrub.mjs` checks what diagnostics may hold and who gets them (before every release);
   `app/test-feeds.mjs` checks who feeds whom against the rules (a second, before every release);
   `app/test-relays.sh` tries relays among simulated members in a sealed-off network (DESIGN.md 16.27).

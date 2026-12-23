@@ -207,6 +207,7 @@ func TestGamesStep2(t *testing.T) {
 func TestTablesOffOnce(t *testing.T) {
 	s, owner, _ := chatStore(t)
 	// A table added after the one-time clean-up stays, and so does what's on it.
+	withTable(t, s)
 	h := newHub(s)
 	_ = h
 	if _, err := s.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id = 1`); err != nil {

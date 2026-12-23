@@ -741,7 +741,7 @@ func (s *Store) tablesOffOnce() error {
 func (s *Store) hasTable(room int64) bool {
 	var n int
 	_ = s.db.QueryRow(`SELECT has_table FROM rooms WHERE id = ?`, room).Scan(&n)
-	return n == 1
+	return n == 1 && s.hasModule("table")
 }
 
 // tableAddRemove puts a table in a room, or takes it away (and what was on
@@ -750,6 +750,10 @@ func (s *Store) hasTable(room int64) bool {
 func (h *Hub) tableAddRemove(c *client, in inMsg) {
 	fail := func(err error) { c.send <- encode(map[string]any{"type": "error", "error": err.Error()}) }
 	room := in.RoomID
+	if !h.store.hasModule("table") {
+		fail(errors.New("this server doesn't have the table on: its owner can (Settings, Server, Modules)"))
+		return
+	}
 	if !h.store.roomExists(room) || !(h.store.canChangeRoom(c.who(), room) || h.store.canIn(c.who(), room, PermManageTables)) {
 		fail(errors.New("only the room's owner, or someone who manages tables, adds or removes its table"))
 		return

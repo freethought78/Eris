@@ -156,7 +156,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			"name": st.Name, "version": version, "started": c.started.UnixMilli(),
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
 			"join_link": c.currentLink(), "router": c.router.status(), "link": c.link.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
-			"vpn": vpnGuess(), "storage": storageView(store), "checks": checksView(store, c),
+			"vpn": vpnGuess(), "storage": storageView(store), "checks": checksView(store, c), "modules": modulesView(store),
 			"invite_only": st.InviteOnly,
 		})
 	}))
@@ -205,13 +205,14 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 	}))
 	mux.HandleFunc("POST /api/admin/settings", guard(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			MessageDays   *int    `json:"message_retention_days"`
-			FileDays      *int    `json:"file_retention_days"`
-			MaxFileMB     *int    `json:"max_file_mb"`
-			MaxStorageGB  *int    `json:"max_storage_gb"`
-			ReportRoom    *int64  `json:"report_room"`
-			NameConfirmed *string `json:"name_confirmed"`
-			InviteOnly    *bool   `json:"invite_only"`
+			MessageDays   *int      `json:"message_retention_days"`
+			FileDays      *int      `json:"file_retention_days"`
+			MaxFileMB     *int      `json:"max_file_mb"`
+			MaxStorageGB  *int      `json:"max_storage_gb"`
+			ReportRoom    *int64    `json:"report_room"`
+			NameConfirmed *string   `json:"name_confirmed"`
+			InviteOnly    *bool     `json:"invite_only"`
+			Modules       *[]string `json:"modules"`
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send the settings as JSON"})
@@ -258,6 +259,11 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			if in.InviteOnly != nil {
 				s.InviteOnly = *in.InviteOnly
 			}
+			if in.Modules != nil {
+				if err := setModules(s, *in.Modules); err != nil {
+					return err
+				}
+			}
 			return nil
 		})
 		if err != nil {
@@ -265,8 +271,11 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			return
 		}
 		st := store.Settings()
-		hub.broadcast(encode(map[string]any{"type": "server", "server": map[string]any{"name": st.Name, "icon": st.IconHash, "max_file_mb": st.maxFile() >> 20}}))
-		writeJSON(w, http.StatusOK, map[string]any{"storage": storageView(store), "checks": checksView(store, c)})
+		hub.broadcast(encode(map[string]any{"type": "server", "server": map[string]any{"name": st.Name, "icon": st.IconHash, "max_file_mb": st.maxFile() >> 20, "modules": store.modules()}}))
+		if in.Modules != nil {
+			hub.modulesChanged()
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"storage": storageView(store), "checks": checksView(store, c), "modules": modulesView(store)})
 	}))
 	mux.HandleFunc("POST /api/admin/check", guard(func(w http.ResponseWriter, r *http.Request) {
 		if c.health == nil {

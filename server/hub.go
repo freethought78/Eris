@@ -247,8 +247,8 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	emoji, _ := h.store.Emojis()
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
-		"roles": roles, "perm_list": permList, "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink, "web": h.webName},
+		"roles": roles, "perm_list": permViews(), "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
+		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink, "web": h.webName, "modules": h.store.modules()},
 		"your_key": h.store.keyOf(you.ID)}), nil
 }
 

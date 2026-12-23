@@ -98,7 +98,7 @@
   }
 
   // Who may put a table in a room or take it away (as the server checks).
-  const tableRights = (r) => r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id || conn.canIn('tables', r))
+  const tableRights = (r) => conn.hasModule('table') && r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id || conn.canIn('tables', r))
   function setTable(r, on) {
     if (!on && !confirm(`Take the table out of #${r.name}? Everything on it goes too.`)) return
     conn.send({ type: on ? 'table-add' : 'table-remove', room_id: r.id })

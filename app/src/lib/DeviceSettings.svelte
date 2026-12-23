@@ -5,7 +5,8 @@
   // microphone (kept on this PC). Echo cancellation is on.
   import { onMount } from 'svelte'
   // part: 'devices' (Voice & video) or 'sounds' (Settings' Sounds section).
-  let { part = 'devices' } = $props()
+  // table: whether the server has the table (its sounds are listed then).
+  let { part = 'devices', table = true } = $props()
   import { voice } from './voice.svelte.js'
   import { hearSelf, SECONDS } from './hearself.svelte.js'
   import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn, EVENTS, eventOn, setEventOn, hear, soundVolume, setSoundVolume } from './sounds.js'
@@ -105,7 +106,7 @@
         <label class="choice"><input type="checkbox" checked={sounds} onchange={(e) => ((sounds = e.target.checked), setSoundsOn(sounds))} /> Play sounds for these (all of them on or off)</label>
         <label class="choice">Volume <input type="range" min="0" max="100" step="5" value={soundVol} disabled={!sounds} oninput={(e) => ((soundVol = Number(e.target.value)), setSoundVolume(soundVol / 100))} onchange={() => hear('mention')} /> {soundVol}%</label>
         <div class="events" class:off={!sounds}>
-          {#each EVENTS as [e, label] (e)}
+          {#each EVENTS.filter(([e]) => table || (e !== 'turn' && e !== 'nudge')) as [e, label] (e)}
             <span class="event">
               <label class="choice"><input type="checkbox" checked={events[e]} disabled={!sounds} onchange={(ev) => ((events[e] = ev.target.checked), setEventOn(e, ev.target.checked))} /> {label}</label>
               <button class="try" title="Hear it" disabled={!sounds || !events[e]} onclick={() => hear(e)}>▶</button>

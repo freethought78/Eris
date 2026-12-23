@@ -21,14 +21,14 @@
   // Its table (Dev Notes #165): one switch; on puts a table in, off takes it
   // away with what's on it. For whoever may change the room or manage tables.
   let table = $state(!!room?.table)
-  let tableRights = $derived(!room || staff || room.owner === conn.you?.id || conn.canIn('tables', room))
+  let tableRights = $derived(conn.hasModule('table') && (!room || staff || room.owner === conn.you?.id || conn.canIn('tables', room)))
 
   // Its own permissions (Discord's channel permissions): for everyone and
   // for each role, each one allowed, denied or as the server has it.
   let perms = $state(Object.fromEntries((room?.perms || []).map((p) => [p.role, { allow: p.allow, deny: p.deny }])))
   let showPerms = $state(false)
   let roleSel = $state(conn.roles.find((r) => r.everyone)?.id ?? conn.roles[0]?.id)
-  let groups = $derived(Object.entries(Object.groupBy(conn.roomPermList, (p) => p.group)))
+  let groups = $derived(Object.entries(Object.groupBy(conn.shownPerms(conn.roomPermList), (p) => p.group)))
   const admin = () => conn.you?.role === 'owner' || conn.you?.role === 'admin' || conn.can('admin')
   function stateOf(bit) {
     const p = perms[roleSel]
@@ -110,7 +110,7 @@
       <label class="opt" title="Members can send what their PC plays (music, a video) into the call beside their voice, from the 🎵 button in the call. With taking turns, only whoever has the floor."><input type="checkbox" bind:checked={pcSound} /> Members can play their PC's sound into its call</label>
     {/if}
     {#if room?.private !== 'dm' && tableRights}
-      <label class="opt" title="Cards, dice, tokens and board games to play with together, beside the room's messages"><input type="checkbox" bind:checked={table} /> It has a table (cards, dice, board games)</label>
+      <label class="opt" title="Cards, dice, tokens and board games to play with together, in a tab of its own"><input type="checkbox" bind:checked={table} /> It has a table (cards, dice, board games), in a tab beside Chat</label>
     {/if}
     {#if conn.roomPermList.length && conn.roles.length}
       <button type="button" class="link" onclick={() => (showPerms = !showPerms)}>{showPerms ? '▾' : '▸'} Permissions in this room{Object.keys(perms).some(changed) ? ' (changed)' : ''}</button>

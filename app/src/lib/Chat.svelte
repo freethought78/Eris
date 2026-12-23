@@ -1,7 +1,7 @@
 <script module>
   const drafts = new Map() // server#room -> unsent text
   const pendings = new Map() // server#room -> files attached but not sent (Dev Notes #201)
-  const tableOpen = new Map() // server#room -> the table is shown (while the app runs)
+  const tabOpen = new Map() // server#room -> the tab shown, when it isn't the chat (while the app runs)
   const tableWindows = new Map() // server#room -> when its own window last said it's open
   const tableChannel = new BroadcastChannel('eris-tables')
 </script>
@@ -20,6 +20,7 @@
   import { onDestroy, tick, untrack } from 'svelte'
   import { Rate, howFar } from './update.svelte.js'
   import { watchers } from './peer.svelte.js'
+  import ModuleView from './ModuleView.svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
@@ -41,21 +42,25 @@
 
   let { conn, room } = $props()
   let dm = $derived(room.private === 'dm')
-  // The room's table (DESIGN.md 12), shown instead of the messages; the
-  // message box stays, to talk while playing.
-  let showTable = $state(tableOpen.get(conn.entry.address + '#' + room.id) || false)
+  // The room's tabs (DESIGN.md 16.53): the chat, and one for each module it
+  // has; none at all in a room with only chat. The table's (DESIGN.md 12)
+  // shows instead of the messages; the message box stays, to talk while playing.
+  let tabs = $derived([['chat', 'Chat'], ...(room.access && room.table ? [['table', 'Table']] : [])])
+  let tab = $state(tabOpen.get(conn.entry.address + '#' + room.id) || 'chat')
+  let showTable = $derived(tab === 'table')
+  let tabFull = $state(false) // the module fills the screen (ModuleView.svelte)
+  function openTab(key) {
+    if (key === tab) return
+    if (key === 'chat') comeIn() // what came meanwhile is under "New"
+    tab = key
+    if (key === 'chat') tabOpen.delete(tableKey)
+    else tabOpen.set(tableKey, key)
+  }
   // Tables are put in by the room's owner (Dev Notes #78); one taken away closes.
   let canChangeRoom = $derived(conn.can('rooms') || conn.canIn('tables', room) || room.owner === conn.you?.id)
   $effect(() => {
-    if (!room.table && showTable) {
-      showTable = false
-      tableOpen.set(conn.entry.address + '#' + room.id, false)
-    }
+    if (!tabs.some(([k]) => k === tab)) openTab('chat')
   })
-  function toggleTable() {
-    showTable = !showTable
-    tableOpen.set(conn.entry.address + '#' + room.id, showTable)
-  }
   // Files from a server's outside storage come encrypted (f.key): each is
   // fetched and decrypted once it's in view (conn.fileSrc). Big sound and
   // video wait for a click instead of downloading as you scroll past.
@@ -107,8 +112,7 @@
     window.open(url, winName(), 'noopener')
     tableWindows.set(tableKey, Date.now())
     poppedTable = true
-    showTable = true
-    tableOpen.set(tableKey, true)
+    openTab('table')
   }
   function tableBack() {
     tableChannel.postMessage({ to: tableKey, do: 'close' })
@@ -423,11 +427,14 @@
   // Coming into a room (each room has its own chat: App keys it by room).
   $effect.pre(() => {
     room.id
-    newFrom = untrack(() => conn.read[room.id] || 0)
+    untrack(comeIn)
+  })
+  function comeIn() {
+    newFrom = conn.read[room.id] || 0
     atBottom = true
     settleUntil = Date.now() + 2000
-    untrack(() => toBottom())
-  })
+    toBottom()
+  }
   function pin() {
     if (!list || pinning) return
     pinning = requestAnimationFrame(() => {
@@ -438,7 +445,7 @@
   $effect(() => {
     messages.length
     if (atBottom) toBottom()
-    if (document.hasFocus()) conn.markRead(room.id)
+    if (document.hasFocus() && tab === 'chat') conn.markRead(room.id)
   })
   $effect(() => {
     if (!list) return
@@ -486,7 +493,7 @@
     await tick()
     atBottom = true
     if (list) list.scrollTop = list.scrollHeight
-    conn.markRead(room.id)
+    if (tab === 'chat') conn.markRead(room.id) // (not while another tab hides them)
   }
 
   // Only scrolling up leaves the bottom: content growing under us (a picture
@@ -1120,14 +1127,19 @@
     {#if dm}<span class="muted">direct messages: only the two of you</span>{:else if room.private}<span class="muted">{room.private === 'password' ? 'private, with a password' : 'private, for listed members'}</span>{/if}
     {#if room.topic && !dm}<span class="topic muted" title={room.topic}>{#each parts(room.topic) as p}{#if p.link}<a href={p.link} target="_blank" rel="noreferrer">{p.link}</a>{:else if p.join}{p.join}{:else if p.mention}{p.mention}{:else if p.emoji}:{p.emoji}:{:else}{p.text}{/if}{/each}</span>{/if}
     <span class="grow"></span>
-    {#if room.access && room.table}<button class="tablebtn" class:on={showTable} onclick={toggleTable} title={showTable ? 'Back to the messages' : "The room's table: cards, dice and tokens to play with together"}>{showTable ? '💬 Messages' : '🎲 Table'}</button>
-      <button class="tablebtn" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>
-{/if}
     {#if room.access}
       <button class="hbtn" class:on={finder?.kind === 'pins'} onclick={() => openFinder('pins')} title="Pinned messages">📌</button>
       <button class="hbtn" class:on={finder?.kind === 'search'} onclick={() => openFinder('search')} title="Search messages">🔍</button>
     {/if}
   </header>
+  {#if tabs.length > 1}
+    <div class="tabs" role="tablist" aria-label="What to see of this room">
+      {#each tabs as [key, name] (key)}
+        <button role="tab" class="tab {key}tab" class:on={tab === key} aria-selected={tab === key} onclick={() => openTab(key)}>{name}{#if key === 'chat' && tab !== 'chat' && conn.unread(room)}<span class="new" title="New messages"></span>{/if}</button>
+      {/each}
+      {#if showTable}<span class="grow"></span><button class="tabact" onclick={() => (poppedTable ? tableChannel.postMessage({ to: tableKey, do: 'focus' }) : (tabFull = true))} title="Fill the screen with the table"><Maximize size={14} /></button><button class="tabact" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>{/if}
+    </div>
+  {/if}
   {#if finder}
     <div class="finder" role="dialog" aria-label={finder.kind === 'pins' ? 'Pinned messages' : 'Search'}>
       <div class="fhead">
@@ -1178,7 +1190,7 @@
       </div>
     {:else if showTable}
       <!-- (loaded the first time a table is opened: it carries the drawing engine) -->
-      {#await import('./Table.svelte')}<div class="tableload muted">Setting out the table...</div>{:then { default: Table }}<Table {conn} {room} />{/await}
+      {#await import('./Table.svelte')}<div class="tableload muted">Setting out the table...</div>{:then { default: Table }}<ModuleView {conn} {room} bind:full={tabFull}><Table {conn} {room} /></ModuleView>{/await}
     {:else}
     <div class="messages" role="log" bind:this={list} onscroll={scrolled} onpointerdown={() => (seenNew(), yours())} onwheel={(e) => e.shiftKey || yours()} onkeydown={yours}>
       {#if chat?.done}
@@ -1256,9 +1268,9 @@
               <div class="file">
                 <span class="icon">📄</span>
                 <div><div class="fname">{f.name}</div><div class="muted small">{size(f.size)}</div></div>
-                {#if /\.eris-game\.json$/i.test(f.name)}
+                {#if conn.hasModule('table') && /\.eris-game\.json$/i.test(f.name)}
                   <!-- A game pack: set out on this room's table, or kept in your own games (Table.svelte). -->
-                  {#if room.table && room.access}<button title="Set it out on this room's table" onclick={async () => { showTable = true; tableOpen.set(tableKey, true); const url = await conn.fileSrc(f); setTimeout(() => window.dispatchEvent(new CustomEvent('eris-table-pack', { detail: { room: room.id, url } })), 600) }}>Set out on the table</button>{/if}
+                  {#if room.table && room.access}<button title="Set it out on this room's table" onclick={async () => { openTab('table'); const url = await conn.fileSrc(f); setTimeout(() => window.dispatchEvent(new CustomEvent('eris-table-pack', { detail: { room: room.id, url } })), 600) }}>Set out on the table</button>{/if}
                   <button title="Keep it in your own games, for any table" onclick={() => keepGame(f)}>Add to my games</button>
                 {/if}
                 <button onclick={() => conn.saveFile(f)}>Save</button>
@@ -1353,12 +1365,16 @@
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
   /* Shift+wheel's size: the words and their pictures. Not the videos (their
      dividers size those), a table (its own zoom) or anything that pops up. */
-  .chat > header, .finder, .locked, .messages, .compose { zoom: var(--z, 1); }
+  .chat > header, .tabs, .finder, .locked, .messages, .compose { zoom: var(--z, 1); }
   header { display: flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
   .grow { flex: 1; }
-  .tablebtn { padding: 4px 12px; font-size: 13px; }
+  .tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+  .tab { position: relative; padding: 7px 14px; font-size: 13px; background: none; border: none; border-radius: 0; border-bottom: 2px solid transparent; color: var(--muted); }
+  .tab:hover { color: var(--text); box-shadow: none; }
+  .tab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--focus); }
+  .tab .new { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--text); }
+  .tabact { align-self: center; padding: 3px 9px; font-size: 13px; }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
-  .tablebtn.on { border-color: var(--focus); }
   .hbtn { flex: none; padding: 4px 8px; font-size: 13px; }
   .hbtn.on { border-color: var(--focus); }
   .media { padding: 10px 18px 0; display: grid; gap: 6px; position: relative; }

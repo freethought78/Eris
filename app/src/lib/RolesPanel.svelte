@@ -14,7 +14,7 @@
     if (sel && (!draft || draft.id !== sel.id)) draft = { ...sel }
   })
   let owner = $derived(conn.you?.role === 'owner')
-  let groups = $derived([...new Set(conn.permList.map((p) => p.group))])
+  let groups = $derived([...new Set(conn.shownPerms(conn.permList).map((p) => p.group))])
   let dirty = $derived(!!draft && !!sel && (draft.name !== sel.name || draft.color !== sel.color || (draft.icon || '') !== (sel.icon || '') || draft.perms !== sel.perms))
 
   function mayChange(p) {
@@ -64,7 +64,7 @@
         {/if}
         {#each groups as g}
           <h4>{g}</h4>
-          {#each conn.permList.filter((p) => p.group === g) as p (p.key)}
+          {#each conn.shownPerms(conn.permList).filter((p) => p.group === g) as p (p.key)}
             <label class="perm" class:off={!mayChange(p)}>
               <input type="checkbox" checked={(draft.perms & p.bit) === p.bit} disabled={!mayChange(p)} onchange={(e) => toggle(p, e.target.checked)} />
               <span><b>{p.name}</b>{#if p.help}<span class="muted small help">{p.help}</span>{/if}</span>
