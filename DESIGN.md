@@ -2263,6 +2263,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: who feeds whom built and proven in the real app with simulated members (16.27). Two
   things the plan hadn't said, now in: a relay serves only those the sharer sent, and someone fed
   badly is moved. Quality while playing changes only when another player comes or goes.
+- 2026-12-23: diagnostics are to taper off to nearly nothing before Eris goes public (16.55).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3667,6 +3668,22 @@ How modules (16.6) are met. Not started; the relays (16.27) stay next.
   gate, levelling), so it's what other people would hear. Today's *Test my microphone* only
   shows the level. Live needs headphones, or the speakers feed the microphone: it should say so.
   The recording stays on the PC and goes when the test ends.
+
+### 16.55 Diagnostics taper off to nearly nothing (the owner, 2026-12-23)
+
+Diagnostics are there to get Eris working well. As it settles they're cut back step by step, and
+by the time Eris goes public there's next to nothing: members' PCs, their lines and servers aren't
+to be kept busy with it. Together with 16.16's privacy review when testing ends.
+
+**Measured on a real share** (owner to Chunkatuff, 2026-12-22, 5.6 hours in the call, 4.8 watched):
+283 KB on the server for both, in about 800 small sendings, beside some 20 GB of picture. Most of it
+says the same again: 201 KB is the call's state once a minute, 27 KB one line about a server that's
+off, 43 KB the end of the sharer's helper log. On the sharer's PC that log is 1.1 MB, 99% of it one
+line every 2.5 s. Kept 3 days on the server.
+
+**Proposed by Claude, not agreed yet:** (1) now: say things only when they change, which should leave
+about a tenth and loses nothing used so far; (2) once relays are proven between real homes: only
+errors and one short summary for each share; (3) in public: nothing sent unless the member chooses to.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
