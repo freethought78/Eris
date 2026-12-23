@@ -954,6 +954,23 @@ Sources: [werewolv.es on balancing](https://werewolv.es/how-to-balance-a-werewol
 [Games for Everybody (Project Gutenberg, public domain)](https://www.gutenberg.org/ebooks/8439);
 [The Traditional Games of England, Scotland, and Ireland (Project Gutenberg)](https://gutenberg.org/files/41727/41727-h/41727-h.htm).
 
+### 12.11 Loading Tabletop Simulator mods (the owner's wish, 2026-12-23; to talk through later, nothing decided)
+
+**The wish:** once the table has a 3D mode, someone with a Tabletop Simulator (TTS) mod loads it in Eris like a board game
+taken out of its box, with full compatibility if that can be done: from the Steam Workshop, from anywhere on the internet it points to, or from
+files kept on their own PC. Eris would read the mods through a compatibility layer of its own, using nothing of TTS itself.
+
+**To find out before that talk** (none of it checked yet):
+- *Legal:* reading another program's file format with our own code, against copying anything of TTS; Steam's terms for fetching
+  Workshop files outside Steam; and the mods themselves: many hold publishers' art and rules that whoever made the mod had no
+  right to share. What it means if only the player's own PC loads them, or if a server passes them on or keeps them.
+- *Technical:* how much of a mod is plain data (pieces, places, pictures, 3D models), and how much is scripts (Lua), which full
+  compatibility would mean running, safely shut in; models packed for Unity, the engine TTS uses, which other programs
+  don't read easily; how many mods work without those two.
+- *Privacy and cost:* pictures fetched from strangers' sites show them the player's internet address; mods can be very big; who fetches and
+  who keeps them (16.55's principle, and servers stay slim).
+- How it fits with Eris's own game packs, and what a first useful step would be short of full compatibility.
+
 ## 13. The Arcade (built in 0.8.0, removed 2026-11-30)
 
 Built in 0.8.0 and taken out again at the owner's request: it didn't land (its own window
@@ -2282,6 +2299,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: publishing is to get simpler and faster: three changes first in the next round, times written
   down each release (16.56).
 - 2026-12-23: asked for: Settings as a movable window in front of Eris, not in place of it (16.57).
+- 2026-12-23: a wish to talk through later: loading Tabletop Simulator mods in the 3D table (12.11).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
