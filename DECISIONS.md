@@ -76,6 +76,12 @@ Keep replies short.
   against a local copy of the update files, the app's screens locally). Changes collect on
   next until then; a fix found while testing locally is not a new candidate. Never offer a
   publish after each change. Every upload, stored file and token is the owner's money.
+- **Group features get their first real test in production** (the owner, 2026-12-23). There aren't
+  enough testers, and won't be for several rounds. A candidate is for what the owner can try alone;
+  it isn't where groups test, so being untested by a group never holds up a promotion, and isn't
+  raised as something for the owner to arrange. Before release: tested here as far as simulation
+  goes, and made to fail safely, back to what worked before. After it: Claude notices by itself when
+  a real session has happened, studies what it left, and tells the owner.
 - **Every release starts with the scan for names that no longer exist** (16.43,
   2026-12-19; app/test-names.mjs, a second), also when its tests are skipped.
 - **Branches:** master = released, next = development; all work on next.

@@ -2277,6 +2277,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: modules built, with the table as the first (16.53); a mute button on streams and hearing how
   you sound (16.54).
 - 2026-12-23: the files module built (16.53); permanent files that fill the limit: new ones are refused.
+- 2026-12-23: group features get their first real test in production, not in a candidate; what they leave is
+  watched for (DECISIONS.md, Building, testing, releasing).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
