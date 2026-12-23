@@ -3521,6 +3521,14 @@ message or call could reach him, with Eris looking connected.
 ### 16.53 Modules as tabs in a room (the owner's design, talked through 2026-12-23; not built)
 
 How modules (16.6) are met. Not started; the relays (16.27) stay next.
+- **Eris with no modules is the Eris most people want** (the owner, 2026-12-23): plain,
+  straightforward chat and voice, with communities in charge of their own servers. Modules are for
+  particular communities (board games, streamers), and most will use few or none. So a module
+  that's off leaves no trace: no tab, menu, setting or permission of its own, and nothing
+  downloaded or run for it. (Not so for the table yet: everyone sees *Chips* in Settings, and
+  the roles list its permissions.)
+- **Which modules will come isn't known**, on purpose. The common part is made from what the
+  table and files turn out to share, not guessed ahead.
 - **The chat, voice and video tab is always there** and open by default. A server has further
   modules available, its owner choosing which; a room is given the ones it wants by its creator
   or whoever may manage rooms (as the table is today), and each has a tab at the top. A tab
