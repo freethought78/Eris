@@ -49,6 +49,7 @@ type Room struct {
 	Owner     int64      `json:"owner,omitempty"`     // who made it (they can change it)
 	Temporary bool       `json:"temporary,omitempty"` // it vanishes when everyone has left
 	Table     bool       `json:"table,omitempty"`     // its owner put a table in it
+	Files     bool       `json:"files,omitempty"`     // it keeps files, in folders (shelf.go)
 	MicQueue  bool       `json:"mic_queue,omitempty"` // its call takes turns (queue.go)
 	PcSound   bool       `json:"pc_sound,omitempty"`  // members may send their PC's sound into its call (#220)
 	Topic     string     `json:"topic,omitempty"`     // a line under its name
@@ -64,6 +65,7 @@ type FileInfo struct {
 	Size int64  `json:"size"`
 	// Key: the file is in outside storage, encrypted with this key (efile.go).
 	Key    string `json:"key,omitempty"`
+	shelf  int64  // kept in a room's files (shelf.go), as this entry
 	stored string // "" on this disk, "r2" outside, "wait" while its upload is on the way
 }
 
@@ -157,8 +159,14 @@ func (s *Store) DeleteRoom(id int64) error {
 	if n <= 1 {
 		return errors.New("a server keeps at least one room")
 	}
+	if n := s.shelfCount(id); n > 0 {
+		return fmt.Errorf("this room keeps files (%d) that are meant to stay: take them out of its Files tab first", n)
+	}
 	files, err := s.fileIDs(`SELECT f.id FROM files f JOIN messages m ON m.id = f.message_id WHERE m.room_id = ?`, id)
 	if err != nil {
+		return err
+	}
+	if err := s.shelfDrop(`SELECT id FROM shelf WHERE room_id = ?`, id); err != nil { // (empty folders)
 		return err
 	}
 	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
@@ -369,11 +377,11 @@ func (s *Store) AddFile(m Member, name, typ string, body io.Reader, max int64) (
 	return f, nil
 }
 
-// File finds a file that was sent with a message.
+// File finds a file that was sent with a message, or is kept in a room's files.
 func (s *Store) File(id string) (FileInfo, string, error) {
 	var f FileInfo
-	err := s.db.QueryRow(`SELECT id, name, type, size, fkey, stored FROM files WHERE id = ? AND message_id IS NOT NULL`, id).
-		Scan(&f.ID, &f.Name, &f.Type, &f.Size, &f.Key, &f.stored)
+	err := s.db.QueryRow(`SELECT id, name, type, size, fkey, stored, shelf FROM files WHERE id = ? AND (message_id IS NOT NULL OR shelf != 0)`, id).
+		Scan(&f.ID, &f.Name, &f.Type, &f.Size, &f.Key, &f.stored, &f.shelf)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, "", errNotFound
 	}
@@ -523,29 +531,33 @@ func (s *Store) Cleanup(now time.Time) ([]Message, error) {
 		}
 	}
 	// Uploads never sent, after an hour.
-	if err := drop(`SELECT id FROM files WHERE message_id IS NULL AND at < ?`, now.Add(-time.Hour).Unix()); err != nil {
+	if err := drop(`SELECT id FROM files WHERE message_id IS NULL AND shelf = 0 AND at < ?`, now.Add(-time.Hour).Unix()); err != nil {
 		return gone, err
 	}
 	if days := st.fileRetention(); days > 0 {
-		if err := drop(`SELECT id FROM files WHERE at < ?`, now.Add(-time.Duration(days)*24*time.Hour).Unix()); err != nil {
+		if err := drop(`SELECT id FROM files WHERE shelf = 0 AND at < ?`, now.Add(-time.Duration(days)*24*time.Hour).Unix()); err != nil {
 			return gone, err
 		}
 	}
-	// Over the storage limit: the oldest files go first.
-	var total int64
-	_ = s.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM files`).Scan(&total)
-	for limit := st.maxStorage(); total > limit; {
+	return gone, s.trimStorage()
+}
+
+// trimStorage: over the storage limit, the oldest chat files go first. Those
+// kept in rooms' files (shelf.go) never go by themselves.
+func (s *Store) trimStorage() error {
+	for total, limit := s.filesSize(), s.Settings().maxStorage(); total > limit; {
 		var id string
 		var size int64
-		if err := s.db.QueryRow(`SELECT id, size FROM files ORDER BY at, id LIMIT 1`).Scan(&id, &size); err != nil {
-			break
+		if err := s.db.QueryRow(`SELECT id, size FROM files WHERE shelf = 0 ORDER BY at, id LIMIT 1`).Scan(&id, &size); err != nil {
+			break // (only what stays is left)
 		}
-		if err := drop(`SELECT ?`, id); err != nil {
-			return gone, err
+		if _, err := s.db.Exec(`DELETE FROM files WHERE id = ?`, id); err != nil {
+			return err
 		}
+		s.removeFiles([]string{id})
 		total -= size
 	}
-	return gone, nil
+	return nil
 }
 
 // chatRoutes adds the history and file endpoints.
@@ -635,11 +647,15 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 	})
 	// A member's link to fetch a file from outside storage, for 10 minutes.
 	mux.HandleFunc("GET /api/files/{id}/link", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := authed(store, r); !ok {
+		m, ok := authed(store, r)
+		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
 			return
 		}
 		f, _, err := store.File(r.PathValue("id"))
+		if err == nil && f.shelf != 0 && !store.seesShelfFile(m, f.shelf) {
+			err = errNotFound
+		}
 		if err != nil || f.stored != "r2" || store.r2 == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "this file is gone (files are kept for a while, then removed)"})
 			return

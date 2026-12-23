@@ -77,7 +77,7 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 
 // Rooms lists the rooms in order, as member m sees them.
 func (s *Store) Rooms(m Member) ([]Room, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table, r.mic_queue, r.pc_sound, r.topic
+	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table, r.mic_queue, r.pc_sound, r.topic, r.has_files
 		FROM rooms r LEFT JOIN messages x ON x.room_id = r.id
 		GROUP BY r.id ORDER BY r.position, r.id`)
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	all := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table, &r.MicQueue, &r.PcSound, &r.Topic); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table, &r.MicQueue, &r.PcSound, &r.Topic, &r.Files); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -94,9 +94,9 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	}
 	rows.Close()
 	out := all[:0]
-	table := s.hasModule("table")
+	table, files := s.hasModule("table"), s.hasModule("files")
 	for _, r := range all {
-		r.Table = r.Table && table
+		r.Table, r.Files = r.Table && table, r.Files && files
 		if r.Private == "list" && !s.CanAccess(m, r.ID) {
 			continue // a members-list room isn't shown to those not on it
 		}
@@ -232,6 +232,13 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 		}
 		if _, err := s.db.Exec(`UPDATE rooms SET topic = ? WHERE id = ?`, t, id); err != nil {
 			return err
+		}
+	}
+	if rs.Temporary {
+		var files int
+		_ = s.db.QueryRow(`SELECT has_files FROM rooms WHERE id = ?`, id).Scan(&files)
+		if files == 1 {
+			return errors.New("this room keeps files for good, so it can't disappear when everyone has left: take its Files tab away first")
 		}
 	}
 	reset := rs.Private != oldPrivate || hash != oldHash || rs.Private == "list"

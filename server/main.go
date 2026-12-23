@@ -388,6 +388,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 	mux := http.NewServeMux()
 	keyRoutes(mux, store, hub)
 	chatRoutes(mux, store, hub)
+	shelfRoutes(mux, store, hub)
 	findRoutes(mux, store)
 	profileRoutes(mux, store, hub)
 	memberRoutes(mux, store, hub)

@@ -379,8 +379,9 @@ func showStatus(hub *Hub, c *control, out io.Writer) {
 // storageView: the storage settings, for the owner's view.
 func storageView(store *Store) map[string]any {
 	st := store.Settings().withDefaults()
+	kept, _ := store.kept()
 	return map[string]any{"message_retention_days": *st.MessageRetentionDays, "file_retention_days": *st.FileRetentionDays,
-		"max_file_mb": st.maxFile() >> 20, "max_storage_gb": st.maxStorage() >> 30, "used_bytes": store.filesSize(),
+		"max_file_mb": st.maxFile() >> 20, "max_storage_gb": st.maxStorage() >> 30, "used_bytes": store.filesSize(), "kept_bytes": kept,
 		"limits": limits} // the machine's ceilings (0: none)
 }
 

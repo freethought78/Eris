@@ -8,6 +8,7 @@ package main
 
 import (
 	"errors"
+	"log"
 	"slices"
 )
 
@@ -20,6 +21,7 @@ type moduleInfo struct {
 
 var moduleList = []moduleInfo{
 	{"table", "The table", "Board games, cards, dice and chips to play with together, in the rooms that want one.", []string{"tables", "packs"}},
+	{"files", "Files", "Folders of files in the rooms that want them. They stay until someone takes them out, and count against the server's storage below.", []string{"addfiles", "managefiles"}},
 }
 
 // moduleOf: the module a permission is about ("" for Eris's own).
@@ -75,6 +77,18 @@ func setModules(st *Settings, want []string) error {
 	return nil
 }
 
+// moduleFirst does what a module needs the first time it's put on: everyone
+// may add files, until the owner says otherwise (Roles).
+func (s *Store) moduleFirst() (changed bool, err error) {
+	if !s.hasModule("files") || s.Settings().FilesBegun {
+		return false, nil
+	}
+	if _, err := s.db.Exec(`UPDATE roles SET perms = perms | ? WHERE everyone = 1`, int64(PermAddShelf)); err != nil {
+		return false, err
+	}
+	return true, s.UpdateSettings(func(st *Settings) error { st.FilesBegun = true; return nil })
+}
+
 // modulesView: all there are, and which are on, for the owner.
 func modulesView(s *Store) []map[string]any {
 	out := []map[string]any{}
@@ -87,6 +101,11 @@ func modulesView(s *Store) []map[string]any {
 // modulesChanged: everyone's rooms as they are now, and whoever had one open
 // that's off is told it's gone.
 func (h *Hub) modulesChanged() {
+	if roles, err := h.store.moduleFirst(); err != nil {
+		log.Printf("modules: %v", err)
+	} else if roles {
+		h.rolesChanged(nil)
+	}
 	if !h.store.hasModule("table") {
 		h.saveTables()
 		h.tb.mu.Lock()

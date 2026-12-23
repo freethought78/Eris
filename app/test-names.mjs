@@ -26,7 +26,7 @@ const GIVEN = new Set([
   innerWidth innerHeight devicePixelRatio open close alert confirm prompt matchMedia getComputedStyle getSelection
   addEventListener removeEventListener requestAnimationFrame cancelAnimationFrame
   Node Element HTMLElement Event KeyboardEvent MouseEvent PointerEvent Image Audio FileReader DOMParser CSS
-  Notification XMLHttpRequest ResizeObserver IntersectionObserver MutationObserver createImageBitmap OffscreenCanvas
+  Notification XMLHttpRequest ResizeObserver DataTransfer IntersectionObserver MutationObserver createImageBitmap OffscreenCanvas
   AudioContext OfflineAudioContext AudioWorkletNode AudioWorkletProcessor registerProcessor sampleRate currentTime
   MediaStream MediaStreamTrack MediaRecorder RTCPeerConnection RTCRtpSender RTCRtpReceiver
   VideoDecoder VideoEncoder EncodedVideoChunk VideoFrame`.split(/\s+/),

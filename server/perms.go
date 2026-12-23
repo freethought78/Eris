@@ -39,8 +39,10 @@ const (
 	PermMove     // move people between rooms' calls (Dev Notes #102)
 	PermView     // see a room and go in: everyone has it, unless a room takes it away
 	PermAddPacks // add game packs to the server's library (packs.go)
+	PermAddShelf // add files to a room's files (shelf.go)
+	PermManageShelf
 
-	permAll = PermAddPacks<<1 - 1
+	permAll = PermManageShelf<<1 - 1
 )
 
 // The permissions as the app shows them, in groups.
@@ -66,6 +68,8 @@ var permList = []struct {
 	{PermShare, "share", "Voice and video", "Share screens and go live", "Screen shares and Play Together."},
 	{PermMove, "move", "Voice and video", "Move members", "Drag people from one room's call to another's."},
 	{PermAddPacks, "packs", "Rooms", "Add game packs", "Add games to the server's library for everyone's tables."},
+	{PermAddShelf, "addfiles", "Rooms", "Add to Files", "Put files and folders in a room's Files, where they stay. They can take out their own."},
+	{PermManageShelf, "managefiles", "Rooms", "Manage Files", "Give rooms a Files tab; rename, move and take out anyone's files; choose who a folder is for."},
 	{PermRemove, "remove", "Members", "Remove members", "They can join again with the link."},
 	{PermBan, "ban", "Members", "Ban members", "Their internet address can't join again."},
 	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
@@ -318,7 +322,8 @@ func (s *Store) callPerms(m Member, roomID int64) Perm {
 // the ones that make sense for one room: seeing it, messages, files,
 // reactions, @everyone, managing its messages and table, and its call.
 const roomPermsMask = PermView | PermSend | PermAttach | PermReact | PermMentionEveryone | PermManageMessages |
-	PermManageTables | PermConnect | PermSpeak | PermVideo | PermShare | PermMove
+	PermManageTables | PermConnect | PermSpeak | PermVideo | PermShare | PermMove |
+	PermAddShelf | PermManageShelf
 
 // roomPermList: the permissions a room can change, for its settings.
 func roomPermList() []any {

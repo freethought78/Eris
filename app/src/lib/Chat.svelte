@@ -21,6 +21,7 @@
   import { Rate, howFar } from './update.svelte.js'
   import { watchers } from './peer.svelte.js'
   import ModuleView from './ModuleView.svelte'
+  import FilesTab from './FilesTab.svelte'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
@@ -45,7 +46,7 @@
   // The room's tabs (DESIGN.md 16.53): the chat, and one for each module it
   // has; none at all in a room with only chat. The table's (DESIGN.md 12)
   // shows instead of the messages; the message box stays, to talk while playing.
-  let tabs = $derived([['chat', 'Chat'], ...(room.access && room.table ? [['table', 'Table']] : [])])
+  let tabs = $derived([['chat', 'Chat'], ...(room.access && room.table ? [['table', 'Table']] : []), ...(room.access && room.files ? [['files', 'Files']] : [])])
   let tab = $state(tabOpen.get(conn.entry.address + '#' + room.id) || 'chat')
   let showTable = $derived(tab === 'table')
   let tabFull = $state(false) // the module fills the screen (ModuleView.svelte)
@@ -595,7 +596,7 @@
   function dragOver(e) {
     if (!e.dataTransfer?.types?.includes('Files')) return
     e.preventDefault()
-    if (!room.access) return
+    if (!room.access || tab === 'files') return // (the Files tab takes its own)
     dragging = true
     clearTimeout(dragSeen)
     dragSeen = setTimeout(() => (dragging = false), 400)
@@ -611,7 +612,7 @@
     e.preventDefault()
     clearTimeout(dragSeen)
     dragging = false
-    if (room.access && e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files])
+    if (room.access && tab !== 'files' && e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files])
   }
 
   // Pasting files: pictures come with the paste itself; files copied in a
@@ -1137,7 +1138,8 @@
       {#each tabs as [key, name] (key)}
         <button role="tab" class="tab {key}tab" class:on={tab === key} aria-selected={tab === key} onclick={() => openTab(key)}>{name}{#if key === 'chat' && tab !== 'chat' && conn.unread(room)}<span class="new" title="New messages"></span>{/if}</button>
       {/each}
-      {#if showTable}<span class="grow"></span><button class="tabact" onclick={() => (poppedTable ? tableChannel.postMessage({ to: tableKey, do: 'focus' }) : (tabFull = true))} title="Fill the screen with the table"><Maximize size={14} /></button><button class="tabact" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>{/if}
+      {#if tab !== 'chat'}<span class="grow"></span><button class="tabact" onclick={() => (showTable && poppedTable ? tableChannel.postMessage({ to: tableKey, do: 'focus' }) : (tabFull = true))} title={showTable ? 'Fill the screen with the table' : 'Fill the screen with the files'}><Maximize size={14} /></button>{/if}
+      {#if showTable}<button class="tabact" onclick={popTable} title="Open the table in a window of its own, as big as you like">⧉</button>{/if}
     </div>
   {/if}
   {#if finder}
@@ -1191,6 +1193,8 @@
     {:else if showTable}
       <!-- (loaded the first time a table is opened: it carries the drawing engine) -->
       {#await import('./Table.svelte')}<div class="tableload muted">Setting out the table...</div>{:then { default: Table }}<ModuleView {conn} {room} bind:full={tabFull}><Table {conn} {room} /></ModuleView>{/await}
+    {:else if tab === 'files'}
+      <ModuleView {conn} {room} bind:full={tabFull}><FilesTab {conn} {room} /></ModuleView>
     {:else}
     <div class="messages" role="log" bind:this={list} onscroll={scrolled} onpointerdown={() => (seenNew(), yours())} onwheel={(e) => e.shiftKey || yours()} onkeydown={yours}>
       {#if chat?.done}
@@ -1298,7 +1302,7 @@
     </div>
     {/if}
 
-    <div class="compose">
+    <div class="compose" class:away={tab === 'files'}>
       <div class="typing muted small">{#if typers.length}{typers.length === 1 ? `${typers[0]} is typing...` : typers.length === 2 ? `${typers[0]} and ${typers[1]} are typing...` : 'Several people are typing...'}{/if}</div>
       {#if suggest.list.length}
         <div class="suggest" role="listbox">
@@ -1373,6 +1377,7 @@
   .tab:hover { color: var(--text); box-shadow: none; }
   .tab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--focus); }
   .tab .new { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--text); }
+  .compose.away { display: none; }
   .tabact { align-self: center; padding: 3px 9px; font-size: 13px; }
   .tableaway { flex: 1; display: grid; place-content: center; gap: 10px; justify-items: center; color: var(--muted); background: #1e5a3c; }
   .hbtn { flex: none; padding: 4px 8px; font-size: 13px; }

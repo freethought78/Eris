@@ -2276,6 +2276,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   waited for (the owner). Next: 16.54, then modules as tabs (16.53).
 - 2026-12-23: modules built, with the table as the first (16.53); a mute button on streams and hearing how
   you sound (16.54).
+- 2026-12-23: the files module built (16.53); permanent files that fill the limit: new ones are refused.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3700,7 +3701,21 @@ How modules (16.6) are met.
 - Its cost to a server: nothing new is sent or stored but the list itself.
 - `app/test-table.sh`: two players in the real app, 20 s. Not in the gate.
 
-**Next:** files.
+**Files, the second module: built (2026-12-23), on next.** `server/shelf.go`, `app/src/lib/FilesTab.svelte`.
+- A file is stored and encrypted exactly as a chat file (16.28); `shelf` says where it is (room, folder, name) and
+  marks it as one that stays, so cleaning up and making room pass it by.
+- **One limit.** `fit` is asked before anything is sent: it fits; or the oldest chat files (how many, how much) have to
+  go, and whoever adds it is asked; or not even then, and it's refused. *When permanent files fill the limit,
+  new ones are refused and nothing permanent goes by itself* (Claude's proposal; the owner said to start on it).
+- A room with files in it can't be deleted, made one that disappears, or lose its tab. With the module off they're hidden and kept.
+- `addfiles` (everyone's, given the first time the module is on) and `managefiles`, also per room. A folder can be for some roles, to see or to add;
+  what's in it follows. A file's link is refused to those its folder isn't for; on a server that keeps files itself, someone who saw a
+  file's address before could still use it, as with chat files.
+- **Cost to a server:** a row of some 150 bytes a file, about as much to list it, and with outside storage no file ever passes through it.
+- Tests: `server/shelf_test.go` (the rules, the space, and outside storage with a stand-in); `app/test-shelf.sh` (two people in the real
+  app, 15 s). Not tried: real outside storage with this, very large files.
+
+**Next:** the whiteboard, once what it costs a server is worked out.
 
 - **Eris with no modules is the Eris most people want** (the owner, 2026-12-23): plain,
   straightforward chat and voice, with communities in charge of their own servers. Modules are for
@@ -3730,7 +3745,6 @@ How modules (16.6) are met.
 - **OBS (16.7) isn't a room's tab** and no longer the first module: it's for whoever streams,
   perhaps several modules. The aim stands: Eris as a streamer's one place for the stream and
   the community. A longer talk of its own, later.
-- **To settle:** what to do once permanent files alone fill the limit.
 
 ### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; agreed and built 2026-12-23, on next)
 

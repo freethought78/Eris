@@ -583,6 +583,31 @@ change those from the app too (Settings, *Server: (name)*, Storage). Its
 logs (its own and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 
+## Files: folders that stay
+
+A room can keep files in folders, for as long as you want them: maps for a game, photos,
+documents. It's a module: the server's owner puts it on in Settings, *Server: (name)*,
+**Modules**; then a room's owner (or anyone who manages files) gives the room its **Files** tab,
+in its ⚙ or by right-clicking the room. A room that disappears when everyone has left can't
+have one.
+
+- **Adding:** press **Add files**, or drop files onto the list. **New folder** makes a folder.
+  You see how far along each file is.
+- **Opening:** click a folder to go in, a picture, sound or video to see or hear it, and
+  anything else to save it to your PC. The way back up is at the top.
+- **Changing:** right-click something (or **⋯**): *Rename*, *Move* (then go to the folder and
+  press *Put it here*; or drag it onto a folder), *Take out*. You can change what you added;
+  those who manage files, everything. What's taken out can't be brought back.
+- **Who a folder is for** (right-click it, for those who manage files): only some roles see it,
+  or only some add to it. A folder in it follows it unless it says otherwise.
+- **They stay** until someone takes them out, whatever the server's settings say about how
+  long chat files are kept. They count against the same storage as chat files. If a new file
+  only fits when the oldest chat files go, Eris asks first; if it doesn't fit beside the files
+  that stay, it says so before sending anything.
+- A room that still keeps files can't be deleted, nor lose its Files tab: take them out first.
+- Two permissions (Settings, Roles, and each room's own): *Add to Files* (everyone has it when
+  the module is first put on) and *Manage Files*.
+
 ## The table: board games, cards and tiles
 
 The table is a **module**: something a server can have besides chat, voice and video. A new

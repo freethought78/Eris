@@ -71,6 +71,9 @@ func (s *Store) initMembers() error {
 	if err := s.initTables(); err != nil {
 		return err
 	}
+	if err := s.initShelf(); err != nil {
+		return err
+	}
 	if err := s.initEmoji(); err != nil {
 		return err
 	}

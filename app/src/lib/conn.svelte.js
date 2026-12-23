@@ -190,7 +190,7 @@ export class Conn {
   #ws = null
   #retry = null
   #closed = false
-  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], call: [], shareOff: [], device: [] }
+  #handlers = { signal: [], invite: [], hello: [], dm: [], notify: [], table: [], shelf: [], call: [], shareOff: [], device: [] }
   mentions = $state({}) // room id -> messages for you there not yet seen (@mentions, direct messages)
   bans = $state(null) // [{ip, member_id, name, at}] once asked for (owner and admins)
   emoji = $state([]) // the server's own emoji: [{name, file, by}]
@@ -693,8 +693,10 @@ export class Conn {
   // createRoom: a new room; with a table, it's put in as soon as the server
   // says the room is made (Dev Notes #165).
   #tableForNew = false
-  createRoom(room, { table = false } = {}) {
+  #filesForNew = false
+  createRoom(room, { table = false, files = false } = {}) {
     this.#tableForNew = table
+    this.#filesForNew = files
     this.send({ type: 'room-create', room })
   }
 
@@ -722,7 +724,8 @@ export class Conn {
   // fetched with a member's link, decrypted here, shown from this PC.
   #fileBlobs = new Map() // id -> Promise<Blob>
   #fileSrcs = new Map() // id -> Promise<object URL>
-  fileBlob(f) {
+  // progress(done, total) as it comes, for whoever asks first.
+  fileBlob(f, progress) {
     let p = this.#fileBlobs.get(f.id)
     if (!p) {
       p = (async () => {
@@ -735,7 +738,7 @@ export class Conn {
           throw new Error(`the file storage couldn't be reached (${err.message || err})`)
         }
         if (!res.ok) throw new Error(`the file storage answered ${res.status}`)
-        return openFile(res, f.key, f.size, /^(image|audio|video)\//.test(f.type) ? f.type : 'application/octet-stream')
+        return openFile(res, f.key, f.size, /^(image|audio|video)\//.test(f.type) ? f.type : 'application/octet-stream', progress && ((part) => progress(part * f.size, f.size)))
       })()
       p.catch(() => (this.#fileBlobs.delete(f.id), this.#fileSrcs.delete(f.id)))
       this.#fileBlobs.set(f.id, p)
@@ -804,6 +807,20 @@ export class Conn {
       data: file ? await file.arrayBuffer() : new ArrayBuffer(0),
     })
     if (r.status !== 200) throw new Error(r.json?.error || `Couldn't change your picture (${r.status}).`)
+  }
+
+  // --- A room's files (server/shelf.go, FilesTab.svelte). Both answer
+  // {error} when it can't be done. 'shelf' handlers hear when someone changes
+  // something ({room_id, folders}), and when we're back after a drop.
+
+  async shelf(roomId, folder = 0) {
+    const r = await bridge.api({ method: 'GET', url: this.#at(`/api/shelf/${roomId}?folder=${folder}`), token: this.entry.token })
+    return r.status === 200 ? r.json : { error: r.json?.error || `The server couldn't be asked (${r.status}).` }
+  }
+
+  async shelfDo(roomId, body) {
+    const r = await bridge.api({ method: 'POST', url: this.#at(`/api/shelf/${roomId}`), token: this.entry.token, body })
+    return r.status === 200 ? r.json || {} : { ...r.json, error: r.json?.error || `The server couldn't be asked (${r.status}).` }
   }
 
   // --- Tables (DESIGN.md 12): the room's table; 'table' handlers get the
@@ -1002,6 +1019,7 @@ export class Conn {
         this.icon = m.server?.icon || ''
         this.loadResults()
         for (const fn of this.#handlers.hello) fn()
+        for (const fn of this.#handlers.shelf) fn({ hello: true })
         break
       case 'device': // the account signed in on another device (server/keys.go)
         for (const fn of this.#handlers.device) fn(m)
@@ -1078,6 +1096,9 @@ export class Conn {
       case 'table-nudge': // it's our turn, someone reminds us (was never passed on)
         for (const fn of this.#handlers.table) fn(m)
         break
+      case 'shelf-changed':
+        for (const fn of this.#handlers.shelf) fn(m)
+        break
       case 'call-started':
       case 'call-incoming':
       case 'call-declined':
@@ -1086,7 +1107,8 @@ export class Conn {
         break
       case 'room-created': // ours: show it
         if (this.#tableForNew) this.send({ type: 'table-add', room_id: m.id })
-        this.#tableForNew = false
+        if (this.#filesForNew) this.send({ type: 'room-files', room_id: m.id, on: true })
+        this.#tableForNew = this.#filesForNew = false
         for (const fn of this.#handlers.dm) fn(m.id)
         break
       case 'dm-opened':

@@ -1006,6 +1006,75 @@
       await bridge.testShot('picker')
       console.info('auto test: shots taken')
     }
+    if (a.files) {
+      // A room's files, with two people (app/test-shelf.sh, DESIGN.md 16.53).
+      const r = c.rooms[0]
+      const rows = () => [...document.querySelectorAll('.files .row')].map((x) => x.querySelector('.name').textContent + ' ' + x.querySelector('.sz').textContent)
+      const row = (name) => [...document.querySelectorAll('.files .row')].find((x) => x.querySelector('.name').textContent === name)
+      const button = (root, text) => [...document.querySelectorAll(`${root} button`)].find((b) => b.textContent.includes(text))
+      const answer = async (text) => { await until(() => document.querySelector('.box input')); const i = document.querySelector('.box input'); i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((res) => setTimeout(res, 50)); i.form ? i.form.requestSubmit() : i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) }
+      const give = (list) => { const d = new DataTransfer(); for (const f of list) d.items.add(f); const i = document.querySelector('.files input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })) }
+      const pic = async (color) => { const cv = Object.assign(document.createElement('canvas'), { width: 640, height: 360 }); const g = cv.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 640, 360); return new Blob([await new Promise((res) => cv.toBlob((b) => b.arrayBuffer().then(res), 'image/png'))], { type: 'image/png' }) }
+      if (a.files === 'host') {
+        await until(() => c.members.length > 1)
+        const before = !document.querySelector('.tabs') && !c.shownPerms(c.permList).some((p) => p.key === 'addfiles')
+        const r1 = await remoteApi(c).saveSettings({ modules: ['files'] })
+        c.send({ type: 'room-files', room_id: r.id, on: true })
+        await until(() => document.querySelector('.filestab'))
+        document.querySelector('.filestab').click()
+        await until(() => button('.files', 'New folder'))
+        button('.files', 'New folder').click()
+        await answer('Maps')
+        await until(() => row('Maps'))
+        give([new File([await pic('#2a7')], 'island.png', { type: 'image/png' }), new File(['hello '.repeat(50000)], 'notes.txt', { type: 'text/plain' }), new File([new Uint8Array(3e6)], 'big one.zip', { type: 'application/zip' })])
+        await until(() => rows().length === 4)
+        console.info(`auto test: files: nothing of them before ${before}, on ${r1.ok}; added: ${rows().join(', ')}`)
+        // Into the folder, by Move in its menu; the picture opens.
+        row('island.png').querySelector('.more').click()
+        await until(() => button('.menu', 'Move'))
+        button('.menu', 'Move').click()
+        row('Maps').click()
+        await until(() => button('.files', 'Put island.png here'))
+        await until(() => document.querySelector('.crumb.here')?.textContent === 'Maps')
+        button('.files', 'Put island.png here').click()
+        await until(() => row('island.png'))
+        row('island.png').click()
+        await until(() => document.querySelector('.show img')?.naturalWidth === 640)
+        await bridge.testShot('files-picture')
+        button('.show', 'Close').click()
+        document.querySelector('.crumb').click()
+        await until(() => row('Maps'))
+        await new Promise((res) => setTimeout(res, 300))
+        await bridge.testShot('files')
+        console.info(`auto test: files: moved into a folder, its picture opened; now: ${rows().join(', ')}`)
+        // A folder for a role only.
+        c.saveRole({ id: 0, name: 'Crew', color: '#e0a030', perms: 0 })
+        await until(() => c.roles.length > 1)
+        row('Maps').querySelector('.more').click()
+        await until(() => button('.menu', 'Who it is for'))
+        button('.menu', 'Who it is for').click()
+        await until(() => document.querySelector('.who input'))
+        document.querySelector('.who input').click()
+        await new Promise((res) => setTimeout(res, 200))
+        await bridge.testShot('files-who')
+        button('.who', 'Save').click()
+        await until(() => !document.querySelector('.who'))
+        await until(() => row('from Player.txt'))
+        console.info(`auto test: files: the other's came by itself: ${rows().join(', ')}; may I change it: ${!!c.can('managefiles')}`)
+      } else {
+        await until(() => document.querySelector('.filestab'))
+        document.querySelector('.filestab').click()
+        await until(() => rows().length === 3 && row('Maps') && !row('island.png'))
+        const saw = rows().join(', ')
+        await until(() => !row('Maps')) // (for a role we haven't got, now)
+        give([new File(['mine'], 'from Player.txt', { type: 'text/plain' })])
+        await until(() => row('from Player.txt'))
+        const may = async (name) => { row(name).querySelector('.more').click(); await until(() => document.querySelector('.menu')); const l = [...document.querySelectorAll('.menu button')].map((b) => b.textContent.trim()); document.querySelector('.shade')?.click(); await until(() => !document.querySelector('.menu')); return l.join('/') }
+        const theirs = await may('notes.txt')
+        const mine = await may('from Player.txt')
+        console.info(`auto test: files: saw ${saw}; then the folder went; with theirs I may: ${theirs}; with mine: ${mine}`)
+      }
+    }
     if (a.table) {
       // The room's table, two players: the host sets out cards, deals 5 each
       // and rolls a die; the other checks its hand, the host's count and the

@@ -377,13 +377,13 @@
       <div class="facts">
         <span class="muted">Messages kept</span>
         <b class="numrow"><input type="number" min="0" bind:value={sto.message_retention_days} /> days <span class="muted small">(0: not stored)</span></b>
-        <span class="muted">Files kept</span>
+        <span class="muted">Chat files kept</span>
         <b class="numrow"><input type="number" min="0" bind:value={sto.file_retention_days} /> days <span class="muted small">(0: no age limit)</span></b>
         <span class="muted">Largest file</span>
         <b class="numrow"><input type="number" min="1" max={st.storage.limits?.max_file_mb || undefined} bind:value={sto.max_file_mb} /> MB{#if st.storage.limits?.max_file_mb}<span class="muted small">&nbsp;(this server's limit: {st.storage.limits.max_file_mb} MB)</span>{/if}</b>
         <span class="muted">Files in total</span>
         <b class="numrow"><input type="number" min="1" max={st.storage.limits?.max_storage_gb || undefined} bind:value={sto.max_storage_gb} /> GB{#if st.storage.limits?.max_storage_gb}<span class="muted small">&nbsp;(this server's limit: {st.storage.limits.max_storage_gb} GB)</span>{/if}
-          <span class="muted small">&nbsp;· {gb(st.storage.used_bytes)} GB used; past the total, the oldest files go first</span></b>
+          <span class="muted small">&nbsp;· {gb(st.storage.used_bytes)} GB used{st.storage.kept_bytes ? `, ${gb(st.storage.kept_bytes)} GB of it in rooms' Files, which stay` : ''}; past the total, the oldest chat files go first</span></b>
         <span></span>
         <b><button class="mini primary" onclick={saveStorage}>{stoSaved ? 'Saved' : 'Save'}</button>{#if stoError}<span class="bad small"> {stoError}</span>{/if}</b>
       </div>

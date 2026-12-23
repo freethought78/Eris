@@ -104,6 +104,8 @@
     conn.send({ type: on ? 'table-add' : 'table-remove', room_id: r.id })
   }
 
+  const filesRights = (r) => conn.hasModule('files') && r.private !== 'dm' && !r.temporary && r.access && (staff || r.owner === conn.you?.id || conn.canIn('managefiles', r))
+
   // Right-click a room: when it tells you about new messages (Mute), its
   // table (Dev Notes #165), and a direct message's own actions.
   function roomMenu(e, r) {
@@ -117,6 +119,7 @@
     ]
     if (r.private === 'dm') items.push('sep', { label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : []))
     if (tableRights(r)) items.push('sep', { label: r.table ? 'Remove the table' : 'Add a table (cards, dice, board games)', onclick: () => setTable(r, !r.table) })
+    if (filesRights(r)) items.push(tableRights(r) ? null : 'sep', { label: r.files ? 'Remove Files (once empty)' : 'Add Files (folders that stay)', onclick: () => conn.send({ type: 'room-files', room_id: r.id, on: !r.files }) })
     if (r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id)) items.push('sep', { label: 'Room settings...', onclick: () => onedit(r) })
     menu.open(e, items)
   }

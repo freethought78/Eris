@@ -24,8 +24,8 @@ internet address (every server you connect to sees it, and its own log keeps it 
   server, short figures of shares watched by several people (how long, how they were passed on, how
   well they arrived; member numbers, no names) are kept until they've been studied. You can turn
   this off there.
-- How long a server keeps messages and files is set by its owner and shown in its
-  settings.
+- How long a server keeps messages and chat files is set by its owner and shown in its
+  settings. Files put in a room's **Files** tab stay until someone takes them out.
 
 ## The people you talk with
 

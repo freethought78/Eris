@@ -21,6 +21,10 @@
   // Its table (Dev Notes #165): one switch; on puts a table in, off takes it
   // away with what's on it. For whoever may change the room or manage tables.
   let table = $state(!!room?.table)
+  // Its files (server/shelf.go), kept for good: not in a room that disappears.
+  let files = $state(!!room?.files)
+  let filesRights = $derived(conn.hasModule('files') && staffOrOwn('managefiles'))
+  const staffOrOwn = (perm) => !room || staff || room.owner === conn.you?.id || conn.canIn(perm, room)
   let tableRights = $derived(conn.hasModule('table') && (!room || staff || room.owner === conn.you?.id || conn.canIn('tables', room)))
 
   // Its own permissions (Discord's channel permissions): for everyone and
@@ -57,7 +61,8 @@
     if (room) {
       conn.updateRoom(room.id, settings)
       if (tableRights && table !== !!room.table) conn.send({ type: table ? 'table-add' : 'table-remove', room_id: room.id })
-    } else conn.createRoom(settings, { table })
+      if (filesRights && !settings.temporary && files !== !!room.files) conn.send({ type: 'room-files', room_id: room.id, on: files })
+    } else conn.createRoom(settings, { table, files: files && !settings.temporary })
     onclose()
   }
 
@@ -111,6 +116,9 @@
     {/if}
     {#if room?.private !== 'dm' && tableRights}
       <label class="opt" title="Cards, dice, tokens and board games to play with together, in a tab of its own"><input type="checkbox" bind:checked={table} /> It has a table (cards, dice, board games), in a tab beside Chat</label>
+    {/if}
+    {#if room?.private !== 'dm' && filesRights && staff}
+      <label class="opt" title={temporary ? 'Files stay for good, so not in a room that disappears' : 'Folders of files that stay until someone takes them out'}><input type="checkbox" bind:checked={files} disabled={temporary} /> It keeps files in folders, in a tab beside Chat{temporary ? ' (not in a room that disappears)' : ''}</label>
     {/if}
     {#if conn.roomPermList.length && conn.roles.length}
       <button type="button" class="link" onclick={() => (showPerms = !showPerms)}>{showPerms ? '▾' : '▸'} Permissions in this room{Object.keys(perms).some(changed) ? ' (changed)' : ''}</button>

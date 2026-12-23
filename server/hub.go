@@ -785,6 +785,12 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.sendEmoji()
 	case "member-role", "member-remove", "bans", "unban", "role-save", "role-delete", "member-roles":
 		h.moderate(c, in)
+	case "room-files": // a room's files tab, on or off
+		if err := h.store.setRoomFiles(c.who(), in.RoomID, in.On); err != nil {
+			c.send <- encode(map[string]any{"type": "error", "error": err.Error()})
+			return
+		}
+		h.sendRooms()
 	case "table-add", "table-remove":
 		h.tableAddRemove(c, in)
 	case "table-open", "table-close", "table-op", "table-pointer":
