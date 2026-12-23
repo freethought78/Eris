@@ -20,6 +20,7 @@ import { netState } from './netstate.svelte.js'
 import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
+import { relay } from './relay.svelte.js'
 import { watchers, playingPeer, preview, Peer, AppShare, CamSend } from './peer.svelte.js'
 import { SvelteMap } from 'svelte/reactivity'
 import { untrack } from 'svelte'
@@ -665,7 +666,8 @@ class Voice {
     let busy = 0
     for (const [id, p] of watchers) if (id !== s.id) busy += p.stats?.kbps || 0
     const specs = s.helper ? viewerSpecs(busy).catch(() => null) : Promise.resolve(null)
-    peer.start(async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs }), {
+    const ask = async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs })
+    peer.start(relay.front && s.helper ? (sdp) => relay.through(conn, s.id, sdp, ask, (a, err) => peer.answer(a, err)) : ask, {
       stun: [stunFor(conn)].filter(Boolean),
       volume: this.streamVolume(s.id),
       play: (t) => this.#shareSound(t, s.id),
@@ -704,6 +706,7 @@ class Voice {
     if (!peer) return
     watchers.delete(id)
     peer.stop()
+    relay.stop(id)
     this.conn?.signal(Number(id), { kind: 'watch-end' })
   }
 
@@ -755,6 +758,7 @@ class Voice {
 
   // peerAnswer: the sharer's answer to our watch offer.
   peerAnswer(from, sdp, error) {
+    if (!error && relay.upAnswer(from, sdp)) return // (it was our helper that asked)
     const peer = watchers.get(String(from))
     if (peer) peer.answer(sdp, error)
     else if (String(from) === String(this.conn?.you?.id)) preview.answer(sdp, error)

@@ -97,6 +97,10 @@ func main() {
 		pcSoundOnly()
 		return
 	}
+	if *relayF {
+		runRelay()
+		return
+	}
 	padsOn.Store(*usePad)
 	playersMax.Store(int32(*maxPlayers))
 	if _, err := fmt.Sscanf(strings.NewReplacer("x", " ", "+", " ").Replace(*region), "%d %d %d %d",

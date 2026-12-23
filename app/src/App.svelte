@@ -24,6 +24,7 @@
   import PhoneIcon from '@lucide/svelte/icons/phone'
   import SharePicker from './lib/SharePicker.svelte'
   import GameView from './lib/GameView.svelte'
+  import { relay } from './lib/relay.svelte.js'
   import MemberRoles from './lib/MemberRoles.svelte'
   import { voice } from './lib/voice.svelte.js'
   import { notes } from './lib/notes.svelte.js'
@@ -646,6 +647,7 @@
         }
       }, 500)
     }
+    if (a.front) relay.front = true
     if (!a.join) return
     const { address, pin } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
@@ -1244,7 +1246,8 @@
             stream.join(c, Number(s.id))
             await until(() => stream.playing?.state === 'playing')
             console.info(`auto test: playing peer to peer: ${watchers.get(s.id)?.state} (${watchers.get(s.id)?.route})`)
-            await new Promise((r) => setTimeout(r, 6000))
+            if (a.relay) (relay.on = true), (relay.kbps = a.relay.kbps || 0)
+            await new Promise((r) => setTimeout(r, (a.playSeconds || 6) * 1000))
             const ps = voice.playStats
             {
               const rep = await statsFor(stage()?.track)
@@ -1254,6 +1257,7 @@
             }
             console.info(`auto test: playing through the call: ${ps ? `${Math.round(ps.fps)} fps, ${ps.w}x${ps.h}, about ${Math.round(ps.rtt / 2 + ps.processing)} ms behind, input back in ${ps.rt} ms (ping ${ps.ping} ms; smoothing ${Math.round(ps.jb)} ms, arrival to decoded ${Math.round(ps.processing)} ms, decoding ${ps.decode.toFixed(1)} ms, ${ps.decoder})` : 'no figures'}`)
             stream.leave()
+            if (a.playSeconds) console.info(`auto test: played: ${JSON.stringify(stream.lastSummary?.summary)}`)
           }
         }
       }

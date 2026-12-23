@@ -24,6 +24,7 @@ import { watchers, playingPeer } from './peer.svelte.js'
 import { play } from './sounds.js'
 import { notes } from './notes.svelte.js'
 import { introducerFor } from './conn.svelte.js'
+import { relay } from './relay.svelte.js'
 
 // How a player gets the host's game: through the call (LiveKit), watching
 // the helper's picture with no smoothing wait and sending the controller
@@ -118,7 +119,7 @@ class Stream {
   lastSummary = $state(null) // {side, summary}
 
   constructor() {
-    bridge.onHelper?.(({ role, run, msg }) => (role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
+    bridge.onHelper?.(({ role, run, msg }) => (role === 'relay' ? relay.fromHelper(msg) : role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
   }
 
   // A connection's signals and invitations come here.
@@ -429,6 +430,13 @@ class Stream {
         break
       case 'watch-answer': // the sharer answered our watch offer
         if (conn === voice.conn) voice.peerAnswer(from, data.sdp, data.error)
+        break
+      case 'relay-offer': // someone in our call asks us for a share we watch (relay.svelte.js)
+        if (conn === voice.conn && voice.isIn(conn, conn.voice[from])) relay.offer(conn, from, data)
+        else conn.signal(from, { kind: 'relay-answer', of: data.of, error: "isn't in your call" })
+        break
+      case 'relay-end':
+        relay.end(from)
         break
       case 'watch-end': // they stopped watching ours
         if (conn === voice.conn) voice.shareEnded(from)

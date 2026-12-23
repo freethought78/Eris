@@ -3,6 +3,7 @@ module github.com/freethought78/eris/helper
 go 1.26.8
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/huin/goupnp v1.3.0
 	github.com/jackpal/gateway v1.0.15
 	github.com/jackpal/go-nat-pmp v1.0.2

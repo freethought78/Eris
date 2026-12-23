@@ -1491,7 +1491,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | released in 0.15.0; since 0.18.0 without LiveKit (16.34) |
 | 16.21 | Sounds with character, heard first on the preview page | released in 0.15.0 |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | released in 0.15.0 |
-| 16.27 | Relays: members' PCs pass streams and voices on, never a server | the plan agreed 2026-12-20; next round; not built |
+| 16.27 | Relays: members' PCs pass streams and voices on, never a server | in progress: passing on proven 2026-12-23 with simulated members; next each member's upload, then who feeds whom |
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
@@ -2257,6 +2257,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: modules as tabs in a room (16.53), talked through with the owner. The table goes
   first, not OBS.
 - 2026-12-23: Chunkatuff's stream mute button and voice test added (16.54).
+- 2026-12-23: relays started (16.27), tested with simulated members, not by waiting for a session with
+  danny (the owner). A player passes the stream on with no delay of their own.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2617,13 +2619,34 @@ input itself 0.01 ms in the streamer's PC. On one PC (16.50's bench: 22 Mbps, 30
 36 ms behind, 62 ms for input to come back, 60 fps. Every step is measured against these, old
 and new in turn, before it goes further.
 
+**First proof: done (2026-12-23), with simulated members** (app/test-relay.sh). The owner can't
+have danny there on demand, and two people couldn't test this anyway; so a sealed-off network on
+one PC, each member with an upload, a small router buffer and 30 ms of their own. The streamer and
+the player are the real app; the others (helper/cmd/crowd) join and connect as real members, but
+decode nothing, so a crowd fits. The streamer has 22 Mbps up, the picture is 1080p60 at 8 Mbps.
+
+| Case | The player: input back on screen | What the others got |
+|---|---|---|
+| Nobody else | 97 to 99 ms, 60 fps | |
+| 3 others from the streamer, **as today** | **the game falls to 4 fps**, a third of it lost | broken pictures |
+| 3 others from the player (40 Mbps up, kept to 30) | 98 to 100 ms, 60 fps | 60 fps, nothing lost |
+| 1 other from a player with 12 Mbps up (kept to 9) | 98 ms, 60 fps | 60 fps, nothing lost |
+| The player, then 6 spectators in a row, 12 Mbps up each | 98 ms, 60 fps | all 60 fps, nothing lost |
+| 3 others from a player with 25 Mbps up and **no limit** | **141 ms** | broken pictures |
+
+- **How it's passed on** (helper/cmd/ptsend/front.go, helper/internal/relay): the share comes in through
+  a helper of its own on the player's PC, which hands each packet to the app as it arrives and
+  sends it on. Nothing is decoded, nothing waits for a whole frame. No measurable delay by itself.
+- **Tried and dropped:** taking the frames out of the app (Chromium's encoded transform). It works,
+  but costs a player 2.5 ms on every frame, also while nobody is served.
+- **The limit is what protects the player:** what's passed on leaves spread out and below what
+  the upload takes. So each member's upload has to be known: the second proof, next.
+- **Off in the app** until who feeds whom is worked out by itself. Today's direct way is untouched.
+
 **To find out before building** (none of it is decided)
 - Each member's own upload. Today the streamer's line to each viewer is tested and remembered
   (16.50); a relay needs its own upload known, without flooding its line.
-- Passing a stream on without decoding it and without touching the player's own picture:
-  Chromium re-encodes a received track it sends on, so the helper (Go) most likely does the
-  relaying, given the received frames on the side. To be proven first, with the player's delay
-  measured. Earlier notes said members would need LiveKit for this; that may not be so.
+- Passing a stream on without touching the player's own picture: **proven, above.** No LiveKit needed.
 - Which lighter picture costs least: NVENC can mark frames as safe to leave out
   (`nonref_p`), to be measured for its effect on the players' picture; a second version costs
   a second encoder somewhere.

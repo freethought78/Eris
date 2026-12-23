@@ -47,7 +47,7 @@ if (process.env.ERIS_PROFILE) {
 }
 
 let win = null
-const helpers = {} // role ("host" or "player") -> child process
+const helpers = {} // role ("host", "player" or "relay") -> child process
 
 function userFile(name) {
   return path.join(app.getPath('userData'), name)
@@ -195,7 +195,7 @@ ipcMain.handle('screen-specs', () => {
 
 async function startHelper(role, opts) {
   stopHelper(role)
-  const name = role === 'host' ? 'ptsend' : 'ptrecv'
+  const name = role === 'player' ? 'ptrecv' : 'ptsend'
   const exe = helperExe(name)
   const run = opts.run || 0 // the window's id for this run, on every message from it
   if (!fs.existsSync(exe)) {
@@ -211,7 +211,11 @@ async function startHelper(role, opts) {
     return
   }
   const args = ['-signal', 'stdio']
-  if (role === 'host') {
+  if (role === 'relay') {
+    // Passing on a share we watch (DESIGN.md 16.27): a process of its own.
+    args.push('-relay', '-relay-kbps', String(opts.kbps || 0))
+    if (opts.publicAddr) args.push('-public', opts.publicAddr)
+  } else if (role === 'host') {
     // A shared screen is the one picked; Go Live streams the main one.
     const d = (opts.displayId && screen.getAllDisplays().find((x) => String(x.id) === String(opts.displayId))) || screen.getPrimaryDisplay()
     const b = d.bounds

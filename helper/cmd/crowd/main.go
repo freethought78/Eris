@@ -1,0 +1,477 @@
+// Command crowd is one simulated member (DESIGN.md 16.27): it joins a server
+// and its call as a real member's app does, gets a share from whoever it's
+// told to (the sharer, or a member passing it on), passes it on itself if
+// asked, and counts what arrives. For tests only (app/test-relay.sh): never
+// shipped. Nothing is decoded or played.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"sort"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/pion/interceptor"
+	"github.com/pion/interceptor/pkg/nack"
+	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
+	"github.com/pion/rtp/codecs"
+	"github.com/pion/webrtc/v4"
+
+	"github.com/freethought78/eris/helper/internal/relay"
+	"github.com/freethought78/eris/helper/internal/sig"
+)
+
+var (
+	server  = flag.String("server", "10.9.0.1:7300", "the server")
+	name    = flag.String("name", "Member", "this member's name")
+	from    = flag.String("from", "", "get the share from this member (default: the sharer)")
+	resend  = flag.Bool("resend", true, "ask for lost packets again")
+	kbps    = flag.Float64("relay-kbps", 0, "upload this member may use for passing it on (0: no limit)")
+	seconds = flag.Int("seconds", 0, "stop after this long (0: when told)")
+)
+
+type app struct {
+	ws      *websocket.Conn
+	mu      sync.Mutex
+	members map[int64]string
+	shares  map[int64]bool
+	me      int64
+	room    int64
+	asked   int64 // whom we asked
+	pc      *webrtc.PeerConnection
+	r       *relay.Relay
+	view    *webrtc.API
+	c       counts
+}
+
+// counts: what arrived.
+type counts struct {
+	start        time.Time // asked
+	first        time.Time // first full picture complete
+	frames, keys int
+	pkts, lost   int
+	bytes        int64
+	gaps         []float64 // ms between frames completing
+	last         time.Time
+	freezes      int
+	behind       []float64 // how much later than its best a frame came, ms
+	base         float64
+	haveBase     bool
+	ts0          uint32
+	sound        int
+	broken       int // frames with a hole in them
+}
+
+func (a *app) send(v any) {
+	b, _ := json.Marshal(v)
+	a.ws.Write(context.Background(), websocket.MessageText, b)
+}
+func (a *app) signal(to int64, data any) {
+	a.send(map[string]any{"type": "signal", "to": to, "data": data})
+}
+
+func main() {
+	flag.Parse()
+	log.SetFlags(log.Lmicroseconds)
+	insecure := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, Timeout: 20 * time.Second}
+	body, _ := json.Marshal(map[string]string{"name": *name})
+	resp, err := insecure.Post("https://"+*server+"/api/join", "application/json", bytes.NewReader(body))
+	if err != nil {
+		log.Fatal(err)
+	}
+	var in struct {
+		Token string `json:"token"`
+		Error string `json:"error"`
+	}
+	json.NewDecoder(resp.Body).Decode(&in)
+	if in.Token == "" {
+		log.Fatalf("join: %d %s", resp.StatusCode, in.Error)
+	}
+	_, view, _, err := sig.NewAPIs(sig.Options{CallCodec: true})
+	if err != nil {
+		log.Fatal(err)
+	}
+	a := &app{members: map[int64]string{}, shares: map[int64]bool{}, view: view, r: relay.New(*kbps)}
+	a.r.NeedKey = a.pli
+	insecure.Timeout = 0
+	if a.ws, _, err = websocket.Dial(context.Background(), "wss://"+*server+"/api/ws", &websocket.DialOptions{HTTPClient: insecure}); err != nil {
+		log.Fatal(err)
+	}
+	a.ws.SetReadLimit(16 << 20)
+	a.send(map[string]any{"type": "auth", "token": in.Token, "bot": true})
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
+	go func() {
+		if *seconds > 0 {
+			select {
+			case <-stop:
+			case <-time.After(time.Duration(*seconds) * time.Second):
+			}
+		} else {
+			<-stop
+		}
+		a.report()
+		os.Exit(0)
+	}()
+	for {
+		_, b, err := a.ws.Read(context.Background())
+		if err != nil {
+			log.Fatal(err)
+		}
+		a.handle(b)
+	}
+}
+
+func (a *app) handle(b []byte) {
+	var m struct {
+		Type    string `json:"type"`
+		You     struct{ ID int64 }
+		Members []struct {
+			ID   int64
+			Name string
+		}
+		Member struct {
+			ID   int64
+			Name string
+		}
+		Rooms  []struct{ ID int64 }
+		Shares []struct {
+			MemberID int64 `json:"member_id"`
+		}
+		MemberID int64 `json:"member_id"`
+		On       bool
+		From     int64
+		Data     struct {
+			Kind, SDP, Error string
+			Of               int64
+		}
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch m.Type {
+	case "hello":
+		a.me = m.You.ID
+		for _, x := range m.Members {
+			a.members[x.ID] = x.Name
+		}
+		for _, s := range m.Shares {
+			a.shares[s.MemberID] = true
+		}
+		a.room = m.Rooms[0].ID
+		a.send(map[string]any{"type": "voice", "room_id": a.room})
+		go a.try()
+	case "presence":
+		a.members[m.Member.ID] = m.Member.Name
+	case "share":
+		if m.On {
+			a.shares[m.MemberID] = true
+		} else {
+			delete(a.shares, m.MemberID)
+		}
+	case "signal":
+		switch m.Data.Kind {
+		case "watch-answer", "relay-answer":
+			if m.From != a.asked || a.pc == nil {
+				return
+			}
+			if m.Data.Error != "" {
+				log.Printf("refused by %s: %s", a.members[m.From], m.Data.Error)
+				a.pc.Close()
+				a.pc = nil
+				time.AfterFunc(time.Second, a.try)
+				return
+			}
+			if err := a.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.Data.SDP}); err != nil {
+				log.Print(err)
+			}
+		case "relay-offer":
+			go func(from, of int64, sdp string) {
+				ans, err := a.r.Offer(a.view, fmt.Sprint(from), sdp, "", webrtc.GatheringCompletePromise)
+				out := map[string]any{"kind": "relay-answer", "of": of, "sdp": ans}
+				if err != nil {
+					out["error"] = err.Error()
+				}
+				a.signal(from, out)
+			}(m.From, m.Data.Of, m.Data.SDP)
+		case "dv-offer": // (no voices here)
+			a.signal(m.From, map[string]any{"kind": "dv-no", "error": "simulated"})
+		}
+	}
+}
+
+// try asks for the share, once there is one and whoever gives it is here.
+func (a *app) try() {
+	for {
+		a.mu.Lock()
+		var sharer, giver int64
+		for id := range a.shares {
+			sharer = id
+		}
+		giver = sharer
+		if *from != "" {
+			giver = 0
+			for id, n := range a.members {
+				if n == *from {
+					giver = id
+				}
+			}
+		}
+		if sharer != 0 && giver != 0 && a.pc == nil {
+			err := a.ask(sharer, giver)
+			a.mu.Unlock()
+			if err != nil {
+				log.Print(err)
+			}
+			return
+		}
+		a.mu.Unlock()
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func (a *app) ask(sharer, giver int64) error {
+	m := &webrtc.MediaEngine{}
+	for _, c := range []webrtc.RTPCodecParameters{{RTPCodecCapability: sig.ViewerCodec, PayloadType: sig.PayloadCall}, {RTPCodecCapability: sig.ViewerRTX, PayloadType: sig.PayloadRTX}} {
+		if err := m.RegisterCodec(c, webrtc.RTPCodecTypeVideo); err != nil {
+			return err
+		}
+	}
+	if err := m.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: sig.AudioCodec, PayloadType: sig.PayloadAudio}, webrtc.RTPCodecTypeAudio); err != nil {
+		return err
+	}
+	ir := &interceptor.Registry{}
+	if err := webrtc.ConfigureRTCPReports(ir); err != nil {
+		return err
+	}
+	if *resend {
+		g, err := nack.NewGeneratorInterceptor()
+		if err != nil {
+			return err
+		}
+		ir.Add(g)
+	}
+	pc, err := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir)).NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		return err
+	}
+	a.pc, a.asked = pc, giver
+	a.c = counts{start: time.Now()}
+	recv := webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}
+	pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, recv)
+	pc.AddTransceiverFromKind(webrtc.RTPCodecTypeAudio, recv)
+	pc.CreateDataChannel("eris-stats", nil)
+	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		if t.Kind() == webrtc.RTPCodecTypeAudio {
+			a.sound(t)
+		} else {
+			a.picture(t)
+		}
+	})
+	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) { log.Printf("%s: %s", *name, s) })
+	o, err := pc.CreateOffer(nil)
+	if err != nil {
+		return err
+	}
+	done := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(o); err != nil {
+		return err
+	}
+	kind := "watch-offer"
+	if giver != sharer {
+		kind = "relay-offer"
+	}
+	go func() {
+		<-done
+		// (specs: a viewer, as the app says it)
+		a.signal(giver, map[string]any{"kind": kind, "of": sharer, "sdp": pc.LocalDescription().SDP, "specs": map[string]any{"w": 1920, "h": 1080, "hz": 60, "hw": true}})
+	}()
+	return nil
+}
+
+// pli asks whoever gives us the share for a full picture.
+func (a *app) pli() {
+	a.mu.Lock()
+	pc := a.pc
+	a.mu.Unlock()
+	if pc == nil {
+		return
+	}
+	for _, r := range pc.GetReceivers() {
+		if t := r.Track(); t != nil && t.Kind() == webrtc.RTPCodecTypeVideo {
+			pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: uint32(t.SSRC())}})
+		}
+	}
+}
+
+func (a *app) sound(t *webrtc.TrackRemote) {
+	for {
+		p, _, err := t.ReadRTP()
+		if err != nil {
+			return
+		}
+		a.r.Push(relay.Frame{Sound: true, TS: p.Timestamp, Data: p.Payload})
+		a.mu.Lock()
+		a.c.sound++
+		a.mu.Unlock()
+	}
+}
+
+// picture puts the packets in order (waiting a little for lost ones sent
+// again), makes frames of them, counts them, and passes them on.
+func (a *app) picture(t *webrtc.TrackRemote) {
+	const hold = 300 * time.Millisecond // how long a missing packet is waited for
+	type got struct {
+		p  *rtp.Packet
+		at time.Time
+	}
+	wait := map[uint16]got{}
+	var next uint16
+	var have, hole bool
+	var depack codecs.H264Packet
+	var data []byte
+	var gapAt time.Time
+	take := func(g got) {
+		b, err := depack.Unmarshal(g.p.Payload)
+		if err == nil {
+			data = append(data, b...)
+		}
+		if !g.p.Marker {
+			return
+		}
+		f := relay.Frame{TS: g.p.Timestamp, Data: data, Key: isKey(data)}
+		data = nil
+		a.mu.Lock()
+		a.c.frame(f, hole, time.Now())
+		started := !a.c.first.IsZero()
+		a.mu.Unlock()
+		if hole {
+			hole = false
+			a.pli()
+		} else if started {
+			a.r.Push(f)
+		}
+	}
+	for {
+		p, _, err := t.ReadRTP()
+		if err != nil {
+			return
+		}
+		a.mu.Lock()
+		a.c.pkts++
+		a.c.bytes += int64(p.MarshalSize())
+		a.mu.Unlock()
+		if !have {
+			next, have = p.SequenceNumber, true
+		}
+		if int16(p.SequenceNumber-next) < 0 {
+			continue
+		}
+		wait[p.SequenceNumber] = got{p.Clone(), time.Now()}
+		for {
+			if g, ok := wait[next]; ok {
+				delete(wait, next)
+				next++
+				gapAt = time.Time{}
+				take(g)
+				continue
+			}
+			if len(wait) == 0 {
+				break
+			}
+			if gapAt.IsZero() {
+				gapAt = time.Now()
+			}
+			if time.Since(gapAt) < hold {
+				break
+			}
+			next++ // given up on
+			hole = true
+			a.mu.Lock()
+			a.c.lost++
+			a.mu.Unlock()
+		}
+	}
+}
+
+func isKey(b []byte) bool {
+	for i := 0; i+3 < len(b); i++ {
+		if b[i] == 0 && b[i+1] == 0 && b[i+2] == 1 && b[i+3]&31 == 5 {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *counts) frame(f relay.Frame, hole bool, now time.Time) {
+	if hole {
+		c.broken++
+	}
+	if f.Key {
+		c.keys++
+		if c.first.IsZero() {
+			c.first, c.last, c.ts0 = now, now, f.TS
+		}
+	}
+	if c.first.IsZero() {
+		return
+	}
+	c.frames++
+	g := float64(now.Sub(c.last)) / 1e6
+	c.gaps = append(c.gaps, g)
+	if g > 250 {
+		c.freezes++
+	}
+	c.last = now
+	b := float64(now.Sub(c.first))/1e6 - float64(int32(f.TS-c.ts0))/90
+	if !c.haveBase || b < c.base {
+		c.base, c.haveBase = b, true
+	}
+	c.behind = append(c.behind, b)
+}
+
+func pct(xs []float64, p float64) float64 {
+	if len(xs) == 0 {
+		return 0
+	}
+	s := append([]float64(nil), xs...)
+	sort.Float64s(s)
+	return s[min(len(s)-1, int(p*float64(len(s))))]
+}
+
+func (a *app) report() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.c
+	r := func(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
+	out := map[string]any{"name": *name, "from": a.members[a.asked], "frames": c.frames}
+	if !c.first.IsZero() {
+		secs := c.last.Sub(c.first).Seconds()
+		out["first_picture_s"] = r(c.first.Sub(c.start).Seconds())
+		out["seconds"] = r(secs)
+		out["fps"] = r(float64(c.frames-1) / max(secs, 0.001))
+		out["mbps"] = r(float64(c.bytes) * 8 / 1e6 / max(time.Since(c.start).Seconds(), 1))
+		out["freezes"], out["broken"], out["lost"], out["keys"], out["sound"] = c.freezes, c.broken, c.lost, c.keys, c.sound
+		out["worst_gap_ms"] = r(pct(c.gaps, 1))
+		out["jitter_p95_ms"] = r(pct(c.behind, 0.95) - c.base)
+	}
+	if n, sent, left := a.r.Stats(); n > 0 || sent > 0 {
+		out["serves"], out["sent_mb"], out["left_out"] = n, r(float64(sent)/1e6), left
+	}
+	b, _ := json.Marshal(out)
+	fmt.Println(string(b))
+}
