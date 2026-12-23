@@ -169,11 +169,13 @@ Keep replies short.
   (16.32). Free code signing through SignPath (no paid signing). What's published for Windows
   is built on GitHub's machines, never on a PC (agreed 2026-12-09, built 2026-12-20).
   SignPath is asked only once Eris meets all its conditions (2026-12-20).
-- **Diagnostics taper off to nearly nothing** (16.55, 2026-12-23): only as much as finding problems
-  still takes, less as Eris settles, next to nothing by the time it's public. Nothing new is logged
-  or sent without a need. An entry goes only to the server it's about and never holds an internet
-  address, a VPN's name or messages; PRIVACY.md and Settings say exactly what's in it, and change
-  with it.
+- **Diagnostics are phased out altogether** (16.55, 2026-12-23): they're here only to get Eris stable.
+  The finished Eris sends no reports or usage data of any kind, not even by asking; the code for it
+  is taken out. A member's app is private to them: it shares only with servers they joined and people
+  they deal with, and only what the task takes. Until then: less as Eris settles, nothing new logged
+  or sent without a need, no plans for more reports or for asking people about them. An entry goes
+  only to the server it's about and never holds an internet address, a VPN's name or messages;
+  PRIVACY.md and Settings say exactly what's in it, and change with it.
 - **The introducer can be turned off** (16.51, 2026-12-20): off means Eris contacts none, for
   anything. Whatever new uses it checks that setting.
 - **The owner's server address may be in the repo during development** (Dev Notes #149);

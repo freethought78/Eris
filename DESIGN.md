@@ -2266,6 +2266,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: diagnostics are to taper off to nearly nothing before Eris goes public (16.55).
 - 2026-12-23: diagnostics go only to the server they're about, without addresses, a twentieth of the size
   (16.55); PRIVACY.md and Settings say exactly what's in them.
+- 2026-12-23: diagnostics are phased out altogether: the finished Eris sends no reports, asked for or not
+  (16.55).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3701,10 +3703,19 @@ them found two untruths, put right:
   through the new rules: 282 KB becomes 13 KB**, every note of trouble kept.
 - `app/test-scrub.mjs` checks all this before every release.
 
-**Next, proposed by Claude, not decided:** logs stay on the member's PC, and when something breaks Eris
-asks: "That share had trouble. Send a report?", showing what's in it and to whom it goes. Sending by
-itself only for those who choose to (testers). Off for everyone else before Eris is public, as servers
-will be run by strangers. The cost: fewer problems found without anyone reporting them.
+**Where it ends: no reports at all** (the owner, 2026-12-23). In the finished Eris no diagnostics or
+usage data leave a member's PC: not by themselves, and not by asking either. A member's app is
+private to them. It shares only with the servers they chose to join and the people they chose to
+deal with, and there only what it takes to do what they're doing. In stages:
+
+| When | What's sent |
+|---|---|
+| Now, while testing | As in the first step above, less whenever something is no longer needed |
+| Early on after going public | Nothing by itself. At most, perhaps, when Eris notices something really wrong, it offers once to send a report (the owner isn't sure of this one; decided when it's time) |
+| The finished product | Nothing. The sending is taken out of the app and the receiving out of the server, not just turned off |
+
+Settled against: asking people regularly whether they want to send reports (irritating), and planning
+new kinds of reports. Each PC keeps its own log for its own user, as now.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
