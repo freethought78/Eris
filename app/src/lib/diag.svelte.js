@@ -1,16 +1,21 @@
 import { bridge } from './bridge.js'
 // Diagnostics for server owners (server/diag.go): what helps find problems
-// in a test between two homes, sent automatically to the server it concerns.
-// The app's log (its console), errors, and while in voice, connection stats
-// every 10 s; Play Together sessions' summaries and helper logs. Never
-// messages. Settings (About Eris) can turn it off on this PC.
+// in a test between two homes, sent automatically to the server it concerns
+// and no other (scrub.js; a line that's about none stays on this PC). The
+// app's log while in a call there, errors, the call's state when it changes;
+// Play Together sessions' summaries and helper logs. Never messages, never
+// addresses. Settings (About Eris) can turn it off on this PC. It's to taper
+// off to nearly nothing (DESIGN.md 16.55).
 import { voice } from './voice.svelte.js'
 import { checkNetwork } from './netcheck.svelte.js'
+import { netState } from './netstate.svelte.js'
+import { scrub, about } from './scrub.js'
 
 const KEY = 'eris-diagnostics'
 
 class Diag {
   enabled = $state(true)
+  looking = () => null // the server being looked at (App.svelte): errors with no call go there
   #conns = new Set()
   #buf = new Map() // conn -> entries waiting
   #info = {}
@@ -27,7 +32,7 @@ class Diag {
         this.add({ kind: 'log', level, text: args.map((a) => (typeof a === 'string' ? a : safe(a))).join(' ').slice(0, 2000) })
       }
     }
-    window.addEventListener('error', (e) => this.add({ kind: 'error', text: String(e.message), where: `${e.filename}:${e.lineno}` }))
+    window.addEventListener('error', (e) => this.add({ kind: 'error', text: String(e.message), where: `${e.filename}:${e.lineno}`, version: this.#info.version }))
     window.addEventListener('unhandledrejection', (e) => this.add({ kind: 'error', text: String(e.reason?.stack || e.reason) }))
     setInterval(() => this.#voiceStats(), 10000)
     setInterval(() => this.#connecting(), 4000)
@@ -42,24 +47,30 @@ class Diag {
     if (!on) this.#buf.clear()
   }
 
-  #netChecked = new WeakSet()
+  #told = new WeakSet()
 
   setInfo(info) {
     this.#info = { version: info.version, platform: info.platform, dev: !!info.dev, gpu: info.gpu || '' }
   }
 
-  // attach: a server connection; on each (re)connection it gets who we are.
+  // attach: a server connection.
   attach(conn) {
     this.#conns.add(conn)
-    conn.on('hello', () => {
-      this.add({ kind: 'app', ...this.#info, server_version: conn.serverVersion }, conn)
-      // What this PC's network is like for direct connections (netcheck),
-      // once per server a session, a little after joining.
-      if (this.enabled && !this.#netChecked.has(conn)) {
-        this.#netChecked.add(conn)
-        setTimeout(() => checkNetwork(conn).then((r) => r && this.add({ kind: 'network', ...r }, conn)).catch(() => {}), 8000)
-      }
-    })
+  }
+
+  // #tell: a server we're in a call on gets, once a session, what this PC is
+  // (its graphics card matters for shares) and what its network is like for
+  // direct connections (netcheck). Servers we only chat on don't.
+  #tell(conn) {
+    if (this.#told.has(conn)) return
+    this.#told.add(conn)
+    this.add({ kind: 'app', ...this.#info, server_version: conn.serverVersion }, conn)
+    setTimeout(() => this.enabled && checkNetwork(conn).then((r) => r && this.#network(r, conn)).catch(() => {}), 8000)
+  }
+
+  // What kind of network this is; not where on the internet.
+  #network({ outside, ...r }, conn) {
+    this.add({ kind: 'network', ...r, addresses: outside.length, vpn: netState.verdict }, conn)
   }
 
   detach(conn) {
@@ -81,16 +92,24 @@ class Diag {
     } catch {}
   }
 
-  // add an entry for one server (conn), or for all of them.
+  // add an entry for one server: conn, or whichever it's about.
   add(entry, conn = null) {
     if (!this.enabled) return
-    const e = { t: Date.now(), ...entry }
-    for (const c of conn ? [conn] : this.#conns) {
-      const b = this.#buf.get(c) || []
-      b.push(e)
-      if (b.length > 1000) b.splice(0, b.length - 1000)
-      this.#buf.set(c, b)
-    }
+    const c = conn || this.#whose(entry)
+    if (!c || !this.#conns.has(c)) return
+    const vpn = netState.vpn
+    const e = { t: Date.now(), ...scrub(entry, [[vpn?.name, 'a VPN'], [vpn?.adapter, 'its adapter']]) }
+    const b = this.#buf.get(c) || []
+    b.push(e)
+    if (b.length > 1000) b.splice(0, b.length - 1000)
+    this.#buf.set(c, b)
+  }
+
+  #whose(entry) {
+    const all = [...this.#conns]
+    const call = voice?.conn || (entry.kind === 'error' ? this.looking() : null)
+    const address = about(String(entry.text || entry.error || ''), all.map((c) => c.entry.address), call?.entry.address)
+    return all.find((c) => c.entry.address === address) || null
   }
 
   async flush() {
@@ -117,21 +136,27 @@ class Diag {
     }
   }
 
-  // The call's stats are read every 10 s but kept only once a minute, or at
-  // once when something worth seeing changed: sound lost, the quality, the
-  // route, who's there, mute or deafen, cameras. Calls were most of the logs.
-  #lastVoice = { at: 0, key: '', lost: 0 }
+  // The call's state goes when something in it changes (who's connected,
+  // mute, cameras), and once more when we leave, with how long it was.
+  #call = null // {conn, since, key, last}
   async #voiceStats() {
-    if (!this.enabled || voice.state !== 'connected' || !voice.conn) return
+    if (!this.enabled) return
+    const c = this.#call
+    if (c && (voice.state !== 'connected' || voice.conn !== c.conn)) {
+      this.#call = null
+      this.add({ kind: 'voice', ended: true, minutes: Math.round((Date.now() - c.since) / 60000), ...c.last }, c.conn)
+    }
+    if (voice.state !== 'connected' || !voice.conn) return
     try {
+      const conn = voice.conn
+      this.#tell(conn)
       const s = await voice.stats()
       if (!s) return
-      const lost = (s.tracks || []).reduce((n, t) => n + (t.lost || 0), 0)
-      const key = JSON.stringify([s.quality, s.route, s.people, s.muted, s.deafened, s.room, s.cameras?.sending_to, (s.cameras?.receiving || []).map((c) => c.state)])
-      const last = this.#lastVoice
-      if (Date.now() - last.at < 60000 && key === last.key && lost <= last.lost) return
-      this.#lastVoice = { at: Date.now(), key, lost }
-      this.add({ kind: 'voice', ...s }, voice.conn)
+      const { mic_lift_db, ...state } = s
+      const key = JSON.stringify(state)
+      if (this.#call?.conn !== conn) this.#call = { conn, since: Date.now(), key: '', last: null }
+      if (key !== this.#call.key) this.add({ kind: 'voice', ...s }, conn)
+      Object.assign(this.#call, { key, last: s })
     } catch {}
   }
 }

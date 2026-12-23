@@ -2264,6 +2264,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   things the plan hadn't said, now in: a relay serves only those the sharer sent, and someone fed
   badly is moved. Quality while playing changes only when another player comes or goes.
 - 2026-12-23: diagnostics are to taper off to nearly nothing before Eris goes public (16.55).
+- 2026-12-23: diagnostics go only to the server they're about, without addresses, a twentieth of the size
+  (16.55); PRIVACY.md and Settings say exactly what's in them.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3681,9 +3683,28 @@ says the same again: 201 KB is the call's state once a minute, 27 KB one line ab
 off, 43 KB the end of the sharer's helper log. On the sharer's PC that log is 1.1 MB, 99% of it one
 line every 2.5 s. Kept 3 days on the server.
 
-**Proposed by Claude, not agreed yet:** (1) now: say things only when they change, which should leave
-about a tenth and loses nothing used so far; (2) once relays are proven between real homes: only
-errors and one short summary for each share; (3) in public: nothing sent unless the member chooses to.
+**What the owner wants from it** (2026-12-23): not the size, the principle. This is to be a community
+that cares about privacy, and members should be able to know they aren't sharing things about
+themselves all the time.
+
+**First step: done (2026-12-23, on next).** Checking what's in the logs against what Eris says about
+them found two untruths, put right:
+- *Settings said an entry goes to the server it's about; the app's log went to every server joined*
+  (so one server's owner could see the address of another). Now each entry goes through
+  `app/src/lib/scrub.js`: to the server a line begins with or names, else the one whose call we're in,
+  else nowhere (it stays in the PC's own log).
+- *PRIVACY.md left things out* (graphics card, VPN, the PC's error log) *and said addresses go only when
+  a call fails.* Now no entry holds an internet or home address, a VPN's name or a user's folder name, and
+  the page lists the rest. The graphics card and kind of router go only to a server we're in a call on.
+- Repeats are gone: the call's state goes when it changes and once at the end; the helper says how a share
+  arrives every 10 minutes while all is well, every 2 s while it isn't. **Last night's real entries put
+  through the new rules: 282 KB becomes 13 KB**, every note of trouble kept.
+- `app/test-scrub.mjs` checks all this before every release.
+
+**Next, proposed by Claude, not decided:** logs stay on the member's PC, and when something breaks Eris
+asks: "That share had trouble. Send a report?", showing what's in it and to whom it goes. Sending by
+itself only for those who choose to (testers). Off for everyone else before Eris is public, as servers
+will be run by strangers. The cost: fewer problems found without anyone reporting them.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

@@ -169,6 +169,7 @@
   })
 
   let conn = $derived(selected ? conns[selected] : null)
+  diag.looking = () => conn
   // Opening a server that's off tries it at once (between tries it may be
   // waiting up to a minute: conn.svelte.js).
   // (Only which server is open counts here, not its status changing.)

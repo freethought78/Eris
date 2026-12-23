@@ -23,6 +23,7 @@
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd)
 . "$R/app/test-lib.sh"
+export ERIS_LOG_ALL=1 # the helper logs how it arrives every 2 s, also when all is well
 NET=${1:-loss=2%,burst=3}
 SECS=${2:-40}
 ON="-resend=true" OFF="-resend=false" WHAT="re-sends"

@@ -171,7 +171,9 @@ Keep replies short.
   SignPath is asked only once Eris meets all its conditions (2026-12-20).
 - **Diagnostics taper off to nearly nothing** (16.55, 2026-12-23): only as much as finding problems
   still takes, less as Eris settles, next to nothing by the time it's public. Nothing new is logged
-  or sent without a need.
+  or sent without a need. An entry goes only to the server it's about and never holds an internet
+  address, a VPN's name or messages; PRIVACY.md and Settings say exactly what's in it, and change
+  with it.
 - **The introducer can be turned off** (16.51, 2026-12-20): off means Eris contacts none, for
   anything. Whatever new uses it checks that setting.
 - **The owner's server address may be in the repo during development** (Dev Notes #149);

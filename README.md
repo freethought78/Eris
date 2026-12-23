@@ -393,11 +393,10 @@ link, and you join as a new member.
   updates*, *Restart* and *Stop*, its **Storage** (how long messages and files are kept,
   the largest file, files in total) and its **Daily check** (below).
 - **About Eris:** your version and updates, and **diagnostics**: Eris sends the owner of each
-  server you're on what helps them fix problems (this app's log, connection stats while in
-  voice and, when a call won't connect, the routes it tried and the public addresses
-  involved, never home-network ones; Play Together sessions' logs; never your messages),
-  kept for 3 days. You can turn
-  it off there.
+  server what helps them fix problems there, and nobody else: the app's errors and, once
+  you're in a call there, its log during it, how calls and shares connect, Play Together sessions' logs, your
+  graphics card and driver, your kind of router and whether a VPN is on. Never your
+  messages, internet address or VPN's name. Kept for 3 days. You can turn it off there.
 
 ## Eris in your browser
 

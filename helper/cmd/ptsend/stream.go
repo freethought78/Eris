@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -766,7 +767,15 @@ func (p *lkPub) control(ctx context.Context) {
 				p.rung, p.fps = want, wantFPS
 			}
 		}
-		if now.Sub(logT) >= 2*time.Second {
+		// How it arrives: every 10 minutes while all is well, every 2 s while it
+		// isn't (that's when it's read).
+		well := os.Getenv("ERIS_LOG_ALL") == ""
+		for _, s := range p.reports {
+			if now.Sub(s.at) <= 3*time.Second && (s.Lost > 1 || s.JB > 60 || s.FPS < 0.8*float64(p.encFPS)) {
+				well = false
+			}
+		}
+		if d := now.Sub(logT); d >= 10*time.Minute || d >= 2*time.Second && !well {
 			logT = now
 			var who []string
 			for id, s := range p.reports {

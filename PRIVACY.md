@@ -8,16 +8,19 @@ page lists every place the app connects to, what goes there and how to turn it o
 
 Everything you do on a server goes to that server, run by its owner: your name, picture and
 profile, your messages, reactions and files, which rooms and calls you're in, and your
-internet address (every server you connect to sees it).
+internet address (every server you connect to sees it, and its own log keeps it for 3 days).
 
 - **Files** may be kept in outside storage chosen by the server's owner (for example
   Cloudflare R2). Your app encrypts each file before it leaves your PC, so the storage
   holds only encrypted copies.
-- **Diagnostics** (Settings, About Eris): to help the server's owner fix problems, the app
-  sends them its own log, connection statistics while you're in voice, and, when a call
-  won't connect, the routes it tried and the public addresses involved (never addresses on
-  your home network). Never your messages. They're kept for 3 days. You can turn this off
-  there.
+- **Diagnostics** (Settings, About Eris): to help a server's owner fix problems, the app
+  sends them, and nobody else, what's about their server: its errors and, once you're in a call
+  there, its own log during it, how your calls and shares connect and how well they arrive, your
+  graphics card and its driver, what kind of router you have and whether a VPN is on. While
+  Eris is being tested, when a share drops or the streaming helper fails, also a few minutes
+  of your PC's own error log: graphics drivers, sound devices, and the names of programs that
+  crashed. Never your messages, your internet address, your VPN's name or the other servers
+  you're on. They're kept for 3 days. You can turn this off there.
 - How long a server keeps messages and files is set by its owner and shown in its
   settings.
 

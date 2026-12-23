@@ -56,10 +56,13 @@ func runRelay() {
 	emit(stdioMsg{Type: "relay-ready"})
 
 	go func() {
-		var last int64
+		var last, wasLeft int64
+		var said time.Time
+		was := 0
 		for range time.Tick(5 * time.Second) {
 			n, sent, left := r.Stats()
-			if n > 0 {
+			if n > 0 && (n != was || left != wasLeft || time.Since(said) >= 10*time.Minute) {
+				was, wasLeft, said = n, left, time.Now()
 				log.Printf("relay: %d served, %.1f Mbps, %d frames left out so far", n, float64(sent-last)*8/5e6, left)
 			}
 			last = sent

@@ -101,6 +101,8 @@ mkdir -p "$R/dist"
 node "$R/app/test-names.mjs" > "$R/dist/release-names.log" 2>&1 || { cat "$R/dist/release-names.log" >&2; echo "the app uses something that no longer exists: no release" >&2; exit 1; }
 # Who gets a share from whom: the rules (DESIGN.md 16.27; under a second).
 node "$R/app/test-feeds.mjs" > "$R/dist/release-feeds.log" 2>&1 || { grep WRONG "$R/dist/release-feeds.log" | head -5 >&2; echo "who feeds whom breaks the rules: no release" >&2; exit 1; }
+# What diagnostics may hold, and to whom they go (DESIGN.md 16.55; instant).
+node "$R/app/test-scrub.mjs" > "$R/dist/release-scrub.log" 2>&1 || { cat "$R/dist/release-scrub.log" >&2; echo "diagnostics would hold what they mustn't: no release" >&2; exit 1; }
 
 # The tested code: app, server and helper as committed (a release from a
 # changed tree tests that). Code that already passed isn't tested again (a
