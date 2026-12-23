@@ -2281,6 +2281,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   watched for (DECISIONS.md, Building, testing, releasing).
 - 2026-12-23: publishing is to get simpler and faster: three changes first in the next round, times written
   down each release (16.56).
+- 2026-12-23: asked for: Settings as a movable window in front of Eris, not in place of it (16.57).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3833,6 +3834,23 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.24.0, promoted | none | 46 s | 3 min 37 s |
 
 Also worth a look then: the two share tests, which are two thirds of the test time.
+
+### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; not built)
+
+Settings cover the whole of Eris: nothing behind them can be seen, they can't be moved aside, and the rest of Eris
+is gone until they're closed. The owner finds it claustrophobic. **Wanted:** a smaller window in front of
+Eris that can be moved about, and may be made to fill it; opening Settings must not take Eris over.
+
+**Proposed by Claude, to go over before building:** a panel inside Eris's window, not a separate one on the desktop.
+- Dragged by its top bar, sized at its edges, with a button to fill the window and go back. It keeps its place and
+  size, and is always brought back into view if the window got smaller.
+- Eris behind it isn't dimmed and works as usual: read and write in the chat, hear a call, see a stream change while its
+  settings are changed. Esc or × closes it.
+- In a narrow window, and in a browser on a small screen, it fills it, as now.
+- Why not a separate desktop window: that needs its own connection to the server and its own copy of every setting, kept in step
+  (as the table's window does), for one gain: putting it on another screen.
+- `Settings.svelte` is one fixed layer over everything (`.settings`, inset 0), so it's mostly the frame that changes.
+  The frame could serve other boxes later.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
