@@ -135,7 +135,8 @@ Keep replies short.
   keep delay and stability. Controller players are the first tier of relays (controller data
   sent first; a lower quality version if their upload can't carry more), and spectators pass
   it on from there, any number of steps, seconds behind is fine. With no controllers, the
-  best connections come first. (For the relays to come; not built.)
+  best connections come first. (In progress since 2026-12-23, off in the app; tested with
+  simulated members, not by waiting for a session with a tester.)
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.
@@ -189,6 +190,6 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
-member call hubs 16.27). **The relays (16.27) are the next round** (2026-12-20), after the
-release of what was built before them; 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+member call hubs 16.27). **The relays (16.27) are being built** (since 2026-12-23), then the
+modules as tabs (16.53) when the owner says; 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
 features stop arriving.
