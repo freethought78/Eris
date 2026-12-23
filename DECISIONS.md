@@ -76,6 +76,13 @@ Keep replies short.
   against a local copy of the update files, the app's screens locally). Changes collect on
   next until then; a fix found while testing locally is not a new candidate. Never offer a
   publish after each change. Every upload, stored file and token is the owner's money.
+- **Publishing gets simpler and faster, never slower** (the owner, 2026-12-23; it had crept up round
+  by round). The whole of it, start to finish, stays under 5 minutes. Nothing is built, tested,
+  downloaded or uploaded twice, on this PC or on GitHub. Each release's times go in DESIGN.md
+  16.56, beside the last one's: anything slower is explained and put right in the same round, not
+  left for the owner to notice. Before adding a test, a build step or a download: what does it
+  replace, and what does it cost every release from now on? While something runs, ask whether it
+  makes sense as it is; after it, whether it did.
 - **Group features get their first real test in production** (the owner, 2026-12-23). There aren't
   enough testers, and won't be for several rounds. A candidate is for what the owner can try alone;
   it isn't where groups test, so being untested by a group never holds up a promotion, and isn't
@@ -207,6 +214,12 @@ Keep replies short.
 - **Claude adds its own audit** to each planning round: suggestions only.
 
 ## Order of work (2026-12-07)
+
+**FIRST THING IN THE NEXT ROUND, before any feature** (the owner's order, 2026-12-23; DESIGN.md 16.56):
+1. GitHub no longer repeats on each release the tests this PC runs.
+2. Promoting reuses the candidate's Windows programs; only what holds the version number is built.
+3. A download that stalls gives up and tries again within a minute, instead of hanging.
+Then measure, write the times down, and tell the owner. Take this paragraph out once it's done.
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
 member call hubs 16.27). The relays (16.27) are done as far as they can be tested here. 16.54 is done, and modules as tabs

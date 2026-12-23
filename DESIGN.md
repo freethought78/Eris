@@ -2279,6 +2279,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: the files module built (16.53); permanent files that fill the limit: new ones are refused.
 - 2026-12-23: group features get their first real test in production, not in a candidate; what they leave is
   watched for (DECISIONS.md, Building, testing, releasing).
+- 2026-12-23: publishing is to get simpler and faster: three changes first in the next round, times written
+  down each release (16.56).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3804,6 +3806,33 @@ deal with, and there only what it takes to do what they're doing. In stages:
 
 Settled against: asking people regularly whether they want to send reports (irritating), and planning
 new kinds of reports. Each PC keeps its own log for its own user, as now.
+
+### 16.56 Publishing: simpler and faster (the owner, 2026-12-23; to do first in the next round)
+
+Why: promoting 0.24.0 took far over 10 minutes. A download on GitHub hung with nothing to notice it, and
+Claude then cancelled the build unasked and bungled the restart. The attempt that worked took 3 min 37 s.
+
+**To do, agreed:**
+1. `.github/workflows/checks.yml` also runs on pushes to `github-build`, and each release pushes there: the
+   server's tests, the helper and the app are checked again after this PC did. Only pull requests need it.
+2. `tools/release.sh` when promoting: the helper's Windows programs are the candidate's (unchanged by the
+   check it already makes); only `eris-server.exe` holds the version. It's plain Go, so it may need no Windows compiler
+   (see whether `tools/winres.sh` does). It must still be built on GitHub, for the signing (16.32).
+3. `.github/workflows/windows.yml`, "Compiler and libraries": time limits and retries on each download and on apt,
+   and a cache for SDL, FFmpeg and the driver installer, whose checksums are fixed.
+
+**Looked at and left:** building the Windows programs on a Windows machine. The compiler and libraries took 21 s
+in the good run, so it would save little, and mean rewriting a script that works. Linux is already built here.
+
+**Times to beat**
+
+| | Tests here | GitHub, Windows | Start to finish |
+|---|---|---|---|
+| 0.23.0 (12-20) | 152 s | | |
+| 0.24.0-rc.1 | 167 s (lossy and paced share: 108 of them) | 3 min 55 s, beside the tests | about 6 min |
+| 0.24.0, promoted | none | 46 s | 3 min 37 s |
+
+Also worth a look then: the two share tests, which are two thirds of the test time.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
