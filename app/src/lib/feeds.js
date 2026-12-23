@@ -14,7 +14,9 @@
 // ask again, and keep what they have until the new picture is there.
 //
 // Plain logic, no connections of its own (test-feeds.mjs runs it with made-up
-// members): send(id, data) reaches a member's app, direct(id, offer) has our
+// members). When a share that two or more watched ends, report(r) says in
+// numbers how it went, to learn from real groups (DESIGN.md 16.27).
+// send(id, data) reaches a member's app, direct(id, offer) has our
 // helper answer them, end(id) has it stop sending to them.
 
 const AVOID = 120_000 // ms: whoever couldn't serve someone isn't tried for them again
@@ -38,8 +40,8 @@ export class Feeds {
   #over = 0 // since when we send to more than we should
   #o
 
-  constructor({ send, direct, end, players = () => new Set(), here = () => true, changed = () => {}, log = () => {}, now = Date.now }) {
-    this.#o = { send, direct, end, players, here, changed, log, now }
+  constructor({ send, direct, end, players = () => new Set(), here = () => true, changed = () => {}, log = () => {}, report = () => {}, now = Date.now }) {
+    this.#o = { send, direct, end, players, here, changed, log, report, now }
     this.#known = Infinity
   }
 
@@ -68,6 +70,7 @@ export class Feeds {
     w.can = !!offer.can
     w.able = !!offer.able
     if (offer.lost) this.#lost(w, offer.lost)
+    this.#note(id, 'ask', offer.lost)
     const g = this.#aimed(w) ?? this.#pick(w)
     this.#leaveNext(w, g)
     w.waiting = g === null
@@ -76,6 +79,7 @@ export class Feeds {
     if (g === null) {
       w.moving = 0
       const plays = this.#o.players().size > 0
+      this.#note(id, 'wait')
       this.#o.send(id, { kind: 'watch-wait', plays, test: !plays && this.#testing() })
       this.#o.log(`${id} waits: ${!plays && this.#testing() ? 'our line is being tested' : 'nobody has room to pass it on'}`)
       this.arrange()
@@ -106,6 +110,7 @@ export class Feeds {
     }
     this.#leaveNext(w, from)
     Object.assign(w, { on: true, from, next: null, moving: 0, waiting: false })
+    this.#note(id, 'on', from)
     const g = this.#m.get(from)
     if (g) g.had = Math.max(g.had, this.#serves(from))
     if (was && was !== from) this.#leave(was, id, true)
@@ -121,9 +126,11 @@ export class Feeds {
   }
 
   // gone: they stopped watching, or left.
-  gone(id) {
+  gone(id, how) {
     const w = this.#m.get(id)
     if (!w) return
+    this.how(id, how)
+    this.#note(id, 'off')
     this.#m.delete(id)
     for (const g of new Set([w.from, w.next, w.old])) if (g) this.#leave(g, id, g !== w.next)
     if (w.direct) this.#o.end(id)
@@ -135,6 +142,7 @@ export class Feeds {
       this.#move(c, { lost: id })
     }
     if (w.on) this.#o.changed(id, false)
+    if (!this.#m.size) this.#say() // (nobody left: that was it, for now)
     this.arrange()
   }
 
@@ -257,6 +265,7 @@ export class Feeds {
     this.#o.log(`${w.id} makes way for ${s.id}, who can pass it on`)
     this.#o.send(g, { kind: 'relay-not', id: w.id })
     Object.assign(w, { from: null, next: null, waiting: true })
+    this.#note(w.id, 'stopped')
     this.#o.send(w.id, { kind: 'watch-wait', stopped: true, plays: plays.size > 0 })
     const m = this.#m.get(g)
     if (m) m.full = 0
@@ -298,12 +307,56 @@ export class Feeds {
   }
 
   clear() {
+    this.#say()
     this.#m.clear()
     this.cap = 1
     this.#known = Infinity
     this.#best = 0
     this.#over = 0
     this.#seated = 0
+  }
+
+  // #note keeps, for the report, what happened to a watcher: seconds without
+  // a picture (after the first), whom they got it from, whom they lost.
+  #rec = null
+  #note(id, what, x) {
+    const t = this.#o.now()
+    const r = (this.#rec ||= { t0: t, most: 0, played: new Set(), who: new Map() })
+    for (const p of this.#o.players()) r.played.add(p)
+    let w = r.who.get(id)
+    if (!w) r.who.set(id, (w = { asked: t, first: null, out: 0, dark: null, from: [], lost: 0, waits: 0, how: null, upto: 0 }))
+    if (what === 'ask' && x) w.lost++
+    if (what === 'wait') w.waits++
+    if (what === 'stopped') w.dark = t
+    if (what === 'ask' && x && this.#m.get(id)?.from === x) w.dark ??= t
+    if (what === 'on') {
+      if (w.first === null) w.first = t - w.asked
+      if (w.dark !== null) (w.out += t - w.dark), (w.dark = null)
+      if (w.from.at(-1) !== x && w.from.length < 20) w.from.push(x)
+      r.most = Math.max(r.most, [...this.#m.values()].filter((m) => m.on).length)
+    }
+    if (what === 'off') (w.dark = null), (w.up = this.#m.get(id)?.line || 0)
+  }
+
+  // how: what a watcher says of how it comes: the latest counts.
+  how(id, h) {
+    const w = this.#rec?.who.get(id)
+    if (w && h && typeof h === 'object') w.how = { s: +h.s || 0, bad: +h.bad || 0, fps: +h.fps || 0, lost: +h.lost || 0 }
+  }
+
+  #say() {
+    const r = this.#rec
+    this.#rec = null
+    if (!r || r.most < 2) return
+    const s = (ms) => Math.round(ms / 100) / 10
+    this.#o.report({
+      minutes: Math.round((this.#o.now() - r.t0) / 6000) / 10,
+      most: r.most, // watching at once
+      kbps: this.#best,
+      cap: this.cap,
+      played: [...r.played],
+      who: [...r.who].map(([id, w]) => ({ id, first_s: w.first === null ? null : s(w.first), without_s: s(w.out), waits: w.waits, lost: w.lost, from: w.from, up_kbps: this.#m.get(id)?.line || w.up || undefined, how: w.how || undefined })),
+    })
   }
 
   say() {
@@ -323,6 +376,7 @@ export class Feeds {
   #stop(w) {
     Object.assign(w, { from: null, next: null, waiting: true, direct: false })
     this.#o.end(w.id)
+    this.#note(w.id, 'stopped')
     this.#o.send(w.id, { kind: 'watch-wait', stopped: true, plays: true })
     this.#o.log(`${w.id} waits: someone plays, and nobody has room to pass it on`)
     for (const c of this.#m.values()) if (c.from === w.id) (c.from = null), this.#move(c, { lost: w.id })

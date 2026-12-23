@@ -445,6 +445,9 @@ class Stream {
       case 'watch-on': // someone's getting our share, from whom
         if (conn === voice.conn) voice.feeds.got(from, data)
         break
+      case 'watch-how': // how it comes from whoever passes it on
+        if (conn === voice.conn) voice.feeds.how(from, data.how)
+        break
       case 'relay-room': // someone who passes ours on, about their upload
         if (conn === voice.conn) voice.feeds.room(from, data)
         break
@@ -456,7 +459,7 @@ class Stream {
         if (conn === voice.conn) voice.feedSignal(from, data)
         break
       case 'watch-end': // they stopped watching ours
-        if (conn === voice.conn) voice.shareEnded(from)
+        if (conn === voice.conn) voice.shareEnded(from, data.how)
         break
       case 'cam-offer': // someone in our call connects to our camera (peer to peer, DESIGN.md 16.1)
         if (conn === voice.conn) voice.camOffer(from, data.sdp)

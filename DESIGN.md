@@ -2272,6 +2272,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   passed on (16.27).
 - 2026-12-23: lighter pictures come from one stream in layers of frame rate, never encoded again (16.27);
   measured: no delay for the player.
+- 2026-12-23: relays tied up as far as simulation goes; real groups' results are collected by themselves, not
+  waited for (the owner). Next: 16.54, then modules as tabs (16.53).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2728,11 +2730,24 @@ a candidate. The sharer (22 Mbps up) and the player are the real app, in two cas
 browser, hosting at home, or no upload to spare), they wait and the tile says so. That's rule 2
 followed to the letter; lighter pictures will make it rare.
 
-**Not tested yet:** Windows; home routers between a relay and those it feeds (addresses were all
-reachable); real homes; a remembered line on the second day (written and read, but every run here
-starts afresh).
+**Tied up (2026-12-23), as far as it can be on one PC.** Also tried:
+- *The player's relaying helper dies in the middle of a game:* their app has the share straight from
+  the sharer again in about half a second, with no freeze counted; passing on is tried again after 20 s.
+- *The Windows helper (under Wine) as the player's relay:* found the relay sending far too little where sleeps are
+  coarse (its watchers got 17 frames a second). Fixed: all 60, nothing lost, the player at 103, 107, 110 ms
+  (alone beside it: 100, 103, 122).
 
-**Next:** lighter pictures for weak lines, then a candidate when the owner says. Voices after that.
+**What real groups show is kept by itself.** There's no summoning testers, so nothing waits for them. When a
+share that two or more watched ends (it's stopped, or the last one leaves), the sharer's app writes one line in its log, `share
+report`: how long, how many, who played, and for each watcher the first picture, seconds without one, whom they got it
+from, whom they lost, what their upload took, and how it came (`watch-how`, once a minute from those fed by
+others). It goes with the other diagnostics (16.55) and ends with them. Claude's side collects them daily from the
+owner's server and is told at the start of each session.
+
+**Not tested yet:** real Windows (a firewall question the first time, perhaps); home routers between a relay and those it feeds
+(addresses were all reachable); real homes; a remembered line on the second day.
+
+**Later:** layers for weak lines (measured, below), once real groups show people waiting. Voices after that.
 
 **Who sits where** (the owner, 2026-12-23): after the players, whoever has the best connection and can
 feed the most others comes first, nearest the streamer, and gets full quality before anyone's is

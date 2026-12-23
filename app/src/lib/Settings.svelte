@@ -136,7 +136,7 @@
           <input type="checkbox" checked={diag.enabled} onchange={(e) => diag.setEnabled(e.target.checked)} />
           Help server owners fix problems: send them this app's diagnostics
         </label>
-        <p class="muted small">Sent only to the owner of the server they're about: its errors and, once you're in a call there, this app's log during it, how the call and shares connect, your graphics card and its driver, what kind of router you have and whether a VPN is on; and, while Eris is being tested, when a share drops or the streaming helper fails, a few minutes of this PC's own error log (graphics drivers, programs that crashed, sound devices). Never your messages, never your internet address or your VPN's name. They're kept for 3 days.</p>
+        <p class="muted small">Sent only to the owner of the server they're about: its errors and, once you're in a call there, this app's log during it, how the call and shares connect, your graphics card and its driver, what kind of router you have and whether a VPN is on; and, while Eris is being tested, when a share drops or the streaming helper fails, a few minutes of this PC's own error log (graphics drivers, programs that crashed, sound devices). Never your messages, never your internet address or your VPN's name. They're kept for 3 days (on Eris's own server, figures of shares watched by several people for longer, without names).</p>
       </div>
     {/if}
   </main>

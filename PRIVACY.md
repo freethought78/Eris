@@ -20,7 +20,10 @@ internet address (every server you connect to sees it, and its own log keeps it 
   Eris is being tested, when a share drops or the streaming helper fails, also a few minutes
   of your PC's own error log: graphics drivers, sound devices, and the names of programs that
   crashed. Never your messages, your internet address, your VPN's name or the other servers
-  you're on. They're kept for 3 days. You can turn this off there.
+  you're on. They're kept for 3 days; on the Eris project's own
+  server, short figures of shares watched by several people (how long, how they were passed on, how
+  well they arrived; member numbers, no names) are kept until they've been studied. You can turn
+  this off there.
 - How long a server keeps messages and files is set by its owner and shown in its
   settings.
 

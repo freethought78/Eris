@@ -29,7 +29,7 @@ class Diag {
       const orig = console[level].bind(console)
       console[level] = (...args) => {
         orig(...args)
-        this.add({ kind: 'log', level, text: args.map((a) => (typeof a === 'string' ? a : safe(a))).join(' ').slice(0, 2000) })
+        this.add({ kind: 'log', level, text: args.map((a) => (typeof a === 'string' ? a : safe(a))).join(' ').slice(0, 8000) })
       }
     }
     window.addEventListener('error', (e) => this.add({ kind: 'error', text: String(e.message), where: `${e.filename}:${e.lineno}`, version: this.#info.version }))

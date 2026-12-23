@@ -138,10 +138,10 @@ Keep replies short.
   best connections come first. After the players, the best connections
   sit nearest the streamer and get full quality first; whoever gets a lighter picture sits at the
   outer end and never passes it on (2026-12-23). A relay serves only those the
-  sharer sent. Quality while playing changes only when another player comes or goes. (Works on next
-  since 2026-12-23, tested with simulated members, not by waiting for a session with a tester; not
-  yet in a candidate. Lighter pictures: one stream in
-  layers of frame rate, never encoded again on anyone's PC; measured, not built.)
+  sharer sent. Quality while playing changes only when another player comes or goes. (Done on next
+  2026-12-23, tested with simulated members; goes out with the next candidate. Testers can't be
+  summoned: never make work wait for a real session. What real groups show is saved by itself and
+  read at the start of a session. Layers for weak lines: measured, built only if real groups wait.)
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.
@@ -202,6 +202,6 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
-member call hubs 16.27). **The relays (16.27) are being built** (since 2026-12-23), then the
-modules as tabs (16.53) when the owner says; 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+member call hubs 16.27). The relays (16.27) are done as far as they can be tested here. **Now:** 16.54, then modules as tabs
+(16.53); 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
 features stop arriving.

@@ -61,6 +61,8 @@ const RETRY_S = [2, 5, 10, 20, 30]
 const RETRY_MAX = 24
 const retryDelay = (tries) => (RETRY_S[tries] ?? 30) * 1000
 
+const rounded = (h) => ({ s: h.s, bad: h.bad, fps: Math.round(h.fps), lost: Math.round(h.lost * 10) / 10 })
+
 class Voice {
   conn = $state(null) // the server we're in voice on
   roomId = $state(0)
@@ -639,7 +641,9 @@ class Voice {
     here: (id) => this.conn?.voice[id] === this.roomId,
     changed: (id, on) => play(on ? 'watch' : 'unwatch'),
     log: (s) => console.info(`share: ${s}`),
+    report: (r) => console.info(`share report: ${JSON.stringify(r)}`),
   })
+  #unload = window.addEventListener('beforeunload', () => this.feeds.clear()) // (its report, if a group watched)
   #feedTimer = setInterval(() => this.feeds.size && this.feeds.arrange(), 1000)
 
   async shareOffer(from, { sdp, specs, can, able, lost }) {
@@ -657,10 +661,10 @@ class Voice {
     this.feeds.ask(from, { sdp, specs, can, able, lost })
   }
 
-  shareEnded(from) {
+  shareEnded(from, how) {
     this.#shareWatchers.delete(String(from))
     if (this.#appShare) this.#appShare.end(from)
-    else this.feeds.gone(from)
+    else this.feeds.gone(from, how)
   }
 
   // watch receives a share, beside any others we watch: straight from the
@@ -730,6 +734,14 @@ class Voice {
           if (peer.front) relay.keep(peer.front)
           if (peer.via) console.info(`watch: ${s.name}'s share comes from ${conn.member(peer.via)?.name}, who passes it on`)
           if (s.helper) conn.signal(to, { kind: 'watch-on', from: peer.via })
+          // The sharer hears once a minute how it comes from whoever passes it
+          // on (straight ones say so all the time), for the share's report.
+          if (peer.via && s.helper) {
+            const say = setInterval(() => {
+              if (now() !== 'on' || !peer.via) return clearInterval(say)
+              conn.signal(to, { kind: 'watch-how', how: rounded(peer.how) })
+            }, 60_000)
+          }
           return
         }
         if (role === 'next') return this.#nextFailed(s, peer, why)
@@ -880,8 +892,9 @@ class Voice {
     const peer = watchers.get(id)
     if (!peer) return
     watchers.delete(id)
+    const how = peer.via ? rounded(peer.how) : undefined
     peer.stop()
-    this.conn?.signal(Number(id), { kind: 'watch-end' })
+    this.conn?.signal(Number(id), { kind: 'watch-end', how })
   }
 
   // #rewatch: connect to a share we watch again (a network changed).

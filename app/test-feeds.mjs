@@ -18,6 +18,7 @@ function world({ room = () => 99, seconds = 1 } = {}) {
     now: () => clock,
     players: () => w.players,
     here: (id) => w.here.has(id),
+    report: (r) => (w.report = r),
     changed: (id, on) => w.sounds.push([id, on]),
     direct: (id) => (w.apps.get(id).direct = true, w.todo.push(() => w.apps.get(id)?.next && arrive(id, 0))),
     end: (id) => w.apps.has(id) && (w.apps.get(id).direct = false),
@@ -217,6 +218,19 @@ for (const id of [3, 4]) w.join(id), w.settle()
 for (let i = 0; i < 6; i++) (clock += 30_000), w.settle()
 rules(w, 'the only place taken', true)
 console.log('  the only place taken by one who can feed nobody:', JSON.stringify(from(w)))
+
+// What the report of a group's share says.
+w = world()
+w.players.add(1), w.join(1), w.settle()
+for (const id of [2, 3]) w.join(id), w.settle()
+w.f.how(3, { s: 60, bad: 2, fps: 59, lost: 0.1 })
+w.leave(3), w.settle()
+w.f.clear()
+check(w.report?.most === 3 && w.report.played[0] === 1 && w.report.who.length === 3, `the report: ${JSON.stringify(w.report)}`)
+check(w.report.who[2].how?.fps === 59 && w.report.who[2].from.length === 1, `the report's third: ${JSON.stringify(w.report?.who[2])}`)
+w = world()
+w.join(1), w.settle(), w.f.clear()
+check(!w.report, 'a report about one watcher')
 
 // Random comings and goings.
 for (let run = 0; run < 400; run++) {

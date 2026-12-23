@@ -41,6 +41,7 @@ type Frame struct {
 const (
 	mtu     = 1200
 	maxWait = 400 * time.Millisecond // frames waiting longer than this mean the upload can't carry it
+	catchUp = 3 * time.Millisecond   // the most that leaves together to make up for lost time
 	keyGap  = 2 * time.Second        // a full picture is asked for at most this often, whoever wants it
 
 	tryFor    = 3 * time.Second        // how long trying the line for one more takes
@@ -341,8 +342,10 @@ func (r *Relay) run() {
 			r.skip()
 			continue
 		}
-		if now := time.Now(); next.Before(now) {
-			next = now
+		// A sleep that took too long (Windows' are coarser) is made up for, up
+		// to catchUp: starting afresh each time would send too little.
+		if from := time.Now().Add(-catchUp); next.Before(from) {
+			next = from
 		}
 		var bytes int64
 		for _, pk := range it.pkts {

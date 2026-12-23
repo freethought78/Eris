@@ -21,7 +21,8 @@ class Relay {
   #allowed = new Set() // who the sharer sent to us
   #running = null
   #run = 0 // the helper's, as a stopped one's last words may come late
-  #broken = 0 // when it last stopped by itself
+  #broken = 0 // until when it isn't tried again, having stopped by itself
+  #breaks = 0 // how often it has
 
   constructor() {
     try {
@@ -42,7 +43,7 @@ class Relay {
 
   // can: whether we could pass that share on.
   can(of) {
-    return this.on && !isWeb && (!this.#of || this.#of === String(of)) && Date.now() - this.#broken > 5 * 60_000
+    return this.on && !isWeb && (!this.#of || this.#of === String(of)) && Date.now() > this.#broken
   }
 
   // through: our app's offer for a share goes to our helper, which asks for
@@ -131,7 +132,7 @@ class Relay {
       if (!this.#running) return
       console.error(`relay: stopped (${msg.error || `code ${msg.code}`})`)
       // Shares come in straight again, for a while.
-      this.#broken = Date.now()
+      this.#broken = Date.now() + (this.#breaks++ ? 5 * 60_000 : 20_000)
       const ways = [...this.#ways.values()]
       this.#ways.clear()
       this.#stop()

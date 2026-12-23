@@ -14,6 +14,8 @@
 #     BUSY=0         kbps: someone else in the player's home sends this much for 6 s, half way
 #     FIRST=1        the others watch before anyone plays
 #     VANISH=1       half way, one whom the player feeds is gone without a word (power cut)
+#     KILL=1         half way, the player's relaying helper dies
+#     WINE=1         the player's relaying helper is the Windows one, under Wine (helper/build-windows.sh with WINE=1)
 #     STRONG=1       10 s later comes one with 80 Mbps up, known from before
 #     REAL=1         one more watches in the real app
 #     HAND=1         ...and is handed a controller too, half way
@@ -60,8 +62,13 @@ DH=70 DP=71 DS=72
 for d in $DH $DP $DS; do Xvfb :$d -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 & until_ 10 "[ -e /tmp/.X11-unix/X$d ]" || die display; done
 SDL_AUDIODRIVER=dummy DISPLAY=:$DH ffplay -loglevel quiet -an -noborder -left 0 -top 0 -x 1920 -y 1080 -f lavfi -i "testsrc2=s=1920x1080:r=60,noise=alls=12:allf=t" >/dev/null 2>&1 &
 member host $UP_HOST; member player $UP_PLAYER
+if [ -n "${WINE:-}" ]; then # the player's app gets a folder of helpers of its own
+  export WINEPREFIX="$LOGS/../wine" WINEDEBUG=-all; mkdir -p /tmp/code/helper; cp "$R"/helper/bin/ptrecv "$R"/helper/bin/eris-keys /tmp/code/helper/ 2>/dev/null
+  printf '#!/bin/bash\ncase "$*" in *" -relay "*) a=(); for x in "$@"; do case "$x" in /*) x="Z:$x";; esac; a+=("$x"); done; exec wine "%s/helper/dist/windows-wine/ptsend.exe" "${a[@]}";; *) exec "%s/helper/bin/ptsend" "$@";; esac\n' "$R" "$R" > /tmp/code/helper/ptsend; chmod +x /tmp/code/helper/ptsend
+fi
 app() { # app NAME DISPLAY AUTO
-  (cd "$R/app" && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-relay-$1 DISPLAY=:$2 in_ $1 ./node_modules/electron/dist/electron . --no-sandbox --disable-gpu --auto="$3" > "$T/$1.log" 2>&1) &
+  local code=(); [ -n "${WINE:-}" ] && [ $1 = player ] && code=(env ERIS_CODE_DIR=/tmp/code)
+  (cd "$R/app" && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-relay-$1 DISPLAY=:$2 in_ $1 "${code[@]}" ./node_modules/electron/dist/electron . --no-sandbox --disable-gpu --auto="$3" > "$T/$1.log" 2>&1) &
 }
 app host $DH "{\"join\":{\"link\":\"10.9.0.1:7300#$FP\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"voice\":true,\"live\":true$([ -n "${FIRST:-}" ] && echo ",\"unheard\":true")}"
 until_ 40 'grep -q "Host joined" $T/server.log' || die "the host didn't join"
@@ -91,6 +98,7 @@ while (d:=time.time()-t)<6:
     while n*1228*8<d*$BUSY*1000: s.sendto(b'x'*1200,('10.9.0.1',9)); n+=1
     time.sleep(.002)") &
 [ -n "${VANISH:-}" ] && (sleep $((SECS / 2 + 3)); w=$(grep -l "from Player" $T/w*.log | head -1 | grep -o '[0-9]*[.]log'); w=${w%.log}; echo "gone without a word: Watcher $w" > $T/vanished; ip link set v$((2 + w)) down) &
+[ -n "${KILL:-}" ] && (sleep $((SECS / 2 + 3)); pkill -KILL -f "ptsend.* -relay " --ns $$ --nslist pid && echo "the player's relaying helper killed" > $T/killed) &
 until_ $((SECS + 40)) 'grep -q "auto test: played" $P/logs/app.log' || die "the player never finished"
 [ -z "${REAL:-}${HAND:-}" ] || until_ 15 'grep -q "auto test: watched" $S/logs/app.log' || die "the real watcher never finished"
 pkill -TERM -x crowd --ns $$ --nslist pid
@@ -101,8 +109,10 @@ s=json.loads(sys.stdin.read()); s=s.get('summary',s)
 k=['seconds','shown_fps','video_mbps','lost_pct','freezes','input_to_screen','ping','arrive_to_decoded','smoothing_wait','decode','picture']
 print('player ',json.dumps({x:s.get(x) for x in k}))"
 for i in $(seq $WATCHERS); do cat "$T/w$i.out" 2>/dev/null || true; [ -s "$T/w$i.out" ] || { echo "watcher $i: nothing"; tail -3 "$T/w$i.log"; }; done
-cat $T/vanished $T/strong.out 2>/dev/null
+cat $T/killed $T/vanished $T/strong.out 2>/dev/null
 grep -h 'auto test: watched' $S/logs/app.log 2>/dev/null | sed 's/.*auto test: watched: /spectator /'
 grep -h 'who feeds whom' $H/logs/app.log | sed 's/.*who feeds whom: /order: /' | tail -${ORDERS:-1}
+grep -h 'peer to peer:\|asking for it\|relay: stopped\|played on' $P/logs/app.log | sed 's/^\[[a-z]*\] /player: /' | tail -${LINES_P:-0}
+for a in Player Spectator; do pkill -KILL -f "\"name\":\"$a\"" --ns $$ --nslist pid; done; until_ 25 'grep -q "share report" $H/logs/app.log'; [ -n "${KEEP:-}" ] && sleep 11; grep -h 'share report' $H/logs/app.log | tail -1
 grep -h 'relay:' $P/logs/*.log | sed 's/^[^ ]* //' | grep -v ' served, '
 echo "logs: $T"

@@ -57,6 +57,7 @@ export class Peer {
   starved = false // nothing comes any more
   front = 0 // it comes in through our relaying helper (relay.svelte.js): its number there
   offer = null // what the sharer was asked with
+  how = { s: 0, bad: 0, fps: 0, lost: 0 } // how it came, for the sharer: seconds, those with trouble, frames a second and % lost on average
 
   #pc = null
   #deadline = 0
@@ -236,9 +237,20 @@ export class Peer {
     const m = measure(await pc.getStats(), this.#last, pong, this.playing)
     this.#last = m.last
     if (!m.out) return
+    this.#tally(m.out)
     if (this.via) this.#watchFeed(m.out)
     if (this.#reports) this.send('eris-stats', new TextEncoder().encode(JSON.stringify(m.out)))
     this.stats = { ...m.view, route: this.route }
+  }
+
+  #best = 0
+  #tally(m) {
+    const h = this.how
+    this.#best = Math.max(this.#best, m.fps || 0)
+    h.fps = (h.fps * h.s + (m.fps || 0)) / (h.s + 1)
+    h.lost = (h.lost * h.s + (m.lost || 0)) / (h.s + 1)
+    h.s++
+    if (m.lost > 2 || m.fps < 0.7 * this.#best) h.bad++
   }
 
   // #watchFeed: a member passing the share on to us whose line has gone bad is

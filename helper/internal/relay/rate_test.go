@@ -29,3 +29,22 @@ func TestRateFromTheStart(t *testing.T) {
 		t.Fatalf("after a second of it: %.0f kbps", k)
 	}
 }
+
+// Oversleeping (Windows) doesn't cost throughput: what two people need goes
+// out in time (2026-12-23: they got 17 frames a second of 60).
+func TestCatchesUp(t *testing.T) {
+	next, sent, start := time.Now(), 0, time.Now()
+	for time.Since(start) < 300*time.Millisecond {
+		if from := time.Now().Add(-catchUp); next.Before(from) {
+			next = from
+		}
+		if wait := time.Until(next); wait > 0 {
+			time.Sleep(wait + 1500*time.Microsecond) // a coarse timer
+		}
+		next = next.Add(500 * time.Microsecond)
+		sent++
+	}
+	if sent < 500 {
+		t.Fatalf("%d of 600 packets in time", sent)
+	}
+}
