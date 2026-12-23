@@ -2551,7 +2551,7 @@ Members keep asking for a buddy list, and to message people they don't share a s
 home server as an option: it needed both people online at once, can't work in a browser, and
 left a person's devices out of step.
 
-### 16.27 Relays: members' PCs pass streams and voices on (the plan, 2026-12-20; not built)
+### 16.27 Relays: members' PCs pass streams and voices on (the plan, 2026-12-20; in progress since 2026-12-23)
 
 Straight between the PCs, one copy per viewer or listener, stops working when one upload
 can't carry them all. Then members' PCs pass on what they receive. Never a server, ever
@@ -2665,6 +2665,40 @@ someone else. When the upload gets busy later, whatever the reason, the last who
   does for streaming), so it's at once from then on, and several relays taking people on side by
   side.
 - **Off in the app** until who feeds whom is worked out by itself. Today's direct way is untouched.
+
+**How the pieces fit** (on next, committed; nothing of it runs in the app unless a test asks)
+- `helper/internal/relay/relay.go`: takes the share's packets (`PushPacket`), sends them to whoever is
+  taken on, spread out over most of a frame's time. `watch` takes on one newcomer at a time, `fits`
+  tries the line, `Full` turns someone away. `ear.go` listens for waiting; `ear_test.go`.
+- `helper/cmd/ptsend/relay.go`: `ptsend -relay`, a process of its own beside the app. On stdin from the
+  app: `front-offer`, `front-up-answer`, `front-end`, `relay-offer`, `relay-end`, `relay-kbps`; back:
+  `relay-ready`, `front-answer`, `front-up`, `relay-answer`, `relay-full`.
+- `helper/cmd/ptsend/front.go`: the share comes in here and goes to the app packet by packet, the
+  controller's and the other data channels across it as they are. The sharer sees an ordinary
+  watcher: its side needed no change.
+- `app/src/lib/relay.svelte.js`: starts it (`through`, from voice.svelte.js `watch`), answers others
+  (`offer`). `relay.front` and `relay.on` are false except in tests (the `front` and `relay` options of
+  `--auto`, App.svelte). Between members: `relay-offer` {of, sdp}, `relay-answer`, `relay-full`, `relay-end`.
+- `helper/cmd/crowd`: a simulated member. `app/test-relay.sh`: one case (its options are listed at its
+  top); `app/test-relays.sh "name|OPTIONS" ...`: several side by side, about a minute. The first
+  case should be `alone|VIA=none`, to compare with. Logs in dist/relay-test.
+
+**Next: who feeds whom** (how, as proposed by Claude; the rules above are the owner's)
+- The sharer's app decides, as everyone asks it first and it knows who plays; nothing on the server.
+  It answers a watcher itself (`watch-answer`) or names someone to get it from (a new signal), and keeps
+  the list of who gets it from whom.
+- Someone with a controller: always itself. While anyone plays, everyone else is sent to a player,
+  or on to a spectator, the one with fewest to feed first. With nobody playing: best lines first.
+- `relay-full`, or a relay that left: the watcher asks the sharer again, who names another. When
+  someone is handed a controller they connect to the sharer first and leave their relay after.
+- Lines remembered (as lines.json), so taking someone on is at once the second time; giving way made
+  quicker (busyFor, busyMs); lighter pictures for weak lines after that.
+- Then a candidate the owner can try on the test server, with a simulated crowd in the call.
+
+**Not tested yet:** the real app as a spectator fed by a relay (all fed ones were simulated);
+Windows; home routers between a relay and those it feeds (addresses were all reachable); a second
+player; someone leaving; whether every watcher should get its share through the front, or only
+those who may pass it on (measured for a player only: no delay).
 
 **To find out before building** (none of it is decided)
 - Each member's own upload, without flooding it: **proven, above.**

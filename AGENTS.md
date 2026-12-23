@@ -26,6 +26,7 @@ members' PCs; servers never carry them (LiveKit, later, only for members relayin
   its own terminal window: app/main/host.js, server/control.go).
   The release tests (tools/release.sh) run them together on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
+  `app/test-relays.sh` tries relays among simulated members in a sealed-off network (DESIGN.md 16.27).
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in
 git history. Its UI palette lives on in `app/src/app.css`.
