@@ -3535,14 +3535,14 @@ How modules (16.6) are met. Not started; the relays (16.27) stay next.
   download, add and remove files, make and remove folders, and change a folder's own
   permissions. What's put there is permanent. It counts against the server's one storage limit:
   the more is kept there, the less is left for files in chat, which still go when old or when
-  room is needed. A folder can perhaps be set to clear itself, after some days or above some
+  room is needed. A file that doesn't fit may push out the oldest chat files, after a warning to
+  whoever adds it (the owner, 2026-12-23). A folder can perhaps be set to clear itself, after some days or above some
   size, oldest first (the owner's idea, not settled).
 - **The whiteboard** after that (Dev Notes #267), once what it costs a server is worked out.
 - **OBS (16.7) isn't a room's tab** and no longer the first module: it's for whoever streams,
   perhaps several modules. The aim stands: Eris as a streamer's one place for the stream and
   the community. A longer talk of its own, later.
-- **To settle:** what happens when permanent files leave no room for chat's; whether full
-  screen's bubble, camera and typing belong to the table or to every module.
+- **To settle:** what to do once permanent files alone fill the limit; whether full screen's bubble, camera and typing belong to the table or to every module.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

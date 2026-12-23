@@ -152,7 +152,8 @@ Keep replies short.
 - **Modules are tabs in a room** (16.53, 2026-12-23; not built, after the relays): chat, voice and
   video always there; others where the server's owner allows them and the room has them; no tabs
   when there's only chat; a call goes on whatever tab is open. Files in the file module are
-  permanent and count against the server's one storage limit. The table first, then files.
+  permanent and count against the server's one storage limit; one that doesn't fit may push out
+  the oldest chat files, after a warning. The table first, then files.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy
