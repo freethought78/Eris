@@ -12,6 +12,7 @@ import (
 	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
 	"github.com/pion/interceptor/pkg/nack"
+	"github.com/pion/sdp/v3"
 	"github.com/pion/transport/v5"
 	"github.com/pion/transport/v5/stdnet"
 	"github.com/pion/webrtc/v4"
@@ -180,6 +181,16 @@ func (n *Net) APIs(public string) (plain, resend *webrtc.API, err error) {
 	return plain, resend, err
 }
 
+// Relay builds the API for one connection to someone we pass a share on to
+// (package relay): a viewers' one that also has every arrival reported to e.
+func (n *Net) Relay(public string, e interceptor.Factory) (*webrtc.API, error) {
+	se := n.se
+	if err := offerPublic(&se, public); err != nil {
+		return nil, err
+	}
+	return build(n.o, se, true, e)
+}
+
 // NewAPIs opens the network and builds its two APIs.
 func NewAPIs(o Options) (plain, resend *webrtc.API, sim *netsim.Net, err error) {
 	n, err := Open(o)
@@ -215,7 +226,7 @@ func offerPublic(se *webrtc.SettingEngine, addr string) error {
 
 // build makes one API: our codecs, loss reports, and with resend the
 // re-sending of lost packets (pion's NACK responder).
-func build(o Options, se webrtc.SettingEngine, resend bool) (*webrtc.API, error) {
+func build(o Options, se webrtc.SettingEngine, resend bool, more ...interceptor.Factory) (*webrtc.API, error) {
 	m := &webrtc.MediaEngine{}
 	codecs := []webrtc.RTPCodecParameters{
 		{RTPCodecCapability: Codec, PayloadType: PayloadVideo},
@@ -241,6 +252,13 @@ func build(o Options, se webrtc.SettingEngine, resend bool) (*webrtc.API, error)
 		return nil, err
 	}
 	ir := &interceptor.Registry{}
+	for _, e := range more { // first: next to the network, so it sees re-sent packets too
+		m.RegisterFeedback(webrtc.RTCPFeedback{Type: webrtc.TypeRTCPFBTransportCC}, webrtc.RTPCodecTypeVideo)
+		if err := m.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: sdp.TransportCCURI}, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, err
+		}
+		ir.Add(e)
+	}
 	if err := webrtc.ConfigureRTCPReports(ir); err != nil {
 		return nil, err
 	}

@@ -1491,7 +1491,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.20 | Who is in a call, checked by the server | released in 0.15.0; since 0.18.0 without LiveKit (16.34) |
 | 16.21 | Sounds with character, heard first on the preview page | released in 0.15.0 |
 | 16.22 | Tests wait on events; hidden polls; Electron 45 | released in 0.15.0 |
-| 16.27 | Relays: members' PCs pass streams and voices on, never a server | in progress: passing on proven 2026-12-23 with simulated members; next each member's upload, then who feeds whom |
+| 16.27 | Relays: members' PCs pass streams and voices on, never a server | in progress: passing on, and learning each member's upload, proven 2026-12-23 with simulated members; next who feeds whom |
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
@@ -2258,7 +2258,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   first, not OBS.
 - 2026-12-23: Chunkatuff's stream mute button and voice test added (16.54).
 - 2026-12-23: relays started (16.27), tested with simulated members, not by waiting for a session with
-  danny (the owner). A player passes the stream on with no delay of their own.
+  danny (the owner). A player passes the stream on with no delay of their own, and each member's
+  upload is learnt without disturbing them.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2640,12 +2641,33 @@ decode nothing, so a crowd fits. The streamer has 22 Mbps up, the picture is 108
 - **Tried and dropped:** taking the frames out of the app (Chromium's encoded transform). It works,
   but costs a player 2.5 ms on every frame, also while nobody is served.
 - **The limit is what protects the player:** what's passed on leaves spread out and below what
-  the upload takes. So each member's upload has to be known: the second proof, next.
+  the upload takes. So each member's upload has to be known: the second proof, below.
+
+**Second proof: done (2026-12-23): each member's upload, learnt without flooding it**
+(helper/internal/relay, relay.go and ear.go). Nobody is taken on before it's clear they fit.
+Whoever is new gets empty packets first, slowly growing over 3 s to what they'll need. Their app
+reports when each packet came (as every browser does); at the first few milliseconds that packets
+wait longer than they usually do on that line, it stops, and they're told there's no room and go to
+someone else. When the upload gets busy later, whatever the reason, the last who came goes first.
+
+| The player's upload | How many it took on, by itself | The player's input: middle, 95%, worst second |
+|---|---|---|
+| (nobody else, for comparison) | | 99, 102, 103 ms |
+| 12 Mbps | 1, others told no | 100, 103, 105 |
+| 25 Mbps | 2, others told no | 99, 102, 103 |
+| 60 Mbps | all 6 who came | 99, 102, 106 |
+| 25 Mbps, shaky (Wi-Fi, 3 ms) | 2, others told no | 103, 113, 115 (such a line's own wobble) |
+| 40 Mbps, very shaky (6 ms) | all 4 who came | 112, 124, 126 (the same) |
+| 40 Mbps, shaky, and someone at home sends 15 Mbps | 3, then gave one up | 105, 112, 136 |
+
+- The last row's 136 ms is one second, while it noticed: to be made quicker.
+- Taking someone on takes about 4 s the first time on a line. To come: a line remembered (as 16.50
+  does for streaming), so it's at once from then on, and several relays taking people on side by
+  side.
 - **Off in the app** until who feeds whom is worked out by itself. Today's direct way is untouched.
 
 **To find out before building** (none of it is decided)
-- Each member's own upload. Today the streamer's line to each viewer is tested and remembered
-  (16.50); a relay needs its own upload known, without flooding its line.
+- Each member's own upload, without flooding it: **proven, above.**
 - Passing a stream on without touching the player's own picture: **proven, above.** No LiveKit needed.
 - Which lighter picture costs least: NVENC can mark frames as safe to leave out
   (`nonref_p`), to be measured for its effect on the players' picture; a second version costs

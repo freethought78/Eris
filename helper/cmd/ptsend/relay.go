@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/pion/interceptor"
 	"github.com/pion/webrtc/v4"
 
 	"github.com/freethought78/eris/helper/internal/relay"
@@ -22,16 +23,26 @@ import (
 
 var (
 	relayF    = flag.Bool("relay", false, "pass on a share this PC receives (offers on stdin)")
-	relayKbps = flag.Float64("relay-kbps", 0, "with -relay: how much of the upload it may use, in kbps (0: no limit)")
+	relayKbps = flag.Float64("relay-kbps", 0, "with -relay: the most of the upload it may use, in kbps (0: as much as fits)")
 )
 
 func runRelay() {
-	_, view, _, err := sig.NewAPIs(sig.Options{NetProfile: *netSim, UDPPort: *udpPort, Iface: *iface, CallCodec: true, PublicAddr: *public})
+	netw, err := sig.Open(sig.Options{NetProfile: *netSim, UDPPort: *udpPort, Iface: *iface, CallCodec: true})
+	var view *webrtc.API
+	if err == nil {
+		_, view, err = netw.APIs(*public)
+	}
 	if err != nil {
 		emit(stdioMsg{Type: "error", Error: err.Error()})
 		os.Exit(1)
 	}
 	r := relay.New(*relayKbps)
+	r.Note = func(s string) { log.Print("relay: ", s) }
+	r.Full = func(id string) { // they need someone else to get it from
+		n, _ := strconv.ParseInt(id, 10, 64)
+		emit(stdioMsg{Type: "relay-full", Peer: n})
+	}
+	each := func(e interceptor.Factory) (*webrtc.API, error) { return netw.Relay(*public, e) }
 	emit(stdioMsg{Type: "relay-ready"})
 
 	go func() {
@@ -57,7 +68,7 @@ func runRelay() {
 		switch m.Type {
 		case "relay-offer":
 			go func(peer int64, sdp, stun string) {
-				ans, err := r.Offer(view, strconv.FormatInt(peer, 10), sdp, stun, addresses)
+				ans, err := r.Offer(each, strconv.FormatInt(peer, 10), sdp, stun, addresses)
 				if err != nil {
 					log.Printf("relay: %s: %v", id, err)
 				}
@@ -85,7 +96,7 @@ func runRelay() {
 		case "relay-end":
 			r.Drop(id)
 		case "relay-kbps":
-			r.SetKbps(float64(m.Kbps))
+			r.SetMax(float64(m.Kbps))
 		}
 	}
 	r.Close()

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -38,7 +39,7 @@ var (
 	name    = flag.String("name", "Member", "this member's name")
 	from    = flag.String("from", "", "get the share from this member (default: the sharer)")
 	resend  = flag.Bool("resend", true, "ask for lost packets again")
-	kbps    = flag.Float64("relay-kbps", 0, "upload this member may use for passing it on (0: no limit)")
+	kbps    = flag.Float64("relay-kbps", 0, "the most of its upload this member may use for passing it on (0: as much as fits)")
 	seconds = flag.Int("seconds", 0, "stop after this long (0: when told)")
 )
 
@@ -52,8 +53,9 @@ type app struct {
 	asked   int64 // whom we asked
 	pc      *webrtc.PeerConnection
 	r       *relay.Relay
-	view    *webrtc.API
+	net     *sig.Net
 	c       counts
+	full    float64 // turned away after this long, s
 }
 
 // counts: what arrived.
@@ -99,12 +101,17 @@ func main() {
 	if in.Token == "" {
 		log.Fatalf("join: %d %s", resp.StatusCode, in.Error)
 	}
-	_, view, _, err := sig.NewAPIs(sig.Options{CallCodec: true})
+	netw, err := sig.Open(sig.Options{CallCodec: true})
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := &app{members: map[int64]string{}, shares: map[int64]bool{}, view: view, r: relay.New(*kbps)}
+	a := &app{members: map[int64]string{}, shares: map[int64]bool{}, net: netw, r: relay.New(*kbps)}
 	a.r.NeedKey = a.pli
+	a.r.Note = func(s string) { log.Print("relay: ", s) }
+	a.r.Full = func(id string) {
+		n, _ := strconv.ParseInt(id, 10, 64)
+		a.signal(n, map[string]any{"kind": "relay-full"})
+	}
 	insecure.Timeout = 0
 	if a.ws, _, err = websocket.Dial(context.Background(), "wss://"+*server+"/api/ws", &websocket.DialOptions{HTTPClient: insecure}); err != nil {
 		log.Fatal(err)
@@ -199,9 +206,16 @@ func (a *app) handle(b []byte) {
 			if err := a.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.Data.SDP}); err != nil {
 				log.Print(err)
 			}
+		case "relay-full": // no room for us there (any more)
+			if m.From == a.asked && a.pc != nil {
+				a.full = time.Since(a.c.start).Seconds()
+				log.Printf("no room at %s", a.members[m.From])
+				a.pc.Close()
+				a.pc = nil
+			}
 		case "relay-offer":
 			go func(from, of int64, sdp string) {
-				ans, err := a.r.Offer(a.view, fmt.Sprint(from), sdp, "", webrtc.GatheringCompletePromise)
+				ans, err := a.r.Offer(func(e interceptor.Factory) (*webrtc.API, error) { return a.net.Relay("", e) }, fmt.Sprint(from), sdp, "", webrtc.GatheringCompletePromise)
 				out := map[string]any{"kind": "relay-answer", "of": of, "sdp": ans}
 				if err != nil {
 					out["error"] = err.Error()
@@ -256,6 +270,9 @@ func (a *app) ask(sharer, giver int64) error {
 	}
 	ir := &interceptor.Registry{}
 	if err := webrtc.ConfigureRTCPReports(ir); err != nil {
+		return err
+	}
+	if err := webrtc.ConfigureTWCCSender(m, ir); err != nil { // says when each packet came, as a browser does
 		return err
 	}
 	if *resend {
@@ -468,6 +485,9 @@ func (a *app) report() {
 		out["freezes"], out["broken"], out["lost"], out["keys"], out["sound"] = c.freezes, c.broken, c.lost, c.keys, c.sound
 		out["worst_gap_ms"] = r(pct(c.gaps, 1))
 		out["jitter_p95_ms"] = r(pct(c.behind, 0.95) - c.base)
+	}
+	if a.full > 0 {
+		out["no_room_after_s"] = r(a.full)
 	}
 	if n, sent, left := a.r.Stats(); n > 0 || sent > 0 {
 		out["serves"], out["sent_mb"], out["left_out"] = n, r(float64(sent)/1e6), left

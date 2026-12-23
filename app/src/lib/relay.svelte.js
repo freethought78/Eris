@@ -10,7 +10,7 @@ import { stunFor } from './stream.svelte.js'
 class Relay {
   front = false // shares come in through our helper
   on = $state(false) // we pass on what we watch, when asked
-  kbps = 0 // how much of our upload that may use (0: no limit)
+  kbps = 0 // the most of our upload that may use (0: as much as fits)
   serving = $state([]) // member ids we pass it on to
   #of = '' // whose share
   #conn = null
@@ -52,7 +52,11 @@ class Relay {
     if (msg.type === 'front-answer') this.#answer?.(msg.sdp, msg.error)
     else if (msg.type === 'front-up') this.#up?.(msg.sdp)
     else if (msg.type === 'relay-answer') this.#conn?.signal(msg.peer, { kind: 'relay-answer', of: Number(this.#of), sdp: msg.sdp, error: msg.error })
-    else if (msg.type === 'error') console.error(`relay: ${msg.error}`)
+    else if (msg.type === 'relay-full') {
+      // Our upload can't take them (any more): they need someone else.
+      this.serving = this.serving.filter((x) => x !== msg.peer)
+      this.#conn?.signal(msg.peer, { kind: 'relay-full', of: Number(this.#of) })
+    } else if (msg.type === 'error') console.error(`relay: ${msg.error}`)
   }
 
   // stop: we no longer watch that share, so nor does anyone through us.

@@ -332,7 +332,7 @@ class Stream {
     const summary = {
       mode: 'p2p', seconds: Math.round((performance.now() - (p.since || 0)) / 100) / 10,
       shown_fps: med('fps'), video_mbps: Math.round(med('kbps') / 100) / 10, lost_pct: [med('lost'), p95('lost')],
-      round_trip: [med('rtt'), p95('rtt')], input_to_screen: [med('rt'), p95('rt')], ping: [med('ping'), p95('ping')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
+      round_trip: [med('rtt'), p95('rtt')], input_to_screen: [med('rt'), p95('rt'), Math.max(...xs.map((x) => x.rt || 0))], ping: [med('ping'), p95('ping')], smoothing_wait: [med('jb'), p95('jb')], arrive_to_decoded: [med('processing'), p95('processing')],
       decode: [med('decode'), p95('decode')], freezes: xs.reduce((a, x) => a + (x.freeze || 0), 0),
       picture: `${last.w}x${last.h}`, codec: last.codec, decoder: last.decoder, gpu_decode: last.hw, route: watchers.get(String(p.hostId))?.route || '',
     }
