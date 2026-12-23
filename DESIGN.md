@@ -2268,6 +2268,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   (16.55); PRIVACY.md and Settings say exactly what's in them.
 - 2026-12-23: diagnostics are phased out altogether: the finished Eris sends no reports, asked for or not
   (16.55).
+- 2026-12-23: the best connections nearest the streamer, lighter pictures only at the outer ends and never
+  passed on (16.27).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2729,6 +2731,17 @@ reachable); real homes; a remembered line on the second day (written and read, b
 starts afresh).
 
 **Next:** lighter pictures for weak lines, then a candidate when the owner says. Voices after that.
+
+**Who sits where** (the owner, 2026-12-23): after the players, whoever has the best connection and can
+feed the most others comes first, nearest the streamer, and gets full quality before anyone's is
+lowered. Those who get a lighter picture go to the outer ends and never pass theirs on. *Not fully so
+yet:* feeds.js counts who can pass it on and how many they feed, but a member's line only settles ties,
+and someone with a better line who comes later isn't moved up. To do before lighter pictures.
+
+**How lighter pictures are made: being talked through** (2026-12-23). The owner wants one stream with
+layers, from which each gets as much as they can take, with nothing encoded again on a relay's PC. What's
+possible: NVENC makes H.264 with layers of frame rate (temporal SVC, NVIDIA's guide), and says it has no
+other kind; layers of size exist in VP9 and AV1, which would mean encoding on the processor.
 
 **To find out before building** (none of it is decided)
 - Each member's own upload, without flooding it: **proven, above.**
