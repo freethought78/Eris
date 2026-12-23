@@ -2270,6 +2270,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   (16.55).
 - 2026-12-23: the best connections nearest the streamer, lighter pictures only at the outer ends and never
   passed on (16.27).
+- 2026-12-23: lighter pictures come from one stream in layers of frame rate, never encoded again (16.27);
+  measured: no delay for the player.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2741,10 +2743,30 @@ can feed nobody, they change places with someone waiting who can (about 4 s with
 only case). What an upload can do is known once it has passed something on, and then remembered;
 a newcomer's isn't known the first time.
 
-**How lighter pictures are made: being talked through** (2026-12-23). The owner wants one stream with
-layers, from which each gets as much as they can take, with nothing encoded again on a relay's PC. What's
-possible: NVENC makes H.264 with layers of frame rate (temporal SVC, NVIDIA's guide), and says it has no
-other kind; layers of size exist in VP9 and AV1, which would mean encoding on the processor.
+**How lighter pictures are made: one stream in layers** (the owner's idea, 2026-12-23): each gets as
+much of it as they can take, and nothing is encoded again on anyone's PC. NVENC makes H.264 with layers of
+frame rate (temporal SVC) and, NVIDIA says, no other kind; layers of size exist in VP9 and AV1, but would
+mean encoding on the processor. A second, smaller version made by a relay: dropped.
+
+**Measured (2026-12-23, RTX 4070, tools/layers-test), today's settings beside the same with 2 layers:**
+
+| | Today | With layers |
+|---|---|---|
+| Player, button to screen (middle, 95%, worst second), two runs each | 97, 101, 102 and 98, 100, 101 ms | 97, 102, 102 and 97, 100, 101 ms |
+| Encoding a frame | 1.87 ms | 1.88 ms |
+| Picture at the same bitrate (SSIM; 1 is perfect), two clips | 0.953, 0.962 | 0.951, 0.960 |
+| With lost packets | no freezes, 60 fps | no freezes, 60 fps |
+| Data left when every second frame is left out | | 50 to 58% |
+
+- The half-rate copy decodes to exactly the same pictures as those frames of the full stream.
+- Layers can be switched on mid-stream (0.12 ms, no full picture needed) if the encoder was started ready
+  for them. Tried on the card alone, not yet in the app with someone playing.
+- **What it takes:** FFmpeg, which Eris encodes with, can't do this (`nonref_p` does nothing without delay, and
+  it rejects the frames when layers are turned on behind its back). Eris would have to talk to the card itself:
+  new code in the part that works best today. AMD, Intel and the processor (x264): not looked at; there it
+  stays the full picture or none.
+- Not measured: Windows; the relay leaving frames out; switching while someone plays. A 30 fps stream halves to 15,
+  which is choppy.
 
 **To find out before building** (none of it is decided)
 - Each member's own upload, without flooding it: **proven, above.**

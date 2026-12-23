@@ -140,7 +140,8 @@ Keep replies short.
   outer end and never passes it on (2026-12-23). A relay serves only those the
   sharer sent. Quality while playing changes only when another player comes or goes. (Works on next
   since 2026-12-23, tested with simulated members, not by waiting for a session with a tester; not
-  yet in a candidate. Lighter pictures come next.)
+  yet in a candidate. Lighter pictures: one stream in
+  layers of frame rate, never encoded again on anyone's PC; measured, not built.)
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.
