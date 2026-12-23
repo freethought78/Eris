@@ -35,6 +35,8 @@ type ear struct {
 	refLo  uint32
 	hasRef bool
 	heard  time.Time
+	alone  time.Time // since when we send without hearing anything back
+	said   int       // ...and how many packets
 }
 
 type sample struct {
@@ -63,6 +65,9 @@ func (e *ear) BindLocalStream(info *interceptor.StreamInfo, w interceptor.RTPWri
 		n := e.seq
 		e.seq++
 		e.sentID[n%4096], e.sentAt[n%4096] = n, time.Now()
+		if e.said++; e.said == 1 {
+			e.alone = time.Now()
+		}
 		e.mu.Unlock()
 		x, err := (&rtp.TransportCCExtension{TransportSequence: n}).Marshal()
 		if err != nil {
@@ -80,7 +85,7 @@ func (e *ear) take(r *rtcp.TransportLayerCC) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
-	e.heard = now
+	e.heard, e.said = now, 0
 	// The report's time counts 64 ms steps in 24 bits.
 	if e.hasRef {
 		d := int32(r.ReferenceTime<<8-e.refLo<<8) >> 8
@@ -121,6 +126,14 @@ func (e *ear) take(r *rtcp.TransportLayerCC) {
 	}
 	e.recent = since(e.recent, now.Add(-80*time.Millisecond))
 	e.usual = append(since(e.usual, now.Add(-10*time.Second)), sample{now, middle(e.recent)})
+}
+
+// gone: they've had plenty sent and said nothing for a while (reports come
+// several times a second): their PC or line went without a word.
+func (e *ear) gone() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return !e.heard.IsZero() && e.said > 30 && time.Since(e.alone) > goneAfter
 }
 
 func (e *ear) add(now time.Time, ms float64) { e.recent = append(e.recent, sample{now, ms}) }

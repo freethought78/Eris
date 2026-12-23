@@ -19,6 +19,7 @@
   import StreamQuality from './StreamQuality.svelte'
   import VpnPanel from './VpnPanel.svelte'
   import { introducer, setIntroducer } from './conn.svelte.js'
+  import { relay } from './relay.svelte.js'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
   let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
@@ -97,6 +98,10 @@
         <StreamQuality />
         <p class="muted small">Automatic: worked out once, when the first person starts watching, then held for as long as anyone watches (nothing changes mid-stream). Eris tests the line between your two PCs for a second and a half, then uses half of what it carries. The frame rate is the lower of your screen's refresh and theirs. The resolution is the biggest that bitrate keeps clean, up to their screen, and up to 1080p when either PC codes on the processor. A resolution bigger than your screen sends your screen's size.</p>
         <p class="muted small">While you share, right-click your own preview for these same settings. Changes take effect straight away, even while you stream. Each one goes into the stream's diagnostics, with how the settings were worked out and how the picture arrived for everyone watching, so test sessions can compare settings.</p>
+        <h2>Passing shares on</h2>
+        <label class="check"><input type="checkbox" checked={relay.on} onchange={(e) => relay.choose(e.target.checked)} />
+          Pass a share you're watching on to others in the call.</label>
+        <p class="muted small">One person's internet connection can't send their screen to everyone at once, so people watching pass it on to each other. Whoever plays always gets it straight from the sharer. Eris uses only what your upload has to spare, and gives it up when you need it.{relay.hosting ? ' Off unless you turn it on here, as this PC runs an Eris server.' : ''}</p>
       </div>
     {:else if current === 'host'}
       <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} />

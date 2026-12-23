@@ -21,6 +21,8 @@ import { httpBase, wsBase } from './conn.svelte.js'
 import { MicProcessor } from './noise.js'
 import { stream, sendQuality, stunFor } from './stream.svelte.js'
 import { relay } from './relay.svelte.js'
+import { Feeds } from './feeds.js'
+import { play } from './sounds.js'
 import { watchers, playingPeer, preview, Peer, AppShare, CamSend } from './peer.svelte.js'
 import { SvelteMap } from 'svelte/reactivity'
 import { untrack } from 'svelte'
@@ -616,6 +618,7 @@ class Voice {
     this.ownPreview = false
     if (!kind) return
     this.conn?.send({ type: 'share', on: false, room_id: this.roomId })
+    this.feeds.clear()
     if (this.#appShare) {
       this.#appShare.stop()
       this.#appShare = null
@@ -627,7 +630,19 @@ class Voice {
   // A watcher's offer for our share (stream.svelte.js passes it on): our
   // helper answers (through stream.svelte.js), or the app itself.
   #shareWatchers = new Set() // who watches our share (told when our network changes)
-  async shareOffer(from, sdp, specs) {
+  // Who gets our helper's share from whom (feeds.js, DESIGN.md 16.27).
+  feeds = new Feeds({
+    send: (id, data) => this.conn?.signal(id, data),
+    direct: (id, { sdp, specs }) => bridge.sendHelper('host', { type: 'direct-offer', peer: id, sdp, url: stunFor(this.conn), specs: specs || null }),
+    end: (id) => this.#kind && bridge.sendHelper('host', { type: 'direct-end', peer: id }),
+    players: () => new Set(stream.players.map((p) => p.id)),
+    here: (id) => this.conn?.voice[id] === this.roomId,
+    changed: (id, on) => play(on ? 'watch' : 'unwatch'),
+    log: (s) => console.info(`share: ${s}`),
+  })
+  #feedTimer = setInterval(() => this.feeds.size && this.feeds.arrange(), 1000)
+
+  async shareOffer(from, { sdp, specs, can, able, lost }) {
     const conn = this.conn
     if (!this.#kind || conn?.voice[from] !== this.roomId) return conn?.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
     this.#shareWatchers.add(String(from))
@@ -639,46 +654,98 @@ class Voice {
       }
       return
     }
-    bridge.sendHelper('host', { type: 'direct-offer', peer: from, sdp, url: stunFor(conn), specs: specs || null })
+    this.feeds.ask(from, { sdp, specs, can, able, lost })
   }
 
   shareEnded(from) {
     this.#shareWatchers.delete(String(from))
     if (this.#appShare) this.#appShare.end(from)
-    else if (this.#kind) bridge.sendHelper('host', { type: 'direct-end', peer: from })
+    else this.feeds.gone(from)
   }
 
-  // watch receives a share, straight from the sharer's PC, beside any
-  // others we watch. No other way: if the two PCs can't reach each other, it
-  // says so.
+  // watch receives a share, beside any others we watch: straight from the
+  // sharer's PC, or from a member who passes it on (DESIGN.md 16.27); the
+  // sharer's app says which (feeds.js). If the two PCs can't reach each
+  // other, it says so.
   #watchWanted = new Set() // shares we chose to watch (until Unwatch): tried again when they drop
+  #next = new Map() // share id -> the connection about to take over from the one we have
   watch(id, tries = 0) {
     if (this.privateMode) return this.#privateNote('watching')
-    const conn = this.conn
     const s = this.shares.find((x) => x.id === String(id))
-    if (!this.#inCall() || !conn || !s || s.local || watchers.has(s.id)) return
+    if (!this.#inCall() || !this.conn || !s || s.local || watchers.has(s.id)) return
     this.#watchWanted.add(s.id)
+    this.#ask(s, { tries })
+  }
+
+  // #ask asks the sharer for their share. beside: we have it already, and
+  // that goes on until the new picture is there. lost: the member who can't
+  // give it to us (any more). front: it's to come in the way that lets us
+  // pass it on.
+  #ask(s, { tries = 0, beside = false, lost = 0, front = false } = {}) {
+    const conn = this.conn
+    const id = s.id
+    const to = Number(id)
     const peer = new Peer()
-    watchers.set(s.id, peer)
+    this.#next.get(id)?.stop()
+    this.#next.delete(id)
+    if (beside) this.#next.set(id, peer)
+    else {
+      watchers.get(id)?.stop()
+      watchers.set(id, peer)
+    }
     // This PC's specs go with the offer: the sharer's helper works out the
     // stream's settings from them and a line test (upfront.js).
     // With the shares we already watch, so it leaves room for them.
     let busy = 0
-    for (const [id, p] of watchers) if (id !== s.id) busy += p.stats?.kbps || 0
+    for (const [o, p] of watchers) if (o !== id) busy += p.stats?.kbps || 0
     const specs = s.helper ? viewerSpecs(busy).catch(() => null) : Promise.resolve(null)
-    const ask = async (sdp) => conn.signal(Number(s.id), { kind: 'watch-offer', sdp, specs: await specs })
-    peer.start(relay.front && s.helper ? (sdp) => relay.through(conn, s.id, sdp, ask, (a, err) => peer.answer(a, err)) : ask, {
+    // With only the two of us in the call there's nobody to pass it on to: it
+    // comes in as directly as can be. If someone joins, the sharer's app asks.
+    const able = s.helper && relay.can(id)
+    const people = Object.values(conn.voice).filter((r) => r === this.roomId).length
+    const through = able && (front || people > 2)
+    const ask = async (sdp) => {
+      // Kept: whoever we end up getting it from can answer the same offer.
+      peer.offer = { kind: 'watch-offer', sdp, specs: await specs, can: through, able }
+      conn.signal(to, { ...peer.offer, lost })
+    }
+    const now = () => (this.#next.get(id) === peer ? 'next' : watchers.get(id) === peer ? 'on' : '')
+    const options = {
       stun: [stunFor(conn)].filter(Boolean),
-      volume: this.streamVolume(s.id),
-      play: (t) => this.#shareSound(t, s.id),
+      volume: this.streamVolume(id),
+      play: (t) => this.#shareSound(t, id),
       reports: s.helper,
+      gone: () => peer.front && relay.drop(peer.front),
+      onBad: () => {
+        if (now() !== 'on' || this.#next.has(id)) return
+        console.info(`watch: ${s.name}'s share stopped coming from ${conn.member(peer.via)?.name}: asking for it elsewhere`)
+        this.#ask(s, { beside: true, lost: peer.via })
+      },
       onState: (st, why) => {
+        const role = now()
+        if (!role) return
         if (st === 'on') {
           tries = -1 // a drop after this starts the waits again from the shortest
+          if (role === 'next') this.#takeOver(id, peer)
+          if (peer.front) relay.keep(peer.front)
+          if (peer.via) console.info(`watch: ${s.name}'s share comes from ${conn.member(peer.via)?.name}, who passes it on`)
+          if (s.helper) conn.signal(to, { kind: 'watch-on', from: peer.via })
           return
         }
-        if (watchers.get(s.id) !== peer) return
-        watchers.delete(s.id)
+        if (role === 'next') return this.#nextFailed(s, peer, why)
+        const next = this.#next.get(id)
+        if (next) {
+          // The one we had is gone; the next is on its way already.
+          this.#next.delete(id)
+          watchers.set(id, next)
+          return
+        }
+        if (peer.via) {
+          // Whoever passed it on to us has gone: someone else, at once.
+          console.info(`watch: ${s.name}'s share no longer comes from ${conn.member(peer.via)?.name} (${why}): asking for it elsewhere`)
+          return this.#ask(s, { tries, lost: peer.via })
+        }
+        watchers.delete(id)
         if (st === 'off') diag.systemEvents(conn, `${s.name}'s share dropped (${why})`)
         const again = tries + 1 < RETRY_MAX
         console.info(`watch: ${s.name}'s share ${st === 'off' ? 'dropped' : "couldn't connect"} (${why})${again ? `; trying again in ${retryDelay(tries + 1) / 1000} s` : ''}`)
@@ -686,27 +753,134 @@ class Voice {
         // only the first time, not at every try.
         if (tries <= 0) {
           setTimeout(() => {
-            if (this.shares.some((x) => x.id === s.id)) this.error = (st === 'off' ? `The connection to ${s.name}'s PC dropped (${why})` : `Couldn't connect straight to ${s.name}'s PC (${why})`) + (again ? '; trying again.' : '.') + this.#vpnHint()
+            if (this.shares.some((x) => x.id === id)) this.error = (st === 'off' ? `The connection to ${s.name}'s PC dropped (${why})` : `Couldn't connect straight to ${s.name}'s PC (${why})`) + (again ? '; trying again.' : '.') + this.#vpnHint()
           }, 1500)
         }
         if (!again) return
         setTimeout(() => {
-          if (!this.#watchWanted.has(s.id) || watchers.has(s.id) || this.conn !== conn) return
-          if (this.shares.some((x) => x.id === s.id)) this.watch(s.id, tries + 1)
+          if (!this.#watchWanted.has(id) || watchers.has(id) || this.conn !== conn) return
+          if (this.shares.some((x) => x.id === id)) this.watch(id, tries + 1)
         }, retryDelay(tries + 1))
       },
-    })
-    peer.playing = !!stream.playing?.lk && String(stream.playing.hostId) === s.id
+    }
+    if (through) {
+      peer.start((sdp) => {
+        peer.front = relay.through(conn, id, sdp, { up: ask, answer: (a, err) => peer.answer(a, err), lost: () => peer.stopped('passing it on stopped') })
+      }, options)
+    } else peer.start(ask, options)
+    peer.playing = !beside && !!stream.playing?.lk && String(stream.playing.hostId) === id
+  }
+
+  // #takeOver: the new connection's picture is there: it's the one shown now.
+  #takeOver(id, peer) {
+    const old = watchers.get(id)
+    this.#next.delete(id)
+    peer.playing = !!stream.playing?.lk && String(stream.playing.hostId) === id
+    peer.setVolume(this.streamVolume(id))
+    watchers.set(id, peer)
+    old?.stop()
+  }
+
+  // #nextFailed: it came to nothing. What we have goes on, and the sharer's
+  // app hears who couldn't; without anything we ask again.
+  #nextFailed(s, peer, why) {
+    this.#next.delete(s.id)
+    peer.stop()
+    const cur = watchers.get(s.id)
+    console.info(`watch: ${s.name}'s share couldn't be had from ${this.conn?.member(peer.via)?.name || 'them'} (${why || 'no room'})`)
+    if (cur?.state === 'on' && !cur.starved) return this.conn?.signal(Number(s.id), { kind: 'watch-on', from: cur.via, lost: peer.via })
+    this.#ask(s, { beside: !!cur, lost: peer.via })
+  }
+
+  // #asking: the connection to a share that's being set up.
+  #asking(id) {
+    const p = this.#next.get(String(id)) || watchers.get(String(id))
+    return p?.state === 'connecting' ? p : null
+  }
+
+  // What the sharer's app says about where we get its share (feeds.js), and
+  // members who pass it on.
+  feedSignal(from, data) {
+    const conn = this.conn
+    const s = this.shares.find((x) => x.id === String(data.of || from))
+    switch (data.kind) {
+      case 'watch-from': { // get it from this member
+        const p = this.#asking(from)
+        if (!p?.offer) return
+        p.via = data.from
+        p.note = `Getting ${s?.name || 'their'}'s share from ${conn.member(data.from)?.name || 'someone'}`
+        p.extend()
+        return conn.signal(data.from, { kind: 'relay-offer', of: from, sdp: p.offer.sdp })
+      }
+      case 'relay-answer': {
+        const p = this.#asking(data.of)
+        if (!s || p?.via !== from) return
+        if (data.error || !data.sdp) return this.#relayFull(s, from)
+        return this.#answer(p, data.sdp)
+      }
+      case 'relay-full': // no room for us there (any more)
+        return s && this.#relayFull(s, from)
+      case 'watch-wait': { // nobody has room now: we hear when that changes, and ask now and then ourselves
+        const cur = watchers.get(String(from))
+        const next = this.#next.get(String(from))
+        if (next && cur?.state === 'on' && !cur.starved && !data.stopped) {
+          this.#next.delete(String(from))
+          return next.stop()
+        }
+        if (data.stopped && cur?.state === 'on') return s && this.#ask(s) // (it no longer comes: the tile says why)
+        const p = this.#asking(from)
+        if (!p) return
+        p.note = data.test ? `Testing ${s?.name || 'their'}'s line` : data.plays ? 'Whoever plays comes first: waiting for someone who can pass the picture on' : 'Waiting for someone who can pass the picture on'
+        p.extend()
+        setTimeout(() => {
+          if (this.#asking(from) !== p || p.via) return
+          conn.signal(from, p.offer)
+        }, 10_000)
+        return
+      }
+      case 'watch-move': { // ask again: someone else is to give it to us, or we're to pass it on
+        const cur = watchers.get(String(from))
+        if (!s || !cur) return
+        // Still waiting for our first: the same offer will do.
+        const p = this.#asking(from)
+        if (p && !p.via && p.offer && !data.front) return conn.signal(from, p.offer)
+        return this.#ask(s, { beside: cur.state === 'on', lost: data.lost || 0, front: !!data.front })
+      }
+    }
+  }
+
+  // #relayFull: that member can't give it to us (any more).
+  #relayFull(s, from) {
+    const next = this.#next.get(s.id)
+    if (next?.via === from) return this.#nextFailed(s, next)
+    const cur = watchers.get(s.id)
+    if (cur?.via !== from) return
+    cur.starved = true
+    if (!next) this.#ask(s, { beside: cur.state === 'on', lost: from })
+  }
+
+  #answer(peer, sdp, error) {
+    if (peer.front && !error) relay.upAnswer(peer.front, sdp)
+    else peer.answer(sdp, error)
+  }
+
+  // straight: we have their controller now: their share comes straight from
+  // them, if it doesn't yet.
+  straight(id) {
+    const s = this.shares.find((x) => x.id === String(id))
+    const cur = watchers.get(String(id))
+    if (s && cur?.via && !this.#next.has(s.id)) this.#ask(s, { beside: true })
   }
 
   unwatch(id) {
     id = String(id)
     this.#watchWanted.delete(id)
+    this.#next.get(id)?.stop()
+    this.#next.delete(id)
     const peer = watchers.get(id)
     if (!peer) return
     watchers.delete(id)
     peer.stop()
-    relay.stop(id)
     this.conn?.signal(Number(id), { kind: 'watch-end' })
   }
 
@@ -714,6 +888,8 @@ class Voice {
   #rewatch(id) {
     const peer = watchers.get(id)
     if (!peer) return
+    this.#next.get(id)?.stop()
+    this.#next.delete(id)
     watchers.delete(id)
     peer.stop()
     this.conn?.signal(Number(id), { kind: 'watch-end' })
@@ -758,10 +934,11 @@ class Voice {
 
   // peerAnswer: the sharer's answer to our watch offer.
   peerAnswer(from, sdp, error) {
-    if (!error && relay.upAnswer(from, sdp)) return // (it was our helper that asked)
-    const peer = watchers.get(String(from))
-    if (peer) peer.answer(sdp, error)
-    else if (String(from) === String(this.conn?.you?.id)) preview.answer(sdp, error)
+    const peer = this.#next.get(String(from)) || watchers.get(String(from))
+    if (peer) {
+      peer.via = 0
+      this.#answer(peer, sdp, error)
+    } else if (String(from) === String(this.conn?.you?.id)) preview.answer(sdp, error)
   }
 
   // helperStopped: our helper stopped (or couldn't stream).

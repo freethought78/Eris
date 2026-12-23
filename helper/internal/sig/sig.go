@@ -7,11 +7,13 @@ import (
 	"log"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/freethought78/eris/helper/internal/netsim"
 	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
 	"github.com/pion/interceptor/pkg/nack"
+	"github.com/pion/interceptor/pkg/twcc"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/transport/v5"
 	"github.com/pion/transport/v5/stdnet"
@@ -189,6 +191,22 @@ func (n *Net) Relay(public string, e interceptor.Factory) (*webrtc.API, error) {
 		return nil, err
 	}
 	return build(n.o, se, true, e)
+}
+
+// Front builds the two APIs for a share that comes in through the relaying
+// program: in, from the sharer or whoever passes it on to us (every arrival
+// is reported back, which tells a relay when its upload fills up), and out,
+// to our own app.
+func (n *Net) Front(public string) (in, out *webrtc.API, err error) {
+	if _, out, err = n.APIs(public); err != nil {
+		return nil, nil, err
+	}
+	g, err := twcc.NewSenderInterceptor(twcc.SendInterval(50 * time.Millisecond))
+	if err != nil {
+		return nil, nil, err
+	}
+	in, err = n.Relay(public, g)
+	return in, out, err
 }
 
 // NewAPIs opens the network and builds its two APIs.

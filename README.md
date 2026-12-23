@@ -240,7 +240,8 @@ link, and you join as a new member.
   watcher's app, so a line that loses a little doesn't freeze the picture (Play Together
   never waits for one: there the next frame repairs it). Each frame leaves spread out at
   the speed your line was measured at, not in one burst, since many home uploads drop the
-  end of a burst. Your upload carries one copy per watcher:
+  end of a burst. When more people watch than your upload carries, they pass it on to each
+  other (below). Your camera takes one copy for each person in the call:
   a camera's picture is sharp with one or two people in the call (720p) and gets smaller
   as more join (360p with five to eight, so eight people take about 4 Mbps of your
   upload), set again each time someone joins or leaves. Everyone needs this version of
@@ -295,12 +296,24 @@ link, and you join as a new member.
   voice to a steady level, adjusting only while you're talking, so the background is never
   turned up in your pauses. The order is: echo cancellation, noise reduction, evening out,
   then *Send my voice* (your sensitivity or key).
+- **Passing a share on:** one home's upload can't send a screen to everybody at once. So when
+  several people watch, some get it from you and pass it on to the others, person to
+  person, never through the server. Whoever plays with a controller always gets it straight
+  from you, and while anyone plays you send to nobody else: the player's PC passes it on,
+  and those watching pass it on further. It never slows the player down: Eris tries what
+  each upload has to spare, uses only that, and stops when it's needed for something else.
+  You don't have to do anything. If you watch, your tile says whom you're getting it from
+  while it connects, or that you're waiting for someone who can pass it on. Someone drops
+  out? You're given another within seconds. Don't want to pass shares on? Turn it off in
+  Settings, *Your stream*, *Passing shares on* (it's off by itself on a PC that runs an
+  Eris server; the browser version never does).
 - **Watching:** press **Watch** on a share's tile (or click the screen icon next to them
-  under the room); watch as many as you like at once, each straight from its sharer's PC.
+  under the room); watch as many as you like at once, each straight from its sharer's PC or passed on by
+  someone else watching.
   **🔊** on the bar of a stream you watch (point at it) sets its sound's volume, from
   silent to 300% (just for you), and can even out its quiet and loud parts (off by
-  default: it suits talk and videos more than games and music). The sound still comes
-  straight from the sharer's PC; your Eris plays it through the same volume, evening-out
+  default: it suits talk and videos more than games and music). The sound comes
+  with the picture, from PC to PC; your Eris plays it through the same volume, evening-out
   and limiter as voices.
 - **Even out voices** (Settings, Voice & video; on by default) brings quiet and loud people
   closer to the same loudness, before each person's own volume.

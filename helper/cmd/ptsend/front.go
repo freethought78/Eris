@@ -16,6 +16,7 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
@@ -27,7 +28,22 @@ import (
 var frontTopics = []string{"eris-pad", "eris-stats", "eris-ping", "eris-probe"}
 
 type front struct {
-	in, out *webrtc.PeerConnection // from the sharer; to the app
+	in, out *webrtc.PeerConnection // from the sharer (or whoever passes it on to us); to the app
+	source  atomic.Bool            // this one is what we pass on
+	ssrc    atomic.Uint32          // the picture's
+}
+
+// passOn makes this the one others get. They go on from its next full picture.
+func (f *front) passOn(r *relay.Relay) {
+	if f.source.Swap(true) {
+		return
+	}
+	r.SetNeedKey(func() {
+		if s := f.ssrc.Load(); s != 0 {
+			_ = f.in.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: s}})
+		}
+	})
+	r.Switch()
 }
 
 func (f *front) close() {
@@ -38,12 +54,12 @@ func (f *front) close() {
 }
 
 // startFront answers the app's offer, and gives the offer to send the sharer.
-func startFront(api *webrtc.API, r *relay.Relay, offer, stun string) (f *front, answer, up string, err error) {
+func startFront(inAPI, outAPI *webrtc.API, r *relay.Relay, offer, stun string) (f *front, answer, up string, err error) {
 	f = &front{}
-	if f.in, err = api.NewPeerConnection(webrtc.Configuration{ICEServers: sig.ICEServers(stun)}); err != nil {
+	if f.in, err = inAPI.NewPeerConnection(webrtc.Configuration{ICEServers: sig.ICEServers(stun)}); err != nil {
 		return nil, "", "", err
 	}
-	if f.out, err = api.NewPeerConnection(webrtc.Configuration{}); err != nil {
+	if f.out, err = outAPI.NewPeerConnection(webrtc.Configuration{}); err != nil {
 		f.in.Close()
 		return nil, "", "", err
 	}
@@ -134,7 +150,7 @@ func startFront(api *webrtc.API, r *relay.Relay, offer, stun string) (f *front, 
 			// What the app asks of the picture, the sharer is asked: lost
 			// packets again, or a full picture.
 			ask := func(p rtcp.Packet) { _ = f.in.WriteRTCP([]rtcp.Packet{p}) }
-			r.SetNeedKey(func() { ask(&rtcp.PictureLossIndication{MediaSSRC: uint32(t.SSRC())}) })
+			f.ssrc.Store(uint32(t.SSRC()))
 			go func() {
 				for {
 					ps, _, err := vs.ReadRTCP()
@@ -158,7 +174,9 @@ func startFront(api *webrtc.API, r *relay.Relay, offer, stun string) (f *front, 
 				return
 			}
 			_ = to.WriteRTP(p) // the app first, always
-			r.PushPacket(p, snd)
+			if f.source.Load() {
+				r.PushPacket(p, snd)
+			}
 		}
 	})
 	f.in.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {

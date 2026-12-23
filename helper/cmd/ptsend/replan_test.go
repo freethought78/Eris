@@ -3,8 +3,8 @@ package main
 import "testing"
 
 // A watch-only share is worked out again when someone starts or stops
-// watching (DESIGN.md 16.2): the tested line is shared by all watching;
-// never while someone plays.
+// watching (DESIGN.md 16.2): the tested line is shared by all who get it from
+// here, players too (16.27).
 func TestReplanSharesTheLine(t *testing.T) {
 	yes := true
 	in := upInputs{CapW: 2560, CapH: 1440, CapFPS: 60, HWEnc: true, LineKbps: 20000,
@@ -29,13 +29,35 @@ func TestReplanSharesTheLine(t *testing.T) {
 	if p.lockKbps != first.Kbps {
 		t.Fatalf("back to one: %d kbps, want %d", p.lockKbps, first.Kbps)
 	}
-	// Someone plays: held, whoever comes.
-	p.players["9"] = &lkPlayer{}
+	// Someone plays: nothing changes for them, also not while the watchers
+	// are moved to those who pass it on; another player shares the line
+	// (DESIGN.md 16.27), and it's as before when they've gone.
+	want := func(why string, kbps int) {
+		t.Helper()
+		p.replan(why)
+		if p.lockKbps != kbps {
+			t.Fatalf("%s: %d kbps, want %d", why, p.lockKbps, kbps)
+		}
+	}
 	p.direct["2"] = &lkDirect{viewer: true, open: true}
 	p.direct["3"] = &lkDirect{viewer: true, open: true}
-	p.replan("while playing")
-	if p.lockKbps != first.Kbps {
-		t.Fatalf("changed while someone plays: %d (three watching would be %d)", p.lockKbps, three)
+	want("three watch", three)
+	p.players["1"] = &lkPlayer{}
+	want("one of them plays", three)
+	delete(p.direct, "2")
+	delete(p.direct, "3")
+	want("the others are moved off", three)
+	p.players["2"] = &lkPlayer{} // (not connected straight yet)
+	want("another is handed a controller", three)
+	p.direct["2"] = &lkDirect{viewer: true, open: true}
+	want("a second player, whom the smaller picture fits too", three)
+	delete(p.players, "2")
+	delete(p.direct, "2")
+	want("the second has gone", first.Kbps)
+	p.players["2"], p.direct["2"] = &lkPlayer{}, &lkDirect{viewer: true, open: true}
+	p.replan("a second player again")
+	if p.lockKbps >= first.Kbps || p.lockKbps > 20000/2 {
+		t.Fatalf("two players: %d kbps (one: %d)", p.lockKbps, first.Kbps)
 	}
 }
 

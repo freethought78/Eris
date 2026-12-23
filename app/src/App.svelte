@@ -261,6 +261,7 @@
   async function checkHost() {
     try {
       hostInfo = await bridge.hostStatus()
+      relay.hosting = !!hostInfo?.running
     } catch {}
   }
   checkHost()
@@ -647,7 +648,7 @@
         }
       }, 500)
     }
-    if (a.front) relay.front = true
+    if (a.relay) (relay.choice = a.relay.off ? '0' : ''), (relay.kbps = a.relay.kbps || 0)
     if (!a.join) return
     const { address, pin } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
@@ -1099,7 +1100,7 @@
         })
       })
       if (a.camera) await voice.toggleCamera()
-      await until(() => voice.hearing > 0)
+      if (!a.unheard) await until(() => voice.hearing > 0) // (simulated members have no voice: test-relay.sh)
       console.info(`auto test: hearing ${voice.people.filter((p) => !p.local).map((p) => p.name).join(', ')}`)
       // After a drop (a server restart), say when we hear them again.
       $effect.root(() => {
@@ -1140,7 +1141,7 @@
           })
         })
       }
-      await until(() => voice.people.some((p) => !p.local && p.speaking))
+      if (!a.unheard) await until(() => voice.people.some((p) => !p.local && p.speaking))
       console.info(`auto test: speaking light on for ${voice.people.filter((p) => !p.local && p.speaking).map((p) => p.name).join(', ')}`)
       if (a.camera) {
         await until(() => voice.tiles.some((t) => !t.local))
@@ -1231,7 +1232,27 @@
         voice.setStreamVolume(s.id, 2)
         console.info(`auto test: stream sound control: shown, volume ${Math.round(voice.streamVolume(s.id) * 100)}%`)
         voice.setStreamVolume(s.id, 1)
-        if (stage().game) {
+        if (a.watchSeconds) {
+          // Just watching for a while (app/test-relay.sh): what was shown each
+          // second, and from whom it came.
+          const by = []
+          const fps = []
+          let seen = 0
+          const t0 = performance.now()
+          const secs = () => (performance.now() - t0) / 1000
+          while (secs() < a.watchSeconds) {
+            await new Promise((r) => setTimeout(r, 1000))
+            const p = watchers.get(s.id)
+            const who = p?.via ? c.member(p.via)?.name : p ? 'the sharer' : 'nobody'
+            if (by.at(-1)?.who !== who) by.push({ who, at: Math.round(secs() * 10) / 10 })
+            const n = document.querySelector('.mtile.share video, .game video')?.getVideoPlaybackQuality?.().totalVideoFrames || 0
+            fps.push(n >= seen ? n - seen : n) // (a new connection counts from 0)
+            seen = n
+            if (a.playAfter && !stream.playing && secs() > a.playAfter) stream.join(c, Number(s.id))
+          }
+          console.info(`auto test: watched: ${JSON.stringify({ from: by.map((x) => `${x.at} s: ${x.who}`), fps: fps.join(' '), input: stream.playing ? voice.playStats?.rt : undefined })}`)
+          if (stream.playing) stream.leave()
+        } else if (stage().game) {
           // The game's sound comes from the host helper's capture device,
           // which Chromium's fake devices (tests) hide: then there's none.
           for (let i = 0; i < 25 && !voice.shareSound(s.id); i++) await new Promise((r) => setTimeout(r, 200))
@@ -1246,7 +1267,6 @@
             stream.join(c, Number(s.id))
             await until(() => stream.playing?.state === 'playing')
             console.info(`auto test: playing peer to peer: ${watchers.get(s.id)?.state} (${watchers.get(s.id)?.route})`)
-            if (a.relay) (relay.on = true), (relay.kbps = a.relay.kbps || 0)
             await new Promise((r) => setTimeout(r, (a.playSeconds || 6) * 1000))
             const ps = voice.playStats
             {

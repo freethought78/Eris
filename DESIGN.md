@@ -2260,6 +2260,9 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: relays started (16.27), tested with simulated members, not by waiting for a session with
   danny (the owner). A player passes the stream on with no delay of their own, and each member's
   upload is learnt without disturbing them.
+- 2026-12-23: who feeds whom built and proven in the real app with simulated members (16.27). Two
+  things the plan hadn't said, now in: a relay serves only those the sharer sent, and someone fed
+  badly is moved. Quality while playing changes only when another player comes or goes.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2660,45 +2663,67 @@ someone else. When the upload gets busy later, whatever the reason, the last who
 | 40 Mbps, very shaky (6 ms) | all 4 who came | 112, 124, 126 (the same) |
 | 40 Mbps, shaky, and someone at home sends 15 Mbps | 3, then gave one up | 105, 112, 136 |
 
-- The last row's 136 ms is one second, while it noticed: to be made quicker.
-- Taking someone on takes about 4 s the first time on a line. To come: a line remembered (as 16.50
-  does for streaming), so it's at once from then on, and several relays taking people on side by
-  side.
-- **Off in the app** until who feeds whom is worked out by itself. Today's direct way is untouched.
+- The last row's 136 ms is one second, while it noticed (see the third proof: it can't be much quicker).
+- Taking someone on takes about 4 s the first time on a line; the line is then remembered
+  (upload.json, by its outside address), so it's at once from then on.
 
-**How the pieces fit** (on next, committed; nothing of it runs in the app unless a test asks)
-- `helper/internal/relay/relay.go`: takes the share's packets (`PushPacket`), sends them to whoever is
-  taken on, spread out over most of a frame's time. `watch` takes on one newcomer at a time, `fits`
-  tries the line, `Full` turns someone away. `ear.go` listens for waiting; `ear_test.go`.
-- `helper/cmd/ptsend/relay.go`: `ptsend -relay`, a process of its own beside the app. On stdin from the
-  app: `front-offer`, `front-up-answer`, `front-end`, `relay-offer`, `relay-end`, `relay-kbps`; back:
-  `relay-ready`, `front-answer`, `front-up`, `relay-answer`, `relay-full`.
-- `helper/cmd/ptsend/front.go`: the share comes in here and goes to the app packet by packet, the
-  controller's and the other data channels across it as they are. The sharer sees an ordinary
-  watcher: its side needed no change.
-- `app/src/lib/relay.svelte.js`: starts it (`through`, from voice.svelte.js `watch`), answers others
-  (`offer`). `relay.front` and `relay.on` are false except in tests (the `front` and `relay` options of
-  `--auto`, App.svelte). Between members: `relay-offer` {of, sdp}, `relay-answer`, `relay-full`, `relay-end`.
-- `helper/cmd/crowd`: a simulated member. `app/test-relay.sh`: one case (its options are listed at its
-  top); `app/test-relays.sh "name|OPTIONS" ...`: several side by side, about a minute. The first
-  case should be `alone|VIA=none`, to compare with. Logs in dist/relay-test.
+**Third proof: done (2026-12-23): who feeds whom, in the real app, by itself.** On next, not yet in
+a candidate. The sharer (22 Mbps up) and the player are the real app, in two cases a watcher too.
 
-**Next: who feeds whom** (how, as proposed by Claude; the rules above are the owner's)
-- The sharer's app decides, as everyone asks it first and it knows who plays; nothing on the server.
-  It answers a watcher itself (`watch-answer`) or names someone to get it from (a new signal), and keeps
-  the list of who gets it from whom.
-- Someone with a controller: always itself. While anyone plays, everyone else is sent to a player,
-  or on to a spectator, the one with fewest to feed first. With nobody playing: best lines first.
-- `relay-full`, or a relay that left: the watcher asks the sharer again, who names another. When
-  someone is handed a controller they connect to the sharer first and leave their relay after.
-- Lines remembered (as lines.json), so taking someone on is at once the second time; giving way made
-  quicker (busyFor, busyMs); lighter pictures for weak lines after that.
-- Then a candidate the owner can try on the test server, with a simulated crowd in the call.
+| Case | The player: middle, 95%, worst second (ms) | The others |
+|---|---|---|
+| Nobody else (in every run, to compare) | 96 to 103, 99 to 110, 99 to 111 | |
+| 3 watch | 97, 100, 101 | all 60 fps, nothing lost; two from the player, one from a watcher |
+| 6 watch, the player has 40 Mbps up | 100, 103, 104 (alone beside it: 100, 104, 108) | all 60 fps, nothing lost; the last one's picture after 14 s |
+| 3 watch as a group, **then someone plays** | 100, 111, 112 (alone beside it: 103, 110, 111) | nobody saw anything: no gap, nothing lost |
+| One who passes it on vanishes (power cut) | 100, 103, 104 | those fed by them: 0.5 to 2.5 s without a picture |
+| A real watcher is handed a controller | 99, 102, 104 | the second player straight from the sharer, input back in 99 ms, no gap |
+| Very shaky line (6 ms), 3 watch | 111, 119, 123 | all 60 fps, nothing lost |
+| Shaky line, someone at the player's home starts sending 15 of its 40 Mbps, 4 watch | 103, 112, 146 (alone, the same: 104, 111, 116) | one moved to another relay |
 
-**Not tested yet:** the real app as a spectator fed by a relay (all fed ones were simulated);
-Windows; home routers between a relay and those it feeds (addresses were all reachable); a second
-player; someone leaving; whether every watcher should get its share through the front, or only
-those who may pass it on (measured for a player only: no delay).
+- **The last row is the one cost found:** one second about 30 ms slower when a big upload starts at
+  the player's home. Hearing of it takes a round trip. Tried and dropped: pausing all relaying at
+  the first sign (no better: 146 against 144, and the watchers fared slightly worse).
+- **Found on the way, in today's version too:** when several press Watch at the same moment, the
+  line was tested with the others' pictures already on it, and looked far too weak (1 Mbps
+  picture). Now the first is tested alone; the others wait those 2 s, and are told so.
+
+**How the pieces fit** (on next)
+- `app/src/lib/feeds.js`: the rules, plain logic in the sharer's app; `app/test-feeds.mjs` runs it
+  through made-up situations and 400 random ones (under a second, before every release). Each
+  relay is sent one newcomer at a time, so the number being connected doubles each round.
+- What's said between members: `watch-offer` {sdp, specs, can, able, lost} to the sharer, who has the
+  helper answer (`watch-answer`), or says `watch-from` {from}, `watch-wait` {plays, test, stopped}
+  or, later, `watch-move` {front, lost}: ask again, keeping what you have. `watch-on` {from, lost}
+  says it's there. `relay-for` / `relay-not` {id} tell a relay whom it may serve: it answers nobody
+  else. `relay-offer`, `relay-answer`, `relay-full` go between the two; `relay-room` {full, kbps,
+  gone} tells the sharer about a relay's upload.
+- `app/src/lib/voice.svelte.js` (`#ask`, `#takeOver`, `feedSignal`): a new connection beside the one
+  shown, which goes only once the new picture is there. `relay.svelte.js`: the relaying helper.
+- `helper/cmd/ptsend/relay.go`: `ptsend -relay`, a process of its own. In: `front-offer`,
+  `front-up-answer`, `front-keep`, `front-end` (peer: which of our connections), `relay-offer`,
+  `relay-end`; out: `relay-ready`, `front-answer`, `front-up`, `relay-answer`, `relay-full`,
+  `relay-gone`, `relay-line`. `front.go`: the share comes in and goes to the app packet by packet.
+  `internal/relay`: sending it on, trying the line (`fits`), hearing it wait (`ear.go`).
+- In a call of two nothing changes: straight, not through the helper. From three on it comes in
+  through the helper from the start, or when the sharer asks (`watch-move` {front}).
+- **Quality while playing** (15.7 and the rules above): held; worked out again only when another
+  player comes (never bigger then) or goes. Moving the watchers off changes nothing.
+- Opting out: Settings, Your stream, "Passing shares on". Off by itself on a PC that runs a server;
+  not in the browser; private mode can't watch at all.
+- `helper/cmd/crowd`: a simulated member. `app/test-relay.sh`: one case (options at its top);
+  `app/test-relays.sh "name|OPTIONS" ...`: several side by side, about a minute; the first always
+  `alone|WATCHERS=0`. Logs in dist/relay-test.
+
+**What a watcher may notice:** while someone plays and nobody can pass it on (all opted out, in the
+browser, hosting at home, or no upload to spare), they wait and the tile says so. That's rule 2
+followed to the letter; lighter pictures will make it rare.
+
+**Not tested yet:** Windows; home routers between a relay and those it feeds (addresses were all
+reachable); real homes; a remembered line on the second day (written and read, but every run here
+starts afresh).
+
+**Next:** lighter pictures for weak lines, then a candidate when the owner says. Voices after that.
 
 **To find out before building** (none of it is decided)
 - Each member's own upload, without flooding it: **proven, above.**

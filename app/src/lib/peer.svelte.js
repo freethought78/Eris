@@ -34,6 +34,7 @@ function addresses(pc) {
 }
 import { SvelteMap } from 'svelte/reactivity'
 
+const HAND = 2000 // ms kept in hand of a share another member passes on to us
 const OPEN = { ordered: false, maxRetransmits: 0 } // a newer packet replaces a lost one
 const mine = new WeakMap() // MediaStreamTrack -> its RTCPeerConnection (for Media info)
 
@@ -49,8 +50,18 @@ export class Peer {
   stats = $state(null) // how it arrives (as the game bar shows it)
   route = $state('') // how it connects, for the bar and the diagnostics
   error = $state('')
+  note = $state('') // what it waits for, when that isn't the sharer's PC itself
+  // Who gives us the share: the sharer (0), or a member passing it on
+  // (DESIGN.md 16.27; voice.svelte.js sets it before their answer).
+  via = 0
+  starved = false // nothing comes any more
+  front = 0 // it comes in through our relaying helper (relay.svelte.js): its number there
+  offer = null // what the sharer was asked with
 
   #pc = null
+  #deadline = 0
+  #gone = null
+  #dry = 0 // seconds in a row that nothing came, or too little of it
   #t0 = 0 // when this connection was first tried
   #dc = {}
   #audio = null
@@ -59,6 +70,7 @@ export class Peer {
   #last = null
   #pong = null
   #onState = null
+  #onBad = null
   #reports = false
   #volume = 1
   #play = null // (track) => {setVolume, setEven, stop}: the app's own audio engine plays the sound
@@ -73,12 +85,14 @@ export class Peer {
   // evening out, a limiter: voice.svelte.js), instead of a plain audio
   // element, which can't go above 100%. The sound still comes straight
   // from the sharer's PC; only how it's played here differs.
-  async start(signal, { stun = [], volume = 1, reports = true, sound = true, channels = true, play = null, onState = null } = {}) {
+  async start(signal, { stun = [], volume = 1, reports = true, sound = true, channels = true, play = null, onState = null, onBad = null, gone = null } = {}) {
     this.stop()
     this.#onState = onState
     this.#play = play
     this.#volume = volume
     this.#reports = reports
+    this.#gone = gone
+    this.#onBad = onBad
     this.state = 'connecting'
     this.error = ''
     const pc = new RTCPeerConnection({ iceServers: stun.length ? [{ urls: stun }] : [] })
@@ -97,8 +111,10 @@ export class Peer {
       dc.onmessage = (e) => test.take(e.data)
     }
     pc.ontrack = (e) => {
-      // No smoothing wait beyond what arrival needs: it's live.
-      if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0
+      // No smoothing wait beyond what arrival needs: it's live. Passed on by
+      // another member it's only watched: a little is kept in hand, so that
+      // their line's bad moments, or changing to someone else, aren't seen.
+      if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = this.via ? HAND : 0
       if (e.track.kind === 'video') {
         this.#video = e.track
         mine.set(e.track, pc)
@@ -120,11 +136,19 @@ export class Peer {
       else if (st === 'disconnected') setTimeout(() => pc === this.#pc && pc.connectionState === 'disconnected' && this.#fail('the connection dropped'), 3000)
     }
     this.#t0 = performance.now()
-    setTimeout(() => pc === this.#pc && this.state === 'connecting' && this.#fail("the two PCs couldn't reach each other in 15 seconds"), 15000)
+    this.extend()
     await pc.setLocalDescription(await pc.createOffer())
     await addresses(pc)
     if (pc !== this.#pc) return
     signal(pc.localDescription.sdp)
+  }
+
+  // extend: 15 more seconds to get connected (at the start, and each time we
+  // hear whom to get it from, or that we have to wait).
+  extend() {
+    const pc = this.#pc
+    clearTimeout(this.#deadline)
+    this.#deadline = setTimeout(() => pc === this.#pc && this.state === 'connecting' && pc.connectionState !== 'connected' && this.#fail("the two PCs couldn't reach each other in 15 seconds"), 15000)
   }
 
   async answer(sdp, error) {
@@ -140,16 +164,18 @@ export class Peer {
 
   async #connected() {
     const pc = this.#pc
-    // The first watcher waits for the line test and the settings (~2 s).
-    for (let i = 0; i < 100 && pc === this.#pc; i++) {
+    // The first watcher waits for the line test and the settings (~2 s);
+    // someone fed by another member until it's clear their upload takes it
+    // (about 4 s each, one after the other: relay.go), or they say it's full.
+    let frames = 0
+    for (let i = 0; i < (this.via ? 400 : 100) && pc === this.#pc; i++) {
       const rep = await pc.getStats()
-      let frames = 0
       rep.forEach((x) => x.type === 'inbound-rtp' && x.kind === 'video' && (frames = x.framesDecoded || 0))
       if (frames > 0) break
       await new Promise((r) => setTimeout(r, 100))
     }
     if (pc !== this.#pc) return
-    if (!this.#video) return this.#fail('no picture came')
+    if (!this.#video || (this.via && !frames)) return this.#fail('no picture came')
     this.route = await routeOf(pc)
     this.track = this.#video
     this.state = 'on'
@@ -166,6 +192,11 @@ export class Peer {
     this.state = 'failed'
     this.error = why
     cb?.(was === 'on' ? 'off' : 'failed', why)
+  }
+
+  // stopped: what carried it is gone.
+  stopped(why) {
+    if (this.#pc) this.#fail(why)
   }
 
   // send: bytes on one of the data channels; false when it isn't open.
@@ -205,11 +236,25 @@ export class Peer {
     const m = measure(await pc.getStats(), this.#last, pong, this.playing)
     this.#last = m.last
     if (!m.out) return
+    if (this.via) this.#watchFeed(m.out)
     if (this.#reports) this.send('eris-stats', new TextEncoder().encode(JSON.stringify(m.out)))
     this.stats = { ...m.view, route: this.route }
   }
 
+  // #watchFeed: a member passing the share on to us whose line has gone bad is
+  // left for another at once: nothing for 2 s, or a tenth of it lost for 5.
+  #watchFeed(m) {
+    this.#dry = m.kbps < 20 ? this.#dry + 2.5 : m.lost > 10 ? this.#dry + 1 : 0
+    if (this.#dry < 5 || this.starved) return
+    this.starved = true
+    this.#onBad?.()
+  }
+
   #close() {
+    clearTimeout(this.#deadline)
+    this.#gone?.()
+    this.#gone = this.#onBad = null
+    this.#dry = 0
     clearInterval(this.#timer)
     this.#timer = 0
     this.#pc?.close()

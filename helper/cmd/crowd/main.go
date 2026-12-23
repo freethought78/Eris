@@ -1,7 +1,7 @@
 // Command crowd is one simulated member (DESIGN.md 16.27): it joins a server
-// and its call as a real member's app does, gets a share from whoever it's
-// told to (the sharer, or a member passing it on), passes it on itself if
-// asked, and counts what arrives. For tests only (app/test-relay.sh): never
+// and its call as a real member's app does, gets a share from whoever the
+// sharer's app says (the sharer, or a member passing it on), passes it on
+// itself when sent someone, and counts what arrives. For tests only (app/test-relay.sh): never
 // shipped. Nothing is decoded or played.
 package main
 
@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"os/signal"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -37,7 +39,7 @@ import (
 var (
 	server  = flag.String("server", "10.9.0.1:7300", "the server")
 	name    = flag.String("name", "Member", "this member's name")
-	from    = flag.String("from", "", "get the share from this member (default: the sharer)")
+	can     = flag.Bool("can", true, "it can pass the share on")
 	resend  = flag.Bool("resend", true, "ask for lost packets again")
 	kbps    = flag.Float64("relay-kbps", 0, "the most of its upload this member may use for passing it on (0: as much as fits)")
 	seconds = flag.Int("seconds", 0, "stop after this long (0: when told)")
@@ -50,12 +52,24 @@ type app struct {
 	shares  map[int64]bool
 	me      int64
 	room    int64
-	asked   int64 // whom we asked
-	pc      *webrtc.PeerConnection
+	sharer  int64
+	cur     *feed          // what we get now
+	next    *feed          // what's to take over from it
+	allowed map[int64]bool // who the sharer sent to us
 	r       *relay.Relay
 	net     *sig.Net
 	c       counts
-	full    float64 // turned away after this long, s
+	log     []string // from whom we got it, and when
+	bad     *feed    // told on already
+}
+
+// feed: one connection to the share, from the sharer or someone passing it on.
+type feed struct {
+	pc    *webrtc.PeerConnection
+	offer map[string]any
+	via   int64 // 0: the sharer
+	on    bool  // its picture is there
+	last  time.Time
 }
 
 // counts: what arrived.
@@ -105,13 +119,19 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := &app{members: map[int64]string{}, shares: map[int64]bool{}, net: netw, r: relay.New(*kbps)}
+	a := &app{allowed: map[int64]bool{}, members: map[int64]string{}, shares: map[int64]bool{}, net: netw, r: relay.New(*kbps)}
 	a.r.NeedKey = a.pli
 	a.r.Note = func(s string) { log.Print("relay: ", s) }
 	a.r.Full = func(id string) {
 		n, _ := strconv.ParseInt(id, 10, 64)
-		a.signal(n, map[string]any{"kind": "relay-full"})
+		a.signal(a.sharer, map[string]any{"kind": "relay-room", "full": true})
+		a.signal(n, map[string]any{"kind": "relay-full", "of": a.sharer})
 	}
+	a.r.Gone = func(id string) {
+		n, _ := strconv.ParseInt(id, 10, 64)
+		a.signal(a.sharer, map[string]any{"kind": "relay-room", "gone": n})
+	}
+	a.r.Learnt = func(k float64) { a.signal(a.sharer, map[string]any{"kind": "relay-room", "kbps": int(k)}) }
 	insecure.Timeout = 0
 	if a.ws, _, err = websocket.Dial(context.Background(), "wss://"+*server+"/api/ws", &websocket.DialOptions{HTTPClient: insecure}); err != nil {
 		log.Fatal(err)
@@ -161,8 +181,9 @@ func (a *app) handle(b []byte) {
 		On       bool
 		From     int64
 		Data     struct {
-			Kind, SDP, Error string
-			Of               int64
+			Kind, SDP, Error   string
+			Of, From, ID, Lost int64
+			Front, Stopped     bool
 		}
 	}
 	if json.Unmarshal(b, &m) != nil {
@@ -191,29 +212,69 @@ func (a *app) handle(b []byte) {
 			delete(a.shares, m.MemberID)
 		}
 	case "signal":
+		if strings.HasPrefix(m.Data.Kind, "watch-") && m.From != a.sharer && m.Data.Kind != "watch-offer" {
+			return
+		}
+		f := a.next
+		if f == nil && a.cur != nil && !a.cur.on {
+			f = a.cur
+		}
 		switch m.Data.Kind {
 		case "watch-answer", "relay-answer":
-			if m.From != a.asked || a.pc == nil {
+			if f == nil || (m.Data.Kind == "relay-answer") != (f.via == m.From) {
 				return
 			}
 			if m.Data.Error != "" {
 				log.Printf("refused by %s: %s", a.members[m.From], m.Data.Error)
-				a.pc.Close()
-				a.pc = nil
-				time.AfterFunc(time.Second, a.try)
+				a.lost(m.From)
 				return
 			}
-			if err := a.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.Data.SDP}); err != nil {
+			if err := f.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.Data.SDP}); err != nil {
 				log.Print(err)
 			}
-		case "relay-full": // no room for us there (any more)
-			if m.From == a.asked && a.pc != nil {
-				a.full = time.Since(a.c.start).Seconds()
-				log.Printf("no room at %s", a.members[m.From])
-				a.pc.Close()
-				a.pc = nil
+		case "watch-from":
+			if f != nil {
+				f.via = m.Data.From
+				a.signal(f.via, map[string]any{"kind": "relay-offer", "of": a.sharer, "sdp": f.offer["sdp"]})
 			}
+		case "watch-wait":
+			if m.Data.Stopped && a.cur != nil && a.cur.on {
+				a.note("stopped")
+				a.ask(false, 0)
+			} else if a.next != nil && a.cur != nil && a.cur.on {
+				a.next.pc.Close()
+				a.next = nil
+			} else if f != nil {
+				a.note("waits")
+				time.AfterFunc(10*time.Second, func() {
+					a.mu.Lock()
+					defer a.mu.Unlock()
+					if f == a.cur && !f.on && f.via == 0 {
+						a.signal(a.sharer, f.offer)
+					}
+				})
+			}
+		case "watch-move":
+			if f != nil && f.via == 0 && a.next == nil {
+				a.signal(a.sharer, f.offer)
+				return
+			}
+			if a.cur != nil {
+				a.ask(a.cur.on, m.Data.Lost)
+			}
+		case "relay-full": // no room for us there (any more)
+			log.Printf("no room at %s", a.members[m.From])
+			a.lost(m.From)
+		case "relay-for":
+			a.allowed[m.Data.ID] = true
+		case "relay-not":
+			delete(a.allowed, m.Data.ID)
+			a.r.Drop(fmt.Sprint(m.Data.ID))
 		case "relay-offer":
+			if !a.allowed[m.From] || a.cur == nil || !a.cur.on {
+				a.signal(m.From, map[string]any{"kind": "relay-answer", "of": m.Data.Of, "error": "isn't passing that on"})
+				return
+			}
 			go func(from, of int64, sdp string) {
 				ans, err := a.r.Offer(func(e interceptor.Factory) (*webrtc.API, error) { return a.net.Relay("", e) }, fmt.Sprint(from), sdp, "", webrtc.GatheringCompletePromise)
 				out := map[string]any{"kind": "relay-answer", "of": of, "sdp": ans}
@@ -228,29 +289,71 @@ func (a *app) handle(b []byte) {
 	}
 }
 
-// try asks for the share, once there is one and whoever gives it is here.
+// note: what happened to where we get it from, for the report.
+func (a *app) note(s string) {
+	log.Print(s)
+	a.log = append(a.log, fmt.Sprintf("%.1f s: %s", time.Since(a.c.start).Seconds(), s))
+}
+
+// lost: that member can't give it to us (any more): the sharer is asked again,
+// or told, when what we have goes on.
+func (a *app) lost(from int64) {
+	if a.next != nil && a.next.via == from {
+		a.next.pc.Close()
+		a.next = nil
+		if a.cur != nil && a.cur.on && a.cur != a.bad {
+			a.signal(a.sharer, map[string]any{"kind": "watch-on", "from": a.cur.via, "lost": from})
+			return
+		}
+		a.ask(a.cur != nil, from)
+	} else if a.cur != nil && a.cur.via == from && a.next == nil {
+		a.bad = a.cur
+		a.note("lost " + a.members[from])
+		a.ask(a.cur.on, from)
+	}
+}
+
+// watch leaves whoever passes it on when nothing comes any more.
+func (a *app) watch() {
+	for range time.Tick(250 * time.Millisecond) {
+		a.mu.Lock()
+		if f := a.cur; f != nil && f.on && f.via != 0 && f != a.bad && a.next == nil && time.Since(f.last) > 2*time.Second {
+			a.lost(f.via)
+		}
+		a.mu.Unlock()
+	}
+}
+
+// on: a feed's picture is there.
+func (a *app) on(f *feed) {
+	f.on = true
+	if f == a.next {
+		old := a.cur
+		a.cur, a.next = f, nil
+		if old != nil {
+			go old.pc.Close()
+		}
+	}
+	who := "the sharer"
+	if f.via != 0 {
+		who = a.members[f.via]
+	}
+	a.note("from " + who)
+	a.signal(a.sharer, map[string]any{"kind": "watch-on", "from": f.via})
+}
+
+// try asks for the share once there is one.
 func (a *app) try() {
+	go a.watch()
 	for {
 		a.mu.Lock()
-		var sharer, giver int64
 		for id := range a.shares {
-			sharer = id
+			a.sharer = id
 		}
-		giver = sharer
-		if *from != "" {
-			giver = 0
-			for id, n := range a.members {
-				if n == *from {
-					giver = id
-				}
-			}
-		}
-		if sharer != 0 && giver != 0 && a.pc == nil {
-			err := a.ask(sharer, giver)
+		if a.sharer != 0 {
+			a.c = counts{start: time.Now()}
+			a.ask(false, 0)
 			a.mu.Unlock()
-			if err != nil {
-				log.Print(err)
-			}
 			return
 		}
 		a.mu.Unlock()
@@ -258,7 +361,15 @@ func (a *app) try() {
 	}
 }
 
-func (a *app) ask(sharer, giver int64) error {
+func (a *app) ask(beside bool, lost int64) {
+	if err := a.connect(beside, lost); err != nil {
+		log.Print(err)
+	}
+}
+
+// connect asks the sharer for their share; beside: what we have goes on until
+// the new one's picture is there.
+func (a *app) connect(beside bool, lost int64) error {
 	m := &webrtc.MediaEngine{}
 	for _, c := range []webrtc.RTPCodecParameters{{RTPCodecCapability: sig.ViewerCodec, PayloadType: sig.PayloadCall}, {RTPCodecCapability: sig.ViewerRTX, PayloadType: sig.PayloadRTX}} {
 		if err := m.RegisterCodec(c, webrtc.RTPCodecTypeVideo); err != nil {
@@ -286,17 +397,32 @@ func (a *app) ask(sharer, giver int64) error {
 	if err != nil {
 		return err
 	}
-	a.pc, a.asked = pc, giver
-	a.c = counts{start: time.Now()}
+	f := &feed{pc: pc}
+	if a.next != nil {
+		a.next.pc.Close()
+		a.next = nil
+	}
+	if beside {
+		a.next = f
+	} else {
+		if a.cur != nil {
+			a.cur.pc.Close()
+		}
+		a.cur = f
+	}
 	recv := webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}
 	pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, recv)
 	pc.AddTransceiverFromKind(webrtc.RTPCodecTypeAudio, recv)
 	pc.CreateDataChannel("eris-stats", nil)
+	unordered, never := false, uint16(0)
+	if dc, err := pc.CreateDataChannel("eris-probe", &webrtc.DataChannelInit{Ordered: &unordered, MaxRetransmits: &never}); err == nil {
+		lineTest(dc)
+	}
 	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		if t.Kind() == webrtc.RTPCodecTypeAudio {
-			a.sound(t)
+			a.sound(f, t)
 		} else {
-			a.picture(t)
+			a.picture(f, t)
 		}
 	})
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) { log.Printf("%s: %s", *name, s) })
@@ -308,26 +434,78 @@ func (a *app) ask(sharer, giver int64) error {
 	if err := pc.SetLocalDescription(o); err != nil {
 		return err
 	}
-	kind := "watch-offer"
-	if giver != sharer {
-		kind = "relay-offer"
-	}
 	go func() {
 		<-done
 		// (specs: a viewer, as the app says it)
-		a.signal(giver, map[string]any{"kind": kind, "of": sharer, "sdp": pc.LocalDescription().SDP, "specs": map[string]any{"w": 1920, "h": 1080, "hz": 60, "hw": true}})
+		a.mu.Lock()
+		f.offer = map[string]any{"kind": "watch-offer", "sdp": pc.LocalDescription().SDP, "can": *can, "able": *can, "specs": map[string]any{"w": 1920, "h": 1080, "hz": 60, "hw": true}}
+		a.mu.Unlock()
+		first := map[string]any{"lost": lost}
+		for k, v := range f.offer {
+			first[k] = v
+		}
+		a.signal(a.sharer, first)
 	}()
 	return nil
+}
+
+// lineTest answers the sharer's line test as the app does (upfront.js).
+func lineTest(dc *webrtc.DataChannel) {
+	var mu sync.Mutex
+	var first, last time.Time
+	var n, top, bytes int
+	bins := map[int]int{}
+	over := false
+	finish := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if over || n == 0 {
+			return
+		}
+		over = true
+		peak, ms := 0, float64(last.Sub(first))/1e6
+		for i := 0; i+4 <= int(ms/50)+1; i++ {
+			peak = max(peak, bins[i]+bins[i+1]+bins[i+2]+bins[i+3])
+		}
+		b, _ := json.Marshal(map[string]any{"kbps": peak * 8 / 200, "avg": int(float64(bytes*8) / max(ms, 1)), "lost": max(0, 1-float64(n)/float64(top+1)), "n": n, "ms": int(ms)})
+		for range 3 {
+			dc.Send(b)
+		}
+	}
+	dc.OnMessage(func(m webrtc.DataChannelMessage) {
+		if len(m.Data) >= 5 && m.Data[0] == 2 {
+			go finish()
+			return
+		}
+		if len(m.Data) < 13 || m.Data[0] != 1 {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		last = time.Now()
+		if n == 0 {
+			first = last
+			time.AfterFunc(5*time.Second, finish)
+		}
+		n++
+		bytes += len(m.Data)
+		top = max(top, int(binary.BigEndian.Uint32(m.Data[1:])))
+		bins[int(last.Sub(first)/(50*time.Millisecond))] += len(m.Data)
+	})
 }
 
 // pli asks whoever gives us the share for a full picture.
 func (a *app) pli() {
 	a.mu.Lock()
-	pc := a.pc
+	f := a.cur
 	a.mu.Unlock()
-	if pc == nil {
+	if f == nil {
 		return
 	}
+	pliTo(f.pc)
+}
+
+func pliTo(pc *webrtc.PeerConnection) {
 	for _, r := range pc.GetReceivers() {
 		if t := r.Track(); t != nil && t.Kind() == webrtc.RTPCodecTypeVideo {
 			pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: uint32(t.SSRC())}})
@@ -335,22 +513,27 @@ func (a *app) pli() {
 	}
 }
 
-func (a *app) sound(t *webrtc.TrackRemote) {
+func (a *app) sound(f *feed, t *webrtc.TrackRemote) {
 	for {
 		p, _, err := t.ReadRTP()
 		if err != nil {
 			return
 		}
-		a.r.Push(relay.Frame{Sound: true, TS: p.Timestamp, Data: p.Payload})
 		a.mu.Lock()
-		a.c.sound++
+		mine := f == a.cur
+		if mine {
+			a.c.sound++
+		}
 		a.mu.Unlock()
+		if mine {
+			a.r.Push(relay.Frame{Sound: true, TS: p.Timestamp, Data: p.Payload})
+		}
 	}
 }
 
 // picture puts the packets in order (waiting a little for lost ones sent
 // again), makes frames of them, counts them, and passes them on.
-func (a *app) picture(t *webrtc.TrackRemote) {
+func (a *app) picture(f *feed, t *webrtc.TrackRemote) {
 	const hold = 300 * time.Millisecond // how long a missing packet is waited for
 	type got struct {
 		p  *rtp.Packet
@@ -370,17 +553,24 @@ func (a *app) picture(t *webrtc.TrackRemote) {
 		if !g.p.Marker {
 			return
 		}
-		f := relay.Frame{TS: g.p.Timestamp, Data: data, Key: isKey(data)}
+		fr := relay.Frame{TS: g.p.Timestamp, Data: data, Key: isKey(data)}
 		data = nil
 		a.mu.Lock()
-		a.c.frame(f, hole, time.Now())
-		started := !a.c.first.IsZero()
+		f.last = time.Now()
+		if fr.Key && !hole && !f.on && (f == a.cur || f == a.next) {
+			a.on(f)
+			go a.r.Switch()
+		}
+		mine := f == a.cur && f.on
+		if mine {
+			a.c.frame(fr, hole, time.Now())
+		}
 		a.mu.Unlock()
 		if hole {
 			hole = false
-			a.pli()
-		} else if started {
-			a.r.Push(f)
+			pliTo(f.pc)
+		} else if mine {
+			a.r.Push(fr)
 		}
 	}
 	for {
@@ -475,7 +665,7 @@ func (a *app) report() {
 	defer a.mu.Unlock()
 	c := a.c
 	r := func(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
-	out := map[string]any{"name": *name, "from": a.members[a.asked], "frames": c.frames}
+	out := map[string]any{"name": *name, "way": a.log, "frames": c.frames}
 	if !c.first.IsZero() {
 		secs := c.last.Sub(c.first).Seconds()
 		out["first_picture_s"] = r(c.first.Sub(c.start).Seconds())
@@ -485,9 +675,6 @@ func (a *app) report() {
 		out["freezes"], out["broken"], out["lost"], out["keys"], out["sound"] = c.freezes, c.broken, c.lost, c.keys, c.sound
 		out["worst_gap_ms"] = r(pct(c.gaps, 1))
 		out["jitter_p95_ms"] = r(pct(c.behind, 0.95) - c.base)
-	}
-	if a.full > 0 {
-		out["no_room_after_s"] = r(a.full)
 	}
 	if n, sent, left := a.r.Stats(); n > 0 || sent > 0 {
 		out["serves"], out["sent_mb"], out["left_out"] = n, r(float64(sent)/1e6), left

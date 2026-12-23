@@ -131,6 +131,7 @@ type lkPub struct {
 	// Set by hand (0: automatic), from the app's "quality".
 	fixH, fixKbps, fixFPS int
 	direct                map[string]*lkDirect // players on the direct road (direct.go)
+	leaving               []*lkDirect          // ...being replaced by another of the same member's
 	directs               []*lkDirect          // ...those connected, for the frame loop
 	encName               string               // the encoder in use
 	p2p                   bool                 // streaming with no call: straight to each watcher
@@ -146,6 +147,7 @@ type lkPub struct {
 	upfront                  map[string]any
 	planIn                   upInputs     // what the settings were worked out from, for re-planning (DESIGN.md 16.2)
 	planLine                 float64      // the tested line, kbps (0: no test)
+	planPlayers              int          // how many players it's shared by now (replan)
 	dpace                    *directPacer // frames to the direct connections, paced (directpace.go)
 	dpaceKbps                float64      // its rate last noted
 	encR                     lkRung       // what the running encoder makes
@@ -375,6 +377,7 @@ func (p *lkPub) allow(peer int64) {
 	defer p.mu.Unlock()
 	if _, ok := p.players[id]; !ok {
 		p.players[id] = &lkPlayer{since: time.Now()}
+		p.replan(id + " plays")
 		log.Printf("call: player %s may use a controller", id)
 	}
 }
@@ -398,6 +401,10 @@ func (p *lkPub) end(peer int64) {
 	pl := p.players[id]
 	delete(p.players, id)
 	d := p.direct[id]
+	if p.p2p {
+		d = nil // they go on watching, and are moved if it's to come another way (DESIGN.md 16.27)
+		p.replan(id + " no longer plays")
+	}
 	p.mu.Unlock()
 	if pl != nil {
 		p.endPlayer(id, pl)

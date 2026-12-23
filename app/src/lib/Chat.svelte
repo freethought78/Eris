@@ -19,6 +19,7 @@
   // in asks for its password, or says it's for listed members.
   import { onDestroy, tick, untrack } from 'svelte'
   import { Rate, howFar } from './update.svelte.js'
+  import { watchers } from './peer.svelte.js'
   import { voice, attach } from './voice.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
@@ -163,6 +164,7 @@
             key: 's:' + s.id, kind: 'share', id: s.id, name: s.name, local: s.local, game: s.game, helper: s.helper, what: whatOf(s),
             label: s.local ? `Your ${whatOf(s)}` : `${s.name}'s ${whatOf(s)}`,
             watching: s.local || voice.isWatching(s.id),
+            note: watchers.get(s.id)?.note || '',
             playingHere: s.id === playingId,
             // (Not while we play it: the game view shows it, and drawing it twice costs time.)
             track: s.local ? voice.myShare?.track || null : s.id === playingId ? null : voice.stageOf(s.id)?.track || null,
@@ -1058,7 +1060,7 @@
             {:else if t.local}
               <div class="noprev"><button onclick={(e) => (e.stopPropagation(), voice.previewOwn(true))}>Show preview</button><span class="muted small">Off to spare your graphics card; others see it either way.</span></div>
             {:else if t.watching}
-              <div class="noprev"><span class="muted">Connecting to {t.name}'s PC... {waitedFor(t)} s</span>{#if waitedFor(t) >= 15}<span class="muted small">Taking a while: the first share after an update can wait while their PC gets its video tools.</span>{/if}</div>
+              <div class="noprev"><span class="muted">{t.note || `Connecting to ${t.name}'s PC`}... {waitedFor(t)} s</span>{#if waitedFor(t) >= 15 && !t.note}<span class="muted small">Taking a while: the first share after an update can wait while their PC gets its video tools.</span>{/if}</div>
             {:else}
               <!-- A small tile keeps only what fits: the Watch button must show (Dev Notes #298). -->
               <div class="noprev offer" class:small={tileW && tileW < 240} title="Click to watch">

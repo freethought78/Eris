@@ -213,8 +213,7 @@ async function startHelper(role, opts) {
   const args = ['-signal', 'stdio']
   if (role === 'relay') {
     // Passing on a share we watch (DESIGN.md 16.27): a process of its own.
-    args.push('-relay', '-relay-kbps', String(opts.kbps || 0))
-    if (opts.publicAddr) args.push('-public', opts.publicAddr)
+    args.push('-relay', '-relay-kbps', String(opts.kbps || 0), '-relay-up', userFile('upload.json'))
   } else if (role === 'host') {
     // A shared screen is the one picked; Go Live streams the main one.
     const d = (opts.displayId && screen.getAllDisplays().find((x) => String(x.id) === String(opts.displayId))) || screen.getPrimaryDisplay()

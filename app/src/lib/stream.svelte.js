@@ -119,7 +119,7 @@ class Stream {
   lastSummary = $state(null) // {side, summary}
 
   constructor() {
-    bridge.onHelper?.(({ role, run, msg }) => (role === 'relay' ? relay.fromHelper(msg) : role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
+    bridge.onHelper?.(({ role, run, msg }) => (role === 'relay' ? relay.fromHelper(run, msg) : role === 'host' ? this.#fromHost(run, msg) : this.#fromPlayer(run, msg)))
   }
 
   // A connection's signals and invitations come here.
@@ -308,6 +308,7 @@ class Stream {
     if (!voice.isWatching(p.hostId)) voice.watch(String(p.hostId))
     const peer = watchers.get(String(p.hostId))
     if (peer) peer.playing = true
+    voice.straight(p.hostId) // not through anyone who passes it on
     startPads(() => {
       const st = playingPeer()?.stats
       if (st) this.#playSamples.push(st)
@@ -425,7 +426,7 @@ class Stream {
         }
         break
       case 'watch-offer': // someone in our call wants to watch our share (peer to peer)
-        if (conn === voice.conn) voice.shareOffer(from, data.sdp, data.specs)
+        if (conn === voice.conn) voice.shareOffer(from, data)
         else conn.signal(from, { kind: 'watch-answer', error: "isn't sharing in your call" })
         break
       case 'watch-answer': // the sharer answered our watch offer
@@ -435,8 +436,24 @@ class Stream {
         if (conn === voice.conn && voice.isIn(conn, conn.voice[from])) relay.offer(conn, from, data)
         else conn.signal(from, { kind: 'relay-answer', of: data.of, error: "isn't in your call" })
         break
-      case 'relay-end':
-        relay.end(from)
+      case 'relay-for': // the sharer sends someone to us for their share, or has them elsewhere now
+        relay.let(conn, from, data.id)
+        break
+      case 'relay-not':
+        relay.refuse(conn, from, data.id)
+        break
+      case 'watch-on': // someone's getting our share, from whom
+        if (conn === voice.conn) voice.feeds.got(from, data)
+        break
+      case 'relay-room': // someone who passes ours on, about their upload
+        if (conn === voice.conn) voice.feeds.room(from, data)
+        break
+      case 'watch-from': // where we get a share we asked for (feeds.js)
+      case 'watch-wait':
+      case 'watch-move':
+      case 'relay-answer':
+      case 'relay-full':
+        if (conn === voice.conn) voice.feedSignal(from, data)
         break
       case 'watch-end': // they stopped watching ours
         if (conn === voice.conn) voice.shareEnded(from)
@@ -557,6 +574,7 @@ class Stream {
     }
     if (msg.type === 'settled') {
       // Worked out up front for the first watcher, and held (upfront.go).
+      voice.feeds.settled(msg.kbps, msg.line || 0)
       this.settled = { w: msg.width, h: msg.height, fps: msg.fps, kbps: msg.kbps, line: msg.line || 0 }
       console.info(`stream settings, held for the stream: ${msg.width}x${msg.height} at ${msg.fps} fps, ${(msg.kbps / 1000).toFixed(1)} Mbps (line ${((msg.line || 0) / 1000).toFixed(1)} Mbps)`)
       return
@@ -572,8 +590,7 @@ class Stream {
       if (msg.type === 'window-stalled') return
     }
     if (msg.type === 'window-drawing') return notes.over('window-stalled', 'it draws again')
-    // Someone started or stopped watching our picture in the call.
-    if (msg.type === 'watcher') play(msg.on ? 'watch' : 'unwatch')
+    if (msg.type === 'watcher') return // (who watches: voice.svelte.js feeds, as not everyone gets it from us)
     if (this.sharingScreen) {
       // A shared screen: players only once controllers are switched on.
       if (msg.type === 'ready') {

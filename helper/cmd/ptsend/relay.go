@@ -24,13 +24,14 @@ import (
 var (
 	relayF    = flag.Bool("relay", false, "pass on a share this PC receives (offers on stdin)")
 	relayKbps = flag.Float64("relay-kbps", 0, "with -relay: the most of the upload it may use, in kbps (0: as much as fits)")
+	relayUp   = flag.String("relay-up", "", "with -relay: a file to remember in what this PC's upload was seen to take (none: learnt every time)")
 )
 
 func runRelay() {
 	netw, err := sig.Open(sig.Options{NetProfile: *netSim, UDPPort: *udpPort, Iface: *iface, CallCodec: true})
-	var view *webrtc.API
+	var in, out *webrtc.API
 	if err == nil {
-		_, view, err = netw.APIs(*public)
+		in, out, err = netw.Front(*public)
 	}
 	if err != nil {
 		emit(stdioMsg{Type: "error", Error: err.Error()})
@@ -41,6 +42,15 @@ func runRelay() {
 	r.Full = func(id string) { // they need someone else to get it from
 		n, _ := strconv.ParseInt(id, 10, 64)
 		emit(stdioMsg{Type: "relay-full", Peer: n})
+	}
+	r.Gone = func(id string) {
+		n, _ := strconv.ParseInt(id, 10, 64)
+		emit(stdioMsg{Type: "relay-gone", Peer: n})
+	}
+	up := upload{file: *relayUp}
+	r.Learnt = func(kbps float64) {
+		up.put(kbps)
+		emit(stdioMsg{Type: "relay-line", Kbps: int(kbps)})
 	}
 	each := func(e interceptor.Factory) (*webrtc.API, error) { return netw.Relay(*public, e) }
 	emit(stdioMsg{Type: "relay-ready"})
@@ -56,7 +66,9 @@ func runRelay() {
 		}
 	}()
 
-	var fr *front
+	// The app's connections to the share through us: usually one, two while
+	// the next takes over (front-keep).
+	fronts := map[int64]*front{}
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
@@ -67,36 +79,55 @@ func runRelay() {
 		id := strconv.FormatInt(m.Peer, 10)
 		switch m.Type {
 		case "relay-offer":
-			go func(peer int64, sdp, stun string) {
-				ans, err := r.Offer(each, strconv.FormatInt(peer, 10), sdp, stun, addresses)
+			go func(m stdioMsg) {
+				ans, err := r.Offer(each, id, m.SDP, m.URL, addresses)
 				if err != nil {
 					log.Printf("relay: %s: %v", id, err)
+				} else if kbps := up.get(outside(ans)); kbps > 0 {
+					r.Known(kbps)
 				}
-				emit(stdioMsg{Type: "relay-answer", Peer: peer, SDP: ans, Error: errString(err)})
-			}(m.Peer, m.SDP, m.URL)
+				emit(stdioMsg{Type: "relay-answer", Peer: m.Peer, SDP: ans, Error: errString(err)})
+			}(m)
+		case "relay-end":
+			r.Drop(id)
 		case "front-offer": // the app wants a share through us (front.go)
-			fr.close()
-			f, ans, up, err := startFront(view, r, m.SDP, m.URL)
+			f, ans, ask, err := startFront(in, out, r, m.SDP, m.URL)
 			if err != nil {
-				emit(stdioMsg{Type: "front-answer", Error: err.Error()})
+				emit(stdioMsg{Type: "front-answer", Peer: m.Peer, Error: err.Error()})
 				continue
 			}
-			fr = f
-			emit(stdioMsg{Type: "front-answer", SDP: ans})
-			emit(stdioMsg{Type: "front-up", SDP: up})
-		case "front-up-answer": // the sharer's
-			if fr != nil {
-				if err := fr.in.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.SDP}); err != nil {
+			fronts[m.Peer].close()
+			fronts[m.Peer] = f
+			emit(stdioMsg{Type: "front-answer", Peer: m.Peer, SDP: ans})
+			emit(stdioMsg{Type: "front-up", Peer: m.Peer, SDP: ask})
+		case "front-up-answer": // from the sharer, or whoever passes it on to us
+			if f := fronts[m.Peer]; f != nil {
+				if err := f.in.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.SDP}); err != nil {
 					log.Printf("front: %v", err)
 				}
 			}
+		case "front-keep": // the app shows this one now: it's what we pass on, the others go
+			f := fronts[m.Peer]
+			if f == nil {
+				continue
+			}
+			for n, o := range fronts {
+				if o != f {
+					o.close()
+					delete(fronts, n)
+				}
+			}
+			f.passOn(r)
 		case "front-end":
-			fr.close()
-			fr = nil
-		case "relay-end":
-			r.Drop(id)
-		case "relay-kbps":
-			r.SetMax(float64(m.Kbps))
+			fronts[m.Peer].close()
+			delete(fronts, m.Peer)
+		case "stop":
+			r.Close()
+			for _, f := range fronts {
+				f.close()
+			}
+			time.Sleep(100 * time.Millisecond) // (their goodbyes leave)
+			return
 		}
 	}
 	r.Close()

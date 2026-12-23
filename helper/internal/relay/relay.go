@@ -43,12 +43,15 @@ const (
 	maxWait = 400 * time.Millisecond // frames waiting longer than this mean the upload can't carry it
 	keyGap  = 2 * time.Second        // a full picture is asked for at most this often, whoever wants it
 
-	tryFor   = 3 * time.Second        // how long trying the line for one more takes
-	tryQuiet = 400 * time.Millisecond // ...after this long of next to nothing, to know the line at rest
-	tryStop  = 3.0                    // ms of waiting that ends it
-	busyMs   = 8.0                    // ms of waiting, for busyFor, that make us give way
-	busyFor  = 400 * time.Millisecond
-	fullFor  = 2 * time.Minute // how long a line found full isn't tried again
+	tryFor    = 3 * time.Second        // how long trying the line for one more takes
+	tryQuiet  = 400 * time.Millisecond // ...after this long of next to nothing, to know the line at rest
+	tryStop   = 3.0                    // ms of waiting that ends it
+	busyMs    = 8.0                    // ms of waiting, for busyFor, that make us give way
+	busyFor   = 400 * time.Millisecond
+	fullMs    = 20.0 // ...and this much gives way after fullIn: it's no wobble
+	fullIn    = 100 * time.Millisecond
+	goneAfter = 2 * time.Second // ...of silence, while we send
+	fullFor   = 2 * time.Minute // how long a line found full isn't tried again
 )
 
 // Relay passes one share on.
@@ -59,6 +62,10 @@ type Relay struct {
 	// Full says someone can't be served (any more): the upload can't take it.
 	// They need another who passes it on.
 	Full func(id string)
+	// Gone says someone went without a word (their PC off, their line down).
+	Gone func(id string)
+	// Learnt says what the upload is known to take, when that changes.
+	Learnt func(kbps float64)
 	// Note says what was found out, for the log.
 	Note func(string)
 
@@ -74,6 +81,9 @@ type Relay struct {
 	pay     codecs.H264Payloader
 	vseq    uint16
 	aseq    uint16
+	asnd    uint16 // the last sound packet's number, as passed on
+	aadd    uint16 // what's added to the source's
+	afresh  bool   // another source: its numbers go on from the last one's
 	lastTS  uint32
 	q       chan item
 	done    chan struct{}
@@ -120,6 +130,42 @@ func (r *Relay) SetMax(k float64) { r.mu.Lock(); r.max = k; r.mu.Unlock() }
 
 // SetNeedKey changes whom a full picture is asked of.
 func (r *Relay) SetNeedKey(f func()) { r.mu.Lock(); r.NeedKey = f; r.mu.Unlock() }
+
+// Known: what this upload took before (another day).
+func (r *Relay) Known(kbps float64) {
+	r.mu.Lock()
+	if r.good == 0 {
+		r.good = kbps
+	}
+	r.mu.Unlock()
+}
+
+// Switch: what's passed on comes from someone else from now on. Everyone we
+// serve goes on from its next full picture.
+func (r *Relay) Switch() {
+	r.mu.Lock()
+	r.afresh = true
+	r.askedAt = time.Time{}
+	for _, p := range r.peers {
+		p.started = false
+	}
+	any := len(r.peers) > 0
+	r.mu.Unlock()
+	if any {
+		r.askKey()
+	}
+}
+
+// learnt changes what the upload is known to take.
+func (r *Relay) learnt(kbps float64) {
+	r.mu.Lock()
+	was := r.good
+	r.good = kbps
+	r.mu.Unlock()
+	if r.Learnt != nil && was != kbps {
+		r.Learnt(kbps)
+	}
+}
 
 func (r *Relay) note(f string, a ...any) {
 	if r.Note != nil {
@@ -191,6 +237,15 @@ func (r *Relay) Push(f Frame) {
 func (r *Relay) PushPacket(p *rtp.Packet, sound bool) {
 	c := p.Clone()
 	c.Header.Extensions, c.Header.Extension = nil, false
+	if sound {
+		r.mu.Lock()
+		if r.afresh {
+			r.afresh, r.aadd = false, r.asnd+1-c.SequenceNumber
+		}
+		c.SequenceNumber += r.aadd
+		r.asnd = c.SequenceNumber
+		r.mu.Unlock()
+	}
 	r.push(item{at: time.Now(), snd: sound, key: !sound && startsPicture(p.Payload), pkts: []*rtp.Packet{c}})
 }
 
@@ -343,6 +398,7 @@ func (r *Relay) watch() {
 	defer t.Stop()
 	var busy time.Time // since when
 	var quiet time.Time
+	since := time.Now() // all's been well this long
 	for {
 		select {
 		case <-t.C:
@@ -352,7 +408,11 @@ func (r *Relay) watch() {
 		r.mu.Lock()
 		var newest, came *peer
 		served := 0
+		var silent *peer
 		for _, p := range r.peers {
+			if p.open && p.ear.gone() {
+				silent = p
+			}
 			if p.taken {
 				served++
 				if newest == nil || p.n > newest.n {
@@ -364,21 +424,41 @@ func (r *Relay) watch() {
 		}
 		each := r.copyKbps
 		r.mu.Unlock()
+		if silent != nil {
+			r.note("%s went without a word", silent.id)
+			r.drop(silent)
+			if r.Gone != nil {
+				r.Gone(silent.id)
+			}
+			continue
+		}
 		if ms, ok := r.waiting(); ok && ms > busyMs && served > 0 && time.Now().After(quiet) {
 			if busy.IsZero() {
 				busy = time.Now()
-			} else if time.Since(busy) > busyFor {
+			} else if d := time.Since(busy); d > busyFor || ms > fullMs && d > fullIn {
 				r.note("the upload is busy (%.0f ms of waiting with %d served): giving way", ms, served)
 				r.mu.Lock()
 				r.bad, r.badTill = each*float64(served), time.Now().Add(fullFor)
-				r.good = min(r.good, each*float64(served-1))
+				good := min(r.good, each*float64(served-1))
 				r.mu.Unlock()
+				r.learnt(good)
 				r.turnAway(newest)
 				busy, quiet = time.Time{}, time.Now().Add(1500*time.Millisecond)
 			}
 			continue
 		}
 		busy = time.Time{}
+		if ms, ok := r.waiting(); ok && ms < tryStop && served > 0 {
+			// It carries this much without anyone waiting: known, then.
+			r.mu.Lock()
+			more := each*float64(served) > 1.05*r.good
+			r.mu.Unlock()
+			if more && time.Since(since) > 2*time.Second {
+				r.learnt(each * float64(served))
+			}
+		} else {
+			since = time.Now()
+		}
 		if came == nil || each == 0 || time.Now().Before(quiet) {
 			continue
 		}
@@ -464,9 +544,7 @@ func (r *Relay) fits(p *peer, served int, each float64) bool {
 		}
 	}
 	r.note("room for one more: %.1f Mbps in all", want/1000)
-	r.mu.Lock()
-	r.good = most(r.good, want)
-	r.mu.Unlock()
+	r.learnt(most(good, want))
 	return true
 }
 

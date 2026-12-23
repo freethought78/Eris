@@ -135,8 +135,10 @@ Keep replies short.
   keep delay and stability. Controller players are the first tier of relays (controller data
   sent first; a lower quality version if their upload can't carry more), and spectators pass
   it on from there, any number of steps, seconds behind is fine. With no controllers, the
-  best connections come first. (In progress since 2026-12-23, off in the app; tested with
-  simulated members, not by waiting for a session with a tester.)
+  best connections come first. A relay serves only those the
+  sharer sent. Quality while playing changes only when another player comes or goes. (Works on next
+  since 2026-12-23, tested with simulated members, not by waiting for a session with a tester; not
+  yet in a candidate. Lighter pictures come next.)
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.

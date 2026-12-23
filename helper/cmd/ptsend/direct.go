@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -173,9 +174,6 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 	if !allowed {
 		return "", errors.New("not streaming to them")
 	}
-	if old != nil {
-		p.dropDirect(old, "replaced")
-	}
 	pc, err := api.NewPeerConnection(webrtc.Configuration{ICEServers: sig.ICEServers(stunURL)})
 	if err != nil {
 		return "", err
@@ -236,10 +234,26 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 			p.handle(who, topic, m.Data, func(b []byte) { _ = dc.Send(b) })
 		})
 	})
+	// The one they have goes once the new one is up, and stays if it never
+	// is: a player whose share is to come in another way doesn't miss a moment.
+	var oldGone sync.Once
+	replaced := func() {
+		if old != nil {
+			oldGone.Do(func() { p.dropDirect(old, "replaced") })
+		}
+	}
+	if old != nil {
+		time.AfterFunc(8*time.Second, func() {
+			if pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
+				p.dropDirect(d, "never came up")
+			}
+		})
+	}
 	var once sync.Once
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
+			defer func() { go replaced() }()
 			route := "?"
 			if pair, err := pcPair(pc); err == nil {
 				route = pair
@@ -295,6 +309,10 @@ func (p *lkPub) directOffer(peer int64, offer, stunURL string, specs json.RawMes
 		p.direct = map[string]*lkDirect{}
 	}
 	p.direct[who] = d
+	if old != nil && old.open {
+		p.leaving = append(p.leaving, old)
+		p.listDirect()
+	}
 	p.mu.Unlock()
 	return pc.LocalDescription().SDP, nil
 }
@@ -344,11 +362,19 @@ func (p *lkPub) dropDirect(d *lkDirect, why string) {
 	p.mu.Lock()
 	was := d.open
 	d.open = false
-	if p.direct[d.who] == d {
+	current := p.direct[d.who] == d
+	if current {
 		delete(p.direct, d.who)
 	}
+	p.leaving = slices.DeleteFunc(p.leaving, func(o *lkDirect) bool {
+		if current && o != d && o.who == d.who { // the one they had goes on
+			p.direct[d.who] = o
+			return true
+		}
+		return o == d
+	})
 	p.listDirect()
-	if p.p2p {
+	if p.p2p && (current || p.direct[d.who] == nil) {
 		delete(p.reports, d.who) // their reports end with them
 		delete(p.jb, d.who)
 		if p.tester == d.who {
@@ -386,11 +412,15 @@ func (p *lkPub) dropDirect(d *lkDirect, why string) {
 
 // endDirect ends one watcher's connection (they stopped watching).
 func (p *lkPub) endDirect(peer int64) {
+	who := strconv.FormatInt(peer, 10)
 	p.mu.Lock()
-	d := p.direct[strconv.FormatInt(peer, 10)]
+	ds := slices.DeleteFunc(slices.Clone(p.leaving), func(o *lkDirect) bool { return o.who != who })
+	if d := p.direct[who]; d != nil {
+		ds = append(ds, d)
+	}
 	p.mu.Unlock()
-	if d != nil {
-		p.dropDirect(d, "stopped watching")
+	for _, d := range ds {
+		p.dropDirect(d, "stopped getting it from here")
 	}
 }
 
@@ -401,6 +431,7 @@ func (p *lkPub) dropAllDirect() {
 	for _, d := range p.direct {
 		ds = append(ds, d)
 	}
+	ds = append(ds, p.leaving...)
 	p.mu.Unlock()
 	for _, d := range ds {
 		p.dropDirect(d, "the stream stopped")
@@ -416,6 +447,7 @@ func (p *lkPub) listDirect() {
 			p.directs = append(p.directs, d)
 		}
 	}
+	p.directs = append(p.directs, p.leaving...) // replaced once the new one is up
 }
 
 // keyframe asks the encoder for a keyframe.
@@ -593,28 +625,53 @@ func (p *lkPub) settle(d *lkDirect, route string) {
 // or stops watching (DESIGN.md 16.2): the sharer's line, as tested with the
 // first watcher, is shared by everyone watching now (one copy each), so the
 // picture gets smaller as more watch and bigger again as they leave. Only
-// then: nothing changes in between. Never while someone plays (Play
-// Together is tested once and held, 15.7), nor before the first test.
-// Settings set by hand stay as they are. Called with p.mu held.
+// then: nothing changes in between, nor before the first test. While someone
+// plays it's the players who share the line (16.27), so only another player
+// coming (never a bigger picture then) or going changes anything: quality
+// gives way, never delay. One player alone keeps what they started with
+// (15.7), also while the watchers are moved to those who pass it on. Settings
+// set by hand stay as they are. Called with p.mu held.
 func (p *lkPub) replan(why string) {
-	if !p.p2p || !p.locked || p.tester != "" || len(p.players) > 0 || p.planLine <= 0 {
+	if !p.p2p || !p.locked || p.tester != "" {
 		return
 	}
-	n := p.openViewers(nil)
+	n, before := 0, p.planPlayers
+	for who := range p.players {
+		if d := p.direct[who]; d != nil && d.viewer && d.open {
+			n++
+		}
+	}
+	p.planPlayers = n
+	if len(p.players) == 0 {
+		n = p.openViewers(nil)
+	} else if n == before || before == 0 && n == 1 {
+		return
+	}
 	if n == 0 {
 		return
 	}
 	in := p.planIn
-	in.LineKbps = p.planLine / float64(n)
+	line := p.planLine
+	if line <= 0 && n > 1 {
+		line = unknownLine // it couldn't be tested
+	}
+	in.LineKbps = line / float64(n)
 	c := upfront(in)
 	if c.Rung.H == p.lockH && c.Kbps == p.lockKbps && c.FPS == p.lockFPS {
 		return
 	}
+	if p.planPlayers > before && c.Kbps > p.lockKbps {
+		return
+	}
 	p.lockH, p.lockKbps, p.lockFPS = c.Rung.H, c.Kbps, c.FPS
 	p.applyLocked()
-	p.note("re-planned (%s, %d watching, %.1f Mbps of the line each): %s", why, n, in.LineKbps/1000, strings.Join(c.Why, "; "))
+	p.note("re-planned (%s, %d sharing it, %.1f Mbps of the line each): %s", why, n, in.LineKbps/1000, strings.Join(c.Why, "; "))
 	emit(stdioMsg{Type: "settled", Width: p.rung.W, Height: p.rung.H, FPS: p.fps, Kbps: c.Kbps, Line: math.Round(p.planLine)})
 }
+
+// unknownLine: what a line that couldn't be tested is taken to carry when it's
+// shared by several, kbps (one watcher gets the usual without a test).
+const unknownLine = 16000
 
 // openViewers counts the watchers getting the picture, besides but. Call
 // with p.mu held.
