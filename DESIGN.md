@@ -1513,6 +1513,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | agreed 2026-12-23; not built |
 | 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the owner's design, 2026-12-23; not built |
 | 16.52 | A VPN switched on or off no longer cuts Eris off | released in 0.23.0; confirmed by the owner with Mullvad |
 | 16.51 | Privacy page in the Windows installer; the introducer can be turned off | released in 0.23.0 |
@@ -2255,6 +2256,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   GitHub; the owner's server updated with it, the test server down.
 - 2026-12-23: modules as tabs in a room (16.53), talked through with the owner. The table goes
   first, not OBS.
+- 2026-12-23: Chunkatuff's stream mute button and voice test added (16.54).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3551,6 +3553,16 @@ How modules (16.6) are met. Not started; the relays (16.27) stay next.
   perhaps several modules. The aim stands: Eris as a streamer's one place for the stream and
   the community. A longer talk of its own, later.
 - **To settle:** what to do once permanent files alone fill the limit; whether full screen's bubble, camera and typing belong to the table or to every module.
+
+### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; agreed by the owner 2026-12-23, not built)
+
+- **A mute button on a stream you watch.** Today there's only its volume (0 to 300%, behind 🔊).
+  One press mutes, another brings back the volume it had.
+- **Hear how you sound to others** (Settings, Voice & video): your own voice, live, or recorded
+  and played back, through exactly what a call does to it (noise reduction, the sensitivity
+  gate, levelling), so it's what other people would hear. Today's *Test my microphone* only
+  shows the level. Live needs headphones, or the speakers feed the microphone: it should say so.
+  The recording stays on the PC and goes when the test ends.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
