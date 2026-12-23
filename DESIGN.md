@@ -1476,7 +1476,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.4 | The owner's server on a rented machine (VPS) | done: moved to a VPS on 2026-12-03 (ft.zapto.org points there); backups restored once to check |
 | 16.5 | Storage and retention for every server | the owner's VPS limits decided; the wider model planned |
 | 16.6 | Modules, then bots, then plugins | planned |
-| 16.7 | OBS: the first module, making Eris a streamer's single tool | planned |
+| 16.7 | OBS: a module making Eris a streamer's single tool | planned; no longer the first (16.53) |
 | 16.8 | Licence: AGPL-3.0 | done: AGPL-3.0-or-later since 0.18.0 (16.32) |
 | 16.10 | Who can learn whose internet address | decided; private mode released in 0.11.0 |
 | 16.11 | Security: the accepted standard, at no extra cost | decided; items listed with their status |
@@ -1513,6 +1513,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the owner's design, 2026-12-23; not built |
 | 16.52 | A VPN switched on or off no longer cuts Eris off | released in 0.23.0; confirmed by the owner with Mullvad |
 | 16.51 | Privacy page in the Windows installer; the introducer can be turned off | released in 0.23.0 |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
@@ -2252,6 +2253,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   a sound (16.52), at the owner's word.
 - 2026-12-20: 0.23.0 released from rc.1 at the owner's word, with the first installers built on
   GitHub; the owner's server updated with it, the test server down.
+- 2026-12-23: modules as tabs in a room (16.53), talked through with the owner. The table goes
+  first, not OBS.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3514,6 +3517,32 @@ message or call could reach him, with Eris looking connected.
   The network-change and call tests pass. Confirmed by the owner with the real
   Mullvad on the candidate, and in the logs: three switches, back in about 3 s, about 2 s, and
   no break at all.
+
+### 16.53 Modules as tabs in a room (the owner's design, talked through 2026-12-23; not built)
+
+How modules (16.6) are met. Not started; the relays (16.27) stay next.
+- **The chat, voice and video tab is always there** and open by default. A server has further
+  modules available, its owner choosing which; a room is given the ones it wants by its creator
+  or whoever may manage rooms (as the table is today), and each has a tab at the top. A tab
+  shows its module in the whole space of the chat, for anyone who may be in the room.
+- **Only chat in a room: no tabs at all.**
+- **A call goes on whatever tab is open.** The Chat tab shows when there are new messages. The
+  top part, with cameras and shares, can stay above another module.
+- **The table** is to be the first made into a tab, as it's nearly one. It can also fill the screen
+  with nothing else of Eris around it; then a message shows for a moment as a small bubble,
+  someone's camera can come up while they speak, and one can type without going back to chat.
+- **Files, the second:** a file browser for the room, with folders. By permission, people see,
+  download, add and remove files, make and remove folders, and change a folder's own
+  permissions. What's put there is permanent. It counts against the server's one storage limit:
+  the more is kept there, the less is left for files in chat, which still go when old or when
+  room is needed. A folder can perhaps be set to clear itself, after some days or above some
+  size, oldest first (the owner's idea, not settled).
+- **The whiteboard** after that (Dev Notes #267), once what it costs a server is worked out.
+- **OBS (16.7) isn't a room's tab** and no longer the first module: it's for whoever streams,
+  perhaps several modules. The aim stands: Eris as a streamer's one place for the stream and
+  the community. A longer talk of its own, later.
+- **To settle:** what happens when permanent files leave no room for chat's; whether full
+  screen's bubble, camera and typing belong to the table or to every module.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

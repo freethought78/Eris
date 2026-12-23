@@ -149,6 +149,10 @@ Keep replies short.
 - **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
   notices by itself and is back within seconds. A sound only for a real loss, and then a note
   says when and why.
+- **Modules are tabs in a room** (16.53, 2026-12-23; not built, after the relays): chat, voice and
+  video always there; others where the server's owner allows them and the room has them; no tabs
+  when there's only chat; a call goes on whatever tab is open. Files in the file module are
+  permanent and count against the server's one storage limit. The table first, then files.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy
