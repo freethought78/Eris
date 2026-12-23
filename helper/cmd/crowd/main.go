@@ -39,6 +39,7 @@ import (
 var (
 	server  = flag.String("server", "10.9.0.1:7300", "the server")
 	name    = flag.String("name", "Member", "this member's name")
+	line    = flag.Float64("line", 0, "what its upload is known to take from before, kbps")
 	can     = flag.Bool("can", true, "it can pass the share on")
 	resend  = flag.Bool("resend", true, "ask for lost packets again")
 	kbps    = flag.Float64("relay-kbps", 0, "the most of its upload this member may use for passing it on (0: as much as fits)")
@@ -340,6 +341,11 @@ func (a *app) on(f *feed) {
 	}
 	a.note("from " + who)
 	a.signal(a.sharer, map[string]any{"kind": "watch-on", "from": f.via})
+	if *line > 0 {
+		a.r.Known(*line)
+		a.signal(a.sharer, map[string]any{"kind": "relay-room", "kbps": int(*line)})
+		*line = 0
+	}
 }
 
 // try asks for the share once there is one.

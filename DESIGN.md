@@ -2734,9 +2734,12 @@ starts afresh).
 
 **Who sits where** (the owner, 2026-12-23): after the players, whoever has the best connection and can
 feed the most others comes first, nearest the streamer, and gets full quality before anyone's is
-lowered. Those who get a lighter picture go to the outer ends and never pass theirs on. *Not fully so
-yet:* feeds.js counts who can pass it on and how many they feed, but a member's line only settles ties,
-and someone with a better line who comes later isn't moved up. To do before lighter pictures.
+lowered. Those who get a lighter picture go to the outer ends and never pass theirs on. **Built 2026-12-23** (feeds.js `#seat`,
+`#makeWay`; checked in the real app): someone who can feed clearly more is moved nearer once all is calm, one
+at a time, nobody oftener than every 2 minutes, with the new picture there before the old one goes. If the only place is taken by someone who
+can feed nobody, they change places with someone waiting who can (about 4 s without a picture for them, the
+only case). What an upload can do is known once it has passed something on, and then remembered;
+a newcomer's isn't known the first time.
 
 **How lighter pictures are made: being talked through** (2026-12-23). The owner wants one stream with
 layers, from which each gets as much as they can take, with nothing encoded again on a relay's PC. What's

@@ -14,6 +14,7 @@
 #     BUSY=0         kbps: someone else in the player's home sends this much for 6 s, half way
 #     FIRST=1        the others watch before anyone plays
 #     VANISH=1       half way, one whom the player feeds is gone without a word (power cut)
+#     STRONG=1       10 s later comes one with 80 Mbps up, known from before
 #     REAL=1         one more watches in the real app
 #     HAND=1         ...and is handed a controller too, half way
 #     DELAY=30       ms one way to each member
@@ -71,6 +72,7 @@ crowd() {
     member w$i $UP
     in_ w$i "$R/helper/bin/crowd" -name "Watcher $i" > "$T/w$i.out" 2> "$T/w$i.log" & W[$i]=$!
   done
+  [ -n "${STRONG:-}" ] && { member strong 80000; (sleep 10; in_ strong "$R/helper/bin/crowd" -name Strong -line 60000 > "$T/strong.out" 2> "$T/strong.log") & }
   if [ -n "${REAL:-}${HAND:-}" ]; then
     member spectator $UP
     app spectator $DS "{$(join Spectator),\"watchSeconds\":$((SECS + 6))$([ -n "${HAND:-}" ] && echo ",\"playAfter\":$((SECS / 2))")}"
@@ -99,7 +101,7 @@ s=json.loads(sys.stdin.read()); s=s.get('summary',s)
 k=['seconds','shown_fps','video_mbps','lost_pct','freezes','input_to_screen','ping','arrive_to_decoded','smoothing_wait','decode','picture']
 print('player ',json.dumps({x:s.get(x) for x in k}))"
 for i in $(seq $WATCHERS); do cat "$T/w$i.out" 2>/dev/null || true; [ -s "$T/w$i.out" ] || { echo "watcher $i: nothing"; tail -3 "$T/w$i.log"; }; done
-cat $T/vanished 2>/dev/null
+cat $T/vanished $T/strong.out 2>/dev/null
 grep -h 'auto test: watched' $S/logs/app.log 2>/dev/null | sed 's/.*auto test: watched: /spectator /'
 grep -h 'who feeds whom' $H/logs/app.log | sed 's/.*who feeds whom: /order: /' | tail -${ORDERS:-1}
 grep -h 'relay:' $P/logs/*.log | sed 's/^[^ ]* //' | grep -v ' served, '

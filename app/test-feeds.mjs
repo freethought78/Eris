@@ -179,6 +179,45 @@ check([...w.apps.values()].every((a) => a.from !== null), `after a power cut: ${
 rules(w, 'a power cut', true)
 console.log('  one who passed it on went without a word:', JSON.stringify(from(w)))
 
+// The best connections nearest to us, whenever they came: 1 and 2 can feed
+// one and nobody, 3 can feed many.
+const steps = (w, id) => { let n = 0; for (let x = w.apps.get(id); x?.from; x = w.apps.get(x.from)) n++; return n }
+const many = (g) => ({ 1: 1, 2: 0 })[g] ?? 6
+w = world({ room: many })
+w.f.settled(8000, 16000)
+w.join(1), w.settle()
+w.join(2, { can: false, able: false }), w.settle()
+w.join(3), w.settle()
+for (const id of [4, 5]) w.join(id), w.settle()
+for (let i = 0; i < 8; i++) (clock += 60_000), w.settle()
+rules(w, 'the strongest came late', true)
+check(steps(w, 3) < steps(w, 2) || steps(w, 3) < steps(w, 1), `who can feed many isn't nearer: ${JSON.stringify(from(w))}`)
+console.log('  the strongest (3) came late:', JSON.stringify(from(w)))
+// While someone plays: next to the player, not behind the weak.
+w = world({ room: (g) => ({ 1: 2, 2: 0, 3: 1 })[g] ?? 6 })
+w.players.add(1), w.join(1), w.settle()
+w.join(2, { can: false, able: false }), w.settle()
+for (const id of [3, 4, 5, 6]) w.join(id), w.settle()
+for (let i = 0; i < 10; i++) (clock += 60_000), w.settle()
+rules(w, 'the strongest behind the weak', true)
+check([4, 5, 6].some((id) => steps(w, id) === 1), `none who can feed many is next to the player: ${JSON.stringify(from(w))}`)
+check(steps(w, 2) > 1, `who can feed nobody is next to the player: ${JSON.stringify(from(w))}`)
+console.log('  someone plays, 2 can feed nobody:', JSON.stringify(from(w)))
+// And then it stays as it is.
+const calm = JSON.stringify(from(w))
+for (let i = 0; i < 20; i++) (clock += 60_000), w.settle()
+check(JSON.stringify(from(w)) === calm, `places keep changing: ${calm} ${JSON.stringify(from(w))}`)
+
+// The player can feed one, and that one can feed nobody: the others don't wait
+// behind them.
+w = world({ room: (g) => (g === 1 ? 1 : g === 2 ? 0 : 6) })
+w.players.add(1), w.join(1), w.settle()
+w.join(2, { can: false, able: false }), w.settle()
+for (const id of [3, 4]) w.join(id), w.settle()
+for (let i = 0; i < 6; i++) (clock += 30_000), w.settle()
+rules(w, 'the only place taken', true)
+console.log('  the only place taken by one who can feed nobody:', JSON.stringify(from(w)))
+
 // Random comings and goings.
 for (let run = 0; run < 400; run++) {
   const tight = run % 2

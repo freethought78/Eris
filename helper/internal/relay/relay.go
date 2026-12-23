@@ -184,7 +184,11 @@ func (r *Relay) push(it item) {
 		r.lastTS = it.pkts[len(it.pkts)-1].Timestamp
 	}
 	r.rateSum += size
-	if d := time.Since(r.rateAt); d >= time.Second {
+	if d := time.Since(r.rateAt); d >= 1500*time.Millisecond {
+		// Nothing came for a while (it has only just begun, or paused): counted
+		// from here, or it would look like next to nothing.
+		r.rateAt, r.rateSum = time.Now(), 0
+	} else if d >= time.Second {
 		k := float64(r.rateSum) * 8 / d.Seconds() / 1000
 		if r.copyKbps == 0 || k > r.copyKbps {
 			r.copyKbps = k

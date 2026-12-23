@@ -7,6 +7,8 @@
 //   others, and those to each other, any number of steps, evenly spread.
 // - With nobody playing, we send to as many as our line carries at full
 //   quality, the best connections first; the others get it from them.
+// - Whoever can feed the most others sits nearest to us, also when they came
+//   later (#seat).
 //
 // Nobody is moved before what they get now has a successor: they're asked to
 // ask again, and keep what they have until the new picture is there.
@@ -22,6 +24,9 @@ const AGAIN = 10_000 // ...unless nobody else can, after this long
 const DOUBT = 10_000 // someone lost it at whoever fed them: those who got it from there aren't sent anyone for this long
 const GRACE = 8_000 // someone starts playing: how long the others may still get it from us while they're moved
 const TEST = 8_000 // the first watcher's line test is waited for this long at most
+const SEAT = 10_000 // places are looked at again this often, once all is calm
+const STAY = 120_000 // ...and nobody is moved for a better one twice within this
+const MOST = 600_000 // what an upload was found to take holds this long
 const US = 0
 
 export class Feeds {
@@ -29,6 +34,7 @@ export class Feeds {
   #known = 0 // from when on we count on knowing our line (Infinity: nobody has asked yet)
   #best = 0 // the most our picture took, kbps
   #m = new Map() // member id -> what we know of them as a watcher
+  #seated = 0 // when places were last looked at
   #over = 0 // since when we send to more than we should
   #o
 
@@ -57,12 +63,12 @@ export class Feeds {
   // ask: someone wants our share. can: they can pass it on as they are; able:
   // they could if asked to; lost: who couldn't give it to them (any more).
   ask(id, offer) {
-    const w = this.#m.get(id) || { id, on: false, from: null, next: null, not: new Map(), line: 0, full: 0, moving: 0, waiting: false, direct: false, asked: 0 }
+    const w = this.#m.get(id) || { id, on: false, from: null, next: null, not: new Map(), line: 0, full: 0, moving: 0, waiting: false, direct: false, asked: 0, most: null, mostAt: 0, aim: null, sat: 0, had: 0 }
     this.#m.set(id, w)
     w.can = !!offer.can
     w.able = !!offer.able
     if (offer.lost) this.#lost(w, offer.lost)
-    const g = this.#pick(w)
+    const g = this.#aimed(w) ?? this.#pick(w)
     this.#leaveNext(w, g)
     w.waiting = g === null
     w.next = g
@@ -100,6 +106,8 @@ export class Feeds {
     }
     this.#leaveNext(w, from)
     Object.assign(w, { on: true, from, next: null, moving: 0, waiting: false })
+    const g = this.#m.get(from)
+    if (g) g.had = Math.max(g.had, this.#serves(from))
     if (was && was !== from) this.#leave(was, id, true)
     if (w.old && w.old !== from) this.#leave(w.old, id, true)
     w.old = null
@@ -141,7 +149,11 @@ export class Feeds {
       this.#free(id, gone)
     }
     if (kbps) w.line = kbps
-    if (full) w.full = this.#o.now() + FULL
+    if (full) {
+      w.full = this.#o.now() + FULL
+      w.most = this.#serves(id)
+      w.mostAt = this.#o.now()
+    }
     else this.arrange()
   }
 
@@ -165,7 +177,7 @@ export class Feeds {
     if (over > 0) {
       // The best stay with us; one at a time for each who can pass it on.
       let slots = Math.max(1, ws.filter((w) => this.#gives(w)).length) - ws.filter((w) => w.moving && w.on).length
-      ours.sort((a, b) => a.can - b.can || a.line - b.line || b.id - a.id)
+      ours.sort((a, b) => this.#copies(a) - this.#copies(b) || a.line - b.line || b.id - a.id)
       for (const w of ours) {
         if (over <= 0 || slots <= 0) break
         if (w.moving) over--
@@ -189,6 +201,100 @@ export class Feeds {
         this.#move(w, { front: true })
       }
     }
+    if (!wanted && now - this.#seated > SEAT) this.#seat(ws, plays, now)
+    else if (wanted) this.#makeWay(ws, plays, now)
+  }
+
+  // #seat: whoever can feed clearly more sits nearer to us than whoever can
+  // feed fewer. One move at a time, only when nobody is being moved or waits:
+  // into a place that's free, or else the weaker one makes room first.
+  #seat(ws, plays, now) {
+    if (ws.some((w) => w.moving || w.waiting || !w.on || w.from === null)) return
+    this.#seated = now
+    const free = (w) => !plays.has(w.id) && now - w.sat > STAY
+    const to = (w, g) => {
+      w.sat = now
+      w.aim = g
+      this.#o.log(`${w.id} can feed more: nearer to us${g ? `, from ${g}` : ''}`)
+      this.#move(w)
+    }
+    const strong = ws.filter((w) => free(w) && this.#depth(w) > 1 && this.#copies(w) > 1).sort((a, b) => this.#copies(b) - this.#copies(a))
+    for (const s of strong) {
+      const mine = this.#copies(s)
+      const deep = this.#depth(s) // steps from us
+      if (!plays.size && ws.filter((w) => w.from === US).length < this.cap) return to(s, US)
+      const g = ws
+        .filter((g) => g !== s && this.#gives(g) && this.#depth(g) + 1 < deep && !this.#below(g.id, s.id) && (s.not.get(g.id) || 0) < now && this.#load(g.id) < this.#proven(g))
+        .sort((a, b) => this.#depth(a) - this.#depth(b))[0]
+      if (g) return to(s, g.id)
+      const weak = ws.filter((w) => free(w) && w !== s && this.#depth(w) < deep && 2 * this.#copies(w) <= mine).sort((a, b) => this.#copies(a) - this.#copies(b) || this.#depth(a) - this.#depth(b))
+      for (const w of weak) {
+        // Theirs straight from us: we send to both for the few seconds it takes.
+        if (w.from === US) return to(s, US)
+        const from = w.from
+        if (this.#below(s.id, w.id)) continue // (they're fed by them: no other way in)
+        const other = this.#pick(w, true, from)
+        if (other === null || other === US) continue
+        w.sat = now
+        w.aim = other
+        this.#seated = 0 // the place they leave is filled as soon as they've gone
+        return this.#move(w)
+      }
+    }
+  }
+
+  // #makeWay: someone waits who could pass it on, and the only places are
+  // taken by some who can't: they change places. Whoever makes way is without
+  // a picture for a few seconds, then gets it from them.
+  #makeWay(ws, plays, now) {
+    if (ws.some((w) => w.moving)) return
+    const free = (w) => !plays.has(w.id) && now - w.sat > STAY
+    const s = ws.filter((w) => w.waiting && free(w) && this.#copies(w) > 0).sort((a, b) => this.#copies(b) - this.#copies(a))[0]
+    const w = s && ws.filter((w) => free(w) && w.on && w.from && this.#copies(w) === 0 && !this.#load(w.id) && !this.#doubtful(w)).sort((a, b) => this.#depth(a) - this.#depth(b))[0]
+    if (!w) return
+    const g = w.from
+    w.sat = s.sat = now
+    this.#o.log(`${w.id} makes way for ${s.id}, who can pass it on`)
+    this.#o.send(g, { kind: 'relay-not', id: w.id })
+    Object.assign(w, { from: null, next: null, waiting: true })
+    this.#o.send(w.id, { kind: 'watch-wait', stopped: true, plays: plays.size > 0 })
+    const m = this.#m.get(g)
+    if (m) m.full = 0
+    s.not.delete(g)
+    s.aim = g
+    this.#move(s)
+  }
+
+  // #copies: how many they can feed, as far as we know: as many as their
+  // upload was found to take, or one more than it has shown.
+  #copies(w) {
+    if (!w.can) return 0
+    if (w.most !== null && this.#o.now() - w.mostAt < MOST) return w.most
+    return Math.max(1, this.#proven(w)) + 1
+  }
+
+  // #proven: how many at once their upload is known to take.
+  #proven(w) {
+    if (w.most !== null && this.#o.now() - w.mostAt < MOST) return w.most
+    return Math.max(w.had, this.#best ? Math.floor(w.line / this.#best + 0.1) : 0)
+  }
+
+  #serves(g) {
+    let n = 0
+    for (const w of this.#m.values()) if (w.from === g) n++
+    return n
+  }
+
+  // #aimed: the place chosen for them, if it's still good.
+  #aimed(w) {
+    const g = w.aim
+    w.aim = null
+    if (g === null || g === undefined) return null
+    const plays = this.#o.players()
+    if (plays.has(w.id)) return US
+    if (g === US) return plays.size ? null : US
+    const m = this.#m.get(g)
+    return m && this.#gives(m) && !this.#doubtful(m) && !this.#below(g, w.id) ? g : null
   }
 
   clear() {
@@ -197,6 +303,7 @@ export class Feeds {
     this.#known = Infinity
     this.#best = 0
     this.#over = 0
+    this.#seated = 0
   }
 
   say() {
@@ -293,7 +400,8 @@ export class Feeds {
   }
 
   // #pick: whom they get it from: us (0), a member, or null (nobody can now).
-  #pick(w, notUs = false) {
+  // but: not from them.
+  #pick(w, notUs = false, but = null) {
     const now = this.#o.now()
     const plays = this.#o.players()
     if (plays.has(w.id)) return US
@@ -306,7 +414,7 @@ export class Feeds {
     let best = null
     let score = Infinity
     for (const g of this.#m.values()) {
-      if (g === w || !this.#gives(g) || this.#doubtful(g) || this.#below(g.id, w.id)) continue
+      if (g === w || g.id === but || !this.#gives(g) || this.#doubtful(g) || this.#below(g.id, w.id)) continue
       // Trying whether an upload has room for one more takes seconds, one after
       // the other: whoever comes meanwhile is sent to someone else, or waits
       // until this one can pass it on too. So it doubles with every round.
@@ -314,9 +422,11 @@ export class Feeds {
       // Whoever couldn't give it to them comes last, and not at once again.
       const not = (w.not.get(g.id) || 0) - now
       if (not > (w.on && w.from !== null ? 0 : AVOID - AGAIN)) continue
-      // The fewest to feed first; of those, the fewest steps from us (a step
-      // counts half as much as one more to feed); then the best line.
-      const s = this.#load(g.id) - (w.from === g.id || w.next === g.id ? 1 : 0) + 0.5 * this.#depth(g) - Math.min(0.4, g.line / 250_000) + (not > 0 ? 1000 : 0)
+      // The fewest to feed for what their upload takes (a player's counts as
+      // any); of those, the fewest steps from us (a step counts half as much
+      // as one more to feed); then the best line.
+      const has = this.#load(g.id) - (w.from === g.id || w.next === g.id ? 1 : 0)
+      const s = has * (plays.has(g.id) ? 1 : 2 / Math.max(2, this.#copies(g))) + 0.5 * this.#depth(g) - Math.min(0.4, g.line / 250_000) + (not > 0 ? 1000 : 0)
       if (s < score) (score = s), (best = g.id)
     }
     if (best !== null) return best

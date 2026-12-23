@@ -103,6 +103,10 @@ func runRelay() {
 			fronts[m.Peer] = f
 			emit(stdioMsg{Type: "front-answer", Peer: m.Peer, SDP: ans})
 			emit(stdioMsg{Type: "front-up", Peer: m.Peer, SDP: ask})
+			if kbps := up.get(outside(ask)); kbps > 0 { // (seated by it: feeds.js)
+				r.Known(kbps)
+				emit(stdioMsg{Type: "relay-line", Kbps: int(kbps)})
+			}
 		case "front-up-answer": // from the sharer, or whoever passes it on to us
 			if f := fronts[m.Peer]; f != nil {
 				if err := f.in.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: m.SDP}); err != nil {
