@@ -3847,8 +3847,11 @@ Eris that can be moved about, and may be made to fill it; opening Settings must 
 - Eris behind it isn't dimmed and works as usual: read and write in the chat, hear a call, see a stream change while its
   settings are changed. Esc or × closes it.
 - In a narrow window, and in a browser on a small screen, it fills it, as now.
-- Why not a separate desktop window: that needs its own connection to the server and its own copy of every setting, kept in step
-  (as the table's window does), for one gain: putting it on another screen.
+- A separate desktop window is possible too, and could go on another screen. **It needs no connection of its own to
+  the server** (an earlier note here said so; wrong): it would go through the main window. It's somewhat
+  more work, as the two pass changes back and forth. Which of the two: the owner's choice.
+- The table's own window does open a second connection to the server (TableWindow.svelte). That's only how it was built, not
+  something it needs: it could go through the main window the same way. To simplify when either is worked on.
 - `Settings.svelte` is one fixed layer over everything (`.settings`, inset 0), so it's mostly the frame that changes.
   The frame could serve other boxes later.
 
