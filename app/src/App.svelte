@@ -636,6 +636,33 @@
   async function runAuto(a) {
     console.info(`auto test: Eris ${info.version}`, JSON.stringify(a))
     if (a.settings) settings = a.settings // open a Settings section (for screenshots)
+    if (a.hearSelf) {
+      // How you sound (hearself.svelte.js): live for 2 s, then recorded and
+      // played back. (The fake microphone beeps; tests are silent.)
+      const { hearSelf } = await import('./lib/hearself.svelte.js')
+      const is = async (s, ms) => { for (const end = performance.now() + ms; performance.now() < end; await new Promise((r) => setTimeout(r, 50))) if (hearSelf.state === s) return true; return false }
+      const had = voice.noise
+      await voice.setNoise('off') // (noise reduction takes the fake microphone's beeps out)
+      const said = []
+      hearSelf.live()
+      said.push(`live ${await is('live', 5000)}`)
+      await new Promise((r) => setTimeout(r, 2000))
+      let loud = -200
+      for (let i = 0; i < 30; i++) (loud = Math.max(loud, voice.micLevel)), await new Promise((r) => setTimeout(r, 50))
+      voice.setNoise(had)
+      await new Promise((r) => setTimeout(r, 600))
+      said.push(`still there with noise reduction back on ${!!voice.ownSound() && hearSelf.state === 'live'}`)
+      said.push(`voice there ${!!voice.ownSound()}, loudest ${loud} dB`)
+      document.querySelector('.self')?.scrollIntoView({ block: 'center' })
+      hearSelf.record()
+      said.push(`recording ${await is('recording', 5000)}`)
+      await new Promise((r) => setTimeout(r, 2500))
+      hearSelf.played()
+      said.push(`playing ${await is('playing', 3000)}`)
+      const t = performance.now()
+      said.push(`over ${await is('', 15000)} after ${((performance.now() - t) / 1000).toFixed(1)} s, microphone off ${!voice.testing}`)
+      console.info(`auto test: hearing yourself: ${said.join('; ')}${hearSelf.error ? `; ERROR ${hearSelf.error}` : ''}`)
+    }
     if (a.stageSide) localStorage.setItem('eris-stage-side', '1') // videos beside the chat
     if (a.update) {
       // Accept an update as soon as one is offered (testing updates).
@@ -1227,12 +1254,18 @@
         console.info(`auto test: watching ${s.name}'s screen, peer to peer (${watchers.get(s.id)?.route})`)
         // The stream's own volume (Dev Notes #119): the control opens, and a
         // new volume sticks.
-        await until(() => [...document.querySelectorAll('.stagebar button')].some((b) => b.textContent.includes('🔊')))
-        ;[...document.querySelectorAll('.stagebar button')].find((b) => b.textContent.includes('🔊')).click()
+        await until(() => [...document.querySelectorAll('.stagebar button')].some((b) => b.title.startsWith("The stream's sound")))
+        ;[...document.querySelectorAll('.stagebar button')].find((b) => b.title.startsWith("The stream's sound")).click()
         await until(() => document.querySelector('.streamsound'))
         voice.setStreamVolume(s.id, 2)
         console.info(`auto test: stream sound control: shown, volume ${Math.round(voice.streamVolume(s.id) * 100)}%`)
         voice.setStreamVolume(s.id, 1)
+        const mute = () => document.querySelector('.stagebar button[title$="this stream"]')
+        mute().click()
+        await new Promise((r) => setTimeout(r, 100))
+        const quiet = voice.streamOut(s.id)
+        mute().click()
+        console.info(`auto test: stream muted: ${quiet === 0}, back at ${Math.round(voice.streamOut(s.id) * 100)}%`)
         if (a.watchSeconds) {
           // Just watching for a while (app/test-relay.sh): what was shown each
           // second, and from whom it came.

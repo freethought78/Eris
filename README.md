@@ -283,6 +283,11 @@ link, and you join as a new member.
   even in a game (Linux needs an X11 desktop for that; Windows works anywhere), Num Lock
   and the number pad's keys included. If Eris can't watch your key outside its window,
   Settings says so under it: pick another key.
+- **How you sound to others** (Settings, Voice & video): *Record 10 seconds and play it back*,
+  or *Listen live* (with headphones: from speakers your voice goes back into the
+  microphone). You hear your voice as others get it, after noise reduction, your
+  sensitivity and evening-out, so you can try settings and hear the difference. It works in
+  a call too. The recording stays on your PC and is gone once it has played.
 - **Your voice goes out as one channel**, so everyone hears you in both ears, even with a
   microphone or sound card that opens as two (earlier versions could send such a
   microphone to the left ear only).
@@ -310,8 +315,9 @@ link, and you join as a new member.
 - **Watching:** press **Watch** on a share's tile (or click the screen icon next to them
   under the room); watch as many as you like at once, each straight from its sharer's PC or passed on by
   someone else watching.
-  **🔊** on the bar of a stream you watch (point at it) sets its sound's volume, from
-  silent to 300% (just for you), and can even out its quiet and loud parts (off by
+  The speaker on the bar of a stream you watch (point at it) mutes it, just for you, and
+  another press brings it back as it was. The percentage beside it sets its volume, from
+  silent to 300%, and can even out its quiet and loud parts (off by
   default: it suits talk and videos more than games and music). The sound comes
   with the picture, from PC to PC; your Eris plays it through the same volume, evening-out
   and limiter as voices.

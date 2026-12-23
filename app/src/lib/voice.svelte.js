@@ -716,7 +716,7 @@ class Voice {
     const now = () => (this.#next.get(id) === peer ? 'next' : watchers.get(id) === peer ? 'on' : '')
     const options = {
       stun: [stunFor(conn)].filter(Boolean),
-      volume: this.streamVolume(id),
+      volume: this.streamOut(id),
       play: (t) => this.#shareSound(t, id),
       reports: s.helper,
       gone: () => peer.front && relay.drop(peer.front),
@@ -788,7 +788,7 @@ class Voice {
     const old = watchers.get(id)
     this.#next.delete(id)
     peer.playing = !!stream.playing?.lk && String(stream.playing.hostId) === id
-    peer.setVolume(this.streamVolume(id))
+    peer.setVolume(this.streamOut(id))
     watchers.set(id, peer)
     old?.stop()
   }
@@ -1197,6 +1197,7 @@ class Voice {
       }
       return
     }
+    if (kind === 'audioinput' && !this.#mic) return this.#retest()
     if (kind === 'audioinput' && this.#mic) {
       try {
         await this.#mic.restartTrack({ ...this.#capture(), deviceId: id || undefined })
@@ -1305,6 +1306,19 @@ class Voice {
     }
   }
 
+  // ownSound: our voice exactly as it goes out: in a call the very sound
+  // others get, else that of the test (hearself.svelte.js).
+  ownSound() {
+    return (this.#micTrack()?.getProcessor?.() || this.#test?.proc)?.processedTrack || null
+  }
+
+  // #retest: a setting changed during a test: it starts again with it.
+  async #retest() {
+    if (!this.#test) return
+    await this.stopMicTest()
+    await this.startMicTest()
+  }
+
   async stopMicTest() {
     const t = this.#test
     if (!t) return
@@ -1396,7 +1410,7 @@ class Voice {
     this.noise = mode
     store.set('noise', mode)
     const track = this.#micTrack()
-    if (!track) return
+    if (!track) return this.#retest()
     try {
       await track.restartTrack(this.#capture()) // the browser engine's suppression on or off
     } catch (err) {
@@ -1488,7 +1502,7 @@ class Voice {
   // slider did nothing above it), evening out when asked, and a limiter.
   // Deafening silences it with the voices.
   #shareSound(track, id) {
-    return this.#playSound(track, this.streamVolume(id), !!this.streamEven[id])
+    return this.#playSound(track, this.streamOut(id), !!this.streamEven[id])
   }
 
   // #playSound: a sound that came straight from someone's PC (a share's, or
@@ -1548,8 +1562,23 @@ class Voice {
   // their participants sends it (the app, or their helper on Windows).
   setStreamVolume(id, v) {
     this.streamVolumes[id] = v
+    delete this.streamMuted[id] // (moving it means wanting to hear it)
     watchers.get(String(id))?.setVolume(v) // their share's sound, peer to peer
     store.set('streamVolumes', $state.snapshot(this.streamVolumes))
+  }
+
+  // Mute for one stream (Dev Notes #327): a press silences it, another brings
+  // back the volume it had. Not kept: next time you hear it.
+  streamMuted = $state({})
+  muteStream(id) {
+    if (this.streamMuted[id]) delete this.streamMuted[id]
+    else this.streamMuted[id] = true
+    watchers.get(String(id))?.setVolume(this.streamOut(id))
+  }
+
+  // streamOut: what comes out of the speakers of it.
+  streamOut(id) {
+    return this.streamMuted[id] ? 0 : this.streamVolume(id)
   }
 
   setStreamEven(id, on) {

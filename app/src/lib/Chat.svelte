@@ -34,6 +34,8 @@
   import { go } from './goto.js'
   import PollCard from './PollCard.svelte'
   import LinkPreview from './LinkPreview.svelte'
+  import Volume2 from '@lucide/svelte/icons/volume-2'
+  import VolumeX from '@lucide/svelte/icons/volume-x'
   import Maximize from '@lucide/svelte/icons/maximize'
   import Vote from '@lucide/svelte/icons/vote'
 
@@ -367,6 +369,7 @@
     const m = conn.member(Number(t.id))
     menu.open(e, [
       ...(t.track ? [{ label: info?.key === t.key ? 'Hide media info' : 'Media info', onclick: () => toggleInfo(t) }, { label: 'Pop out', onclick: () => popOut(t) }] : []),
+      t.kind === 'share' && t.watching ? { label: voice.streamMuted[t.id] ? 'Unmute the stream' : 'Mute the stream', onclick: () => voice.muteStream(t.id) } : null,
       t.kind === 'share' && t.watching ? { label: 'Stop watching', onclick: () => voice.unwatch(t.id) } : null,
       ...(t.kind === 'person' && m ? [t.track ? 'sep' : null, ...memberActions(conn, m)] : []),
     ])
@@ -1015,7 +1018,8 @@
     {#if t.kind !== 'person'}<span class="tlabel">{t.label}</span>{/if}
     <span class="grow"></span>
     {#if t.kind === 'share' && !t.local && t.watching}
-      <button title="The stream's sound: volume and evening-out" class:on={soundOpen === t.id} onclick={() => (soundOpen = soundOpen === t.id ? '' : t.id)}>🔊 {Math.round(voice.streamVolume(t.id) * 100)}%</button>
+      <button title={voice.streamMuted[t.id] ? 'Unmute this stream' : 'Mute this stream'} aria-label={voice.streamMuted[t.id] ? 'Unmute this stream' : 'Mute this stream'} class:on={voice.streamMuted[t.id]} onclick={() => voice.muteStream(t.id)}>{#if voice.streamMuted[t.id]}<VolumeX size={15} />{:else}<Volume2 size={15} />{/if}</button>
+      <button title="The stream's sound: volume and evening-out" class:on={soundOpen === t.id} onclick={() => (soundOpen = soundOpen === t.id ? '' : t.id)}>{voice.streamMuted[t.id] ? 'Muted' : `${Math.round(voice.streamVolume(t.id) * 100)}%`}</button>
       <button title="Stop watching" onclick={() => (voice.unwatch(t.id), focus === t.key && (focus = ''))}>Stop watching</button>
     {/if}
     {#if t.kind === 'share' && t.local}

@@ -7,13 +7,14 @@
   // part: 'devices' (Voice & video) or 'sounds' (Settings' Sounds section).
   let { part = 'devices' } = $props()
   import { voice } from './voice.svelte.js'
+  import { hearSelf, SECONDS } from './hearself.svelte.js'
   import { RINGTONES, ring, ringtoneChoice, setRingtoneChoice, saveOwnRingtone, soundsOn, setSoundsOn, EVENTS, eventOn, setEventOn, hear, soundVolume, setSoundVolume } from './sounds.js'
 
   let devices = $state(null)
 
   onMount(() => {
     voice.listDevices().then((d) => (devices = d))
-    return () => voice.stopMicTest() // leaving Settings ends a test
+    return () => hearSelf.stop().then(() => voice.stopMicTest()) // leaving Settings ends a test
   })
 
   // The device in use: the one picked here, else the system's default (or,
@@ -172,6 +173,22 @@
           {/if}
         {/if}
       </div>
+      <div class="group">
+        <span class="title">How you sound to others</span>
+        <span class="muted small hint">Your voice after everything a call does to it: noise reduction, your sensitivity{voice.inputMode === 'voice' ? '' : ' and key'}, and evening-out.{voice.inputMode === 'ptt' ? ` ${voice.keyStyle === 'hold' ? 'Hold' : 'Press'} your key to talk.` : ''}</span>
+        <div class="self">
+          {#if hearSelf.state === 'recording'}
+            <button class="test on" onclick={() => hearSelf.played()}>Recording: {hearSelf.left} s left. Play it now</button>
+          {:else if hearSelf.state === 'playing'}
+            <button class="test on" onclick={() => hearSelf.stop()}>Playing it back. Stop</button>
+          {:else}
+            <button class="test" onclick={() => hearSelf.record()}>Record {SECONDS} seconds and play it back</button>
+          {/if}
+          <button class="test" class:on={hearSelf.state === 'live'} onclick={() => (hearSelf.state === 'live' ? hearSelf.stop() : hearSelf.live())}>{hearSelf.state === 'live' ? 'Stop listening' : 'Listen live'}</button>
+        </div>
+        <span class="muted small hint">Wear headphones to listen live: from speakers your voice goes back into the microphone. The recording stays on this PC and is gone once it has played.</span>
+        {#if hearSelf.error}<span class="small keyproblem">{hearSelf.error}</span>{/if}
+      </div>
       <p class="muted small">Echo cancellation is on. Changes apply straight away, also in a call.</p>
     {/if}
   {/if}
@@ -197,6 +214,8 @@
   .meter .bar.on { background: var(--good); }
   .meter .mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
   .test { justify-self: start; padding: 4px 12px; font-size: 13px; }
+  .test.on { border-color: var(--good); }
+  .self { display: flex; flex-wrap: wrap; gap: 8px; }
   .tone { display: flex; gap: 6px; align-items: center; font-weight: 400; }
   .tone select { flex: 1; }
   .tone button { padding: 5px 10px; font-size: 13px; }

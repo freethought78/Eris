@@ -3716,7 +3716,10 @@ How modules (16.6) are met. Not started; the relays (16.27) stay next.
   the community. A longer talk of its own, later.
 - **To settle:** what to do once permanent files alone fill the limit; whether full screen's bubble, camera and typing belong to the table or to every module.
 
-### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; agreed by the owner 2026-12-23, not built)
+### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; agreed and built 2026-12-23, on next)
+
+Built as below (voice.svelte.js `muteStream`, hearself.svelte.js). Muting isn't kept: next time you hear the stream. A
+recording is packed as a call packs a voice (Opus, 24 kbit/s).
 
 - **A mute button on a stream you watch.** Today there's only its volume (0 to 300%, behind 🔊).
   One press mutes, another brings back the volume it had.
