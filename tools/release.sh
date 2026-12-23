@@ -52,12 +52,14 @@ curl -fsSIL -o /dev/null "$FFURL" || { echo "the FFmpeg build app/main/ffmpeg.js
 [[ "$(date -d '+3 months' +%Y-%m)" < "$FFKEPT" ]] || echo "note: the FFmpeg build in app/main/ffmpeg.json is kept only until $FFKEPT: move to a newer month-end build soon" >&2
 
 # Promotion: exactly the newest candidate's code (only the version differs).
+# (Notes about the work, and this script, are in nothing anyone installs.)
+NOTES=(':!DECISIONS.md' ':!DESIGN.md' ':!AGENTS.md' ':!audits' ':!tools/release.sh')
 START=$(git -C "$R" branch --show-current)
 CAND=""
 if [ "$PUBLISH" = "--publish" ] && [ -z "$RC" ] && [ -z "${NO_CANDIDATE:-}" ]; then
   CAND=$(git -C "$R" tag -l "v$V-rc.*" --sort=-v:refname | head -1)
   [ -n "$CAND" ] || { echo "no candidate for $V: publish $V-rc.1 first and test it (NO_CANDIDATE=1 for an urgent fix)" >&2; exit 1; }
-  git -C "$R" diff --quiet "$CAND" HEAD -- . ':!app/package.json' ':!app/package-lock.json' ||
+  git -C "$R" diff --quiet "$CAND" HEAD -- . ':!app/package.json' ':!app/package-lock.json' "${NOTES[@]}" ||
     { echo "the code changed since $CAND: publish another candidate first" >&2; exit 1; }
   echo "== promoting $CAND to $V"
 fi
