@@ -89,9 +89,16 @@ try {
   check('a private room: who is in reads it', await text(ann, 'inner words: harpsichord'), [ann.errors, ann.vault.room(inner)])
   check("who isn't in doesn't see it", !bob.room(inner))
 
+  const was = new Set(ann.rooms.map((r) => r.id))
+  ann.send({ type: 'room-create', room: { name: 'hers', private: 'list', allowed: [bob.you.id], temporary: true } })
+  const hers = (await until(() => ann.rooms.find((r) => !was.has(r.id))))?.id
+  await ann.vault.made(hers, { allowed: [bob.you.id] })
+  await until(() => bob.room(hers) && bob.vault.room(hers).seq); await ann.say(hers, 'her own room: dulcimer')
+  check('one made by an ordinary member too, and its administrators stay out', await text(bob, 'her own room: dulcimer') && !owner.room(hers)?.access && (await owner.api('GET', `/api/rooms/${hers}/messages`)).status === 403, [ann.errors, bob.errors])
+
   // --- Somebody has the machine ---
   const all = execFileSync('sh', ['-c', 'cat "$1"/eris.db "$1"/eris.db-wal; cat "$1"/logs/* 2>/dev/null || true', '-', s.dir], { maxBuffer: 1 << 28 }).toString('latin1')
-  check('nothing said is on the disk', !/xylophone|marimba|glockenspiel|celesta|harpsichord|here","there/.test(all))
+  check('nothing said is on the disk', !/xylophone|marimba|glockenspiel|celesta|harpsichord|dulcimer|here","there/.test(all))
   check("the link's secret isn't either", !all.includes(link.secret))
   // They let Bob into the private room, in the server's own list.
   s.db((db) => db.prepare('INSERT INTO room_access (room_id, member_id) VALUES (?, ?)').run(inner, bob.you.id))

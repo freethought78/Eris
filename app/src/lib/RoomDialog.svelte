@@ -12,7 +12,7 @@
   let allowed = $state(new Set(room?.allowed || []))
   let error = $state('')
 
-  // Anyone besides yourself can be picked (staff can always go in anyway).
+  // Anyone besides yourself can be picked.
   let others = $derived(conn.members.filter((m) => m.id !== conn.you?.id))
   let staff = $derived(conn.can('rooms'))
   let temporary = $state(room ? !!room.temporary : false)
@@ -101,10 +101,11 @@
         {#each others as m (m.id)}
           <label class="opt"><input type="checkbox" checked={allowed.has(m.id)} onchange={() => toggle(m.id)} /> {m.name}</label>
         {:else}
-          <p class="muted small">No members yet besides the owner and admins (who can always go in).</p>
+          <p class="muted small">No other members yet.</p>
         {/each}
       </div>
     {/if}
+    {#if privacy}<p class="muted small">Only the people in it can read a private room: not the server's administrators, nor whoever runs the machine it's on.</p>{/if}
     {#if staff}
       <label class="opt"><input type="checkbox" bind:checked={temporary} /> It disappears when everyone has left (for a game night or a call)</label>
     {:else}

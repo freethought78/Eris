@@ -122,6 +122,7 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 	if len(entries) > 20 || len(boxes) > 5000 {
 		return errors.New("too much at once")
 	}
+	admin := s.isAdmin(m) // (asked now: the one connection to the database is taken once we've begun)
 	seq, head := s.vaultTop(space)
 	if seq == 0 && space == "c" && m.Role != "owner" {
 		return errors.New("only the server's owner starts its record")
@@ -158,7 +159,7 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 				tx.Exec(`DELETE FROM vault_box WHERE space = ? AND pub = ?`, space, who)
 			}
 		case "mode", "found":
-			if !s.isAdmin(m) && space == "c" {
+			if !admin && space == "c" {
 				return errVaultBad
 			}
 			if space == "c" && (h.Mode == "public" || h.Mode == "private") {

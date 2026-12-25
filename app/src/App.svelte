@@ -213,6 +213,12 @@
     get remoteApi() { return remoteApi },
     onjoin: (st) => ((settings = null), joinOwn(st)),
     listed: (st) => !!ownListed(st),
+    // The link people join by, with its secret (undefined: we aren't in it, or it's from before).
+    linkOf: async (st) => {
+      const { pin } = parseLink(st.join_link)
+      const c = Object.values(conns).find((c) => c.entry.pin && c.entry.pin === pin)
+      return c?.locked && c.vaultState === 'open' ? c.publicLink() : undefined
+    },
     onclose: () => ((settings = null), checkHost()),
   }
   // A window of its own (DESIGN.md 16.57), drawn from here: windows.js.
@@ -598,7 +604,10 @@
       const name = (q.get('server') || '').toLowerCase()
       if (name && servers.some((s) => s.address === name)) selected = name
       else if (name) {
-        addInitial = { address: name, invite: q.get('invite') || '' }
+        // (#k=: an invite's secret, behind the "#", which browsers never send)
+        const secret = (/[#&]k=([A-Za-z0-9_-]{43})/.exec(location.hash) || [])[1] || ''
+        if (secret) history.replaceState(null, '', location.pathname + location.search)
+        addInitial = { address: name, invite: q.get('invite') || '', secret }
         adding = true
       }
     }
@@ -795,7 +804,7 @@
       for (const f of [new File([big], 'big.bin', { type: 'application/octet-stream' }), new File([png], 'pic.png', { type: 'image/png' })]) {
         const info = await c.upload(f)
         ids.push(info.id)
-        console.info(`auto test: uploaded ${f.name}: ${info.key ? 'encrypted, in outside storage' : 'kept by the server'}`)
+        console.info(`auto test: uploaded ${f.name}: ${info.key ? 'encrypted' : 'as it is'}`)
       }
       c.sendMessage(r.id, a.filesOut, ids)
     }
@@ -1565,18 +1574,6 @@
         const r = await bridge.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/usage', token: c.entry.token })
         return r.status === 200 ? r.json : null
       },
-      // Invites (server invites.go): the owner's.
-      invites: async () => {
-        const r = await bridge.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token })
-        return r.status === 200 && Array.isArray(r.json) ? r.json : []
-      },
-      makeInvite: async (hours, uses) => {
-        const r = await bridge.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/invites', token: c.entry.token, body: { hours, uses } })
-        return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
-      },
-      revokeInvite: async (code) => {
-        await bridge.api({ method: 'DELETE', url: httpBase(c.entry) + '/api/admin/invites/' + encodeURIComponent(code), token: c.entry.token })
-      },
       check: async () => {
         const r = await call('POST', '/api/admin/check')
         return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
@@ -1716,6 +1713,11 @@
       <div class="toasts" aria-live="polite">
         {#if conn.keyNote}
           <div class="banner warn"><p>{conn.keyNote}</p></div>
+        {:else if conn.vaultState === 'bad'}
+          <div class="banner warn"><p><b>Careful.</b> {conn.vaultNote} Nothing is sent here until this is cleared up: ask whoever runs the server.</p>
+            <button onclick={() => confirm('Believe what this server shows now?\n\nOnly do this when whoever runs it has told you, somewhere else than here, that they put it back from a backup.') && conn.vault.forget()}>It was put back from a backup</button></div>
+        {:else if conn.status === 'online' && conn.vaultState === 'waiting'}
+          <div class="banner warn"><p>🔒 {conn.vaultNote || 'Waiting for this server\'s key: your Eris gets it as soon as someone else from here is online. Until then, messages stay closed.'}</p></div>
         {/if}
         {#if conn.status !== 'online' && isLocalServer(conn) && hostInfo && !hostInfo.running}
           <div class="banner warn start">

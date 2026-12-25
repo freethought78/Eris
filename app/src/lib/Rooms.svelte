@@ -120,6 +120,7 @@
     if (r.private === 'dm') items.push('sep', { label: 'Close conversation', onclick: () => closeDM(r) }, ...(conn.member(r.with) ? memberActions(conn, conn.member(r.with)) : []))
     if (tableRights(r)) items.push('sep', { label: r.table ? 'Remove the table' : 'Add a table (cards, dice, board games)', onclick: () => setTable(r, !r.table) })
     if (filesRights(r)) items.push(tableRights(r) ? null : 'sep', { label: r.files ? 'Remove Files (once empty)' : 'Add Files (folders that stay)', onclick: () => conn.send({ type: 'room-files', room_id: r.id, on: !r.files }) })
+    if (r.private !== 'dm' && !r.access && staff) items.push('sep', { label: 'Delete the room...', danger: true, onclick: () => confirm(`Delete #${r.name} with all its messages and files? You can't see what's in it, and this can't be undone.`) && conn.deleteRoom(r.id) })
     if (r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id)) items.push('sep', { label: 'Room settings...', onclick: () => onedit(r) })
     menu.open(e, items)
   }
@@ -165,7 +166,7 @@
         {#if conn.mentions[r.id] && r.id !== selected}<span class="badge" title="Messages for you">{conn.mentions[r.id]}</span>
         {:else if conn.unread(r) && r.id !== selected}<span class="dot"></span>{/if}
       </button>
-      {#if r.private !== 'dm' && (staff || r.owner === conn.you?.id)}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
+      {#if r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id)}<button class="hover gear" title="Room settings" onclick={() => onedit(r)}><Settings size={14} /></button>{/if}
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}

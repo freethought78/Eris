@@ -100,7 +100,7 @@
             if (now - last < 250 && done < total) return
             last = now
             set(x.key, { step, done, total, speed: rate.speed })
-          })
+          }, { room: room.id, folder: into })
           const r = await conn.shelfDo(room.id, { op: 'add', folder: into, files: [info.id], push })
           if (r.error) throw new Error(r.error)
           going = going.filter((g) => g.key !== x.key)
@@ -144,7 +144,7 @@
   }
   async function rename(it) {
     const name = await ask(`A new name for ${it.name}`, it.name)
-    if (name?.trim() && name !== it.name) act({ op: 'rename', id: it.id, name })
+    if (name?.trim() && name !== it.name) act({ op: 'rename', id: it.id, name, in: folder })
   }
   function remove(it) {
     if (confirm(it.folder ? `Take out the folder ${it.name} with everything in it? It can't be brought back.` : `Take out ${it.name}? It can't be brought back.`)) act({ op: 'remove', id: it.id })

@@ -39,6 +39,7 @@ export class Vault {
   close() {
     this.#closed = true
   }
+  kept = (name) => this.#h.get(name)
 
   #space(name) {
     if (!this.#sp.has(name)) {
@@ -502,6 +503,14 @@ export class Vault {
     pins[id] = now
     this.#h.set('keys', pins)
     return now
+  }
+
+  // cantSay: why nothing can be locked for a room just now ('' when it can).
+  cantSay(room) {
+    if (this.state === 'bad') return this.problem
+    if (room.private === 'dm') return R.boxOf(this.community, this.keyOf(room.with)) ? '' : "They haven't opened Eris since messages are locked here. Once they have, you can write to them."
+    const sp = this.#space(PRIVATE.has(room.private) ? R.roomSpace(room.id) : R.COMMUNITY)
+    return sp.keys.has(sp.st.epoch) ? '' : this.problem || 'Your Eris is waiting for the key to this room: it comes as soon as someone who has it is online.'
   }
 
   // #keyFor: which key a room's words are locked with now: {epoch, key}.

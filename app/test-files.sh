@@ -53,7 +53,7 @@ ERIS_FAKE_MEDIA=1 ERIS_PROFILE=files-b DISPLAY=:92 $R/app/node_modules/electron/
   --auto="{\"join\":{\"link\":\"$LINK\",\"name\":\"B\"},\"filesIn\":\"files test\",\"filesLocal\":$([ -n "$LOCAL" ] && echo true || echo false)}" > $T/app-b.log 2>&1 & pids+=($!)
 waitfor "B to open the files" -- grep -q "auto test: encrypted files opened" $B
 waitfor "the picture to show" 30 -- grep -q "auto test: the picture shows" $B
-WANT="encrypted, in outside storage"; [ -n "$LOCAL" ] && WANT="kept by the server"
+WANT="encrypted"; [ -n "$LOCAL" ] && WANT=encrypted
 up=$(grep -c "$WANT" $A)
 opened=$(grep -o "encrypted files opened [0-9]* of [0-9]*" $B | tail -1)
 shows=$(grep -c "the picture shows in the chat" $B)

@@ -11,7 +11,7 @@
   import { update } from './update.svelte.js'
   import { introducer } from './conn.svelte.js'
 
-  let { api, local = false, title, onjoin = null, listed = () => true, appVersion = '' } = $props()
+  let { api, local = false, title, onjoin = null, listed = () => true, appVersion = '', linkOf = null } = $props()
 
   let st = $state(null) // what the server reports, or {running: false}
   let lines = $state([])
@@ -129,39 +129,14 @@
   const mb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB')
   const hours = (min) => (min >= 120 ? Math.round(min / 60) + ' person-hours' : min + ' person-minutes')
 
-  // Invites (server invites.go, DESIGN.md 16.24): links that run out.
-  let invites = $state([])
-  let invHours = $state(24)
-  let invUses = $state(1)
-  let invError = $state('')
-  let invLoaded = false
+  // The join link with its secret, from our own connection to that server
+  // (the server itself doesn't have it: vault.mjs). null: only by invite.
+  let joinLink = $state('')
   $effect(() => {
-    if (st && api.invites && !invLoaded) {
-      invLoaded = true
-      api.invites().then((l) => (invites = l))
-    }
+    const base = String(st?.join_link || '')
+    joinLink = base
+    if (base && linkOf) linkOf(st).then((l) => (joinLink = l === undefined ? base : l?.app || null))
   })
-  const inviteLink = (inv) => {
-    const link = String(st?.join_link || '')
-    const hash = link.indexOf('#')
-    const head = hash >= 0 ? link.slice(0, hash) : link
-    return `${head}${head.includes('?') ? '&' : '?'}invite=${inv.code}${hash >= 0 ? link.slice(hash) : ''}`
-  }
-  async function makeInvite() {
-    invError = ''
-    const r = await api.makeInvite(invHours, invUses)
-    if (!r.ok) return (invError = r.error)
-    invites = await api.invites()
-    copy(inviteLink(r))
-  }
-  async function revokeInvite(code) {
-    await api.revokeInvite(code)
-    invites = await api.invites()
-  }
-  async function setInviteOnly(on) {
-    const r = await api.saveSettings({ invite_only: on })
-    if (r.ok && st) st.invite_only = on
-  }
 
   // Renaming (Dev Notes #122): the owner, from any PC.
   let nameDraft = $state('')
@@ -309,7 +284,7 @@
         </b>
       {/if}
       <span class="muted">Join link</span>
-      <b class="link">{st.join_link} <button class="mini" onclick={() => copy(st.join_link)}>{copied ? 'Copied' : 'Copy'}</button></b>
+      {#if joinLink === null}<b>Private: people join by an invite (Settings, Inviting people).</b>{:else}<b class="link">{joinLink} <button class="mini" onclick={() => copy(joinLink)}>{copied ? 'Copied' : 'Copy'}</button></b>{/if}
       {#if st.vpn}
         <span class="muted">VPN</span>
         <b class="bad">This PC's internet goes through a VPN ({st.vpn}): friends outside your home can't reach your server while it's on. Turn the VPN off while you host (or, if your VPN can, leave eris-server out of it: split tunnelling).</b>
@@ -398,27 +373,6 @@
           <b class="usage">{t.messages} messages · {mb(t.file_up)} sent up, {mb(t.file_down)} fetched · {hours(t.voice_min)} in calls · up to {t.peak} online</b>
         {/each}
         <span class="muted">Files stored</span><b>{mb(use.stored_bytes)}</b>
-      </div>
-    {/if}
-    {#if api.invites}
-      <h3>Invites</h3>
-      <div class="facts">
-        <span class="muted">Who can join</span>
-        <b><label class="inl"><input type="checkbox" checked={!!st.invite_only} onchange={(e) => setInviteOnly(e.target.checked)} /> Only people with an invite</label>
-          <span class="muted small">{st.invite_only ? 'New members need an invite link from below; members already in are unaffected.' : 'Anyone with the join link can join. Turn this on to hand out invites that run out instead.'}</span></b>
-        <span class="muted">New invite</span>
-        <b class="invmake">
-          <select bind:value={invHours}><option value={1}>for 1 hour</option><option value={24}>for 1 day</option><option value={168}>for 7 days</option><option value={0}>with no time limit</option></select>
-          <select bind:value={invUses}><option value={1}>1 use</option><option value={5}>5 uses</option><option value={25}>25 uses</option><option value={0}>any number of uses</option></select>
-          <button class="mini primary" onclick={makeInvite}>Make an invite link</button>
-          {#if invError}<span class="bad small">{invError}</span>{/if}
-        </b>
-        {#each invites as inv (inv.code)}
-          <span class="muted">{inv.expires ? `until ${new Date(inv.expires * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}` : 'no time limit'}</span>
-          <b class="link">{inviteLink(inv)} <span class="muted small">{inv.uses_left < 0 ? `used ${inv.used}` : `${inv.uses_left} use${inv.uses_left === 1 ? '' : 's'} left`}</span>
-            <button class="mini" onclick={() => copy(inviteLink(inv))}>Copy</button>
-            <button class="mini" onclick={() => revokeInvite(inv.code)}>Take back</button></b>
-        {/each}
       </div>
     {/if}
     {#if api.check && st.checks}

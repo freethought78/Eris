@@ -14,6 +14,7 @@
   import RolesPanel from './RolesPanel.svelte'
   import BansPanel from './BansPanel.svelte'
   import WalletPanel from './WalletPanel.svelte'
+  import InvitePanel from './InvitePanel.svelte'
   import AppearancePanel from './AppearancePanel.svelte'
   import { diag } from './diag.svelte.js'
   import { update } from './update.svelte.js'
@@ -24,7 +25,7 @@
   import { here } from './windows.js'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
-  let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose, own = false } = $props()
+  let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose, linkOf, own = false } = $props()
 
   let current = $state(section)
   $effect(() => {
@@ -44,6 +45,7 @@
     ...(isWeb ? [] : [['network', 'Network'], ['stream', 'Your stream']]),
     ...(info.canHostServer ? [['host', 'Your server (this PC)']] : []),
     ...(owner ? [['server', `Server: ${conn.serverName || conn.entry.address}`]] : []),
+    ...(conn?.locked && conn.can('invite') ? [['invite', 'Inviting people']] : []),
     ...(conn?.can('roles') && conn.roles.length ? [['roles', 'Roles']] : []),
     ...(conn?.can('ban') ? [['bans', 'Bans']] : []),
     ...(conn?.hasModule('table') ? [['chips', 'Chips']] : []),
@@ -95,6 +97,8 @@
       <BansPanel {conn} />
     {:else if current === 'look'}
       <AppearancePanel />
+    {:else if current === 'invite' && conn}
+      <InvitePanel {conn} />
     {:else if current === 'chips' && conn}
       <WalletPanel {conn} />
     {:else if current === 'roles' && conn}
@@ -112,10 +116,10 @@
         <p class="muted small">One person's internet connection can't send their screen to everyone at once, so people watching pass it on to each other. Whoever plays always gets it straight from the sharer. Eris uses only what your upload has to spare, and gives it up when you need it.{relay.hosting ? ' Off unless you turn it on here, as this PC runs an Eris server.' : ''}</p>
       </div>
     {:else if current === 'host'}
-      <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} />
+      <ServerPanel api={localApi} local title="Your server (on this PC)" appVersion={info.version} {onjoin} {listed} {linkOf} />
     {:else if current === 'server' && owner}
       {#key conn.entry.address}
-        <ServerPanel api={remoteApi(conn)} title={`Server: ${conn.serverName || conn.entry.address}`} appVersion={info.version} />
+        <ServerPanel api={remoteApi(conn)} title={`Server: ${conn.serverName || conn.entry.address}`} appVersion={info.version} {linkOf} />
       {/key}
     {:else}
       <div class="pane">

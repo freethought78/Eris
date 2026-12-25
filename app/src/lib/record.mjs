@@ -67,6 +67,7 @@ export async function add(st, entry, outer = null) {
     s.id = h
     s.mode = e.mode === 'private' ? 'private' : 'public'
     s.community = e.community || ''
+    s.at = e.at
     s.waiting = {} // members from before the record: they need no invite
     for (const p of e.known || []) if (isKey(p)) s.waiting[p] = true
     put(e.by, e.box, { can: ['owner'] })

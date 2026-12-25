@@ -46,7 +46,8 @@ road=$(grep -c "joining through the introducer 127.0.0.1:7391" $A 2>/dev/null)
 joined=$(grep -c "Linked joined" $T/server.log)
 conn=$(grep -c "Linked connected" $T/server.log)
 echo "== the app found the introducer's road: $road of 1; joined: $joined of 1; connected: $conn of 1"
-posted() { python3 -c "import sqlite3,sys; print(sqlite3.connect('file:'+sys.argv[1]+'?mode=ro', uri=True).execute(\"select count(*) from messages where text = 'hello through the introducer'\").fetchone()[0])" "$T/data/eris.db" 2>/dev/null; }
+# (its text is locked, so only that one came can be seen here: DESIGN.md 16.63)
+posted() { python3 -c "import sqlite3,sys; print(sqlite3.connect('file:'+sys.argv[1]+'?mode=ro', uri=True).execute(\"select count(*) from messages where text like 'e1.%'\").fetchone()[0])" "$T/data/eris.db"; }
 waitfor "the message to arrive" -- eval '[ "$(posted)" = 1 ]'
 posted=$(posted)
 echo "== its message arrived: ${posted:-0} of 1"

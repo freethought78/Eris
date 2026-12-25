@@ -529,6 +529,8 @@
     if (uploading) return
     const files = pending.filter((p) => p.info).map((p) => p.info.id)
     if (!text.trim() && files.length === 0) return
+    const why = conn.cantSay(room) // (nothing is sent that couldn't be locked; what's typed stays)
+    if (why) return (conn.error = why)
     conn.sendMessage(room.id, text, files, replying?.id)
     text = ''
     replying = null
@@ -1191,7 +1193,7 @@
           <button class="primary">Go in</button>
         </form>
       {:else}
-        <p>This room is for the members the owner picked. Ask them to add you.</p>
+        <p>{conn.can('rooms') ? "This room is private: only those in it can read it. You can delete it (right-click it in the list), not go in." : 'This room is for the members its maker picked. Ask them to add you.'}</p>
       {/if}
     </div>
   {:else}
@@ -1234,6 +1236,8 @@
               use:focusEnd
             ></textarea>
             <div class="muted small">Enter to save, Escape to cancel</div>
+          {:else if m.sealed}
+            <div class="muted small">🔒 {m.wrong ? `Not shown: ${m.wrong}.` : "Can't be opened yet: the key is on its way."}</div>
           {:else if m.poll}
             <PollCard {conn} {m} />
           {:else if m.text}
@@ -1241,6 +1245,8 @@
               {#each lines(m.text) as l}{#if l.nl}{'\n'}{/if}{#if l.code !== undefined}<pre class="codeblock">{l.code}</pre>{:else}<span class:bigemoji={l.big} class:bq={l.quote} class:gap={l.gap}>{#each inline(l.text) as r}{#if r.code}<code class="icode" class:sp={r.sp} onclick={reveal}>{r.text}</code>{:else}<span class:fb={r.b} class:fi={r.i} class:fu={r.u} class:fs={r.s} class:sp={r.sp} onclick={r.sp ? reveal : undefined}>{@render seg(r.text)}</span>{/if}{/each}</span>{/if}{/each}{#if m.edited}<span class="edited muted small" title={`Edited ${new Date(m.edited).toLocaleString()}`}>(edited {when(m.edited)})</span>{/if}
             </div>
           {/if}
+          {#if m.plain}<div class="notlocked" title="Everything members write here is locked by their Eris. This wasn't, so it's from the server itself, or someone put it there.">⚠ not locked: it may not be from them</div>{/if}
+          {#if m.copy}<div class="notlocked" title="The same message was shown before. Someone may be showing an old one again.">⚠ a copy of an earlier message</div>{/if}
           {#if !m.poll}{#each previewLinks(m.text) as u (u)}<LinkPreview {conn} url={u} />{/each}{/if}
           {#each youtube(m.text) as y (y.id)}
             {#if playing[m.id + y.id]}
@@ -1377,6 +1383,7 @@
 </section>
 
 <style>
+  .notlocked { font-size: 11px; color: var(--warn); }
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
   /* Shift+wheel's size: the words and their pictures. Not the videos (their
      dividers size those), a table (its own zoom) or anything that pops up. */

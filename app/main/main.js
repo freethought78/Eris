@@ -553,7 +553,7 @@ ipcMain.handle('identity-load', () => {
 ipcMain.handle('identity-save', (_e, id) => {
   if (!id?.pub || !id?.priv) return
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
-  fs.writeFileSync(userFile('identity.json'), JSON.stringify({ pub: id.pub, priv: id.priv }), { mode: 0o600 })
+  fs.writeFileSync(userFile('identity.json'), JSON.stringify({ pub: id.pub, priv: id.priv, old: Array.isArray(id.old) ? id.old : [] }), { mode: 0o600 })
 })
 
 // A server that moved to another name (DESIGN.md 16.13): the new name gets

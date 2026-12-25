@@ -14,6 +14,7 @@
 import { bridge, isWeb } from './bridge.js'
 import { httpBase, parseLink, webLink } from './conn.svelte.js'
 import { LINK_BASE } from './defaults.js'
+import { accountPerson } from './crypt.mjs'
 
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
@@ -30,7 +31,7 @@ async function makeKey() {
 }
 
 async function importKey(saved) {
-  return { pub: saved.pub, priv: saved.priv, key: await crypto.subtle.importKey('pkcs8', unb64(saved.priv), ALG, true, ['sign']) }
+  return { pub: saved.pub, priv: saved.priv, old: saved.old || [], key: await crypto.subtle.importKey('pkcs8', unb64(saved.priv), ALG, true, ['sign']) }
 }
 
 // The servers, as they travel with the key: each by its desktop link and its
@@ -56,6 +57,11 @@ class Account {
     this.pub = this.#id.pub
     return this.#id
   }
+
+  // The account as the locks use it (crypt.mjs): now, and with the keys it
+  // had before, which still open what was written for them.
+  person = async () => accountPerson((await this.ready()).priv)
+  before = async () => Promise.all(((await this.ready()).old || []).map(accountPerson))
 
   async #fresh() {
     const id = await makeKey()
@@ -106,7 +112,7 @@ class Account {
     const conns = this.#app?.conns() || {}
     const servers = []
     for (const e of this.#app?.list() || []) servers.push(travelling(e, conns[e.address], e.pin || (await bridge.pinOf?.(e.address)) || ''))
-    return { v: 1, pub: id.pub, priv: id.priv, servers }
+    return { v: 1, pub: id.pub, priv: id.priv, old: id.old || [], servers }
   }
 
   // makeLink: a one-time link that signs another device in as this account.
@@ -142,7 +148,7 @@ class Account {
     if (!p?.pub || !p?.priv) throw new Error("that doesn't hold an account")
     this.#id = await importKey(p)
     this.pub = p.pub
-    await bridge.identitySave({ pub: p.pub, priv: p.priv })
+    await bridge.identitySave({ pub: p.pub, priv: p.priv, old: p.old || [] })
     const out = { joined: [], failed: [] }
     for (const s of p.servers || []) {
       const label = s.web || s.link
@@ -181,8 +187,12 @@ class Account {
   // other device and session is signed out there until linked again.
   async replaceKey() {
     const next = await makeKey()
+    const was = await this.ready()
+    next.old = [was.priv, ...(was.old || [])].slice(0, 20)
     const out = { done: [], failed: [] }
     for (const [address, conn] of Object.entries(this.#app?.conns() || {})) {
+      // First every record there, signed by the old key; then the server.
+      if (conn.locked) await conn.vault.rekey(await accountPerson(next.priv)).catch((err) => console.warn(`account: ${err.message || err}`))
       const p = await this.proof(conn.entry, next).catch(() => null)
       const r = p ? await bridge.api({ method: 'POST', url: httpBase(conn.entry) + '/api/key', token: conn.entry.token, body: { ...p, replace: true } }) : null
       if (r?.status === 200) out.done.push(conn.serverName || address)
@@ -191,7 +201,8 @@ class Account {
     if (out.done.length) {
       this.#id = next
       this.pub = next.pub
-      await bridge.identitySave({ pub: next.pub, priv: next.priv })
+      await bridge.identitySave({ pub: next.pub, priv: next.priv, old: next.old })
+      for (const c of Object.values(this.#app?.conns() || {})) c.vault.sync()
     }
     return out
   }

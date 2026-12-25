@@ -60,7 +60,7 @@ export const webBridge = {
       return null
     }
   },
-  identitySave: async (id) => localStorage.setItem('eris-web-identity', JSON.stringify({ pub: id.pub, priv: id.priv })),
+  identitySave: async (id) => localStorage.setItem('eris-web-identity', JSON.stringify({ pub: id.pub, priv: id.priv, old: id.old || [] })),
   api: ({ body, ...req }) => call({ ...req, type: body !== undefined ? 'application/json' : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }),
   upload: ({ url, token, type, data }) => call({ method: 'POST', url, token, type: type || 'application/octet-stream', body: data, timeout: 10 * 60 * 1000 }),
   download: (url) => {

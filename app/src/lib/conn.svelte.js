@@ -10,6 +10,8 @@ import { account } from './account.svelte.js'
 import { newer } from './version.js'
 import { TEST } from './defaults.js'
 import { seal as sealFile, open as openFile } from './efile.js'
+import { Vault, isLocked } from './vault.mjs'
+import { b64, newKey, passwordPerson, invitePerson, unb64 } from './crypt.mjs'
 
 // Link previews, asked once per link for every server.
 const previews = new Map()
@@ -117,6 +119,7 @@ function setVia(address, via) {
 export function parseLink(text) {
   let t = String(text || '').trim().replace(/^\w+:\/\//, '')
   let pin = '',
+    secret = '', // an invite's (vault.mjs): behind the "#", so it's never sent anywhere
     room = 0,
     msg = 0
   const ml = /\/m\/(\d+)\/(\d+)\/?(?=#|$)/.exec(t)
@@ -129,6 +132,8 @@ export function parseLink(text) {
   if (hash >= 0) {
     pin = t.slice(hash + 1).trim()
     t = t.slice(0, hash)
+    const k = /&k=([A-Za-z0-9_-]{43})/.exec(pin)
+    if (k) (secret = k[1]), (pin = pin.replace(k[0], ''))
   }
   // ?via=host:port: the introducer to ask when the server can't be reached
   // straight (DESIGN.md 16.23); kept on this PC for the server's address.
@@ -148,6 +153,7 @@ export function parseLink(text) {
   if (via && t) setVia(t, via)
   const out = room ? { address: t, pin, room, msg } : { address: t, pin }
   if (invite) out.invite = invite
+  if (secret) out.secret = secret
   return out
 }
 
@@ -201,6 +207,127 @@ export class Conn {
   roomPermList = $state([]) // the permissions a room can change (none: a server from before)
   queues = $state({})
   wallet = $state(null) // your server-wide chips: {chips, resets, rules, asks (admins)} // room id -> member ids waiting to speak, the speaker first (rooms whose call takes turns)
+
+  // --- The vault (vault.mjs, DESIGN.md 16.63): what's said here is locked
+  // with keys only its members have; the server only keeps it.
+  locked = $state(false) // the server takes only locked messages
+  vaultState = $state('off') // off, waiting (no key yet), open, or bad
+  vaultNote = $state('') // what's wrong, or what we're waiting for
+  privateServer = $state(false) // new members only by invite
+  vault = new Vault({
+    api: async (method, path, body) => bridge.api({ method, url: this.#at(path), token: this.entry.token, body }),
+    me: () => account.person(),
+    before: () => account.before(),
+    you: () => this.you,
+    rooms: () => this.rooms,
+    members: () => this.members,
+    get: (name) => {
+      try {
+        return JSON.parse(localStorage.getItem(`eris-${name}@${this.entry.address}`))
+      } catch {
+        return null
+      }
+    },
+    set: (name, v) => {
+      try {
+        if (v === null) localStorage.removeItem(`eris-${name}@${this.entry.address}`)
+        else localStorage.setItem(`eris-${name}@${this.entry.address}`, JSON.stringify(v))
+      } catch {}
+    },
+    inviteOnly: () => this.#inviteOnly || this.vault.kept('private-first') === true,
+    changed: () => this.#vaultChanged(),
+  })
+  #inviteOnly = false
+  #line = Promise.resolve() // what comes is opened, and shown, in the order it came
+  #out = Promise.resolve() // and what's sent goes in the order it was said
+  #keys = new Map() // message id -> the key it's locked with (its reactions are too)
+
+  #vaultChanged() {
+    const v = this.vault
+    const was = this.vaultState
+    this.vaultState = v.state
+    this.vaultNote = v.problem
+    if (v.state !== 'off') this.locked = true
+    this.privateServer = v.private && v.state !== 'off'
+    if (v.state !== was) console.info(`vault: ${this.entry.address}: ${v.state}${v.problem ? ` (${v.problem})` : ''}`)
+    this.#reopen()
+  }
+  // #reopen: messages that couldn't be opened yet, now that a key came.
+  #reopening = false
+  async #reopen() {
+    if (this.#reopening) return
+    this.#reopening = true
+    try {
+      for (const [id, c] of Object.entries(this.chat)) {
+        const room = this.room(Number(id))
+        for (const m of c.messages) if (m.sealed && !m.wrong && room) await this.#open(m, room)
+      }
+    } finally {
+      this.#reopening = false
+    }
+  }
+
+  // #open: a message from the server, opened in place. sealed: it can't be
+  // (yet); wrong: and never will, for this reason; plain: nobody locked it,
+  // though everything here is; copy: it was shown before.
+  async #open(m, room = this.room(m.room_id)) {
+    const from = m.raw || m.text
+    if (!isLocked(from)) {
+      const since = this.vault.community.at
+      if (this.locked && since && m.at > since * 1000 + 60000) m.plain = true
+      return m
+    }
+    m.raw = from
+    m.kept ||= (m.files || []).map((f) => f.id) // (files go before their messages do: these are still there)
+    const o = await this.vault.open(room || { id: m.room_id, private: '' }, from, m.member_id)
+    if (!o.ok) {
+      Object.assign(m, { text: '', files: [], sealed: true, wrong: o.wrong || '' })
+      if (m.poll) m.poll = null
+      return m
+    }
+    const { what, key } = o
+    this.#keys.set(m.id, key)
+    m.sealed = false
+    m.wrong = ''
+    m.text = what.t || ''
+    if (!this.vault.fresh(m.room_id, o.mark, m.id)) m.copy = true
+    m.files = (what.f || []).filter((f) => m.kept.includes(f.id))
+    if (m.poll && what.q) m.poll = this.#pollWords(m.poll, what.q)
+    if (m.reply && isLocked(m.reply.text)) {
+      const r = await this.vault.open(room, m.reply.text)
+      m.reply = { ...m.reply, text: r.ok ? (r.what.t || '').slice(0, 120) + ((r.what.t || '').length > 120 ? '…' : '') : '🔒' }
+    }
+    if (m.reactions) m.reactions = await this.#openReactions(m.id, m.reactions)
+    return m
+  }
+  #pollWords = (poll, q) => ({ ...poll, words: q, question: q.question, options: poll.options.map((o, i) => ({ ...o, text: q.options[i] ?? '?' })) })
+  async #openReactions(id, list) {
+    const key = this.#keys.get(id)
+    const out = []
+    for (const r of list) {
+      if (!isLocked(r.emoji)) out.push(r)
+      else if (key) out.push({ ...r, emoji: await this.vault.openEmoji(key, id, r.emoji).catch(() => '❔') })
+    }
+    return out
+  }
+  // #then: after everything that came before this.
+  #then(fn) {
+    this.#line = this.#line.then(fn).catch((err) => console.warn(`chat: ${err?.message || err}`))
+  }
+  #say(fn) {
+    this.#out = this.#out.then(fn).catch((err) => (this.error = err?.message || String(err)))
+    return this.#out
+  }
+  // #lock: a message, locked. Just after joining, or connecting again, the
+  // key may still be on its way: it waits a little for it.
+  async #lock(roomId, what) {
+    for (const end = Date.now() + 10000; Date.now() < end && (!this.room(roomId) || (this.vault.state !== 'bad' && this.vault.cantSay(this.room(roomId)))); ) await new Promise((r) => setTimeout(r, 100))
+    return this.vault.lock(this.room(roomId), what)
+  }
+  // cantSay: why nothing can be said in a room just now ('' when it can).
+  cantSay(room) {
+    return this.locked ? this.vault.cantSay(room) : ''
+  }
 
   constructor(entry) {
     this.entry = entry // {address, token, name, pin}
@@ -400,6 +527,7 @@ export class Conn {
 
   close() {
     this.#closed = true
+    this.vault.close()
     clearTimeout(this.#retry)
     window.removeEventListener('online', this.#onOnline)
     this.#ws?.close()
@@ -450,8 +578,34 @@ export class Conn {
     this.send({ type: 'live', on, title })
   }
 
+  // signal: what our app tells theirs, to connect the two. Locked for them:
+  // whoever runs the server can't read it, nor put themselves in between.
+  #signals = new Map() // member id -> what's on its way to, or from, them
+  #signalling(id, fn) {
+    this.#signals.set(id, (this.#signals.get(id) || Promise.resolve()).then(fn).catch((err) => console.info(`signal: ${err?.message || err}`)))
+  }
   signal(to, data) {
-    this.send({ type: 'signal', to, data })
+    if (!this.locked) return this.send({ type: 'signal', to, data })
+    this.#signalling(to, async () => {
+      let sealed = await this.vault.lockFor(to, data)
+      if (!sealed) await this.vault.sync(), (sealed = await this.vault.lockFor(to, data))
+      if (!sealed) throw new Error(`nothing can be locked for member ${to} yet`)
+      this.send({ type: 'signal', to, data: sealed })
+    })
+  }
+  #signalled(from, data) {
+    const tell = (d) => {
+      for (const fn of this.#handlers.signal) fn(from, d)
+    }
+    if (!this.locked) return tell(data)
+    this.#signalling('from ' + from, async () => {
+      if (!data?.e1) throw new Error(`something from member ${from} wasn't locked: left alone`)
+      const open = () => this.vault.openFor(from, data).catch(() => null)
+      let d = await open()
+      if (!d) await this.vault.sync(), (d = await open())
+      if (!d) throw new Error(`something from member ${from} couldn't be opened`)
+      tell(d)
+    })
   }
 
   invite(to, testId, seconds) {
@@ -497,13 +651,58 @@ export class Conn {
     return this.#getList(`/api/rooms/${roomId}/pins`)
   }
 
+  // search: here, over what this app can open (the server can't read any of
+  // it). The same words as ever: from:, on:, before:, after:, "together".
+  #searched = new Map() // room id -> its messages, newest first, as far as searched
   async search(q, roomId = 0) {
+    if (this.locked) return this.#searchHere(q, roomId)
     return this.#getList(`/api/search?q=${encodeURIComponent(q)}&room=${roomId || 0}`)
+  }
+
+  async #searchHere(q, roomId) {
+    const words = []
+    const want = { from: [] }
+    for (const w of (q.toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g) || []).map((x) => x.replaceAll('"', ''))) {
+      const [, k, v] = /^(from|on|before|after):(.+)$/.exec(w) || []
+      const day = k && k !== 'from' ? new Date(v + 'T00:00') : null
+      if (k === 'from') want.from.push(v)
+      else if (day && !isNaN(day)) want[k] = day.getTime()
+      else words.push(w)
+    }
+    if (!words.length && !want.from.length && !want.on && !want.before && !want.after) return []
+    const DAY = 86400000
+    const fits = (m) => {
+      if (m.sealed || (want.after && m.at < want.after + DAY) || (want.before && m.at >= want.before) || (want.on && (m.at < want.on || m.at >= want.on + DAY))) return false
+      const who = (m.member || '').toLowerCase()
+      if (want.from.some((f) => !who.startsWith(f))) return false
+      const all = `${m.text}\n${who}\n${(m.files || []).map((f) => f.name).join('\n')}\n${(m.poll?.options || []).map((o) => o.text).join('\n')}`.toLowerCase()
+      return words.every((w) => all.includes(w))
+    }
+    const out = []
+    for (const r of this.rooms.filter((r) => r.access && (!roomId || r.id === roomId))) {
+      // Everything the room keeps, asked for once and then only what's new.
+      const have = this.#searched.get(r.id) || []
+      const known = new Set(have.map((m) => m.id))
+      const more = []
+      for (let before = 0; ; ) {
+        const page = await bridge.api({ method: 'GET', url: this.#at(`/api/rooms/${r.id}/messages?limit=100&before=${before}`), token: this.entry.token })
+        if (page.status !== 200 || !Array.isArray(page.json) || !page.json.length) break
+        const fresh = page.json.filter((m) => !known.has(m.id))
+        for (const m of fresh) await this.#open(m, r)
+        more.push(...fresh.reverse())
+        if (fresh.length < page.json.length || page.json.length < 100) break
+        before = page.json[page.json.length - 1].id
+      }
+      const all = [...more, ...have]
+      this.#searched.set(r.id, all.filter((m) => !m.sealed)) // (those are tried again next time)
+      out.push(...all.filter(fits))
+    }
+    return out.sort((a, b) => b.id - a.id).slice(0, 50)
   }
 
   async #getList(path) {
     const r = await bridge.api({ method: 'GET', url: httpBase(this.entry) + path, token: this.entry.token })
-    if (r.status === 200 && Array.isArray(r.json)) return r.json
+    if (r.status === 200 && Array.isArray(r.json)) return Promise.all(r.json.map((m) => this.#open(m)))
     this.error = r.json?.error || `Couldn't ask the server (${r.status}).`
     return []
   }
@@ -516,6 +715,13 @@ export class Conn {
 
   // Polls (server/polls.go).
   sendPoll(roomId, poll) {
+    if (this.locked) {
+      return this.#say(async () => {
+        const text = await this.#lock(roomId, { t: poll.question, q: { question: poll.question, options: poll.options } })
+        // (The server counts votes for answer 1, 2, 3: what they say is locked.)
+        this.send({ type: 'message', room_id: roomId, text, files: [], poll: { ...poll, question: '-', options: poll.options.map((_, i) => String(i + 1)) } })
+      })
+    }
     this.send({ type: 'message', room_id: roomId, text: poll.question, poll, files: [] })
   }
 
@@ -560,16 +766,23 @@ export class Conn {
       return
     }
     const have = new Set(c.messages.map((m) => m.id))
+    for (const m of r.json) await this.#open(m)
     c.messages = [...r.json.filter((m) => !have.has(m.id)), ...c.messages]
     if (r.json.length < 50) c.done = true
   }
 
   sendMessage(roomId, text, files = [], replyTo = 0) {
+    if (this.locked) {
+      const f = files.map((id) => this.#sent.get(id)).filter(Boolean)
+      return this.#say(async () => this.send({ type: 'message', room_id: roomId, text: await this.#lock(roomId, { t: text.trim(), ...(f.length ? { f } : {}) }), files, reply_to: replyTo || 0 }))
+    }
     this.send({ type: 'message', room_id: roomId, text, files, reply_to: replyTo || 0 })
   }
 
   // react puts your emoji on a message, or takes it off.
   react(id, emoji, on) {
+    const key = this.#keys.get(id)
+    if (this.locked && key) return this.#say(async () => this.send({ type: 'react', id, emoji: await this.vault.lockEmoji(key, id, emoji), on }))
     this.send({ type: 'react', id, emoji, on })
   }
 
@@ -630,12 +843,15 @@ export class Conn {
 
   saveRole(role) {
     this.send({ type: 'role-save', role_data: role })
+    const now = () => this.roles.find((r) => r.id === role.id)?.perms === role.perms
+    if (role.id) this.#grant(this.roles.find((r) => r.id === role.id)?.everyone ? '*' : this.members.filter((m) => m.roles?.includes(role.id)).map((m) => m.id), now)
   }
   deleteRole(id) {
     this.send({ type: 'role-delete', id })
   }
   setMemberRoles(id, roles) {
     this.send({ type: 'member-roles', id, roles })
+    this.#grant([id], () => roles.every((r) => this.member(id)?.roles?.includes(r)) && this.member(id)?.roles?.length === roles.length)
   }
 
   // sendTyping tells the room we're typing, at most every 3 seconds.
@@ -679,6 +895,12 @@ export class Conn {
   }
 
   editMessage(id, text) {
+    if (this.locked) {
+      const m = Object.values(this.chat).flatMap((c) => c.messages).find((x) => x.id === id)
+      if (!m) return
+      const more = { ...(m.files?.length ? { f: $state.snapshot(m.files) } : {}), ...(m.poll?.words ? { q: $state.snapshot(m.poll.words) } : {}) }
+      return this.#say(async () => this.send({ type: 'edit', id, text: await this.#lock(m.room_id, { t: text.trim(), ...more }) }))
+    }
     this.send({ type: 'edit', id, text })
   }
 
@@ -686,7 +908,19 @@ export class Conn {
     this.send({ type: 'delete', id })
   }
 
-  unlock(id, password) {
+  // unlock: a room's password is tried here, on what the room shows of it
+  // (its door); the server only hears that we have it.
+  async unlock(id, password) {
+    const door = this.room(id)?.door
+    if (door) {
+      const p = await passwordPerson(password, door.salt)
+      if (p.pub !== door.pub) return (this.error = 'wrong room password')
+      this.vault.knocked(id, p)
+      const c = await bridge.api({ method: 'GET', url: this.#at('/api/key/challenge') })
+      if (!c.json?.challenge) return (this.error = "The server didn't answer.")
+      const me = await account.person()
+      return this.send({ type: 'room-knock', id, title: c.json.challenge, text: await p.sign(`eris-knock-v1|${id}|${me.pub}|${c.json.challenge}`) })
+    }
     this.send({ type: 'room-unlock', id, password })
   }
 
@@ -697,11 +931,104 @@ export class Conn {
   createRoom(room, { table = false, files = false } = {}) {
     this.#tableForNew = table
     this.#filesForNew = files
-    this.send({ type: 'room-create', room })
+    if (!this.locked || !room.private) return this.send({ type: 'room-create', room })
+    this.#say(async () => {
+      const [sent, made] = await this.#roomLock(room)
+      this.#making = made
+      this.send({ type: 'room-create', room: sent })
+    })
+  }
+  #making = null // the private room being made: who it's for, or its door
+  // #roomLock: a private room's settings as the server gets them (a door for
+  // its password, never the password), and what our vault needs.
+  async #roomLock(room) {
+    if (room.private !== 'password') return [room, { allowed: room.allowed }]
+    if (!room.password) return [room, null]
+    const door = await this.vault.door(room.password)
+    return [{ ...room, password: '', door: { salt: door.salt, pub: door.pub, box: door.box } }, { door }]
   }
 
   updateRoom(id, room) {
-    this.send({ type: 'room-update', id, room })
+    const was = this.room(id)
+    if (!this.locked || (!room.private && !was?.private)) return this.send({ type: 'room-update', id, room })
+    this.#say(async () => {
+      const [sent, made] = await this.#roomLock(room)
+      this.send({ type: 'room-update', id, room: sent })
+      if (!room.private) return
+      if (!this.vault.room(id).seq) return this.vault.made(id, made || { allowed: room.allowed })
+      if (room.private === 'list') {
+        if (was?.private === 'password') await this.vault.newDoor(id, null)
+        await this.vault.roomPeople(id, room.allowed)
+      } else if (made) await this.vault.newDoor(id, made.door)
+    })
+  }
+
+  // --- Public or private, and invites ---
+
+  // setPrivate: only by invite from now on, or open to anyone with the link.
+  setPrivate(on) {
+    return this.#say(() => this.vault.setMode(on ? 'private' : 'public'))
+  }
+  // mayInvite: the server's roles say so, and so does the record.
+  mayInvite = () => this.can('invite')
+  // links: this server's own link for the app and for browsers, with an
+  // invite's secret behind the "#" (which is never sent anywhere).
+  links(secret, code = '') {
+    const base = this.desktopLink || `eris://${this.homeAddress || this.entry.address}${this.entry.pin ? '#' + this.entry.pin : ''}`
+    const [head, pin = this.entry.pin || ''] = base.split('#')
+    return {
+      app: `${head}#${pin}&k=${secret}`,
+      web: this.webName ? `https://${TEST ? 'test-app' : 'app'}.erischat.net/?server=${encodeURIComponent(this.webName)}#k=${secret}` : '',
+      code,
+    }
+  }
+  // publicLink: the link anyone may join by (null on a private server).
+  async publicLink() {
+    const l = await this.vault.link().catch(() => null)
+    return l && this.links(l.secret, l.code)
+  }
+  async makeInvite(hours, uses) {
+    if (!(await this.vault.may('invite'))) throw new Error("An administrator has to confirm that you may make invites: ask one to give you the role again.")
+    const until = hours ? Math.floor(Date.now() / 1000) + hours * 3600 : 0
+    const inv = await this.vault.invite(uses, until)
+    const r = await bridge.api({ method: 'POST', url: this.#at('/api/invites'), token: this.entry.token, body: { code: inv.code, hours, uses } })
+    if (r.status !== 200) {
+      await this.vault.uninvite(inv.code).catch(() => {})
+      throw new Error(r.json?.error || `the server answered ${r.status}`)
+    }
+    return this.links(inv.secret, inv.code)
+  }
+  async invites() {
+    const r = await bridge.api({ method: 'GET', url: this.#at('/api/invites'), token: this.entry.token })
+    return Array.isArray(r.json) ? r.json : []
+  }
+  async revokeInvite(code) {
+    await bridge.api({ method: 'DELETE', url: this.#at('/api/invites/' + encodeURIComponent(code)), token: this.entry.token })
+    await this.vault.uninvite(code)
+  }
+
+  // #grant: powers that count in the record too (vault.mjs): signed by us,
+  // as we give them, once the server has them.
+  #grant(ids, ready) {
+    if (!this.locked) return
+    this.#say(async () => {
+      for (const end = Date.now() + 5000; Date.now() < end && !ready(); ) await new Promise((r) => setTimeout(r, 100))
+      if (!ready()) return
+      if (ids === '*') return this.vault.grant('*', this.#powers(this.roles.filter((r) => r.everyone)).filter((c) => c === 'invite'))
+      for (const id of ids) {
+        const m = this.member(id)
+        const pub = m && this.vault.keyOf(id)
+        if (!pub || m.role === 'owner' || (this.you?.role !== 'owner' && m.role === 'admin')) continue
+        const can = this.#powers(this.roles.filter((r) => m.roles?.includes(r.id)))
+        if (m.role === 'admin' && !can.includes('admin')) can.push('admin')
+        await this.vault.grant(pub, can)
+      }
+    })
+  }
+  #powers(roles) {
+    const bit = (key) => this.permList.find((p) => p.key === key)?.bit || 0
+    const has = (key) => roles.some((r) => r.perms & bit(key))
+    return [has('admin') && 'admin', has('invite') && 'invite', (has('remove') || has('ban')) && 'remove'].filter(Boolean)
   }
 
   deleteRoom(id) {
@@ -720,23 +1047,25 @@ export class Conn {
     return this.#at(`/api/files/${id}`)
   }
 
-  // Files in a server's outside storage come encrypted (f.key; efile.js):
+  // Files come encrypted (f.key; efile.js), wherever the server keeps them:
   // fetched with a member's link, decrypted here, shown from this PC.
   #fileBlobs = new Map() // id -> Promise<Blob>
   #fileSrcs = new Map() // id -> Promise<object URL>
   // progress(done, total) as it comes, for whoever asks first.
+  // (A server without outside storage gives the locked file itself.)
   fileBlob(f, progress) {
     let p = this.#fileBlobs.get(f.id)
     if (!p) {
       p = (async () => {
         const r = await bridge.api({ method: 'GET', url: this.#at(`/api/files/${f.id}/link`), token: this.entry.token })
-        if (r.status !== 200) throw new Error(r.json?.error || `couldn't get the file (${r.status})`)
+        if (r.status !== 200 && r.status !== 404) throw new Error(r.json?.error || `couldn't get the file (${r.status})`)
         let res
         try {
-          res = await fetch(r.json.url)
+          res = await fetch(r.status === 200 ? r.json.url : this.fileUrl(f.id))
         } catch (err) {
           throw new Error(`the file storage couldn't be reached (${err.message || err})`)
         }
+        if (res.status === 404) throw new Error('this file is gone (files are kept for a while, then removed)')
         if (!res.ok) throw new Error(`the file storage answered ${res.status}`)
         return openFile(res, f.key, f.size, /^(image|audio|video)\//.test(f.type) ? f.type : 'application/octet-stream', progress && ((part) => progress(part * f.size, f.size)))
       })()
@@ -813,12 +1142,48 @@ export class Conn {
   // {error} when it can't be done. 'shelf' handlers hear when someone changes
   // something ({room_id, folders}), and when we're back after a drop.
 
+  // Names, kinds and keys of what's kept are locked: {n, t, s, k}.
+  #shelved = new Map() // entry id -> what its name holds
+  #names = new Map() // folder's room and id -> the names in it
   async shelf(roomId, folder = 0) {
     const r = await bridge.api({ method: 'GET', url: this.#at(`/api/shelf/${roomId}?folder=${folder}`), token: this.entry.token })
+    if (r.status === 200) {
+      const room = this.room(roomId)
+      for (const it of [...(r.json.items || []), ...(r.json.path || [])]) {
+        if (!isLocked(it.name)) continue
+        const what = await this.vault.openName(room, it.name).catch(() => null)
+        it.name = what?.n || "🔒 can't be opened here yet"
+        if (what) this.#shelved.set(it.id, what)
+        if (it.file) it.file = { ...it.file, name: it.name, type: what?.t || 'application/octet-stream', size: what?.s ?? it.file.size, key: what?.k || '' }
+      }
+      this.#names.set(roomId + '/' + folder, new Map((r.json.items || []).map((it) => [it.name.toLowerCase(), it.id])))
+    }
     return r.status === 200 ? r.json : { error: r.json?.error || `The server couldn't be asked (${r.status}).` }
   }
 
+  // freeName: name, or "name (2)" when the folder has one already.
+  #freeName(roomId, folder, name, but = 0) {
+    const names = this.#names.get(roomId + '/' + folder) || new Map()
+    const dot = name.lastIndexOf('.')
+    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+    let to = name
+    for (let i = 2; names.has(to.toLowerCase()) && names.get(to.toLowerCase()) !== but; i++) to = `${base} (${i})${ext}`
+    names.set(to.toLowerCase(), but)
+    return to
+  }
+
   async shelfDo(roomId, body) {
+    if (this.locked && (body.op === 'folder' || body.op === 'rename')) {
+      const name = body.name.replace(/[\p{Cc}/\\]/gu, '').trim().slice(0, 200)
+      if (!name) return { error: 'a name is 1 to 200 characters' }
+      const was = body.op === 'rename' ? this.#shelved.get(body.id) || {} : {}
+      const n = this.#freeName(roomId, body.in ?? body.folder ?? 0, name, body.id)
+      try {
+        body = { ...body, name: await this.vault.lockName(this.room(roomId), { ...was, n }) }
+      } catch (err) {
+        return { error: err.message }
+      }
+    }
     const r = await bridge.api({ method: 'POST', url: this.#at(`/api/shelf/${roomId}`), token: this.entry.token, body })
     return r.status === 200 ? r.json || {} : { ...r.json, error: r.json?.error || `The server couldn't be asked (${r.status}).` }
   }
@@ -881,6 +1246,15 @@ export class Conn {
   }
 
   whisper(memberId, text) {
+    if (this.locked) {
+      // (Locked for their conversation, which has to be there first.)
+      return this.#say(async () => {
+        const dm = () => this.rooms.find((r) => r.private === 'dm' && r.with === memberId)
+        if (!dm()) this.openDM(memberId)
+        for (const end = Date.now() + 5000; Date.now() < end && !dm(); ) await new Promise((r) => setTimeout(r, 50))
+        if (dm()) this.send({ type: 'whisper', to: memberId, text: await this.#lock(dm().id, { t: text.trim() }) })
+      })
+    }
     this.send({ type: 'whisper', to: memberId, text })
   }
 
@@ -919,9 +1293,18 @@ export class Conn {
 
   setRole(id, role) {
     this.send({ type: 'member-role', id, text: role })
+    this.#grant([id], () => this.member(id)?.role === role)
   }
 
   removeMember(id, ban = false) {
+    const pub = this.locked ? this.vault.keyOf(id) : ''
+    if (pub && this.vault.community.people[pub]) {
+      return this.#say(async () => {
+        if (!(await this.vault.may('remove'))) throw new Error('An administrator has to confirm that you may remove people: ask one to give you the role again.')
+        this.send({ type: 'member-remove', id, on: ban })
+        await this.vault.remove(pub)
+      })
+    }
     this.send({ type: 'member-remove', id, on: ban })
   }
 
@@ -938,7 +1321,10 @@ export class Conn {
   // there encrypted, never through the server (DESIGN.md 16.28).
   // progress(step, done, total): 'encrypting' or 'sending', in bytes, so the
   // message box can say how far along it is (never a silent wait: 16.40).
-  async upload(file, progress = () => {}) {
+  // shelf: {room, folder}: for a room's files (its name goes locked with it).
+  #sent = new Map() // file id -> {id, name, type, size, key}: what the message it goes with says of it
+  async upload(file, progress = () => {}, shelf = null) {
+    if (this.locked) return this.#uploadLocked(file, progress, shelf)
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
     const base = httpBase(this.entry)
     const slot = await bridge.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size } })
@@ -973,6 +1359,42 @@ export class Conn {
     return r.json
   }
 
+  // #uploadLocked: the key is made here and stays with the members; the
+  // server gets a locked file with no name, wherever it keeps it.
+  async #uploadLocked(file, progress, shelf) {
+    if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
+    const key = b64(newKey())
+    const what = { name: file.name, type: file.type || 'application/octet-stream', size: file.size, key }
+    const name = shelf ? await this.vault.lockName(this.room(shelf.room), { n: this.#freeName(shelf.room, shelf.folder, file.name.slice(0, 200)), t: what.type, s: what.size, k: key }) : 'file'
+    const slot = await bridge.api({ method: 'POST', url: this.#at('/api/files/new'), token: this.entry.token, body: { name, type: '', size: file.size } })
+    if (slot.status !== 200 && slot.status !== 404) throw new Error(slot.json?.error || `The upload failed (${slot.status}).`)
+    const body = await sealFile(file, key, (f) => progress('encrypting', f * file.size, file.size))
+    let id
+    if (slot.status === 200) {
+      id = slot.json.file.id
+      const status = await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest()
+        x.open('PUT', slot.json.url)
+        x.upload.onprogress = (e) => progress('sending', e.loaded, e.total || body.size)
+        x.onload = () => resolve(x.status)
+        x.onerror = () => reject(new Error("The upload couldn't reach the file storage."))
+        x.send(body)
+      })
+      if (status < 200 || status >= 300) throw new Error(`The file storage refused the upload (${status}).`)
+      const done = await bridge.api({ method: 'POST', url: this.#at(`/api/files/${id}/done`), token: this.entry.token })
+      if (done.status !== 200) throw new Error(done.json?.error || `The upload failed (${done.status}).`)
+    } else {
+      const upId = Math.random().toString(36).slice(2)
+      const off = bridge.onUploadProgress?.((p) => p.id === upId && progress('sending', p.done, p.total))
+      const r = await bridge.upload({ id: upId, url: this.#at(`/api/files?name=${encodeURIComponent(name)}`), token: this.entry.token, type: 'application/octet-stream', data: await body.arrayBuffer() }).finally(() => off?.())
+      if (r.status !== 200) throw new Error(r.json?.error || `The upload failed (${r.status}).`)
+      id = r.json.id
+    }
+    const info = { id, ...what }
+    this.#sent.set(id, info)
+    return info
+  }
+
   async postResult(testId, side, summary) {
     return bridge.api({
       method: 'POST',
@@ -982,8 +1404,27 @@ export class Conn {
     })
   }
 
+  // What has words in it, or belongs to something that has, waits its turn
+  // to be opened, so everything still comes in order.
   #handle(m) {
+    if (!['message', 'message-edit', 'message-delete', 'reactions', 'poll', 'pin'].includes(m.type)) return this.#handled(m)
+    this.#then(async () => {
+      if (m.message) await this.#open(m.message)
+      if (m.type === 'reactions') m.reactions = await this.#openReactions(m.id, m.reactions)
+      if (m.type === 'poll') {
+        const words = this.chat[m.room_id]?.messages.find((x) => x.id === m.id)?.poll?.words
+        if (words) m.poll = this.#pollWords(m.poll, words)
+      }
+      this.#handled(m)
+    })
+  }
+
+  #handled(m) {
     switch (m.type) {
+      case 'vault': // something new in a record, or keys (vault.mjs)
+        if (m.started) this.locked = true
+        this.vault.sync()
+        break
       case 'address': // where the server sees us from (Go Live offers it to players)
         this.seenIp = m.ip || ''
         break
@@ -995,7 +1436,11 @@ export class Conn {
         this.homeAddress = m.server?.address || ''
         this.desktopLink = m.server?.link || ''
         this.webName = m.server?.web || ''
-        account.sync(this, m.your_key || '').catch((err) => console.info(`account: ${err.message || err}`))
+        this.locked = !!m.server?.locked
+        this.#inviteOnly = !!m.server?.invite_only
+        account.sync(this, m.your_key || '')
+          .catch((err) => console.info(`account: ${err.message || err}`))
+          .then(() => this.keyNote || this.vault.sync(!!m.server?.locked))
         if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
         this.serverName = m.server?.name || ''
@@ -1042,6 +1487,7 @@ export class Conn {
         break
       case 'rooms':
         this.rooms = m.rooms
+        if (this.locked) this.vault.sync()
         for (const r of m.rooms) if (!r.access) delete this.chat[r.id]
         break
       case 'wallet':
@@ -1100,12 +1546,16 @@ export class Conn {
         for (const fn of this.#handlers.shelf) fn(m)
         break
       case 'call-started':
+        if (this.locked) this.vault.made(m.room_id, { allowed: [m.to] })
+        for (const fn of this.#handlers.call) fn(m)
+        break
       case 'call-incoming':
       case 'call-declined':
       case 'voice-moved': // someone moved us to another room's call
         for (const fn of this.#handlers.call) fn(m)
         break
       case 'room-created': // ours: show it
+        if (this.#making) this.vault.made(m.id, this.#making), (this.#making = null)
         if (this.#tableForNew) this.send({ type: 'table-add', room_id: m.id })
         if (this.#filesForNew) this.send({ type: 'room-files', room_id: m.id, on: true })
         this.#tableForNew = this.#filesForNew = false
@@ -1173,7 +1623,7 @@ export class Conn {
         else delete this.cameras[m.member_id]
         break
       case 'signal':
-        for (const fn of this.#handlers.signal) fn(m.from, m.data)
+        this.#signalled(m.from, m.data)
         break
       case 'test-invite':
         for (const fn of this.#handlers.invite) fn(m.from, m.test_id, m.seconds)
@@ -1196,9 +1646,18 @@ export class Conn {
 export function webLink(text, invite = '') {
   const t = String(text || '').trim()
   const m = t.match(/^(?:([a-z]+):\/\/)?([^/:#?\s]+)(:\d+)?/i)
+  const k = (t.match(/[#&]k=([A-Za-z0-9_-]{43})/) || [])[1] || ''
   const inv = (t.match(/[?&]invite=([A-Za-z0-9_-]+)/) || [])[1] || invite || ''
   const port = m && m[3] && (m[1] || 'https').toLowerCase() !== 'eris' && m[3] !== ':443' ? m[3] : ''
-  return { address: m ? m[2].toLowerCase() + port : '', pin: '', invite: inv }
+  return { address: m ? m[2].toLowerCase() + port : '', pin: '', invite: inv, ...(k ? { secret: k } : {}) }
+}
+
+// startPrivate: a new server of ours starts as private (its record is
+// started by our app, the first time it's in: vault.mjs).
+export function startPrivate(address, on) {
+  try {
+    localStorage.setItem(`eris-private-first@${address}`, JSON.stringify(on))
+  } catch {}
 }
 
 // join: a new member's token from the server named by the join link, with
@@ -1208,8 +1667,16 @@ export async function join(link, name, password, ownerCode) {
   // With the account's key: a server where it's already a member signs it
   // in instead of making a second member (DESIGN.md 16.36).
   const proof = await account.proof(link).catch(() => null)
-  const body = { name, password, owner_code: ownerCode, invite: link.invite || '', ...(proof || {}) }
+  // An invite is known to the server by its public half; its secret stays
+  // here, for the vault to get in with (vault.mjs).
+  const invite = link.secret ? (await invitePerson(unb64(link.secret))).pub : link.invite || ''
+  const body = { name, password, owner_code: ownerCode, invite, ...(proof || {}) }
   const r = await bridge.api({ method: 'POST', url: `${httpBase(link)}/api/join`, body })
   if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
+  if (link.secret) {
+    try {
+      localStorage.setItem(`eris-invite@${link.address}`, JSON.stringify(link.secret))
+    } catch {}
+  }
   return r.json // {token, member}
 }
