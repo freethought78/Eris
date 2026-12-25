@@ -107,14 +107,12 @@ Keep replies short.
 - **Updating is compulsory (16.14):** a server turns older apps away (4004); apps update and
   restart by themselves with nothing to click; never reintroduce a way round it. Bots send
   `bot: true`.
-- **No Eris is ever stranded** (16.47, 2026-12-19): every stable release must be reachable
-  by the updater of every older app, whatever way that version looks for updates. Every
-  stable release carries latest.yml and latest-linux.yml for apps from before 0.20.0;
-  release.sh runs app/test-oldupdate.mjs before and after publishing. The release holding
-  the current installers (v0.20.0) is never deleted. Changing how updates are found or
-  named needs a check with the oldest updater still out there first. This is about members'
-  apps. **Old servers run on their own aren't a concern while Eris is being tested**
-  (2026-12-19): the owner's is the only one; don't spend work on them or raise them.
+- **No Eris is ever stranded** (16.47, 2026-12-19): every stable release must be reachable by the
+  updater of every older app. Each carries latest.yml and latest-linux.yml for apps from before
+  0.20.0; release.sh runs app/test-oldupdate.mjs before and after publishing. Releases that hold
+  installers are never deleted. Changing how updates are found or named: check with the oldest
+  updater first. This is about members' apps; **old servers run on their own aren't a concern while
+  Eris is being tested** (2026-12-19): don't spend work on them or raise them.
 - **Servers update only when the owner says** (Check for updates, or Claude on the owner's
   word); the hourly check only reports. Never automatic server updates.
 - **The owner installs Eris like a normal user** (from GitHub, updated by the app); never
@@ -166,12 +164,11 @@ Keep replies short.
 - **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
   notices by itself and is back within seconds. A sound only for a real loss, and then a note
   says when and why.
-- **Modules are tabs in a room** (16.53, 2026-12-23): chat, voice and
-  video always there; others where the server's owner allows them and the room has them; no tabs
-  when there's only chat; a call goes on whatever tab is open. Files in the file module are
-  permanent and count against the server's one storage limit; one that doesn't fit may push out
-  the oldest chat files, after a warning. Nothing permanent goes by itself: when it
-  fills the limit, new files are refused.
+- **Modules are tabs in a room** (16.53, 2026-12-23): chat, voice and video always there; others where
+  the server's owner allows them and the room has them; no tabs with only chat; a call goes on
+  whatever tab is open. Files kept in the file module are permanent and count against the one storage
+  limit: one that doesn't fit may push out the oldest chat files, after a warning; full of permanent
+  ones, new files are refused.
 - **Modules are made from existing open-source software wherever that's possible** (16.58,
   2026-12-24), from scratch only when nothing fits; ours may be replaced (the 2D table too). Search,
   judge by 16.58's list, and the owner chooses. Big ones stay out of the installer. Authors are
