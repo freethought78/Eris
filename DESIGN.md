@@ -4161,6 +4161,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
 | Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest built on next |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
+| Inviting people from somewhere easier than Settings, for whoever may: Settings may not be the place for it at all | the owner, 12-24 | 16.63, InvitePanel.svelte | for a future update; where is still open |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
 | Voices passed on in big calls | the owner, 12-07 | 16.27 | shares are done; voices not |
