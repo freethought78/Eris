@@ -1554,14 +1554,15 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.65 | Two settings windows: yours, and a server's; invites by right-click | the owner's decision, 2026-12-24; not built |
 | 16.64 | Everything asked for and not built yet: the complete list | kept up from 2026-12-24 |
-| 16.63 | Only members can read a community, not whoever has the machine | messages, files, private rooms, public/private and invites built on next, 2026-12-24; names, pictures and room names next |
+| 16.63 | Only members can read a community, not whoever has the machine | messages, files, private rooms, public/private and invites released in 0.25.0; names, pictures and room names next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
-| 16.59 | Left in full screen when a stream is left (danny, #333) | fixed on next, 2026-12-24 |
+| 16.59 | Left in full screen when a stream is left (danny, #333) | released in 0.25.0 |
 | 16.58 | Modules come from existing open-source software, not from scratch | the owner's rule, 2026-12-24; candidates listed, none chosen |
-| 16.57 | Settings in a real window of its own | built on next, 2026-12-24 |
+| 16.57 | Settings in a real window of its own | released in 0.25.0 |
 | 16.56 | Publishing simpler and faster | done; 0.25.0-rc.1 took 3 min 22 s, 0.24.0-rc.1 about 6 min |
 | 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | released in 0.24.0 |
 | 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the table and files released in 0.24.0; the whiteboard not started |
@@ -2343,6 +2344,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: projects that don't want AI-written work are left be: others are used, or our own written (16.58). Modules put no load on
   servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
 - 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
+- 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: built on next: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: built on next: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
@@ -3911,6 +3913,8 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.24.0-rc.1 | 167 s (lossy and paced share: 108 of them) | 3 min 55 s, beside the tests | about 6 min |
 | 0.24.0, promoted | none | 46 s | 3 min 37 s |
 | 0.25.0-rc.1 (12-24) | 134 s, with the new encryption test (4 s) | about 45 s, beside the tests; 4 s waited for it | **3 min 22 s**; 14 MB uploaded, not 36 |
+| 0.25.0-rc.2 (12-24) | 135 s | 4 s waited for it | 3 min 12 s |
+| 0.25.0, promoted | none | 191 s, with new installers | 6 min 25 s: over 5 minutes this once, as old installers can't read the new links (191 s building them, 141 s uploading some 260 MB). Without them about 1 min |
 
 ### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; not built)
 
@@ -4161,7 +4165,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
 | Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest built on next |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
-| Inviting people from somewhere easier than Settings, for whoever may: Settings may not be the place for it at all | the owner, 12-24 | 16.63, InvitePanel.svelte | for a future update; where is still open |
+| Two settings windows: the user's, and one for each server; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | decided; for a future update |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
 | Voices passed on in big calls | the owner, 12-07 | 16.27 | shares are done; voices not |
@@ -4186,6 +4190,41 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 
 **Dropped, so nobody proposes them again unasked:** the Arcade and game emulators (11-30; "might revisit"), importing Discord history (12-24), a relay on any server
 (12-06), fixes for one VPN only (11-28).
+
+### 16.65 Two settings windows: yours, and a server's (the owner, 2026-12-24; for a future update, not built)
+
+**Why:** the one settings window (16.57) has become too cluttered: it mixes what's about this Eris and its user with what's about whichever server is open.
+
+**Decided:**
+- **Two kinds of window, nothing in both.** One for the app and the user; the other for configuring a server. A server's window holds only what's about that one server, one server at
+  a time.
+- **Right-click** the server's icon, a room, or the empty space in the rooms list to open *Server settings*, and to make a *temporary invite*. Inviting leaves the user's settings altogether.
+- **Temporary invites** are made there, by those whose role or permission allows it. Whoever makes one sets how long it lasts and how many times it can be used. How
+  far they may go in both has upper limits, by role or permission.
+- **Permanent invites** are optional, and only in the server's window.
+
+**Where today's sections go:**
+
+| Eris's settings | A server's settings |
+|---|---|
+| Your account | The server itself: name, icon, address, modules, storage, usage, daily check, log, stop, restart, update |
+| Voice & video, with private mode | Public or private; permanent invites |
+| Sounds | Roles, with how far each may go with invites |
+| Network (introducer, VPN) | Bans |
+| Your stream, passing shares on | Chips |
+| Appearance | |
+| About Eris: updates, closing to the tray, diagnostics | |
+
+**Proposed by Claude, to go over before building:**
+- Someone who isn't an administrator sees in a server's window only what they may use there; with nothing to see, the menu doesn't offer it.
+- *Your server (this PC)* is about one server, so it goes in that server's window. Hosting one for the first time starts from the **+** that adds a server.
+- Each server has a window of its own, with its name on it; two can be open at once.
+- A temporary invite is a small box right where it was asked for: how long, how many, make, copy; both links (for the app, for a browser).
+- Two permissions, *Make temporary invites* and *Make permanent invites*, and for each role the longest time and the most uses. As invites count in the signed record (16.63), the
+  limits go there too, so every app holds to them and not only the server.
+
+**Open:** what everyone gets on a new server (Claude: nothing on a private one; a day and one use on a public one); whether there's a gear or button besides the right-click, as a right-click isn't easily found, nor
+there on a phone.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
