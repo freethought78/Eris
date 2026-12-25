@@ -2,7 +2,7 @@
   "name": "eris",
   "productName": "Eris",
   "license": "AGPL-3.0-or-later",
-  "version": "0.25.0-rc.2",
+  "version": "0.25.0",
   "description": "Eris: self-hosted voice, chat and low-latency game streaming",
   "main": "main/boot.js",
   "erisBase": 1,
