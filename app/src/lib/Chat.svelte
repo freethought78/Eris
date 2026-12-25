@@ -382,10 +382,21 @@
 
   // Which tile is fullscreen, if any: no hover hint over it (Dev Notes #204).
   let fullTile = $state(false)
+  let fullKey = $state('') // (its key, when it's a tile)
   $effect(() => {
-    const f = () => (fullTile = !!document.fullscreenElement)
+    const f = () => ((fullTile = !!document.fullscreenElement), (fullKey = document.fullscreenElement?.dataset?.tile || ''))
     document.addEventListener('fullscreenchange', f)
     return () => document.removeEventListener('fullscreenchange', f)
+  })
+
+  // A tile left without a picture (the stream was left, a camera turned off)
+  // mustn't go on filling the screen (Dev Notes #333, DESIGN.md 16.59). One
+  // still being watched may be reconnecting: it gets a while.
+  $effect(() => {
+    const t = fullKey && shown.find((v) => v.key === fullKey)
+    if (!fullKey || t?.track) return
+    const id = setTimeout(() => document.fullscreenElement?.dataset?.tile && document.exitFullscreen(), t?.watching ? 10000 : 0)
+    return () => clearTimeout(id)
   })
 
   function full(el) {
@@ -1052,13 +1063,13 @@
       <div class="grid" style={side ? '' : `height: ${videos.length ? stageH : peopleH}px`} bind:clientWidth={gridW} bind:clientHeight={gridH}>
         {#each shown as t (t.key)}
           {@const member = conn.member(Number(t.id))}
-          <div class="mtile {t.kind}" class:speaking={t.kind === 'person' && t.speaking} class:solo={!!focused}
+          <div class="mtile {t.kind}" data-tile={t.key} class:speaking={t.kind === 'person' && t.speaking} class:solo={!!focused}
             style={tileW ? `width: ${tileW}px; height: ${Math.floor((tileW * 9) / 16)}px` : ''}
             role="button" tabindex="0"
             title={t.track && !fullTile ? (focused ? 'Click to see everyone, double-click for fullscreen' : 'Click to see only this, double-click for fullscreen') : undefined}
             onclick={() => (t.kind === 'share' && !t.watching ? watchTile(t) : (focus = focused ? '' : t.key))}
             onkeydown={(e) => e.key === 'Enter' && (focus = focused ? '' : t.key)}
-            ondblclick={(e) => t.track && full(e.currentTarget)}
+            ondblclick={(e) => (t.track || fullKey) && full(e.currentTarget)}
             oncontextmenu={(e) => tileMenu(e, t)}>
             {#if t.track}
               <div class="screen" class:mirror={t.mirror} use:attach={t.track} onerislive={() => (liveTiles[t.key] = true)} oneriswait={() => delete liveTiles[t.key]}></div>

@@ -1,4 +1,5 @@
 <script>
+  import { confirm } from './windows.js'
   import EmojiPicker from './EmojiPicker.svelte'
   // Settings, Roles: the server's roles, after Discord's. Pick one to change
   // its name, colour and permissions; everyone's role is what every member

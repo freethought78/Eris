@@ -88,7 +88,7 @@ if [ -z "$INSTALLERS" ]; then
     curl -fsSL "$u/code-windows-amd64.json" -o "$OUT/prev.json" 2>/dev/null || continue
     PV=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$OUT/prev.json")
     git -C "$R" rev-parse -q --verify "v$PV^{commit}" >/dev/null || continue
-    if git -C "$R" diff --quiet "v$PV" -- helper tools/winres.sh; then
+    if git -C "$R" diff --quiet "v$PV" -- helper; then
       PREV="$OUT/prev.json"; echo "== the Windows helper is unchanged since $PV: kept"; break
     fi
   done

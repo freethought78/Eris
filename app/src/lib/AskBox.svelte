@@ -2,20 +2,22 @@
   // The window's own question box (ask.svelte.js).
   import { asker } from './ask.svelte.js'
 
+  let { win = window } = $props()
+  let shown = $derived(asker.at?.win === win)
   let input = $state(null)
   let value = $state('')
   $effect(() => {
-    if (asker.at) {
+    if (shown) {
       value = asker.at.value
-      requestAnimationFrame(() => (input?.focus(), input?.select()))
+      win.requestAnimationFrame(() => (input?.focus(), input?.select()))
     }
   })
 </script>
 
-{#if asker.at}
+{#if shown}
   <div class="shade" role="presentation" onclick={() => asker.answer(null)}></div>
   <form class="box" onsubmit={(e) => (e.preventDefault(), asker.answer(value))}>
-    <label>{asker.at.question}<input bind:this={input} bind:value onkeydown={(e) => e.key === 'Escape' && asker.answer(null)} /></label>
+    <label>{asker.at.question}<input bind:this={input} bind:value onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), asker.answer(null))} /></label>
     <div class="row">
       <button type="button" onclick={() => asker.answer(null)}>Cancel</button>
       <button type="submit" class="primary">OK</button>

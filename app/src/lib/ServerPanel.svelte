@@ -6,6 +6,7 @@
   //
   // api: {status(), log(), action(what), start?()}; local: it's this PC's.
   import { onDestroy } from 'svelte'
+  import { front, confirm } from './windows.js'
   import { bridge } from './bridge.js'
   import { update } from './update.svelte.js'
   import { introducer } from './conn.svelte.js'
@@ -68,7 +69,7 @@
   }
 
   function copy(text) {
-    navigator.clipboard.writeText(text)
+    front().navigator.clipboard.writeText(text)
     copied = true
     setTimeout(() => (copied = false), 1500)
   }

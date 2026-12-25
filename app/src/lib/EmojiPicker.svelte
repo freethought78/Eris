@@ -4,12 +4,14 @@
   // first (anyone can add one: + Add; whoever added one, the owner or an
   // admin can right-click it to remove it). onpick gets "😀" or ":name:".
   import { onMount } from 'svelte'
-  import { ask } from './ask.svelte.js'
+  import { ask, asker } from './ask.svelte.js'
   import { menu } from './menu.svelte.js'
+  import { front, confirm } from './windows.js'
   import { myEmoji, keep, keepFromServer, forget, use } from './myemoji.js'
 
   let { conn, at, onpick, onclose } = $props() // at: {x, y} of the bottom-right corner to open above
 
+  const win = front() // the window it's opened in
   let groups = $state([])
   let tab = $state('custom')
   let q = $state('')
@@ -19,6 +21,12 @@
   let mine = $state([]) // your own emoji (myemoji.js): [{name, url}]
   const loadMine = async () => (mine = await myEmoji())
   onMount(loadMine)
+  onMount(() => {
+    // (Escape closes this alone, not what's behind it: Settings)
+    const key = (e) => e.key === 'Escape' && !menu.at && !asker.at && (e.stopImmediatePropagation(), onclose())
+    win.addEventListener('keydown', key, true)
+    return () => win.removeEventListener('keydown', key, true)
+  })
 
   onMount(async () => {
     const data = (await import('unicode-emoji-json/data-by-group.json')).default
@@ -46,7 +54,7 @@
   async function add() {
     err = ''
     const file = await new Promise((resolve) => {
-      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' })
+      const input = Object.assign(win.document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' })
       input.onchange = () => resolve(input.files[0] || null)
       input.oncancel = () => resolve(null)
       input.click()
@@ -86,7 +94,7 @@
   async function addMine() {
     err = ''
     const file = await new Promise((resolve) => {
-      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' })
+      const input = Object.assign(win.document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' })
       input.onchange = () => resolve(input.files[0] || null)
       input.oncancel = () => resolve(null)
       input.click()
@@ -101,9 +109,8 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 <div class="shade" role="presentation" onclick={onclose}></div>
-<div class="picker" style="right: {Math.max(8, window.innerWidth - at.x)}px; bottom: {Math.max(8, window.innerHeight - at.y + 6)}px">
+<div class="picker" style="right: {Math.max(8, win.innerWidth - at.x)}px; bottom: {Math.max(8, Math.min(win.innerHeight - at.y + 6, win.innerHeight - 428))}px">
   <input bind:this={search} bind:value={q} placeholder="Search emoji" aria-label="Search emoji" />
   {#if !found}
     <div class="tabs">
@@ -141,7 +148,7 @@
 
 <style>
   .shade { position: fixed; inset: 0; z-index: 25; }
-  .picker { position: fixed; z-index: 26; width: 352px; max-height: 420px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+  .picker { position: fixed; z-index: 26; width: 352px; max-height: min(420px, calc(100vh - 16px)); display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
   input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
   .tabs { display: flex; gap: 2px; }
   .tabs button { flex: 1; padding: 4px 0; background: none; border: none; font-size: 17px; border-radius: 4px; opacity: 0.6; }

@@ -218,12 +218,6 @@ Keep replies short.
 
 ## Order of work (2026-12-07)
 
-**FIRST THING IN THE NEXT ROUND, before any feature** (the owner's order, 2026-12-23; DESIGN.md 16.56):
-1. GitHub no longer repeats on each release the tests this PC runs.
-2. Promoting reuses the candidate's Windows programs; only what holds the version number is built.
-3. A download that stalls gives up and tries again within a minute, instead of hanging.
-Then measure, write the times down, and tell the owner. Take this paragraph out once it's done.
-
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
 member call hubs 16.27). Relays, 16.54, and modules as tabs with the table and files: in 0.24.0. **Next:** the
 whiteboard, straight between PCs (16.60), from existing software (16.58). 16.26: keeping history is to

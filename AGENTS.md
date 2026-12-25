@@ -27,6 +27,7 @@ members' PCs; servers never carry them (LiveKit, later, only for members relayin
   The release tests (tools/release.sh) run them together on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
   `app/test-shelf.sh` keeps files in a room with two in the real app (DESIGN.md 16.53);
+  `app/test-windows.sh` clicks through Settings' own window and full screen (DESIGN.md 16.57, 16.59);
   `app/test-table.sh` plays at the table with two in the real app, with the tabs (DESIGN.md 16.53);
   `app/test-scrub.mjs` checks what diagnostics may hold and who gets them (before every release);
   `app/test-feeds.mjs` checks who feeds whom against the rules (a second, before every release);

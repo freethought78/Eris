@@ -31,8 +31,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: helper/go.mod
-          # (a cache of its own for server only, or it would be saved without the helper's part)
-          cache-dependency-path: ${{ env.SERVER_ONLY == 'true' && 'server/go.sum' || '*/go.sum' }}
+          # (server only: a cache of its own, or it would be saved without the helper's part)
+          cache-dependency-path: ${{ env.SERVER_ONLY == 'true' && 'server/go.mod' || '*/go.sum' }}
       # Kept from one build to the next, so a slow mirror can't hold a release up.
       - uses: actions/cache@v6
         with:

@@ -1,6 +1,7 @@
 <script>
   import { bridge, isWeb } from './bridge.js'
-  // Settings, like Discord's: a full view with sections down the side.
+  // Settings, like Discord's: sections down the side. In a window of its own
+  // (own: SettingsWindow.svelte), or over Eris where that isn't possible.
   // Voice & video (your devices), Your server (hosting a server on this PC:
   // start it the first time, stop, restart, updates, its log), This server
   // (owner controls for the server you're looking at, from any PC), Your
@@ -20,16 +21,21 @@
   import VpnPanel from './VpnPanel.svelte'
   import { introducer, setIntroducer } from './conn.svelte.js'
   import { relay } from './relay.svelte.js'
+  import { here } from './windows.js'
 
   // conn: the server shown (or null); local/remote: ServerPanel apis.
-  let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose } = $props()
+  let { conn, info, section = 'voice', localApi, remoteApi, onjoin, listed, onclose, own = false } = $props()
 
   let current = $state(section)
+  $effect(() => {
+    if (section) current = section // (asked for another while it's open)
+  })
   let owner = $derived(conn?.you?.role === 'owner')
 
   const key = (e) => e.key === 'Escape' && onclose()
-  onMount(() => window.addEventListener('keydown', key))
-  onDestroy(() => window.removeEventListener('keydown', key))
+  const win = here()
+  onMount(() => win.addEventListener('keydown', key))
+  onDestroy(() => win.removeEventListener('keydown', key))
 
   let sections = $derived([
     ['account', 'Your account'],
@@ -59,17 +65,19 @@
     {/each}
   </nav>
   <!-- Outside the scrolling page, so it stays in view on every page (Dev Notes #103). -->
-  <button class="close" title="Close (Esc)" onclick={onclose}>✕</button>
-  <main>
+  {#if !own}<button class="close" title="Close (Esc)" onclick={onclose}>✕</button>{/if}
+  <main class:own>
     {#if current === 'account'}
       <AccountPanel />
     {:else if current === 'voice'}
-      <DeviceSettings />
-      <div class="pane private">
+      <div class="stack">
+        <DeviceSettings />
+        <div class="pane">
         <h2>Private mode</h2>
         <label class="check"><input type="checkbox" checked={voice.privateMode} onchange={(e) => voice.setPrivate(e.target.checked)} />
           Make no direct connections from this PC, so nobody in a call learns your internet address.</label>
         <p class="muted small">Cameras, shares and Play Together go straight between PCs, and the two PCs then know each other's address (a rough location; it doesn't open your PC). Calls go straight between PCs too, so with this on you chat as usual but can't be in calls, send or see cameras, share, watch or play. Kept on this PC.</p>
+      </div>
       </div>
     {:else if current === 'sounds'}
       <DeviceSettings part="sounds" table={!conn || conn.hasModule('table')} />
@@ -152,9 +160,9 @@
   /* Room on the right for the round close button, so it never sits on a
      section's own buttons (Dev Notes #65: on "Start server"). */
   main { flex: 1; position: relative; display: flex; min-width: 0; padding: 24px 64px 24px 28px; overflow-y: auto; }
+  main.own { padding-right: 28px; } /* (its window has its own close button) */
   main :global(.panel) { padding: 0; }
   .close { position: absolute; top: 16px; right: 28px; border-radius: 50%; width: 36px; height: 36px; padding: 0; z-index: 1; }
-  .private { margin-top: 24px; }
   .stack { display: grid; gap: 28px; align-content: start; flex: 1; }
   .pane { display: grid; gap: 12px; align-content: start; flex: 1; }
   .pane h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); }

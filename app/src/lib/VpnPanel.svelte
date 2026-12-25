@@ -1,4 +1,5 @@
 <script>
+  import { front } from './windows.js'
   // Your VPN (Settings, Network; DESIGN.md 16.19): whether a VPN
   // carries Eris's traffic, how to leave Eris outside it (that VPN's own
   // steps, or one click where it allows), and a check that it worked.
@@ -23,7 +24,7 @@
     else note = 'Done.'
     netState.refresh()
   }
-  const copy = (p) => navigator.clipboard.writeText(p).then(() => (note = 'Copied.'))
+  const copy = (p) => front().navigator.clipboard.writeText(p).then(() => (note = 'Copied.'))
 </script>
 
 <div class="pane vpn">

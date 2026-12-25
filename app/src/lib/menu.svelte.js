@@ -2,13 +2,13 @@
 // App.svelte). Items are {label, onclick, danger?, disabled?}, a row of
 // emoji {emojis, onpick}, or 'sep'.
 class Menu {
-  at = $state(null) // {x, y, items}
+  at = $state.raw(null) // {x, y, items, win: the window it's in}
 
   open(e, items) {
     e.preventDefault()
     e.stopPropagation()
     const list = items.filter(Boolean)
-    if (list.length) this.at = { x: e.clientX, y: e.clientY, items: list }
+    if (list.length) this.at = { x: e.clientX, y: e.clientY, items: list, win: e.view ?? window }
   }
 
   close() {

@@ -1,4 +1,5 @@
 <script>
+  import { front, confirm } from './windows.js'
   // Your account (DESIGN.md 16.36): the same account on every device and
   // client, moved by one-time links; replacing its key; a recovery file.
   import { renderSVG } from 'uqr'
@@ -43,10 +44,10 @@
 
   const makeLink = () => run('link', async () => ((link = await account.makeLink()), (made = Date.now()), (now = made)))
   const useLink = () => run('use', async () => (report(await account.useLink(paste)), (paste = '')))
-  const copy = () => navigator.clipboard.writeText(link).then(() => (said = 'Copied.'))
+  const copy = () => front().navigator.clipboard.writeText(link).then(() => (said = 'Copied.'))
   const save = () =>
     run('save', async () => {
-      const a = document.createElement('a')
+      const a = front().document.createElement('a')
       a.href = URL.createObjectURL(await account.recoveryFile())
       a.download = 'eris-account.json'
       a.click()

@@ -1,6 +1,6 @@
 <script>
   import { bridge, isWeb } from './lib/bridge.js'
-  import { onMount, tick, untrack } from 'svelte'
+  import { mount, onMount, tick, unmount, untrack } from 'svelte'
   import { Conn, join, parseLink, webLink } from './lib/conn.svelte.js'
   import { stream, setQuality } from './lib/stream.svelte.js'
   import { watchers, statsFor } from './lib/peer.svelte.js'
@@ -16,6 +16,8 @@
   import Members from './lib/Members.svelte'
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
+  import SettingsWindow from './lib/SettingsWindow.svelte'
+  import { openSettingsWindow, here } from './lib/windows.js'
   import Gear from '@lucide/svelte/icons/settings'
   import PanelLeft from '@lucide/svelte/icons/panel-left'
   import PanelRight from '@lucide/svelte/icons/panel-right'
@@ -197,6 +199,39 @@
   let roomSel = $state({}) // server address -> the room shown
   let roomDialog = $state(null) // {room} while adding or changing a room
   let settings = $state(null) // the section open in Settings, or null
+  let settingsOver = $state(false) // Settings over Eris: on a phone, or where it can't have its own window
+  // openSettings: already open, it comes forward as it is (or on the section asked for).
+  function openSettings(section = '') {
+    if (!settings || section) settings = section || 'voice'
+    bridge.frontSettings?.()
+  }
+  const settingsProps = {
+    get conn() { return conn },
+    get info() { return { ...info, canHostServer: !!hostInfo?.canHost } },
+    get section() { return settings },
+    get localApi() { return localApi },
+    get remoteApi() { return remoteApi },
+    onjoin: (st) => ((settings = null), joinOwn(st)),
+    listed: (st) => !!ownListed(st),
+    onclose: () => ((settings = null), checkHost()),
+  }
+  // A window of its own (DESIGN.md 16.57), drawn from here: windows.js.
+  let settingsOpen = $derived(!!settings)
+  $effect(() => {
+    if (!settingsOpen) return
+    return untrack(() => {
+      const w = narrow ? null : openSettingsWindow(settingsProps.onclose)
+      settingsOver = !w
+      if (!w) return
+      w.win.addEventListener('keydown', sizeKey)
+      voice.hearKeys?.(w.win)
+      const part = mount(SettingsWindow, { target: w.target, props: { win: w.win, rest: settingsProps } })
+      return () => {
+        unmount(part)
+        w.close()
+      }
+    })
+  })
   let hostInfo = $state(null) // this PC's server (main/host.js status)
 
   // This PC's server: is it running, and which saved server is it?
@@ -255,7 +290,7 @@
     document.querySelector('.dialog .acts button')?.click()
     settings = 'look'
     await settled()
-    await bridge.testShot('appearance')
+    await bridge.testShot('appearance', true)
     settings = null
   }
 
@@ -413,6 +448,14 @@
   // Ctrl with + or - makes everything bigger or smaller; kept on this PC.
   // Scrolling never does (the owner, 2026-12-19): Shift+wheel sizes only the
   // panel under the mouse (sizes.svelte.js). Ctrl+0 puts it all back.
+  function sizeKey(e) {
+    if (!e.ctrlKey || e.altKey) return
+    if (e.key === '=' || e.key === '+') setZoom(zoom + 0.1)
+    else if (e.key === '-') setZoom(zoom - 0.1)
+    else if (e.key === '0') (setZoom(1), sizesBack())
+    else return
+    e.preventDefault()
+  }
   let zoom = Number(localStorage.getItem('eris-zoom')) || 1
   bridge.zoom?.(zoom)
   function setZoom(z) {
@@ -423,16 +466,8 @@
     } catch {}
   }
   $effect(() => {
-    const key = (e) => {
-      if (!e.ctrlKey || e.altKey) return
-      if (e.key === '=' || e.key === '+') setZoom(zoom + 0.1)
-      else if (e.key === '-') setZoom(zoom - 0.1)
-      else if (e.key === '0') (setZoom(1), sizesBack())
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('keydown', sizeKey)
+    return () => window.removeEventListener('keydown', sizeKey)
   })
 
   // The tray icon (and Windows' taskbar button) shows your voice.
@@ -1105,13 +1140,13 @@
         // its owner puts the table on (DESIGN.md 16.53).
         const none = !document.querySelector('.tabs') && !c.shownPerms(c.permList).some((p) => p.key === 'tables')
         settings = 'server'
-        await until(() => document.querySelector('.module input'))
-        const r1 = { ok: !document.querySelector('.module input').checked }
-        document.querySelector('.module input').click()
+        await until(() => here().document.querySelector('.module input'))
+        const r1 = { ok: !here().document.querySelector('.module input').checked }
+        here().document.querySelector('.module input').click()
         await until(() => c.hasModule('table'))
-        document.querySelector('.module').scrollIntoView({ block: 'center' })
+        here().document.querySelector('.module').scrollIntoView({ block: 'center' })
         await new Promise((res) => setTimeout(res, 300))
-        await bridge.testShot('modules')
+        await bridge.testShot('modules', true)
         settings = null
         console.info(`auto test: modules: nothing of the table before ${none}, put on ${r1.ok}, permission listed ${c.shownPerms(c.permList).some((p) => p.key === 'tables')}, tabs still none ${!document.querySelector('.tabs')}`)
       }
@@ -1648,10 +1683,10 @@
       <button class="primary" onclick={() => ((addInitial = { address: isWeb ? WEB_SERVER : DEV_SERVER }), (adding = true))}>{TEST ? 'Join the Eris test server' : 'Join the Eris development server'}</button>
       <button onclick={() => ((addInitial = {}), (adding = true))}>Add another server</button>
       {#if hostInfo?.canHost}
-        <p class="muted">Or host your own: <button onclick={() => (settings = 'host')}>Host a server on this PC</button></p>
+        <p class="muted">Or host your own: <button onclick={() => openSettings('host')}>Host a server on this PC</button></p>
       {/if}
       <!-- With no server open there's no gear by your name (Dev Notes #158). -->
-      <button class="emptysettings" onclick={() => (settings = 'voice')}><Gear size={16} /> Settings</button>
+      <button class="emptysettings" onclick={() => openSettings()}><Gear size={16} /> Settings</button>
     </main>
   {:else}
     <div class="server">
@@ -1719,7 +1754,7 @@
           onselect={(id) => (notes.show(false), (roomSel[conn.entry.address] = id), (phonePanel = null))}
           onedit={(r) => (roomDialog = { room: r })}
           oncreate={() => (roomDialog = { room: null })}
-          onsettings={() => (settings = 'voice')}
+          onsettings={() => openSettings()}
           canHost={info.canHost}
         />
         {/if}
@@ -1743,18 +1778,7 @@
 <MemberRoles />
 {#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 
-{#if settings}
-  <Settings
-    {conn}
-    info={{ ...info, canHostServer: !!hostInfo?.canHost }}
-    section={settings}
-    {localApi}
-    {remoteApi}
-    onjoin={(st) => ((settings = null), joinOwn(st))}
-    listed={(st) => !!ownListed(st)}
-    onclose={() => ((settings = null), checkHost())}
-  />
-{/if}
+{#if settings && settingsOver}<Settings {...settingsProps} />{/if}
 
 {#if roomDialog}
   <RoomDialog {conn} room={roomDialog.room} onclose={() => (roomDialog = null)} />

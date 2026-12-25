@@ -4,6 +4,7 @@
   // speakers and camera Eris uses, and how much noise is taken out of your
   // microphone (kept on this PC). Echo cancellation is on.
   import { onMount } from 'svelte'
+  import { here } from './windows.js'
   // part: 'devices' (Voice & video) or 'sounds' (Settings' Sounds section).
   // table: whether the server has the table (its sounds are listed then).
   let { part = 'devices', table = true } = $props()
@@ -41,14 +42,15 @@
   let catching = $state(false)
   function catchKey() {
     catching = true
+    const w = here()
     const h = (e) => {
       e.preventDefault()
       e.stopPropagation()
-      window.removeEventListener('keydown', h, true)
+      w.removeEventListener('keydown', h, true)
       catching = false
       if (e.code !== 'Escape') voice.setPttKey(e.code)
     }
-    window.addEventListener('keydown', h, true)
+    w.addEventListener('keydown', h, true)
   }
   const keyName = (code) =>
     ({ Backquote: '` (backquote)', CapsLock: 'Caps Lock', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Left Alt', AltRight: 'Right Alt', Space: 'Space' })[code] ||
@@ -73,7 +75,7 @@
   }
   async function ownTone() {
     const f = await new Promise((resolve) => {
-      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/*' })
+      const input = Object.assign(here().document.createElement('input'), { type: 'file', accept: 'audio/*' })
       input.onchange = () => resolve(input.files[0] || null)
       input.oncancel = () => resolve(null)
       input.click()

@@ -1,4 +1,5 @@
 <script>
+  import { confirm } from './windows.js'
   // Settings, Bans (Dev Notes #127: off the members list): who's banned
   // from this server, by their internet address, and lifting a ban. For
   // those allowed to ban; the server checks it too.

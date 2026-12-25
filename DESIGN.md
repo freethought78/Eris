@@ -1557,10 +1557,10 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
-| 16.59 | Left in full screen when a stream is left (danny, #333) | cause found 2026-12-24; not fixed |
+| 16.59 | Left in full screen when a stream is left (danny, #333) | fixed on next, 2026-12-24 |
 | 16.58 | Modules come from existing open-source software, not from scratch | the owner's rule, 2026-12-24; candidates listed, none chosen |
-| 16.57 | Settings in a real window of its own | decided 2026-12-24; not built |
-| 16.56 | Publishing simpler and faster | first in the next round; not started |
+| 16.57 | Settings in a real window of its own | built on next, 2026-12-24 |
+| 16.56 | Publishing simpler and faster | done on next, 2026-12-24; first real release still to be timed |
 | 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | released in 0.24.0 |
 | 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the table and files released in 0.24.0; the whiteboard not started |
 | 16.52 | A VPN switched on or off no longer cuts Eris off | released in 0.23.0; confirmed by the owner with Mullvad |
@@ -2340,6 +2340,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   its authors; from scratch only as a last resort (16.58). The 2D table may be replaced.
 - 2026-12-24: projects that don't want AI-written work are left be: others are used, or our own written (16.58). Modules put no load on
   servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
+- 2026-12-24: built on next: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3877,19 +3878,23 @@ deal with, and there only what it takes to do what they're doing. In stages:
 Settled against: asking people regularly whether they want to send reports (irritating), and planning
 new kinds of reports. Each PC keeps its own log for its own user, as now.
 
-### 16.56 Publishing: simpler and faster (the owner, 2026-12-23; to do first in the next round)
+### 16.56 Publishing: simpler and faster (the owner, 2026-12-23; done 2026-12-24)
 
 Why: promoting 0.24.0 took far over 10 minutes. A download on GitHub hung with nothing to notice it, and
 Claude then cancelled the build unasked and bungled the restart. The attempt that worked took 3 min 37 s.
 
-**To do, agreed:**
-1. `.github/workflows/checks.yml` also runs on pushes to `github-build`, and each release pushes there: the
-   server's tests, the helper and the app are checked again after this PC did. Only pull requests need it.
-2. `tools/release.sh` when promoting: the helper's Windows programs are the candidate's (unchanged by the
-   check it already makes); only `eris-server.exe` holds the version. It's plain Go, so it may need no Windows compiler
-   (see whether `tools/winres.sh` does). It must still be built on GitHub, for the signing (16.32).
-3. `.github/workflows/windows.yml`, "Compiler and libraries": time limits and retries on each download and on apt,
-   and a cache for SDL, FFmpeg and the driver installer, whose checksums are fixed.
+**Done (2026-12-24, on next):**
+1. `checks.yml` runs for pull requests only.
+2. While the helper's source is the same as in what's published, `release.sh` asks GitHub for the server alone (`[server only]`), the one
+   program that holds the version. So promotions, and most candidates too. `winres.sh` no longer needs a C compiler (same bytes as before).
+3. `windows.yml`: the compiler's packages, SDL, FFmpeg and the driver installer are kept between builds. When they do have to be
+   fetched, a stalled download is given up after 15 s and tried again (apt: a minute), and each step has a limit.
+4. The two share tests watch for 20 s instead of 40. Still far apart: 61 fps against 14 with and without re-sends, 60 against 23 with and
+   without pacing.
+5. This PC builds its part while GitHub builds, instead of waiting for it first. `release.sh` ends with the time each part took.
+
+Worth knowing: the 0.24.0-rc.1 build had stalled too (130 s of downloads that take 20), unnoticed. The kept Go build remembers which folder the libraries
+were in: they have to be unpacked in the same place each time.
 
 **Looked at and left:** building the Windows programs on a Windows machine. The compiler and libraries took 21 s
 in the good run, so it would save little, and mean rewriting a script that works. Linux is already built here.
@@ -3901,8 +3906,7 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.23.0 (12-20) | 152 s | | |
 | 0.24.0-rc.1 | 167 s (lossy and paced share: 108 of them) | 3 min 55 s, beside the tests | about 6 min |
 | 0.24.0, promoted | none | 46 s | 3 min 37 s |
-
-Also worth a look then: the two share tests, which are two thirds of the test time.
+| *tried 12-24, nothing published* | TESTS_S | everything: 38 s (55 s with nothing kept); server only: SERVER_S | see the next release |
 
 ### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; not built)
 
@@ -3913,10 +3917,17 @@ Eris that can be moved about, and may be made to fill it; opening Settings must 
 **Decided (the owner, 2026-12-24): a real window of its own, belonging to Eris.** The same program with a second window, as when a
 stream is popped out: moved, sized and maximized by itself, over Eris or on another screen, opened and closed without Eris changing.
 Not kept inside Eris's window, not a separate program. Claude's earlier proposal of a panel inside Eris is dropped.
-- It goes through the main window, so no connection of its own to the server. Closing Eris closes it; opening Settings again
-  brings the open one forward. It remembers its place and size, and always comes back on a screen that's there.
-- The table's own window opens a second connection to the server (TableWindow.svelte), only because it was built that way: put right in the same work.
-- In a browser: a browser window of its own where it's allowed, else as now.
+**Built (2026-12-24, on next)**, as a popped-out stream already was: `windows.js` opens a second window that the main window's own page draws in
+(`SettingsWindow.svelte`), so it has the same live state, with nothing to pass between them and no connection of its own.
+- It follows the palette. Its place and size are kept (settings-window.json). ⚙ again brings it forward. Closing Eris closes it.
+- Whatever asks something of "the window" (a question, a file, the clipboard, the right-click menu, the push-to-talk key) asks the one
+  being used: `front()` and `here()` in windows.js. New code in Settings has to use those, not `window` or `document`.
+- On a phone, or in a browser that blocks it, it opens over Eris as before.
+- Esc closes only what's in front (the emoji picker, a menu, a question), then Settings. The emoji picker for a role's icon stays inside the window: its
+  top, with the search box, was out of reach.
+- `app/test-windows.sh` clicks through it all in the real app (with 16.59). Not tried on a real desktop with a window manager, or on Windows.
+- **Left:** the table's own window still opens a second connection to the server (TableWindow.svelte). It could be drawn the same way, but the 2D table may be replaced
+  (16.58), so it waits for that decision.
 
 ### 16.58 Modules from existing open-source software, not from scratch (the owner, reiterated 2026-12-24)
 
@@ -3973,13 +3984,14 @@ work done with AI, or write our own. So a project's rules on AI are checked earl
 Tabletop Club behind others as something to build on or fork. Using a program unchanged beside Eris is still open, since
 nothing is sent to them: OBS as people already have it, sending its picture into Eris (16.7, step 1).
 
-### 16.59 Left in full screen when a stream is left (the owner for danny, Dev Notes #333, 2026-12-24; not fixed yet)
+### 16.59 Left in full screen when a stream is left (the owner for danny, Dev Notes #333, 2026-12-24; fixed on next)
 
-Leave a stream while it's full screen and Eris stays in full screen, until one watches again and leaves full screen first.
-Read in the code, not yet reproduced: it's the tile that fills the screen, not the picture (`full()` in Chat.svelte). *Stop watching* takes the
-picture away but the tile stays, still filling the screen, and the button and double-click that leave full screen are only there
-while there's a picture (`t.track`). **To do:** whenever the tile that fills the screen has no picture any more, for whatever reason, leave full screen.
-A short wait while a stream reconnects must not throw anyone out of it.
+Leave a stream while it's full screen and Eris stayed in full screen, until one watched again and left full screen first (seen in 0.24.0 with
+`app/test-windows.sh`). It's the tile that fills the screen, not the picture: *Stop watching* takes the picture away, but the tile stays, and
+the button and double-click that leave full screen were only there while there's a picture.
+
+**Now** (Chat.svelte): a tile without a picture leaves full screen by itself, at once; one still being watched gets 10 s, as the stream may
+be reconnecting. Double-click always leaves it.
 
 ### 16.60 Modules put no load on servers (the owner, 2026-12-24)
 

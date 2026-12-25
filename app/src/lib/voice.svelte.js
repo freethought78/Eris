@@ -253,9 +253,12 @@ class Voice {
     const key = (down) => (e) => {
       if (this.#keyed() && e.code === this.pttKey && !e.repeat && !this.keyWatched) this.setPtt(down)
     }
-    window.addEventListener('keydown', key(true))
-    window.addEventListener('keyup', key(false))
-    window.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && !this.keyWatched && this.setPtt(false))
+    this.hearKeys = (w) => { // (Settings' own window too: App.svelte)
+      w.addEventListener('keydown', key(true))
+      w.addEventListener('keyup', key(false))
+      w.addEventListener('blur', () => this.#keyed() && this.keyStyle === 'hold' && !this.keyWatched && this.setPtt(false))
+    }
+    this.hearKeys(window)
     if (this.#keyed()) bridge.pushToTalk?.(this.pttKey)
   }
 

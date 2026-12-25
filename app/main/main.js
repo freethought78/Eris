@@ -47,6 +47,7 @@ if (process.env.ERIS_PROFILE) {
 }
 
 let win = null
+let settingsWin = null // Settings' own window, while it's open
 const helpers = {} // role ("host", "player" or "relay") -> child process
 
 function userFile(name) {
@@ -357,6 +358,7 @@ function createWindow() {
   win.on('close', (e) => {
     if (app.isQuitting || !appSettings().closeToTray || !tray) return
     e.preventDefault()
+    settingsWin?.close()
     win.hide()
     if (!toldTray) {
       toldTray = true
@@ -364,6 +366,7 @@ function createWindow() {
     }
   })
   windowState.track(win, userFile('window.json'))
+  win.on('closed', () => settingsWin?.close())
   contextMenu.setup(win, send)
   // The window keeps its own title (the page's would hide "(dev)").
   win.on('page-title-updated', (e) => e.preventDefault())
@@ -375,6 +378,17 @@ function createWindow() {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: { width: 960, height: 560, backgroundColor: '#000000', autoHideMenuBar: true, icon: path.join(__dirname, '..', 'build', 'icon.png') },
+      }
+    }
+    // Settings (windows.js), where and how big they were left.
+    if (url === 'about:blank' && frameName === 'eris-settings') {
+      const s = windowState.load(userFile('settings-window.json'))
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: s.width || 980, height: s.height || 720, ...(s.x != null ? { x: s.x, y: s.y } : {}), minWidth: 560, minHeight: 400,
+          backgroundColor: '#1a1a2e', autoHideMenuBar: true, title: 'Settings - Eris', icon: path.join(__dirname, '..', 'build', 'icon.png'),
+        },
       }
     }
     // The room's table in a window of its own (Table.svelte, TableWindow.svelte):
@@ -394,8 +408,16 @@ function createWindow() {
     return { action: 'deny' }
   })
   // Windows Eris opens itself go nowhere else, and open links in the browser.
-  win.webContents.on('did-create-window', (child) => {
+  win.webContents.on('did-create-window', (child, { frameName }) => {
     child.setMenuBarVisibility(false)
+    if (frameName === 'eris-settings') {
+      settingsWin = child
+      const file = userFile('settings-window.json')
+      if (windowState.load(file).maximized) child.maximize()
+      windowState.track(child, file)
+      contextMenu.attach(child, send)
+      child.on('closed', () => settingsWin === child && (settingsWin = null))
+    }
     child.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) shell.openExternal(url)
       return { action: 'deny' }
@@ -604,10 +626,10 @@ ipcMain.handle('upload', async (_e, { id, url, token, type, data }) => {
 
 // Saving a file from a message: asks where (the usual save dialog).
 // Screenshots for automated checks only (ERIS_SHOTS: the folder they go in).
-ipcMain.handle('test-shot', async (_e, name) => {
+ipcMain.handle('test-shot', async (_e, name, ofSettings) => {
   const dir = process.env.ERIS_SHOTS
   if (!dir || !process.env.ERIS_FAKE_MEDIA || !win || !/^[a-z0-9-]+$/.test(String(name))) return false
-  const img = await win.webContents.capturePage()
+  const img = await (ofSettings && settingsWin ? settingsWin : win).webContents.capturePage()
   fs.writeFileSync(path.join(dir, name + '.png'), img.toPNG())
   return true
 })
@@ -1008,6 +1030,13 @@ ipcMain.handle('focus-window', () => {
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
+})
+
+// Settings, already open: in front again.
+ipcMain.handle('front-settings', () => {
+  if (!settingsWin || settingsWin.isDestroyed()) return
+  if (settingsWin.isMinimized()) settingsWin.restore()
+  settingsWin.focus()
 })
 
 // Hosting a server on this PC.

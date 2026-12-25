@@ -96,7 +96,11 @@ function setup(win, send) {
   // The keyboard's paste (Ctrl+V, Shift+Insert) asks here when the
   // clipboard holds files the page can't see by itself.
   ipcMain.handle('clipboard-files', () => clipboardFiles())
+  attach(win, send)
+}
 
+// attach: one window's menu (Settings' own window has it too).
+function attach(win, send) {
   win.webContents.on('context-menu', (_e, p) => {
     const wc = win.webContents
     const items = []
@@ -132,4 +136,4 @@ function setup(win, send) {
   })
 }
 
-module.exports = { setup, clipboardFiles }
+module.exports = { setup, attach, clipboardFiles }

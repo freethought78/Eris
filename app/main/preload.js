@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('eris', {
     return () => ipcRenderer.removeListener('upload-progress', h)
   },
   download: (url) => ipcRenderer.invoke('download', url),
-  testShot: (name) => ipcRenderer.invoke('test-shot', name),
+  testShot: (name, ofSettings) => ipcRenderer.invoke('test-shot', name, ofSettings),
   hostStatus: () => ipcRenderer.invoke('host-status'),
   hostStart: () => ipcRenderer.invoke('host-start'),
   hostAction: (what) => ipcRenderer.invoke('host-action', what),
@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('eris', {
   shareMainScreenNext: () => ipcRenderer.invoke('share-main-screen-next'),
   clipboardFiles: () => ipcRenderer.invoke('clipboard-files'),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
+  frontSettings: () => ipcRenderer.invoke('front-settings'),
   idleSeconds: () => ipcRenderer.invoke('idle-seconds'),
   voiceState: (s) => ipcRenderer.invoke('voice-state', s),
   appSettings: (change) => ipcRenderer.invoke('app-settings', change),

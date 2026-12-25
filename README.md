@@ -346,7 +346,9 @@ link, and you join as a new member.
 ## Settings
 
 **⚙** in the panel under the rooms (by your name) opens Settings; with no server open,
-**Settings** on the welcome page. Also:
+**Settings** on the welcome page. It's a window of its own: move it, size it or put it on another
+screen while you go on using Eris. It opens again where and how you left it; Esc closes it. (On a
+phone, or in a browser that doesn't allow another window, it opens over Eris.) Also:
 - **Messages from Eris** (someone moved you, a call, a stream starting, something that
   didn't work) appear in the bottom right corner over the window, not across the top: passing
   news goes by itself after a few seconds (or press ×), and questions (a call, someone
