@@ -30,11 +30,15 @@ func (s *Store) initInvites() error {
 
 // CreateInvite: valid for hours (0: no limit) and uses (0: no limit).
 func (s *Store) CreateInvite(by Member, hours, uses int) (Invite, error) {
+	return s.createInvite(by, randomToken(9), hours, uses)
+}
+
+func (s *Store) createInvite(by Member, code string, hours, uses int) (Invite, error) {
 	if hours < 0 || hours > 24*365 || uses < 0 || uses > 1000 {
 		return Invite{}, errors.New("an invite lasts up to a year and up to 1,000 uses")
 	}
 	now := time.Now()
-	inv := Invite{Code: randomToken(9), By: by.ID, Created: now.Unix(), UsesLeft: -1}
+	inv := Invite{Code: code, By: by.ID, Created: now.Unix(), UsesLeft: -1}
 	if hours > 0 {
 		inv.Expires = now.Add(time.Duration(hours) * time.Hour).Unix()
 	}

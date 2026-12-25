@@ -287,6 +287,9 @@ func (s *Store) fits(need, have int64) (files int, bytes int64, err error) {
 }
 
 func shelfName(name string) (string, error) {
+	if isLocked(name) && len(name) < 4000 { // (the apps lock it: vault.go)
+		return name, nil
+	}
 	name = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if r < 32 || r == '/' || r == '\\' {
 			return -1
@@ -301,6 +304,9 @@ func shelfName(name string) (string, error) {
 
 // freeName: name, or "name (2)" when the folder has one already.
 func (s *Store) freeName(room, folder int64, name string, but int64) string {
+	if isLocked(name) {
+		return name // (which names are taken is for the apps to see)
+	}
 	ext := path.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	if base == "" {
@@ -342,6 +348,9 @@ func (s *Store) shelfAdd(m Member, room, folder int64, ids []string, push bool) 
 		if err := s.db.QueryRow(`SELECT id, name, size FROM files WHERE id = ? AND member_id = ? AND message_id IS NULL AND shelf = 0 AND stored != 'wait'`, id, m.ID).
 			Scan(&f.ID, &f.Name, &f.Size); err != nil {
 			return errors.New("that upload is gone: send the file again")
+		}
+		if s.locked() && !isLocked(f.Name) {
+			return errNotLocked
 		}
 		fs = append(fs, f)
 		need += f.Size
@@ -542,6 +551,10 @@ func shelfRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		}
 		out, changed := map[string]any{}, []int64{in.Folder}
 		var err error
+		if (in.Op == "folder" || in.Op == "rename") && store.locked() && !isLocked(in.Name) {
+			fail(w, errNotLocked)
+			return
+		}
 		switch in.Op {
 		case "fit":
 			var p shelfPlace

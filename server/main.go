@@ -388,6 +388,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 	mux := http.NewServeMux()
 	keyRoutes(mux, store, hub)
 	chatRoutes(mux, store, hub)
+	vaultRoutes(mux, store, hub)
 	shelfRoutes(mux, store, hub)
 	findRoutes(mux, store)
 	profileRoutes(mux, store, hub)
@@ -438,6 +439,7 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 		m, token, err := store.JoinWith(strings.TrimSpace(in.Name), in.Password, strings.TrimSpace(in.OwnerCode), strings.TrimSpace(in.Invite))
 		if err == nil && pub != "" {
 			_ = store.setKey(m.ID, pub, false, "")
+			m.Key = pub // (everyone's app hears it with their name: vault.go)
 		}
 		switch {
 		case errors.Is(err, errPassword), errors.Is(err, errInvite):

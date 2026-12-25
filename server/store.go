@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -125,6 +126,7 @@ type Member struct {
 	Roles   []int64  `json:"roles"`                 // their roles (perms.go), besides everyone's
 	Profile *Profile `json:"profile,omitempty"`     // About me and colours (profile.go)
 	Banner  string   `json:"banner,omitempty"`      // their banner picture's name, if any (GET /api/banner/ID)
+	Key     string   `json:"key,omitempty"`         // their account's public key (keys.go)
 }
 
 // TestResult is one side's report from a stream test.
@@ -142,10 +144,11 @@ type TestResult struct {
 // file for settings, and each test result also as a file in tests/ so it can
 // be read without the app.
 type Store struct {
-	dir string
-	db  *sql.DB
-	use usageCounter // what this server uses, counted until written down (usage.go)
-	r2  *r2Store     // files kept in outside storage, encrypted (r2.go; nil: on this disk)
+	dir     string
+	db      *sql.DB
+	vaultOn atomic.Bool  // the community has its record: only locked messages are taken (vault.go)
+	use     usageCounter // what this server uses, counted until written down (usage.go)
+	r2      *r2Store     // files kept in outside storage, encrypted (r2.go; nil: on this disk)
 
 	mu       sync.Mutex
 	settings Settings
@@ -216,6 +219,9 @@ func Open(dir string) (*Store, bool, error) {
 		return nil, false, err
 	}
 	if err := s.initModules(first); err != nil {
+		return nil, false, err
+	}
+	if err := s.initVault(); err != nil {
 		return nil, false, err
 	}
 	return s, first, nil
@@ -315,8 +321,8 @@ func (s *Store) JoinWith(name, password, ownerCode, invite string) (Member, stri
 func (s *Store) ByToken(token string) (Member, bool) {
 	var m Member
 	var prof string
-	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar, status_text, profile, banner FROM members WHERE token_hash = ? AND removed = 0`, hashToken(token)).
-		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar, &m.Note, &prof, &m.Banner)
+	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar, status_text, profile, banner, pubkey FROM members WHERE token_hash = ? AND removed = 0`, hashToken(token)).
+		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar, &m.Note, &prof, &m.Banner, &m.Key)
 	if err == nil {
 		m.Roles = s.rolesOf(m.ID)
 		m.Profile = decodeProfile(prof)
@@ -333,8 +339,8 @@ func (s *Store) ByToken(token string) (Member, bool) {
 func (s *Store) ByID(id int64) (Member, bool) {
 	var m Member
 	var prof string
-	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar, status_text, profile, banner FROM members WHERE id = ? AND removed = 0`, id).
-		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar, &m.Note, &prof, &m.Banner)
+	err := s.db.QueryRow(`SELECT id, name, role, joined, status, avatar, status_text, profile, banner, pubkey FROM members WHERE id = ? AND removed = 0`, id).
+		Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar, &m.Note, &prof, &m.Banner, &m.Key)
 	if err == nil {
 		m.Roles = s.rolesOf(m.ID)
 		m.Profile = decodeProfile(prof)
@@ -344,7 +350,7 @@ func (s *Store) ByID(id int64) (Member, bool) {
 
 // Members lists everyone who has joined.
 func (s *Store) Members() ([]Member, error) {
-	rows, err := s.db.Query(`SELECT id, name, role, joined, status, avatar, status_text, profile, banner FROM members WHERE removed = 0 ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, role, joined, status, avatar, status_text, profile, banner, pubkey FROM members WHERE removed = 0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +359,7 @@ func (s *Store) Members() ([]Member, error) {
 	for rows.Next() {
 		var m Member
 		var prof string
-		if err := rows.Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar, &m.Note, &prof, &m.Banner); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Role, &m.Joined, &m.Status, &m.Avatar, &m.Note, &prof, &m.Banner, &m.Key); err != nil {
 			return nil, err
 		}
 		m.Profile = decodeProfile(prof)

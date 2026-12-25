@@ -256,7 +256,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 				}
 				s.NameConfirmed = *in.NameConfirmed
 			}
-			if in.InviteOnly != nil {
+			if in.InviteOnly != nil && !store.locked() { // (else it goes by the community's record: vault.go)
 				s.InviteOnly = *in.InviteOnly
 			}
 			if in.Modules != nil {

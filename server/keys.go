@@ -192,6 +192,7 @@ func keyRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 			return
 		}
+		hub.memberChanged(m.ID) // (everyone's app has to know the key: vault.go)
 		if in.Replace {
 			hub.kickOthers(m.ID, r.Header.Get("Authorization"), "this account's key was replaced on another device: link this one again")
 		}

@@ -11,6 +11,7 @@ package main
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,6 +24,10 @@ type Reply struct {
 	Text   string `json:"text"` // up to 120 characters
 	Files  int    `json:"files"`
 }
+
+// lockedEmoji: a reaction as the apps lock it (the same emoji on the same
+// message is always the same, so they can be counted: vault.go).
+var lockedEmoji = regexp.MustCompile(`^e1\.[A-Za-z0-9_-]{30,150}$`)
 
 // Reaction is one emoji on a message and who put it there.
 type Reaction struct {
@@ -78,7 +83,7 @@ func (s *Store) fill(msgs []Message) error {
 			err := s.db.QueryRow(`SELECT m.id, COALESCE(p.name, '?'), m.text, (SELECT COUNT(*) FROM files f WHERE f.message_id = m.id)
 				FROM messages m LEFT JOIN members p ON p.id = m.member_id WHERE m.id = ?`, m.ReplyTo).Scan(&r.ID, &r.Member, &r.Text, &r.Files)
 			if err == nil {
-				if utf8.RuneCountInString(r.Text) > 120 {
+				if utf8.RuneCountInString(r.Text) > 120 && !isLocked(r.Text) {
 					r.Text = string([]rune(r.Text)[:120]) + "…"
 				}
 				m.Reply = &r
@@ -126,7 +131,7 @@ func (s *Store) reactions(messageID int64) ([]Reaction, error) {
 func (s *Store) React(m Member, id int64, emoji string, on bool) (int64, []Reaction, error) {
 	emoji = strings.TrimSpace(emoji)
 	custom := strings.HasPrefix(emoji, ":") && strings.HasSuffix(emoji, ":") && emojiName.MatchString(strings.Trim(emoji, ":"))
-	if emoji == "" || (!custom && (len(emoji) > 32 || utf8.RuneCountInString(emoji) > 8)) {
+	if emoji == "" || (!custom && !lockedEmoji.MatchString(emoji) && (len(emoji) > 32 || utf8.RuneCountInString(emoji) > 8)) {
 		return 0, nil, errors.New("a reaction is one emoji")
 	}
 	var room int64
@@ -266,6 +271,10 @@ func (h *Hub) calls(c *client, in inMsg) {
 		id, err := h.store.OpenDM(me, other.ID)
 		if err != nil {
 			fail(err)
+			return
+		}
+		if h.store.locked() && !isLocked(in.Text) {
+			fail(errNotLocked)
 			return
 		}
 		m, err := h.store.AddMessage(me, id, in.Text, nil, 0)

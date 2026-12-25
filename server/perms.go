@@ -41,8 +41,9 @@ const (
 	PermAddPacks // add game packs to the server's library (packs.go)
 	PermAddShelf // add files to a room's files (shelf.go)
 	PermManageShelf
+	PermInvite // make invites (vault.go)
 
-	permAll = PermManageShelf<<1 - 1
+	permAll = PermInvite<<1 - 1
 )
 
 // The permissions as the app shows them, in groups.
@@ -70,10 +71,11 @@ var permList = []struct {
 	{PermAddPacks, "packs", "Rooms", "Add game packs", "Add games to the server's library for everyone's tables."},
 	{PermAddShelf, "addfiles", "Rooms", "Add to Files", "Put files and folders in a room's Files, where they stay. They can take out their own."},
 	{PermManageShelf, "managefiles", "Rooms", "Manage Files", "Give rooms a Files tab; rename, move and take out anyone's files; choose who a folder is for."},
+	{PermInvite, "invite", "Members", "Make invites", "Links that let new people join. On a private server they're the only way in."},
 	{PermRemove, "remove", "Members", "Remove members", "They can join again with the link."},
 	{PermBan, "ban", "Members", "Ban members", "Their internet address can't join again."},
 	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
-	{PermAdmin, "admin", "Members", "Administrator", "Everything, and every room. Only the owner gives it."},
+	{PermAdmin, "admin", "Members", "Administrator", "Everything but reading private rooms they aren't in. Only the owner gives it."},
 }
 
 // What everyone may do on a new server.

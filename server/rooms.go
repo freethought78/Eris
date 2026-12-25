@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log"
 	"slices"
@@ -27,6 +28,9 @@ type RoomSettings struct {
 	MicQueue  bool    `json:"mic_queue"` // its call takes turns (queue.go)
 	PcSound   bool    `json:"pc_sound"`  // members may send their PC's sound into its call (#220)
 	Topic     *string `json:"topic"`     // a line under its name; nil keeps it
+	// Door: a password room's, made by the app from the password, which it
+	// keeps to itself (vault.go): {salt, pub, box}. nil keeps it.
+	Door *json.RawMessage `json:"door"`
 	// Perms replaces its per-room permissions (perms.go); nil keeps them.
 	Perms *[]RoomPerm `json:"perms"`
 }
@@ -58,16 +62,20 @@ func cutString(s, sep string) (string, string, bool) {
 // CanAccess says whether m can read and talk in a room.
 func (s *Store) CanAccess(m Member, roomID int64) bool {
 	var private string
-	if err := s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, roomID).Scan(&private); err != nil {
+	var made int64
+	if err := s.db.QueryRow(`SELECT private, owner_id FROM rooms WHERE id = ?`, roomID).Scan(&private, &made); err != nil {
 		return false
-	}
-	if s.isAdmin(m) && private != "dm" { // direct messages are only their two members'
-		return true
 	}
 	if private != "dm" && !s.canIn(m, roomID, PermView) {
 		return false // the room hides itself from them (perms.go)
 	}
 	if private == "" {
+		return true
+	}
+	// Whoever made it (a room from before rooms had owners: the server's
+	// owner). Administrators see that a private room is there, and can delete
+	// it, but don't go in (DESIGN.md 16.63).
+	if private != "dm" && (made != 0 && made == m.ID || made == 0 && m.Role == "owner") {
 		return true
 	}
 	var n int
@@ -77,7 +85,7 @@ func (s *Store) CanAccess(m Member, roomID int64) bool {
 
 // Rooms lists the rooms in order, as member m sees them.
 func (s *Store) Rooms(m Member) ([]Room, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table, r.mic_queue, r.pc_sound, r.topic, r.has_files
+	rows, err := s.db.Query(`SELECT r.id, r.name, r.position, r.private, COALESCE(MAX(x.id), 0), r.owner_id, r.temporary, r.has_table, r.mic_queue, r.pc_sound, r.topic, r.has_files, r.door
 		FROM rooms r LEFT JOIN messages x ON x.room_id = r.id
 		GROUP BY r.id ORDER BY r.position, r.id`)
 	if err != nil {
@@ -86,9 +94,13 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	all := []Room{}
 	for rows.Next() {
 		var r Room
-		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table, &r.MicQueue, &r.PcSound, &r.Topic, &r.Files); err != nil {
+		var door string
+		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &r.Private, &r.LastID, &r.Owner, &r.Temporary, &r.Table, &r.MicQueue, &r.PcSound, &r.Topic, &r.Files, &door); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if r.Private == "password" && door != "" {
+			r.Door = json.RawMessage(door)
 		}
 		all = append(all, r)
 	}
@@ -98,7 +110,10 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	for _, r := range all {
 		r.Table, r.Files = r.Table && table, r.Files && files
 		if r.Private == "list" && !s.CanAccess(m, r.ID) {
-			continue // a members-list room isn't shown to those not on it
+			if !s.can(m, PermManageRooms) {
+				continue // a members-list room isn't shown to those not on it
+			}
+			r.Topic = "" // (those who manage rooms: only that it's there)
 		}
 		if r.Private != "dm" && !s.canIn(m, r.ID, PermView) {
 			continue // nor one that hides itself from them
@@ -203,14 +218,14 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 	if err != nil {
 		return err
 	}
-	var oldPrivate, oldHash string
+	var oldPrivate, oldHash, oldDoor string
 	if err := s.db.QueryRow(`SELECT private, pass_hash FROM rooms WHERE id = ?`, id).Scan(&oldPrivate, &oldHash); err != nil {
 		return errNotFound
 	}
 	if oldPrivate == "dm" {
 		return errors.New("a direct message isn't a room to change")
 	}
-	hash := ""
+	hash, door := "", ""
 	switch rs.Private {
 	case "":
 	case "password":
@@ -218,7 +233,12 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 		if rs.Password != "" {
 			hash = passHash(randomToken(12), rs.Password)
 		}
-		if hash == "" {
+		_ = s.db.QueryRow(`SELECT door FROM rooms WHERE id = ?`, id).Scan(&oldDoor)
+		door = oldDoor
+		if rs.Door != nil && len(*rs.Door) < 1000 && json.Valid(*rs.Door) {
+			door, hash = string(*rs.Door), ""
+		}
+		if hash == "" && door == "" {
 			return errors.New("a password room needs a password")
 		}
 	case "list":
@@ -241,8 +261,8 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 			return errors.New("this room keeps files for good, so it can't disappear when everyone has left: take its Files tab away first")
 		}
 	}
-	reset := rs.Private != oldPrivate || hash != oldHash || rs.Private == "list"
-	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ?, mic_queue = ?, pc_sound = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, rs.MicQueue, rs.PcSound, id); err != nil {
+	reset := rs.Private != oldPrivate || hash != oldHash || door != oldDoor && rs.Private == "password" || rs.Private == "list"
+	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ?, mic_queue = ?, pc_sound = ?, door = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, rs.MicQueue, rs.PcSound, door, id); err != nil {
 		return err
 	}
 	if reset {

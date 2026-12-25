@@ -248,7 +248,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	roles, _ := h.store.Roles()
 	return encode(map[string]any{"type": "hello", "you": you, "members": view, "live": live, "shares": shares, "cameras": cameras, "rooms": rooms, "voice": voice, "emoji": emoji,
 		"roles": roles, "perm_list": permViews(), "my_perms": h.store.perms(you), "queues": h.queues(you), "room_perm_list": roomPermList(),
-		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink, "web": h.webName, "modules": h.store.modules()},
+		"server":   map[string]any{"name": st.Name, "version": version, "max_file_mb": st.maxFile() >> 20, "voice": voiceOn, "icon": st.IconHash, "address": h.address, "via": h.via, "voice_mode": voiceMode, "link": h.joinLink, "web": h.webName, "modules": h.store.modules(), "locked": h.store.locked()},
 		"your_key": h.store.keyOf(you.ID)}), nil
 }
 
@@ -549,6 +549,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		switch me := c.who(); {
+		case h.store.locked() && !isLocked(in.Text):
+			fail(errNotLocked)
+			return
 		case !h.store.canIn(me, in.RoomID, PermSend):
 			fail(errors.New("you can't send messages here"))
 			return
@@ -564,7 +567,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 				fail(err)
 				return
 			}
-			in.Text = in.Poll.Question // what search finds, and what older apps show
+			if !isLocked(in.Text) { // (locked, the poll's words are in the message: here only how many answers)
+				in.Text = in.Poll.Question // what search finds, and what older apps show
+			}
 		}
 		m, err := h.store.AddMessage(c.who(), in.RoomID, in.Text, in.Files, in.ReplyTo)
 		if err != nil {
@@ -601,6 +606,10 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		h.sendRoomsTo(c.who().ID)
 	case "edit":
+		if h.store.locked() && !isLocked(in.Text) {
+			fail(errNotLocked)
+			return
+		}
 		m, err := h.store.EditMessage(c.who(), in.ID, in.Text)
 		if err != nil {
 			fail(err)
@@ -642,6 +651,10 @@ func (h *Hub) chat(c *client, in inMsg) {
 		}
 		h.toRoom(m.RoomID, encode(map[string]any{"type": "pin", "id": m.ID, "room_id": m.RoomID, "pinned": m.Pinned, "by": c.who().Name}))
 	case "react":
+		if h.store.locked() && in.On && !lockedEmoji.MatchString(in.Emoji) {
+			fail(errNotLocked)
+			return
+		}
 		room, rs, err := h.store.React(c.who(), in.ID, in.Emoji, in.On)
 		if err != nil {
 			fail(err)
@@ -657,6 +670,13 @@ func (h *Hub) chat(c *client, in inMsg) {
 		h.sendRoomsTo(c.who().ID)
 		h.sendRoomsTo(in.To)
 		c.send <- encode(map[string]any{"type": "dm-opened", "room_id": id, "with": in.To})
+	case "room-knock": // with a password room's password, which stays with the app (vault.go)
+		if err := h.store.Knock(c.who(), in.ID, in.Title, in.Text); err != nil {
+			time.Sleep(time.Second)
+			fail(err)
+			return
+		}
+		h.sendRoomsTo(c.who().ID)
 	case "room-unlock":
 		if err := h.store.Unlock(c.who(), in.ID, in.Password); err != nil {
 			time.Sleep(time.Second) // slows down guessing
@@ -667,6 +687,10 @@ func (h *Hub) chat(c *client, in inMsg) {
 	case "room-create", "room-update", "room-delete":
 		if in.Type != "room-create" && !h.store.canChangeRoom(c.who(), in.ID) {
 			fail(errors.New("only the room's owner, the server's owner and admins change a room"))
+			return
+		}
+		if in.Type == "room-update" && !h.store.CanAccess(c.who(), in.ID) {
+			fail(errors.New("only someone who's in a private room changes it; you can delete it"))
 			return
 		}
 		if in.Type == "room-create" && !h.store.can(c.who(), PermCreateRooms) && !h.store.can(c.who(), PermManageRooms) {
@@ -795,7 +819,7 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.tableAddRemove(c, in)
 	case "table-open", "table-close", "table-op", "table-pointer":
 		h.tableMsg(c, in)
-	case "message", "edit", "delete", "react", "pin", "poll-vote", "poll-end", "dm-open", "dm-close", "typing", "room-unlock", "room-create", "room-update", "room-delete":
+	case "message", "edit", "delete", "react", "pin", "poll-vote", "poll-end", "dm-open", "dm-close", "typing", "room-unlock", "room-knock", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
 	}
 }

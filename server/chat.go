@@ -42,19 +42,20 @@ type Room struct {
 	// Private is "" (everyone), "password" (anyone who gives the password;
 	// the server remembers who did) or "list" (only the members the owner
 	// picked). The owner and admins can always go in.
-	Private   string     `json:"private"`
-	Access    bool       `json:"access"`              // whether the member this view is for can go in
-	Allowed   []int64    `json:"allowed,omitempty"`   // a list room's members, for the owner and admins
-	With      int64      `json:"with,omitempty"`      // a direct message room: the other member
-	Owner     int64      `json:"owner,omitempty"`     // who made it (they can change it)
-	Temporary bool       `json:"temporary,omitempty"` // it vanishes when everyone has left
-	Table     bool       `json:"table,omitempty"`     // its owner put a table in it
-	Files     bool       `json:"files,omitempty"`     // it keeps files, in folders (shelf.go)
-	MicQueue  bool       `json:"mic_queue,omitempty"` // its call takes turns (queue.go)
-	PcSound   bool       `json:"pc_sound,omitempty"`  // members may send their PC's sound into its call (#220)
-	Topic     string     `json:"topic,omitempty"`     // a line under its name
-	MyPerms   Perm       `json:"my_perms"`            // what the member this view is for may do in it (perms.go)
-	Perms     []RoomPerm `json:"perms,omitempty"`     // its own permissions, for those who can change it
+	Private   string          `json:"private"`
+	Access    bool            `json:"access"`              // whether the member this view is for can go in
+	Allowed   []int64         `json:"allowed,omitempty"`   // a list room's members, for the owner and admins
+	With      int64           `json:"with,omitempty"`      // a direct message room: the other member
+	Owner     int64           `json:"owner,omitempty"`     // who made it (they can change it)
+	Temporary bool            `json:"temporary,omitempty"` // it vanishes when everyone has left
+	Table     bool            `json:"table,omitempty"`     // its owner put a table in it
+	Files     bool            `json:"files,omitempty"`     // it keeps files, in folders (shelf.go)
+	MicQueue  bool            `json:"mic_queue,omitempty"` // its call takes turns (queue.go)
+	PcSound   bool            `json:"pc_sound,omitempty"`  // members may send their PC's sound into its call (#220)
+	Topic     string          `json:"topic,omitempty"`     // a line under its name
+	MyPerms   Perm            `json:"my_perms"`            // what the member this view is for may do in it (perms.go)
+	Perms     []RoomPerm      `json:"perms,omitempty"`     // its own permissions, for those who can change it
+	Door      json.RawMessage `json:"door,omitempty"`      // a password room's (vault.go): what its password is tried on
 }
 
 // FileInfo is an uploaded file.
@@ -178,6 +179,7 @@ func (s *Store) DeleteRoom(id int64) error {
 		return err
 	}
 	s.removeFiles(files)
+	s.vaultDrop(id)
 	return nil
 }
 
@@ -192,7 +194,7 @@ func (s *Store) roomExists(id int64) bool {
 // goes to who's connected, with id 0.
 func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string, replyTo int64) (Message, error) {
 	text = strings.TrimSpace(text)
-	if utf8.RuneCountInString(text) > maxMessage {
+	if utf8.RuneCountInString(text) > maxMessage && !(isLocked(text) && len(text) <= maxLocked) {
 		return Message{}, fmt.Errorf("messages are up to %d characters", maxMessage)
 	}
 	if !s.roomExists(roomID) {
@@ -243,7 +245,7 @@ func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string
 // EditMessage changes the text of a member's own message.
 func (s *Store) EditMessage(m Member, id int64, text string) (Message, error) {
 	text = strings.TrimSpace(text)
-	if utf8.RuneCountInString(text) > maxMessage {
+	if utf8.RuneCountInString(text) > maxMessage && !(isLocked(text) && len(text) <= maxLocked) {
 		return Message{}, fmt.Errorf("messages are up to %d characters", maxMessage)
 	}
 	msg, err := s.message(id)
@@ -345,7 +347,7 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 // AddFile stores an upload (not yet sent with a message).
 func (s *Store) AddFile(m Member, name, typ string, body io.Reader, max int64) (FileInfo, error) {
 	name = filepath.Base(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/"))
-	if name == "" || name == "." || name == "/" || utf8.RuneCountInString(name) > 200 {
+	if name == "" || name == "." || name == "/" || (utf8.RuneCountInString(name) > 200 && !isLocked(name)) || len(name) > 4000 {
 		name = "file"
 	}
 	if typ == "" || len(typ) > 100 {
@@ -453,13 +455,16 @@ func (s *Store) NewOutsideFile(m Member, name, typ string, size, max int64) (Fil
 		return FileInfo{}, errors.New("too many uploads at once: wait for some to finish")
 	}
 	name = filepath.Base(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/"))
-	if name == "" || name == "." || name == "/" || utf8.RuneCountInString(name) > 200 {
+	if name == "" || name == "." || name == "/" || (utf8.RuneCountInString(name) > 200 && !isLocked(name)) || len(name) > 4000 {
 		name = "file"
 	}
 	if typ == "" || len(typ) > 100 {
 		typ = "application/octet-stream"
 	}
 	f := FileInfo{ID: randomToken(18), Name: name, Type: typ, Size: size, Key: newFileKey(), stored: "wait"}
+	if s.locked() {
+		f.Key = "" // the app makes the key, and keeps it from us (vault.go)
+	}
 	_, err := s.db.Exec(`INSERT INTO files (id, member_id, name, type, size, at, stored, fkey) VALUES (?, ?, ?, ?, ?, ?, 'wait', ?)`,
 		f.ID, m.ID, f.Name, f.Type, f.Size, time.Now().Unix(), f.Key)
 	return f, err
