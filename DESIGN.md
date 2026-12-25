@@ -4187,6 +4187,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
 | "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), README | the owner, 12-24 | 16.53 | decided; **to do in the next session** |
+| Shares of a Linux screen show horizontal tearing, and were choppy (an hour's share, watched by danny) | danny through the owner, 12-25 | here | **Choppy:** the frame rate was set by hand to 30 (seen in the logs since 12-22); all 30 arrived, nothing lost; Automatic would give 60. **Tearing:** likely the capture: x11grab copies the screen without waiting for a finished picture, and the owner's screen looks whole because the NVIDIA driver puts that right after the point where it's copied. Not proven yet: danny's own screen (AMD, X11) could tear too. Next: measure torn frames on the owner's PC, when no share is on |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
 | Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
