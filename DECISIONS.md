@@ -174,6 +174,8 @@ Keep replies short.
   approached early, by the owner. Projects that don't want AI-written work are left be.
 - **Modules put no load on servers** (16.60, 2026-12-24): members' PCs carry it. Only what must be
   kept (messages, files) is the server owner's cost. Can't be done so? The owner hears first, with numbers.
+- **What modules share is encrypted on everyone's PC, and never opened unseen** (16.61, 2026-12-24): a
+  module either lets people look at each other's hidden things, telling everyone, or not at all.
 - **Settings is a real window of its own** (16.57, 2026-12-24), as a popped-out stream is.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 

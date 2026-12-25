@@ -1554,6 +1554,8 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
+| 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
 | 16.59 | Left in full screen when a stream is left (danny, #333) | cause found 2026-12-24; not fixed |
 | 16.58 | Modules come from existing open-source software, not from scratch | the owner's rule, 2026-12-24; candidates listed, none chosen |
@@ -2633,7 +2635,7 @@ Members keep asking for a buddy list, and to message people they don't share a s
 - He wants history kept for good, without it depending on one PC or costing server owners much. **Open, for the owner and him.** What pulls against
   what: anything kept can be found, by whoever gets into an account or a PC, and the other person has a copy too; and "always
   recoverable, even with every device lost" means someone besides you holds a key, or you keep a recovery code safe.
-  Kept for good and encrypted do go together, as long as one of your devices or that code survives. The choices: messages that go after a time; kept
+  Kept for good and encrypted do go together, as long as one of your devices or that code survives, but not kept for good and safe from a compromised member (16.62). The choices: messages that go after a time; kept
   on your own devices and copied between them (costs nobody anything); or an encrypted copy on the home server too, within what its owner allows.
 
 **Replaced:** 2026-12-06's main road, straight from PC to PC through the introducer, with a
@@ -3992,10 +3994,8 @@ kept on the server unless someone saves the board as a file (16.53, Files).
 **The table today doesn't follow this:** the server runs it (server/table.go). Every move goes through it, and up to 16 times a second
 while something is dragged, to everyone at the table. *Roughly* (worked out, not measured): 30 KB/s out while someone drags
 with four at the table, some tens of MB for a long evening; almost no memory or processing; 4 KB kept. Small, but it's
-the server's. Moving it to a member's PC has a price: that PC would know every hidden card and roll the dice (today the server does, so nobody can
-peek), and someone has to take over when it leaves. A middle way: the server keeps only the secrets (shuffles, hands, dice),
-a few bytes each, and everything seen by all, dragging above all, goes straight between PCs. To decide with the 3D table or its replacement (16.58), not by
-rebuilding the 2D one first.
+the server's. A member's PC can't simply take the server's place, as it would then know every hidden card; the
+way round that is 16.61. To do with the 3D table or its replacement (16.58), not by rebuilding the 2D one first.
 
 **Messages and the owner's storage** (the owner: text belongs under the same umbrella as files). As it is: messages live in the server's
 own database on its disk, and with outside storage a copy, encrypted, goes there every night (16.28). On the owner's server: 309
@@ -4005,6 +4005,51 @@ messages in four weeks take 155 KB, about 500 bytes each, so a million messages 
   towards the server's one storage limit, with files, so owners see and pay for one thing; copies go more often than nightly, so
   a lost machine loses minutes at most, not a day; and if a server ever holds years of messages, the oldest months move out and are fetched when someone scrolls back.
 - A server at home, without outside storage, keeps everything in its one folder, as now.
+
+### 16.61 Shared data nobody can look into unseen (the owner's design, 2026-12-24; for every module, not built)
+
+What modules share is held by everyone's PC, encrypted, with no server or single PC in charge of it. Each module says which of two it is:
+- **Openable, but never unseen** (board games): anyone may peek, look through a deck, or take someone's card, as at a
+  real table on the honour system. Everyone is told, and nobody can do it quietly by changing files or using a changed Eris.
+- **Closed:** private data stays private, and there's no way to open it.
+
+**How that can hold** (Claude; a known field, "mental poker", since 1979):
+- *Hidden cards:* every player's PC shuffles and locks the deck in turn, so nobody knows the order. Opening a card
+  needs a piece of the key from every player's PC. To draw one, the others' PCs hand their pieces to that player only. To peek at
+  another's hand, their PCs are asked for pieces, which they give, and **say so to everyone.** So a peek can't be hidden: without
+  the others' PCs there's nothing to see. That's stronger than a rule in the app.
+- *Dice:* each PC locks in a secret number before any is shown; the roll comes from all of them together.
+- *Tampering:* every move is signed and chained to the one before, and every PC holds the same list. A changed one doesn't match and is refused.
+
+**The rule behind it, for later modules:** an alert can be promised only when opening something needs another PC's help.
+Once the key itself is on someone's PC, no program can know what they do with it. So whatever must raise an alert never has its whole key in one place.
+
+**What it can't do:** stop two players telling each other their cards, or someone photographing a screen.
+
+**To settle:** a player who leaves takes their pieces of the key along (spares split among the others, or the game waits); a game
+carried on another night; joining late; how fast it is with hundreds of cards. Made with an established library, not
+encryption of our own (16.58): [LibTMCG](https://www.nongnu.org/libtmcg/) (GPL-2.0-or-later, C++) is made for exactly this; what it does when someone leaves isn't
+checked, and its authors say it's designed mainly against players who are curious, not ones who actively cheat.
+
+### 16.62 Keeping history, or keeping people safe (being talked through, 2026-12-24; nothing decided)
+
+**The owner's view:** Eris began as a chat that's really secure. If twenty people each keep everything a community ever
+said, one of them with a compromised PC or account gives all of it away, however well it's encrypted, while everybody believes they're
+safe. That's a false sense of security. A server can choose permanence, or it can put its members' security first; not both. Importing whole Discord histories
+(a tester's wish) adds nothing: the names belong to no Eris account, and it makes one more hoard worth stealing. Not planned.
+
+**Claude's view:** the owner is right about that danger, and encryption is no answer to it. There are two different promises:
+- *Nobody outside can read it* (companies, whoever runs or breaks into a server, the storage). Encryption does this, permanent or not.
+- *When a member is compromised, little is lost.* Only having little there does this. Permanence breaks it.
+
+So Eris should make the second promise only where messages go after a time. Proposed: that stays the default (30 days
+today, set by each server's owner); what's worth keeping is kept on purpose, a message or a file at a time; every member can see how long
+the server keeps things, before joining and after; a longer time for private messages only if both agree.
+
+**Where Eris stands today, against the first promise:** it isn't met for text. Messages, private ones too, are encrypted on the way,
+but stored readable in the server's database: whoever runs the server, or breaks into it, can read them. Files in outside storage are encrypted, but the
+server has their keys. End-to-end encryption is planned only for messages between servers (16.26). Doing it for private messages
+within a server is far simpler than for rooms, where search, new members and new devices all need the older messages. For the owner to weigh.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
