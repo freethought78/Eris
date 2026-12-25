@@ -1562,7 +1562,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.59 | Left in full screen when a stream is left (danny, #333) | fixed on next, 2026-12-24 |
 | 16.58 | Modules come from existing open-source software, not from scratch | the owner's rule, 2026-12-24; candidates listed, none chosen |
 | 16.57 | Settings in a real window of its own | built on next, 2026-12-24 |
-| 16.56 | Publishing simpler and faster | done on next, 2026-12-24; first real release still to be timed |
+| 16.56 | Publishing simpler and faster | done; 0.25.0-rc.1 took 3 min 22 s, 0.24.0-rc.1 about 6 min |
 | 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | released in 0.24.0 |
 | 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the table and files released in 0.24.0; the whiteboard not started |
 | 16.52 | A VPN switched on or off no longer cuts Eris off | released in 0.23.0; confirmed by the owner with Mullvad |
@@ -3910,7 +3910,7 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.23.0 (12-20) | 152 s | | |
 | 0.24.0-rc.1 | 167 s (lossy and paced share: 108 of them) | 3 min 55 s, beside the tests | about 6 min |
 | 0.24.0, promoted | none | 46 s | 3 min 37 s |
-| *0.25.0-rc.1 rehearsed 12-24, nothing published* | 130 s | server only: 45 s, beside the tests (everything: 38 to 55 s) | 2 min 29 s until ready to upload; 14 MB to upload, not 36 |
+| 0.25.0-rc.1 (12-24) | 134 s, with the new encryption test (4 s) | about 45 s, beside the tests; 4 s waited for it | **3 min 22 s**; 14 MB uploaded, not 36 |
 
 ### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; not built)
 
