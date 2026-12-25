@@ -132,10 +132,12 @@
   // The join link with its secret, from our own connection to that server
   // (the server itself doesn't have it: vault.mjs). null: only by invite.
   let joinLink = $state('')
+  let webLink = $state('') // the same for a browser, straight into the server
   $effect(() => {
     const base = String(st?.join_link || '')
     joinLink = base
-    if (base && linkOf) linkOf(st).then((l) => (joinLink = l === undefined ? base : l?.app || null))
+    webLink = ''
+    if (base && linkOf) linkOf(st).then((l) => ((joinLink = l === undefined ? base : l?.app || null), (webLink = l?.web || '')))
   })
 
   // Renaming (Dev Notes #122): the owner, from any PC.
@@ -285,6 +287,7 @@
       {/if}
       <span class="muted">Join link</span>
       {#if joinLink === null}<b>Private: people join by an invite (Settings, Inviting people).</b>{:else}<b class="link">{joinLink} <button class="mini" onclick={() => copy(joinLink)}>{copied ? 'Copied' : 'Copy'}</button></b>{/if}
+      {#if webLink}<span class="muted">Join link for a browser</span><b class="link">{webLink} <button class="mini" onclick={() => copy(webLink)}>Copy</button></b>{/if}
       {#if st.vpn}
         <span class="muted">VPN</span>
         <b class="bad">This PC's internet goes through a VPN ({st.vpn}): friends outside your home can't reach your server while it's on. Turn the VPN off while you host (or, if your VPN can, leave eris-server out of it: split tunnelling).</b>

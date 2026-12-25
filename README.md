@@ -502,7 +502,8 @@ The server comes with the app, on Linux and Windows.
 
 **Public or private** (Settings, **Inviting people**): on a *public* server anyone with its
 link can join. On a *private* one people join only by an invite that someone there made for
-them. You choose when you set your server up, and administrators can switch at any time:
+them. The page has two links: one for the app, and one that opens straight in a browser. You
+choose when you set your server up, and administrators can switch at any time:
 - **Going private,** the public link stops working and everyone who's in stays, so look through
   the members. What was written while it was public may have been read by others already.
 - **Going public,** newcomers can't read what was written while it was private.

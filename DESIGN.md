@@ -4107,7 +4107,8 @@ processing. Messages grow by about 250 bytes each.
 
 **Built (2026-12-24, on next): messages, polls, reactions, files and their names, calls' signals; private rooms; public and private, invites.**
 - App: `crypt.mjs` (the parts), `record.mjs` (the signed record), `vault.mjs` (keys, joining, rooms, locking and opening; no interface in it), used by
-  `conn.svelte.js`; `InvitePanel.svelte`. Server: `vault.go`. `app/tools/client.mjs` is a member without a window, for tests and bots.
+  `conn.svelte.js`; `InvitePanel.svelte` (both links: for the app, and for a browser, which goes straight into the server; the Server page has them too).
+  Installers from before 0.25.0 can't read these links, so 0.25.0 has new ones, and an Eris on no server yet looks for updates by itself. Server: `vault.go`. `app/tools/client.mjs` is a member without a window, for tests and bots.
 - *Harmful members:* an entry that's signed but not allowed counts for nothing, in every app alike. What one member sends never replaces another's sealed keys on
   the server; each app picks the copy the record names.
 - *A harmful server:* changed or missing entries, messages under another name, old messages shown again and ones never locked are noticed. Once locked, a server that says it isn't
@@ -4115,7 +4116,7 @@ processing. Messages grow by about 250 bytes each.
 - *Tests:* `app/test-vault.mjs`, some 60 checks in about 5 s with attacks on the server's own database, before every release; `app/test-locks.sh`, clicked through in the real app.
 - *Known limits:* which name belongs to which key is the server's word until names are locked too: Eris remembers the key it first saw for each member. A private room that existed
   before takes its members from the server's list, once. Rooms hidden by roles are hidden by the server, not by a key. The server's own daily check is written unlocked, and marked so.
-  A room's password can be guessed at by whoever sees the room's door: long ones are safer. Not tried yet: a browser, real outside storage, and the live server's own data.
+  A room's password can be guessed at by whoever sees the room's door: long ones are safer. A browser joins by its own link (`app/test-web.sh`, in Chrome). Not tried yet: real outside storage, and the live server's own data.
 - *For Claude's bot:* `~/.config/Eris-claude/bin/erisbot.mjs` takes over from the Go one once a server is locked.
 
 **What it can't hide from the machine:** members' internet addresses, when they connect, how much is sent and when, and which member (as a number) wrote in which room (as

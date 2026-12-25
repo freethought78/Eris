@@ -579,6 +579,9 @@
     servers = dedupe(await bridge.loadServers())
     for (const s of servers) connect(s)
     selected = servers[0]?.address || null
+    // On no server yet: nobody tells it that it's old, so it asks by itself.
+    // (An installer can be months old, and not know today's join links.)
+    if (!servers.length && !isWeb && !info.test && !info.auto) bridge.checkUpdate?.()
     // A fresh install: the development server, ready to join with a name.
     if (!servers.length && !info.test && !info.auto) {
       addInitial = { address: isWeb ? WEB_SERVER : DEV_SERVER }
