@@ -971,12 +971,29 @@ files kept on their own PC. Eris would read the mods through a compatibility lay
   who keeps them (16.55's principle, and servers stay slim).
 - How it fits with Eris's own game packs, and what a first useful step would be short of full compatibility.
 
-**Found since (2026-12-24, reading what others went through; not legal advice):** Tabletop Club, an open-source program
-of the same kind (16.58), has this as its most requested feature and hasn't built it. Its author reports Valve's legal
-team saying Workshop files can't be used outside what they were uploaded for, and reads Steam's agreement as
-forbidding conversion without the mod maker's consent. Files from elsewhere looked fine to them if not passed on.
-Tabletop Playground, a commercial rival, does have an official importer. Scripts and Unity's packed models are the hard technical
-part, as expected. ([the discussion](https://github.com/drwhut/tabletop-club/issues/273))
+**The direction (the owner, 2026-12-24):** compatible with the format, not a copy of Tabletop Simulator. Eris reads what a player
+already has on their own PC or has exported themselves, takes the parts that aren't TTS's own (pieces, pictures, models, where things
+stand), and leaves the rest. Eris never fetches anything from Steam.
+
+**What the concern really is** (Steam's agreement and TTS's EULA read 2026-12-24; not legal advice). Three separate things:
+1. *Steam's servers used by other software:* doesn't arise, as Eris never contacts them.
+2. *The contract of whoever downloaded the mod.* Steam's agreement doesn't tie Workshop items to one program. It allows personal,
+   non-commercial use and forbids copying or making "derivative works" without Valve's consent (2.A, 2.G). It binds
+   Steam's users, not makers of other software. Read strictly, a player who converts someone else's Workshop mod may break
+   it, exported first or not; Valve's lawyers told Tabletop Club's author as much. TTS's EULA says nothing about using saves in other
+   programs; it forbids taking the game itself apart, and says what's made with its modding tools should be for TTS only. The mod's
+   own maker, or files from elsewhere, are the clear cases.
+3. *Copyright in the pictures and rules inside,* often a publisher's, whatever the program. The one that matters most to Eris: reading
+   them on the player's PC is one thing, Eris or a server keeping or handing them out another.
+
+**What follows for the design:** the import happens on the player's PC, from files there. Pictures and models go from
+PC to PC to the others at the table, or each loads their own copy; never kept on or passed on by a server, nor offered in any
+catalogue of Eris's (this fits 16.60 too). No scripts (Lua) and no Unity bundles at first.
+
+**Others:** Tabletop Playground, a commercial game, has had such an importer for years: it reads the mods already in the player's
+Documents folder, and leaves scripts, Unity bundles and layout to be done by hand
+([its page](https://tabletop-playground.com/knowledge-base/importing-from-tabletop-simulator/)). Tabletop Club held back over point 2
+([the discussion](https://github.com/drwhut/tabletop-club/issues/273)). A lawyer's look before release would settle what's left.
 
 ## 13. The Arcade (built in 0.8.0, removed 2026-11-30)
 
@@ -1537,9 +1554,10 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
 | 16.59 | Left in full screen when a stream is left (danny, #333) | cause found 2026-12-24; not fixed |
 | 16.58 | Modules come from existing open-source software, not from scratch | the owner's rule, 2026-12-24; candidates listed, none chosen |
-| 16.57 | Settings as a movable window | asked for 2026-12-23; not built |
+| 16.57 | Settings in a real window of its own | decided 2026-12-24; not built |
 | 16.56 | Publishing simpler and faster | first in the next round; not started |
 | 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | released in 0.24.0 |
 | 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the table and files released in 0.24.0; the whiteboard not started |
@@ -2318,6 +2336,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-23: a wish to talk through later: loading Tabletop Simulator mods in the 3D table (12.11).
 - 2026-12-24: modules are made from existing open-source software wherever possible, downloaded separately, in touch with
   its authors; from scratch only as a last resort (16.58). The 2D table may be replaced.
+- 2026-12-24: projects that don't want AI-written work are left be: others are used, or our own written (16.58). Modules put no load on
+  servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2604,6 +2624,17 @@ Members keep asking for a buddy list, and to message people they don't share a s
   who stops offering it gives notice; if a home server disappears, you pick another and keep
   your friends and what your devices hold, losing only messages still waiting there.
 - First version: text and pictures. Calls between friends later.
+
+**The tester's answer (Chunkatuff, 2026-12-23) and what it showed:**
+- He understood that friends all need the *same* home server. Neither of our explanations said that everyone picks their own: that comes
+  first from now on, with the example of Gmail and Outlook. "Mailbox" explains it better than "home server"; perhaps that's the word
+  Eris should use. Told him so 2026-12-24.
+- He'd leave offering it to each server's owner, as planned.
+- He wants history kept for good, without it depending on one PC or costing server owners much. **Open, for the owner and him.** What pulls against
+  what: anything kept can be found, by whoever gets into an account or a PC, and the other person has a copy too; and "always
+  recoverable, even with every device lost" means someone besides you holds a key, or you keep a recovery code safe.
+  Kept for good and encrypted do go together, as long as one of your devices or that code survives. The choices: messages that go after a time; kept
+  on your own devices and copied between them (costs nobody anything); or an encrypted copy on the home server too, within what its owner allows.
 
 **Replaced:** 2026-12-06's main road, straight from PC to PC through the introducer, with a
 home server as an option: it needed both people online at once, can't work in a browser, and
@@ -3877,19 +3908,13 @@ Settings cover the whole of Eris: nothing behind them can be seen, they can't be
 is gone until they're closed. The owner finds it claustrophobic. **Wanted:** a smaller window in front of
 Eris that can be moved about, and may be made to fill it; opening Settings must not take Eris over.
 
-**Proposed by Claude, to go over before building:** a panel inside Eris's window, not a separate one on the desktop.
-- Dragged by its top bar, sized at its edges, with a button to fill the window and go back. It keeps its place and
-  size, and is always brought back into view if the window got smaller.
-- Eris behind it isn't dimmed and works as usual: read and write in the chat, hear a call, see a stream change while its
-  settings are changed. Esc or × closes it.
-- In a narrow window, and in a browser on a small screen, it fills it, as now.
-- A separate desktop window is possible too, and could go on another screen. **It needs no connection of its own to
-  the server** (an earlier note here said so; wrong): it would go through the main window. It's somewhat
-  more work, as the two pass changes back and forth. Which of the two: the owner's choice.
-- The table's own window does open a second connection to the server (TableWindow.svelte). That's only how it was built, not
-  something it needs: it could go through the main window the same way. To simplify when either is worked on.
-- `Settings.svelte` is one fixed layer over everything (`.settings`, inset 0), so it's mostly the frame that changes.
-  The frame could serve other boxes later.
+**Decided (the owner, 2026-12-24): a real window of its own, belonging to Eris.** The same program with a second window, as when a
+stream is popped out: moved, sized and maximized by itself, over Eris or on another screen, opened and closed without Eris changing.
+Not kept inside Eris's window, not a separate program. Claude's earlier proposal of a panel inside Eris is dropped.
+- It goes through the main window, so no connection of its own to the server. Closing Eris closes it; opening Settings again
+  brings the open one forward. It remembers its place and size, and always comes back on a screen that's there.
+- The table's own window opens a second connection to the server (TableWindow.svelte), only because it was built that way: put right in the same work.
+- In a browser: a browser window of its own where it's allowed, else as now.
 
 ### 16.58 Modules from existing open-source software, not from scratch (the owner, reiterated 2026-12-24)
 
@@ -3917,7 +3942,7 @@ First written down as an order of preference in 16.6 (2026-12-01). The owner wan
 4. *Cost:* download size, memory, and any load on a server, worked out at scale first (DECISIONS.md).
 5. *Privacy:* no reports or usage data, no contact with outside servers members don't know about (16.55).
 6. *Health:* still worked on, by how many people, and what happens to us if it stops.
-7. *The authors:* what they accept from others, and whether they welcome it.
+7. *The authors:* what they accept from others, AI-written work included, and whether they welcome it.
 
 **What it fits with already:** other makers' programs are downloaded from the makers and checked, not hosted by Eris (16.39). A
 fork is the exception, as we'd have to build and host it ourselves: one more reason it comes third. A module that's
@@ -3941,8 +3966,10 @@ program talks to Eris and shows in its tab; and what happens for members on a br
   AI-made art in the game. Its author doesn't use AI and has views on it.
 - *OBS:* everything sent to them, code, issues and comments, has to be written by a person.
 
-That doesn't stop us using or forking either (their licences allow it), but improvements Claude writes can't simply be offered back,
-and first contact should come from the owner, in their own words, open about how Eris is made.
+**Decided (the owner, 2026-12-24):** we respect such rules and stay out of those projects' way: use another project that welcomes
+work done with AI, or write our own. So a project's rules on AI are checked early, and count in the choice. For now that puts OBS and
+Tabletop Club behind others as something to build on or fork. Using a program unchanged beside Eris is still open, since
+nothing is sent to them: OBS as people already have it, sending its picture into Eris (16.7, step 1).
 
 ### 16.59 Left in full screen when a stream is left (the owner for danny, Dev Notes #333, 2026-12-24; not fixed yet)
 
@@ -3951,6 +3978,33 @@ Read in the code, not yet reproduced: it's the tile that fills the screen, not t
 picture away but the tile stays, still filling the screen, and the button and double-click that leave full screen are only there
 while there's a picture (`t.track`). **To do:** whenever the tile that fills the screen has no picture any more, for whatever reason, leave full screen.
 A short wait while a stream reconnects must not throw anyone out of it.
+
+### 16.60 Modules put no load on servers (the owner, 2026-12-24)
+
+A server is a thin toolbox that helps members connect. Members' PCs carry the load of every module; modules
+can keep being added without servers costing more. The exceptions are what has to be kept, messages and files, which the server's owner
+pays for. No module opens a new stream of data through a server just because it's switched on. **If one can't be done that way,
+or it makes no sense, the owner hears first, with the real cost in numbers.**
+
+**The whiteboard:** drawing goes straight between the PCs of those who have it open; the server only introduces them, as for calls. Nothing
+kept on the server unless someone saves the board as a file (16.53, Files).
+
+**The table today doesn't follow this:** the server runs it (server/table.go). Every move goes through it, and up to 16 times a second
+while something is dragged, to everyone at the table. *Roughly* (worked out, not measured): 30 KB/s out while someone drags
+with four at the table, some tens of MB for a long evening; almost no memory or processing; 4 KB kept. Small, but it's
+the server's. Moving it to a member's PC has a price: that PC would know every hidden card and roll the dice (today the server does, so nobody can
+peek), and someone has to take over when it leaves. A middle way: the server keeps only the secrets (shuffles, hands, dice),
+a few bytes each, and everything seen by all, dragging above all, goes straight between PCs. To decide with the 3D table or its replacement (16.58), not by
+rebuilding the 2D one first.
+
+**Messages and the owner's storage** (the owner: text belongs under the same umbrella as files). As it is: messages live in the server's
+own database on its disk, and with outside storage a copy, encrypted, goes there every night (16.28). On the owner's server: 309
+messages in four weeks take 155 KB, about 500 bytes each, so a million messages are half a GB, under one cent a month.
+- *Proposed by Claude, not decided:* keep the working database on the server's disk. Outside storage can't be searched or changed a line at a
+  time, and charges for every write, so each message there by itself would cost more than keeping it. What changes: text counts
+  towards the server's one storage limit, with files, so owners see and pay for one thing; copies go more often than nightly, so
+  a lost machine loses minutes at most, not a day; and if a server ever holds years of messages, the oldest months move out and are fetched when someone scrolls back.
+- A server at home, without outside storage, keeps everything in its one folder, as now.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

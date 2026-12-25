@@ -142,18 +142,13 @@ Keep replies short.
 - **Today's controller sharing and stream settings are the baseline** (2026-12-20): they work
   very well, so no change (relays, lighter pictures, a faster start) may add delay or
   trouble for someone with a controller. Measure before and after, against real sessions.
-- **Who a stream goes to (16.27, 2026-12-20):** controller players come first, always.
-  Everyone with a controller gets it straight from the streamer, never from a relay; while
-  anyone has one, the streamer sends to nobody else. Picture quality is given up first, to
-  keep delay and stability. Controller players are the first tier of relays (controller data
-  sent first; a lower quality version if their upload can't carry more), and spectators pass
-  it on from there, any number of steps, seconds behind is fine. With no controllers, the
-  best connections come first. After the players, the best connections
-  sit nearest the streamer and get full quality first; whoever gets a lighter picture sits at the
-  outer end and never passes it on (2026-12-23). A relay serves only those the
-  sharer sent. Quality while playing changes only when another player comes or goes. (Released in
-  0.24.0. What real groups show is saved by itself and read at the start of a session; never wait for
-  one. Layers for weak lines: measured, built only if real groups wait.)
+- **Who a stream goes to (16.27, built, in 0.24.0):** everyone with a controller gets it straight from the
+  streamer, never from a relay; while anyone has one, the streamer sends to nobody else. Picture
+  quality is given up first, never delay. Players pass it on to spectators, any number of steps,
+  seconds behind is fine. With no controllers, or after the players, the best connections come first
+  and get full quality; whoever gets a lighter picture sits at the outer end and never passes it on.
+  A relay serves only those the sharer sent. Quality while playing changes only when another player
+  comes or goes. Lighter layers: built only if real groups wait.
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.
@@ -173,12 +168,13 @@ Keep replies short.
   permanent and count against the server's one storage limit; one that doesn't fit may push out
   the oldest chat files, after a warning. Nothing permanent goes by itself: when it
   fills the limit, new files are refused.
-- **Modules are made from existing open-source software wherever that's possible** (16.58, the owner,
-  2026-12-24), from scratch only when nothing fits; what we made ourselves may be replaced (the 2D
-  table too). Before any module: search, judge the candidates by 16.58's list, and bring them to
-  the owner, who chooses. Big ones stay out of the installer, downloaded by those who use them.
-  Authors are approached early and as partners, by the owner in their own words; check each
-  project's rules on AI-written contributions first.
+- **Modules are made from existing open-source software wherever that's possible** (16.58,
+  2026-12-24), from scratch only when nothing fits; ours may be replaced (the 2D table too). Search,
+  judge by 16.58's list, and the owner chooses. Big ones stay out of the installer. Authors are
+  approached early, by the owner. Projects that don't want AI-written work are left be.
+- **Modules put no load on servers** (16.60, 2026-12-24): members' PCs carry it. Only what must be
+  kept (messages, files) is the server owner's cost. Can't be done so? The owner hears first, with numbers.
+- **Settings is a real window of its own** (16.57, 2026-12-24), as a popped-out stream is.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy
@@ -228,6 +224,6 @@ Then measure, write the times down, and tell the owner. Take this paragraph out 
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
 member call hubs 16.27). Relays, 16.54, and modules as tabs with the table and files: in 0.24.0. **Next:** the
-whiteboard, once its cost to a server is worked out (16.53), starting from existing software (16.58). 16.26: the tester
-answered 2026-12-23; the owner goes over it before anything is built. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+whiteboard, straight between PCs (16.60), from existing software (16.58). 16.26: keeping history is to
+be settled with the tester first. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
 features stop arriving.
