@@ -23,6 +23,9 @@ Keep replies short.
   before acting on that topic. Don't let a question go unanswered while doing the work.
 - **New decisions go here the same turn** they're made (plus DESIGN.md 16 and its change
   log 16.9). A decision that changes an earlier one replaces its line here, dated.
+- **Everything asked for has a row in DESIGN.md 16.64** the day it's asked for, until it's released
+  or dropped (2026-12-24: the public server list, agreed 12-09, had slipped out of sight). Asked what's
+  left, answer from that list, and say so when the answer is shortened.
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
   so plainly first (16.25).
 - **Fewest new moving parts**: reuse what exists; after about three failed runs of

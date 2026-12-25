@@ -1554,6 +1554,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.64 | Everything asked for and not built yet: the complete list | kept up from 2026-12-24 |
 | 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; main points decided, design next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
@@ -4115,6 +4116,42 @@ creating a server, a permission for making invites, one clear public/private set
 
 **Open:** when a private server goes public, whether newcomers can read what was written while it was private (Claude: no); the order of building; a check by someone
 outside before Eris calls it secure.
+
+### 16.64 Everything asked for and not built yet: the one complete list (made 2026-12-24)
+
+Made because the public server list was left out when the owner asked what's left: it had no row in this section, only a mention in 16.26 and on the
+website. Gone through for it: every message of the owner's since 2026-11-25, all of Dev Notes, and these notes. **Whoever asks what's left gets it from here, and is told if anything
+is left out of the answer.** Anything newly asked for goes here the same day; it leaves when it's released or dropped.
+
+| Asked for | By, when | Where | State |
+|---|---|---|---|
+| Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
+| Only members can read a community; public or private | the owner, 12-24 | 16.63 | main points decided |
+| Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
+| Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
+| Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
+| Voices passed on in big calls | the owner, 12-07 | 16.27 | shares are done; voices not |
+| A lighter picture for weak lines from the same stream | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
+| 3D table with physics; Tabletop Simulator mods | the owner, 11-28, 12-23 | 12.7, 12.11, 16.58 | software to be chosen |
+| Rules modules for games | the owner, 11-28 | 12.5 | optional, later |
+| Werewolf and Mafia, and other free party games | the owner, 12-05 | 12.9 | after the table's future is settled |
+| OBS, and Eris as a streamer's one place | the owner, 12-01, 12-23; Chunkatuff #209 | 16.7, 16.58 | a longer talk first; OBS as people have it could come before |
+| Bots, and plugins, which a server can run itself | the owner, 12-01 | 16.6 | not started |
+| Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour) | the owner, 12-23 | here | ideas, not requirements (the owner's words) |
+| Folders in Files that clear themselves by age or size | the owner, 12-23 | 16.53 | not settled |
+| Files sent straight to who's online, kept nowhere | the owner, 12-01 | 16.5 | not built |
+| Limits for messages by size as well as by age; one limit with files | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
+| Leaving a server; clearing out members long gone; merging two accounts | the owner, 12-08 | 16.31 | not built; merging done by hand |
+| Android and iPhone apps | the owner, 12-05 | 17 | much later |
+| The phone as camera and microphone | the owner, 11-27 | 17 | with the phone apps |
+| Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
+| The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
+| Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
+| Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
+| The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
+
+**Dropped, so nobody proposes them again unasked:** the Arcade and game emulators (11-30; "might revisit"), importing Discord history (12-24), a relay on any server
+(12-06), fixes for one VPN only (11-28).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
