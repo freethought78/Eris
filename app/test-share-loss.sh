@@ -5,7 +5,7 @@
 # going; without them (-resend=false, for comparison) it freezes again and
 # again, as Chunk's did on 2026-12-08.
 #
-#   app/test-share-loss.sh [loss profile] [seconds]   (default loss=2%,burst=3, 40 s)
+#   app/test-share-loss.sh [loss profile] [seconds]   (default loss=2%,burst=3, 20 s)
 #
 # GATE=1 (the release gate) runs only the fixed version and checks it holds
 # up on its own (a steady picture: at least 50 fps on average, at most one
@@ -25,7 +25,7 @@ R=$(cd "$(dirname "$0")/.." && pwd)
 . "$R/app/test-lib.sh"
 export ERIS_LOG_ALL=1 # the helper logs how it arrives every 2 s, also when all is well
 NET=${1:-loss=2%,burst=3}
-SECS=${2:-40}
+SECS=${2:-20} # (enough to tell: 61 fps against 14 without re-sends, 60 against 23 unpaced, 2026-12-24)
 ON="-resend=true" OFF="-resend=false" WHAT="re-sends"
 if [ -n "${PACE:-}" ]; then
   NET=${1:-kbps=22000,queue=2ms}

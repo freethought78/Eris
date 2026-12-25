@@ -5,8 +5,7 @@ name: checks
 on:
   pull_request:
     branches: [next, master]
-  push:
-    branches: [github-build] # (for trying changes to these workflows)
+  workflow_dispatch: # (for trying changes to this file)
 permissions:
   contents: read
 jobs:

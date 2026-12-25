@@ -42,6 +42,11 @@ TRACK=stable; [ -n "$RC" ] && TRACK=test
 : "${SDL2_DIR:?set SDL2_DIR (see helper/build-windows.sh)}" "${FFMPEG_DIR:?set FFMPEG_DIR}"
 OUT="$R/dist/release-$V"
 rm -rf "$OUT"; mkdir -p "$OUT"
+# The time each part took, shown at the end: they go in DESIGN.md 16.56, and
+# the whole should stay under 5 minutes.
+TIMES=(); LAST=$SECONDS
+took() { TIMES+=("$1 $((SECONDS - LAST)) s"); LAST=$SECONDS; }
+times() { local t; t=$(printf ', %s' "${TIMES[@]}"); echo "== start to finish: $((SECONDS / 60)) min $((SECONDS % 60)) s (${t:2})"; }
 
 # The Windows installer has no FFmpeg: the app downloads the build ffmpeg.json
 # names, from its builders (DESIGN.md 16.39). It must still be there, and not
@@ -73,6 +78,22 @@ OLD_BASE=$(curl -fsSL "$DL/eris-installers/$INST_JSON" 2>/dev/null | python3 -I 
 INSTALLERS=""
 if [ "$OLD_BASE" != "$BASE" ] || [ "${NEW_INSTALLERS:-0}" = 1 ]; then INSTALLERS=1; fi
 
+# The Windows helper says its version, so it would be a new download every
+# time. While its source is the same, the last published one stays (16.38),
+# and GitHub builds only the server, which holds the version (16.56).
+# Not with new installers: those hold today's.
+PREV=""
+if [ -z "$INSTALLERS" ]; then
+  for u in "$DL/test" "https://github.com/$REPO/releases/latest/download"; do
+    curl -fsSL "$u/code-windows-amd64.json" -o "$OUT/prev.json" 2>/dev/null || continue
+    PV=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$OUT/prev.json")
+    git -C "$R" rev-parse -q --verify "v$PV^{commit}" >/dev/null || continue
+    if git -C "$R" diff --quiet "v$PV" -- helper tools/winres.sh; then
+      PREV="$OUT/prev.json"; echo "== the Windows helper is unchanged since $PV: kept"; break
+    fi
+  done
+fi
+
 # The Windows build starts on GitHub now, beside the tests: this commit with
 # the version set, pushed to the github-build branch (nothing else moves).
 ON_GITHUB=${ON_GITHUB:-$([ "$PUBLISH" = "--publish" ] && echo 1 || echo 0)}
@@ -83,12 +104,14 @@ if [ "$ON_GITHUB" = 1 ]; then
   git -C "$R" worktree add -q --detach "$WT/eris" HEAD
   (cd "$WT/eris/app" && npm version --no-git-tag-version --allow-same-version "$V" >/dev/null)
   MARK=""; [ -n "$INSTALLERS" ] && MARK=" [installer${RC:+ test}]"
+  [ -n "$PREV" ] && MARK=" [server only]"
   git -C "$WT/eris" commit -q --allow-empty -am "Windows build of $V$MARK"
   GHSHA=$(git -C "$WT/eris" rev-parse HEAD)
   git -C "$WT/eris" push -q -f origin "HEAD:refs/heads/github-build" 2>/dev/null || { echo "the code for the Windows build didn't reach GitHub" >&2; exit 1; }
   git -C "$R" worktree remove --force "$WT/eris"; rmdir "$WT"
-  echo "== Windows build started on GitHub"
+  echo "== Windows build started on GitHub$MARK"
 fi
+took "getting ready"
 
 # gate NAME LOG CMD...: one release test, timed; a failure stops the release.
 gate() {
@@ -145,6 +168,7 @@ else
   echo "   all tests: $((SECONDS - GATE0)) s"
   [ -n "$CODE_ID" ] && touch "$STAMP"
 fi
+took "tests"
 
 if [ "$PUBLISH" = "--publish" ]; then
   git -C "$R" diff --quiet && git -C "$R" diff --cached --quiet || { echo "commit your changes first" >&2; exit 1; }
@@ -167,9 +191,34 @@ B0=$SECONDS
 echo "== version $V ($TRACK)"
 (cd "$R/app" && npm version --no-git-tag-version --allow-same-version "$V" >/dev/null)
 mkdir -p "$R/server/bin" "$R/server/bin-windows" "$R/helper/dist/windows"
+# Exactly the code GitHub is building, or nothing (next merged into master must still be it).
 if [ -n "$GHSHA" ]; then
-  # Exactly this code, or nothing (next merged into master must still be it).
-  git -C "$R" diff --quiet "$GHSHA" -- app server helper || { echo "GitHub built other code than this: no release" >&2; exit 1; }
+  git -C "$R" diff --quiet "$GHSHA" -- app server helper || { echo "GitHub is building other code than this: no release" >&2; exit 1; }
+fi
+
+echo "== server"
+server() { (cd "$R/server" && CGO_ENABLED=0 GOOS=$1 GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o "$2" .); }
+server linux "$OUT/eris-server-linux-amd64"
+if [ -z "$GHSHA" ]; then
+  "$R/tools/winres.sh" "$V" "$R/server" eris-server.exe "Eris server"
+  server windows "$R/server/bin-windows/eris-server.exe"
+fi
+# The apps carry the server too, for hosting (Host).
+cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eris-server.new" && mv -f "$R/server/bin/eris-server.new" "$R/server/bin/eris-server"
+echo "== helper"
+# (-buildvcs=false: no commit stamped in, so unchanged code gives the same
+# files, which are then neither uploaded nor downloaded again: 16.38)
+(cd "$R/helper" && go build -trimpath -buildvcs=false -ldflags "-s -w" -o bin/ ./cmd/...)
+[ -n "$GHSHA$PREV" ] || "$R/helper/build-windows.sh" >/dev/null
+
+# Eris's code: one app.asar for both platforms and both tracks (the track is
+# the installed app's, 16.38), taken from an unpacked build.
+echo "== code"
+(cd "$R/app" && rm -rf out && npx vite build >/dev/null && npx electron-builder --linux dir --publish never >/dev/null)
+cp "$R/app/out/linux-unpacked/resources/app.asar" "$OUT/app.asar"
+took "building here"
+
+if [ -n "$GHSHA" ]; then
   RUN=""
   for _ in $(seq 60); do
     RUN=$(gh run list --repo $REPO --workflow windows --branch github-build --limit 5 --json databaseId,headSha --jq ".[]|select(.headSha==\"$GHSHA\")|.databaseId" | head -1)
@@ -181,49 +230,15 @@ if [ -n "$GHSHA" ]; then
   mkdir -p "$OUT/github"
   gh run download "$RUN" --repo $REPO --dir "$OUT/github"
   cp "$OUT/github/programs/server/bin-windows/eris-server.exe" "$R/server/bin-windows/"
-  cp "$OUT/github/programs/helper/dist/windows/"* "$R/helper/dist/windows/"
-fi
-
-echo "== server"
-server() { (cd "$R/server" && CGO_ENABLED=0 GOOS=$1 GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o "$2" .); }
-server linux "$OUT/eris-server-linux-amd64"
-if [ -z "$GHSHA" ]; then
-  "$R/tools/winres.sh" "$V" "$R/server" eris-server.exe "Eris server"
-  server windows "$R/server/bin-windows/eris-server.exe"
+  [ -n "$PREV" ] || cp "$OUT/github/programs/helper/dist/windows/"* "$R/helper/dist/windows/"
+  took "waiting for GitHub"
 fi
 cp "$R/server/bin-windows/eris-server.exe" "$OUT/eris-server-windows-amd64.exe"
 # Compressed copies (a third of the size): what new servers, the test server
 # and code updates download. SHA256SUMS keeps the programs' own checksums.
 for s in "$OUT"/eris-server-*; do gzip -9 -n -c "$s" > "$s.gz"; done
-# The apps carry the server too, for hosting (Host).
-cp "$OUT/eris-server-linux-amd64" "$R/server/bin/eris-server.new" && mv -f "$R/server/bin/eris-server.new" "$R/server/bin/eris-server"
-echo "== helper"
-# (-buildvcs=false: no commit stamped in, so unchanged code gives the same
-# files, which are then neither uploaded nor downloaded again: 16.38)
-(cd "$R/helper" && go build -trimpath -buildvcs=false -ldflags "-s -w" -o bin/ ./cmd/...)
-[ -n "$GHSHA" ] || "$R/helper/build-windows.sh" >/dev/null
-
-# Eris's code: one app.asar for both platforms and both tracks (the track is
-# the installed app's, 16.38), taken from an unpacked build.
-echo "== code"
-(cd "$R/app" && rm -rf out && npx vite build >/dev/null && npx electron-builder --linux dir --publish never >/dev/null)
-cp "$R/app/out/linux-unpacked/resources/app.asar" "$OUT/app.asar"
 SERVER_URL="$DL/v$V"; [ -n "$RC" ] && SERVER_URL="$DL/test"
 gh release view eris-files --repo $REPO --json assets --jq '.assets[].name' > "$OUT/have.txt" 2>/dev/null || : > "$OUT/have.txt"
-# The Windows helper says its version, so it would be a new download every
-# time. While its source is the same, the last published one stays (16.38).
-# Not with new installers: those hold today's.
-PREV=""
-if [ -z "$INSTALLERS" ]; then
-  for u in "$DL/test" "https://github.com/$REPO/releases/latest/download"; do
-    curl -fsSL "$u/code-windows-amd64.json" -o "$OUT/prev.json" 2>/dev/null || continue
-    PV=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$OUT/prev.json")
-    git -C "$R" rev-parse -q --verify "v$PV^{commit}" >/dev/null || continue
-    if git -C "$R" diff --quiet "v$PV" HEAD -- helper tools/winres.sh; then
-      PREV="$OUT/prev.json"; echo "   the Windows helper is unchanged since $PV: kept"; break
-    fi
-  done
-fi
 python3 -I "$R/tools/codelist.py" "$OUT" "$V" "$BASE" "$SERVER_URL" "$OUT/have.txt" $PREV
 
 # Installers (see BASE above): Windows' from GitHub, Linux' from here.
@@ -264,8 +279,9 @@ SERVERS=("$OUT"/eris-server-*.gz)
 [ -z "$RC" ] && [ "${RAW_SERVERS:-0}" = 1 ] && SERVERS+=("$OUT/eris-server-linux-amd64" "$OUT/eris-server-windows-amd64.exe")
 NEW=$( (du -cb "${SERVERS[@]}" "$OUT"/code-*.json "$OUT"/blobs/* "$OUT"/installers/* 2>/dev/null || true) | tail -1 | cut -f1)
 echo "== built in $OUT ($((SECONDS - B0)) s); to upload: $((NEW / 1000000)) MB"
+took "lists and installers"
 
-[ "$PUBLISH" = "--publish" ] || exit 0
+[ "$PUBLISH" = "--publish" ] || { times; exit 0; }
 
 # up RELEASE FILES...: an upload that gives up on a stalled connection and tries again.
 up() {
@@ -309,9 +325,12 @@ if [ -n "$RC" ]; then
     up eris-installers "$OUT"/installers/*
   fi
   echo "== published candidate $V ($((SECONDS - U0)) s uploading)"
+  took "uploading"
   "$R/tools/pages-deploy.sh" test || echo "the test web client wasn't deployed (tools/pages-deploy.sh test): do it by hand" >&2
   "$R/tools/test-server.sh" up || echo "the test server didn't come up (tools/test-server.sh up): do it by hand" >&2
+  took "web client and test server"
   tidy
+  times
   exit 0
 fi
 
@@ -341,6 +360,7 @@ PY
   up eris-installers "$OUT"/feed/*.yml "$OUT/installers/$INST_JSON"
 fi
 echo "== published v$V ($((SECONDS - U0)) s uploading)"
+took "uploading"
 node "$R/app/test-oldupdate.mjs" "$V" || echo "!! APPS FROM BEFORE 0.20.0 CAN'T UPDATE: put this right now (DESIGN.md 16.47)" >&2
 # The website's download links follow new installers.
 [ -n "$INSTALLERS" ] && { "$R/tools/pages-deploy.sh" site || echo "the website's download links weren't updated (tools/pages-deploy.sh site)" >&2; }
@@ -354,3 +374,5 @@ fi
 # Nothing left to test: the test server goes down (its data kept).
 "$R/tools/test-server.sh" down || echo "the test server is still up (tools/test-server.sh down)" >&2
 tidy
+took "web client, branches and test server"
+times

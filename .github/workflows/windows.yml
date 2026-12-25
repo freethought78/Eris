@@ -6,7 +6,7 @@
 # pushes each release's code to the github-build branch and takes the Windows
 # files from here. The installer is made only when asked for, as it's mostly
 # Electron: started by hand, or with [installer] (Eris) or [installer test]
-# (Eris Test) in the commit's message.
+# (Eris Test) in the commit's message. With [server only], the helper isn't built.
 name: windows
 on:
   workflow_dispatch:
@@ -20,37 +20,81 @@ concurrency:
 jobs:
   programs: # the server and the helper
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
+    env:
+      SERVER_ONLY: ${{ contains(github.event.head_commit.message, '[server only]') }}
+      PACKAGE: ${{ contains(github.event.head_commit.message, '[server only]') && 'binutils-mingw-w64-x86-64' || 'gcc-mingw-w64-x86-64-win32' }}
     steps:
       - uses: actions/checkout@v7
+      # [server only]: the helper hasn't changed since what's published, so only
+      # the server is built, which holds the version (tools/release.sh, DESIGN.md 16.56).
       - uses: actions/setup-go@v7
         with:
           go-version-file: helper/go.mod
-          cache-dependency-path: '*/go.sum'
-      - name: Compiler and libraries, checked by checksum
+          # (a cache of its own for server only, or it would be saved without the helper's part)
+          cache-dependency-path: ${{ env.SERVER_ONLY == 'true' && 'server/go.sum' || '*/go.sum' }}
+      # Kept from one build to the next, so a slow mirror can't hold a release up.
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/debs
+          key: debs-${{ env.PACKAGE }}-1
+      - uses: actions/cache@v6
+        if: env.SERVER_ONLY != 'true'
+        with:
+          path: ${{ runner.temp }}/win
+          key: win-sdl2.32.10-vigem1.22.0-${{ hashFiles('app/main/ffmpeg.json') }}
+      - name: Compiler
+        timeout-minutes: 4
         run: |
-          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64-win32 > /dev/null) & apt=$!
+          D="$RUNNER_TEMP/debs"; mkdir -p "$D/partial"
+          # Fetched before: installed without the network. Otherwise fetched, each
+          # try given up after a minute.
+          if ! { ls "$D"/*.deb && sudo dpkg -i "$D"/*.deb; } > /dev/null 2>&1; then
+            for i in 1 2 3; do
+              sudo timeout -k 5 60 apt-get -o Acquire::http::Timeout=10 -o Acquire::Retries=2 update -qq &&
+                sudo timeout -k 5 60 apt-get -o Acquire::http::Timeout=10 -o Acquire::Retries=2 -o Dir::Cache::archives="$D" \
+                  install -y -qq --no-install-recommends --download-only "$PACKAGE" > /dev/null && break
+              echo "the compiler's download stalled or failed (try $i)"
+            done
+            sudo dpkg -i "$D"/*.deb > /dev/null
+          fi
+          sudo rm -rf "$D/partial" "$D/lock"; sudo chown -R "$USER" "$D"
+          x86_64-w64-mingw32-windres --version | head -1
+          echo "V=$(jq -r .version app/package.json)" >> "$GITHUB_ENV"
+      - name: Libraries, checked by checksum
+        if: env.SERVER_ONLY != 'true'
+        timeout-minutes: 6
+        run: |
           W="$RUNNER_TEMP/win"; mkdir -p "$W/vigem"; cd "$W"
-          get() { curl -fsSL --retry 3 -o "$1" "$3" && echo "$2  $1" | sha256sum -c -; }
+          # get FILE SHA256 URL: a download under 100 KB/s for 15 s is given up and tried again.
+          get() {
+            for i in 1 2 3 4; do
+              echo "$2  $1" | sha256sum -c --quiet - 2>/dev/null && return
+              curl -fsSL --connect-timeout 10 --speed-limit 100000 --speed-time 15 --max-time 60 -o "$1" "$3" || echo "$1: stalled or failed (try $i)"
+            done
+            echo "$2  $1" | sha256sum -c -
+          }
           get sdl.tar.gz 83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2 \
             https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-mingw.tar.gz
           get vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe 89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a \
             https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe
-          curl -fsSL --retry 3 -o vigem/LICENSE.txt https://raw.githubusercontent.com/nefarius/ViGEmBus/v1.22.0/LICENSE
+          get vigem/LICENSE.txt 3959f6ca50466675190590dfd024585744b6456ae7d39a3222e6550d62882586 \
+            https://raw.githubusercontent.com/nefarius/ViGEmBus/v1.22.0/LICENSE
           F="$GITHUB_WORKSPACE/app/main/ffmpeg.json"
           get ffmpeg.zip "$(jq -r .sha256 "$F")" "$(jq -r .url "$F")"
-          tar xzf sdl.tar.gz; unzip -q ffmpeg.zip
-          { echo "SDL2_DIR=$W/SDL2-2.32.10/x86_64-w64-mingw32"
-            echo "FFMPEG_DIR=$W/$(jq -r .tag "$F")"
-            echo "VIGEM_EXE=$W/vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe"
-            echo "V=$(jq -r .version "$GITHUB_WORKSPACE/app/package.json")"; } >> "$GITHUB_ENV"
-          wait $apt
-      - name: Server and helper
+          U="$RUNNER_TEMP/unpacked"; mkdir -p "$U"
+          tar xzf sdl.tar.gz -C "$U"; unzip -q ffmpeg.zip -d "$U"
+          { echo "SDL2_DIR=$U/SDL2-2.32.10/x86_64-w64-mingw32"
+            echo "FFMPEG_DIR=$U/$(jq -r .tag "$F")"
+            echo "VIGEM_EXE=$W/vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe"; } >> "$GITHUB_ENV"
+      - name: Server
         run: |
           tools/winres.sh "$V" server eris-server.exe "Eris server"
           (cd server && mkdir -p bin-windows && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
             go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o bin-windows/eris-server.exe .)
-          helper/build-windows.sh
+      - name: Helper
+        if: env.SERVER_ONLY != 'true'
+        run: helper/build-windows.sh
       - uses: actions/upload-artifact@v7
         with:
           name: programs
