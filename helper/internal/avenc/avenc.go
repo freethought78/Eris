@@ -150,6 +150,7 @@ typedef struct {
 	AVFrame *frame;
 	int64_t n;
 	int want_key;
+	int roomy, by_clock; // keys.go
 	// Scaling on the graphics card (only when the output is smaller).
 	AVBufferRef *dev;
 	AVFilterGraph *graph;
@@ -262,6 +263,11 @@ static int eris_open_capture(eris_enc *e, const char *url, const char *size, con
 static int eris_capture_w(eris_enc *e) { return e->in->streams[0]->codecpar->width; }
 static int eris_capture_h(eris_enc *e) { return e->in->streams[0]->codecpar->height; }
 
+// The encoder's buffer, in bits: how much bigger than the others one picture may be (keys.go).
+static int eris_room(int64_t bps, int fps, int roomy) {
+	return (int)(roomy && fps > 8 ? bps / 8 : bps / fps);
+}
+
 static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fps, int kbps) {
 	const AVCodec *codec = avcodec_find_encoder_by_name(name);
 	if (!codec) return AVERROR_ENCODER_NOT_FOUND;
@@ -285,7 +291,7 @@ static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fp
 	c->framerate = (AVRational){fps, 1};
 	c->bit_rate = (int64_t)kbps * 1000;
 	c->rc_max_rate = c->bit_rate;
-	c->rc_buffer_size = (int)(c->bit_rate / fps); // about one frame
+	c->rc_buffer_size = eris_room(c->bit_rate, fps, e->roomy);
 	c->gop_size = fps;                             // intra-refresh period
 	c->max_b_frames = 0;
 	// Each frame in slices (ERIS_SLICES, default 4), so a player that decodes
@@ -298,7 +304,9 @@ static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fp
 	if (e->kind == 1) { // VA-API: steady bitrate, nothing held back
 		av_dict_set(&o, "rc_mode", "CBR", 0);
 		av_dict_set(&o, "async_depth", "1", 0);
-		c->gop_size = 2 * fps; // no intra refresh here: a keyframe every 2 s
+		// No intra refresh here. Keyframes come when asked for; one an hour at the least, as the times in the
+		// stream are counted from the last (24 bits of them).
+		c->gop_size = e->by_clock ? 2 * fps : 3600 * fps;
 	} else if (e->kind == 2) { // x264: the fastest settings, nothing held back
 		av_dict_set(&o, "preset", "ultrafast", 0);
 		av_dict_set(&o, "tune", "zerolatency", 0);
@@ -368,7 +376,7 @@ static void eris_set_kbps(eris_enc *e, int kbps, int fps) {
 	// NVENC applies a changed bitrate at the next frame.
 	e->enc->bit_rate = (int64_t)kbps * 1000;
 	e->enc->rc_max_rate = e->enc->bit_rate;
-	e->enc->rc_buffer_size = (int)(e->enc->bit_rate / fps);
+	e->enc->rc_buffer_size = eris_room(e->enc->bit_rate, fps, e->roomy);
 }
 
 static void eris_close(eris_enc *e) {
@@ -405,6 +413,7 @@ type Encoder struct {
 	OutW, OutH int          // the encoded picture
 	Name       string       // the encoder that worked (h264_nvenc, h264_vaapi, libx264)
 	pending    atomic.Int64 // bitrate to apply before the next frame, 0 = none
+	keys       keys
 }
 
 func averr(code C.int) error {
@@ -415,8 +424,9 @@ func averr(code C.int) error {
 
 // New opens capture of display (":0") at the region (w x h at x,y) and an
 // encoder for it, encoding at outW x outH (scaled on the graphics card when
-// smaller; 0 = the region's size).
-func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) (*Encoder, error) {
+// smaller; 0 = the region's size). roomy: nobody plays with a controller, so
+// keyframes get the room they need (keys.go).
+func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string, roomy bool) (*Encoder, error) {
 	if outW <= 0 || outH <= 0 {
 		outW, outH = w, h
 	}
@@ -424,6 +434,12 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 		C.eris_verbose()
 	}
 	e := (*C.eris_enc)(C.calloc(1, C.size_t(unsafe.Sizeof(C.eris_enc{}))))
+	if roomy {
+		e.roomy = 1
+	}
+	if byClock.Load() {
+		e.by_clock = 1
+	}
 	where, win := fmt.Sprintf("%s+%d,%d", display, x, y), ""
 	if Window != 0 {
 		where, win = display, fmt.Sprint(Window) // the window's own picture, from its corner
@@ -505,7 +521,9 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 					log.Printf("encoder: %s (%s)", n, strings.Join(errs, "; "))
 				}
 				chosen = n
-				return &Encoder{e: e, fps: fps, capW: w, capH: h, OutW: outW, OutH: outH, Name: n}, nil
+				enc := &Encoder{e: e, fps: fps, capW: w, capH: h, OutW: outW, OutH: outH, Name: n}
+				enc.keys.roomy = roomy
+				return enc, nil
 			}
 		}
 		errs = append(errs, fmt.Sprintf("%s: %v", n, averr(err)))
@@ -552,6 +570,9 @@ func Hardware(name string) bool {
 
 // Grab waits for the next captured screen.
 func (enc *Encoder) Grab() error {
+	if enc.keys.failed {
+		return errNoKeyframe
+	}
 	if err := C.eris_grab(enc.e); err < 0 {
 		return fmt.Errorf("capture: %w", averr(err))
 	}
@@ -564,6 +585,9 @@ func (enc *Encoder) Encode() (au []byte, key bool, err error) {
 	if k := enc.pending.Swap(0); k > 0 {
 		C.eris_set_kbps(enc.e, C.int(k), C.int(enc.fps))
 	}
+	if enc.keys.ask(time.Now()) {
+		enc.e.want_key = 1
+	}
 	r := C.eris_encode(enc.e, C.int(enc.capW), C.int(enc.capH))
 	if r < 0 {
 		return nil, false, fmt.Errorf("encode: %w", averr(r))
@@ -572,7 +596,9 @@ func (enc *Encoder) Encode() (au []byte, key bool, err error) {
 		return nil, false, nil
 	}
 	p := enc.e.out
-	return unsafe.Slice((*byte)(unsafe.Pointer(p.data)), int(p.size)), p.flags&C.AV_PKT_FLAG_KEY != 0, nil
+	key = p.flags&C.AV_PKT_FLAG_KEY != 0
+	enc.keys.after(key, time.Now())
+	return unsafe.Slice((*byte)(unsafe.Pointer(p.data)), int(p.size)), key, nil
 }
 
 // SetKbps changes the bitrate from the next frame. Safe from any goroutine.
@@ -583,7 +609,7 @@ func (enc *Encoder) SetKbps(kbps int) { enc.pending.Store(int64(kbps)) }
 
 // RequestKeyframe makes the next frame a keyframe (for a new viewer, or after
 // heavy loss).
-func (enc *Encoder) RequestKeyframe() { enc.e.want_key = 1 }
+func (enc *Encoder) RequestKeyframe() { enc.keys.want.Store(true) }
 
 // Close stops capture and frees the encoder.
 func (enc *Encoder) Close() {

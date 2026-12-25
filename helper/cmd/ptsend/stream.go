@@ -514,11 +514,12 @@ func (p *lkPub) stream(ctx context.Context) {
 	for ctx.Err() == nil {
 		p.mu.Lock()
 		r, kbps, fps, p2p := p.rung, p.kbps, p.fps, p.p2p
+		roomy := len(p.players) == 0 // nobody plays: keyframes may take the room they need (avenc/keys.go)
 		p.mu.Unlock()
 		if !p2p {
 			return
 		}
-		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, *encoder)
+		enc, err := avenc.New(*display, width, height, offX, offY, r.W, r.H, fps, kbps, *encoder, roomy)
 		if err != nil && avenc.Window != 0 && p.windowResized() {
 			continue // a shared window changed size: capture it at its new one
 		}
@@ -572,7 +573,7 @@ func (p *lkPub) stream(ctx context.Context) {
 		last := mono.Now()
 		for ctx.Err() == nil {
 			p.mu.Lock()
-			changed := p.rung != r || p.fps != fps
+			changed := p.rung != r || p.fps != fps || roomy != (len(p.players) == 0)
 			p.mu.Unlock()
 			if changed {
 				break

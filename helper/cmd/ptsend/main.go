@@ -942,7 +942,7 @@ func (s *session) streamLib(ctx context.Context) {
 		s.mu.Lock()
 		videoKbps := s.videoKbps
 		s.mu.Unlock()
-		enc, err := avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder)
+		enc, err := avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder, false)
 		if err != nil && started {
 			// Once the share is going, a capture that won't reopen (a window
 			// minimised, a game switching to fullscreen) gets 20 seconds to
@@ -950,7 +950,7 @@ func (s *session) streamLib(ctx context.Context) {
 			log.Printf("%v: trying again for 20 s", err)
 			for deadline := time.Now().Add(20 * time.Second); err != nil && ctx.Err() == nil && time.Now().Before(deadline); {
 				time.Sleep(time.Second)
-				enc, err = avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder)
+				enc, err = avenc.New(*display, width, height, offX, offY, rung.W, rung.H, rung.FPS, videoKbps, *encoder, false)
 			}
 			if err == nil {
 				log.Printf("capture back")

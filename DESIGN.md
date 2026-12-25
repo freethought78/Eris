@@ -2346,6 +2346,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
+- 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
 - 2026-12-25: shares of a Linux screen no longer tear: the graphics card takes a snapshot first (16.67).
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
@@ -4190,7 +4191,8 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), README | the owner, 12-24 | 16.53 | decided; **to do in the next session** |
 | Shares of a Linux screen show horizontal tearing, worse the more happens on screen | danny through the owner, 12-25 | 16.67 | fixed on next, not released |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
-| danny's shares pulse every couple of seconds: colours shift, then settle | the owner, 12-25 | here | **Cause, by all signs:** AMD and Intel cards (VA-API) are told to make a whole new picture (keyframe) every 2 s, within the room of an ordinary one, so it's coarse and then sharpens again (avenc.go, since 11-28); danny's ran on h264_vaapi. Copied with x264, the same settings: quality drops 1.4 to 2.3 dB at each, back within 2 to 4 pictures; without them, no drop. NVENC renews the picture bit by bit instead. On Windows, AMD, Intel and Windows' own encoder are told every second (avenc_windows.go). **The owner's wish:** a keyframe mustn't break the picture or pulse, rather than only being sent less. **Measured (x264, 1080p60):** to look as good as the pictures around it a keyframe takes 16 to 40 times their size, 17 to 55 ms on a 24 Mbps line, where a picture has 17 ms; more room in the settings alone (up to 10 pictures) didn't cure it, the encoder didn't use it. **Proposed, to decide:** (1) a keyframe gets the size it needs, so it looks right whenever one comes, but not while someone plays with a controller (delay first); (2) none by the clock, as that would trade the pulse for a hitch every 2 s; (3) bit by bit, as NVENC does, where the card can: AMD and Intel on Windows; FFmpeg's VA-API encoder (6.1) has no setting for it. Can't be tried here: no AMD card |
+| danny's shares pulse every couple of seconds: colours shift, then settle | the owner, 12-25 | 16.68 | fixed on next, not released; to be seen on danny's AMD card |
+| Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
 | Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
@@ -4294,6 +4296,34 @@ for one make of card. Where it can't be done (a screen that isn't 32 bits a pixe
 - `tools/tear-test/run.sh` repeats it. **Not tried:** AMD and Intel cards, a real share with danny. Windows captures in another way and wasn't looked at.
 
 **Found on the way:** with the card fully busy, copying takes so long that some 44 of 60 pictures a second are made, before and after alike.
+
+### 16.68 Keyframes that don't pulse (the owner, 2026-12-25; built on next, not released)
+
+**What was seen:** danny's share (AMD card, Linux) pulsed every couple of seconds. AMD's and Intel's encoders there were told to make a keyframe every 2 s (on Windows every second).
+
+**Why a keyframe pulses:** it's a whole new picture, and takes 16 to 40 times the data of the ones around it to look as good (measured, x264, 1080p60). Every picture was held to about
+the same size, for low delay, so it came out coarse and sharpened over the next ones.
+
+**The owner's wish:** a keyframe mustn't break the picture, rather than only being sent less often.
+
+**Built** (`helper/internal/avenc/keys.go`, `avenc.go`, `avenc_windows.go`):
+1. *Room.* While nobody plays with a controller, a picture may take up to an eighth of a second's data. More hardly helped. With a player it's one picture's worth, as before: a big one would add
+   delay. The encoder is opened again when that changes.
+2. *None by the clock:* only when someone joins or a picture is lost, which apps ask for by themselves. Two big ones are at least 300 ms apart.
+3. *Bit by bit,* as NVIDIA's does, for AMD's and Intel's on Windows. FFmpeg's VA-API encoder (6.1) can't.
+4. *Checked:* if an encoder makes none within 30 pictures of being asked, or won't open with these settings, it goes back to keyframes by the clock, or nobody new would see a picture.
+
+**Measured,** a keyframe asked for in the middle of a moving scene, 1080p60 at 11.9 Mbps, how far quality drops:
+
+| | Before | Now, watching only |
+|---|---|---|
+| NVIDIA | 9 dB, 2 dB still missing after 11 pictures | 2 to 3 dB, 1 dB after 11 |
+| On the processor (x264) | 6 to 9 dB, 3 to 6 dB still missing after 13 | about 1 dB |
+
+- On a sharp picture that stands still a keyframe can still be seen, more weakly: nothing of a sensible size matches a picture that has had seconds to sharpen.
+- On the processor, the ordinary pictures gained too: 34.5 dB in place of 26, as only 3.2 of the 11.9 Mbps had been used.
+- *A player's delay:* 97 and 98 ms, as before. The lossy and the paced share: no freezes, 60 fps.
+- **Not tried:** AMD and Intel cards, anywhere; on Windows it's only known to build. Hence the check in 4.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
