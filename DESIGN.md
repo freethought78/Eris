@@ -2345,8 +2345,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
 - 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
-- 2026-12-24: built on next: messages and files only members can read, public and private servers, invites (16.63).
-- 2026-12-24: built on next: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
+- 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
+- 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3766,7 +3766,7 @@ message or call could reach him, with Eris looking connected.
   Mullvad on the candidate, and in the logs: three switches, back in about 3 s, about 2 s, and
   no break at all.
 
-### 16.53 Modules as tabs in a room (the owner's design, talked through 2026-12-23; the table built that day, on next)
+### 16.53 Modules as tabs in a room (the owner's design, talked through 2026-12-23; the table and files released in 0.24.0)
 
 How modules (16.6) are met.
 
@@ -3782,7 +3782,7 @@ How modules (16.6) are met.
 - Its cost to a server: nothing new is sent or stored but the list itself.
 - `app/test-table.sh`: two players in the real app, 20 s. Not in the gate.
 
-**Files, the second module: built (2026-12-23), on next.** `server/shelf.go`, `app/src/lib/FilesTab.svelte`.
+**Files, the second module: released in 0.24.0.** `server/shelf.go`, `app/src/lib/FilesTab.svelte`.
 - A file is stored and encrypted exactly as a chat file (16.28); `shelf` says where it is (room, folder, name) and
   marks it as one that stays, so cleaning up and making room pass it by.
 - **One limit.** `fit` is asked before anything is sent: it fits; or the oldest chat files (how many, how much) have to
@@ -3827,7 +3827,7 @@ How modules (16.6) are met.
   perhaps several modules. The aim stands: Eris as a streamer's one place for the stream and
   the community. A longer talk of its own, later.
 
-### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; agreed and built 2026-12-23, on next)
+### 16.54 Two of Chunkatuff's suggestions (Dev Notes #327; released in 0.24.0)
 
 Built as below (voice.svelte.js `muteStream`, hearself.svelte.js). Muting isn't kept: next time you hear the stream. A
 recording is packed as a call packs a voice (Opus, 24 kbit/s).
@@ -3856,7 +3856,7 @@ line every 2.5 s. Kept 3 days on the server.
 that cares about privacy, and members should be able to know they aren't sharing things about
 themselves all the time.
 
-**First step: done (2026-12-23, on next).** Checking what's in the logs against what Eris says about
+**First step: done (2026-12-23, released in 0.24.0).** Checking what's in the logs against what Eris says about
 them found two untruths, put right:
 - *Settings said an entry goes to the server it's about; the app's log went to every server joined*
   (so one server's owner could see the address of another). Now each entry goes through
@@ -3889,7 +3889,7 @@ new kinds of reports. Each PC keeps its own log for its own user, as now.
 Why: promoting 0.24.0 took far over 10 minutes. A download on GitHub hung with nothing to notice it, and
 Claude then cancelled the build unasked and bungled the restart. The attempt that worked took 3 min 37 s.
 
-**Done (2026-12-24, on next):**
+**Done (2026-12-24):**
 1. `checks.yml` runs for pull requests only.
 2. While the helper's source is the same as in what's published, `release.sh` asks GitHub for the server alone (`[server only]`), the one
    program that holds the version. So promotions, and most candidates too. `winres.sh` no longer needs a C compiler (same bytes as before).
@@ -3916,16 +3916,16 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.25.0-rc.2 (12-24) | 135 s | 4 s waited for it | 3 min 12 s |
 | 0.25.0, promoted | none | 191 s, with new installers | 6 min 25 s: over 5 minutes this once, as old installers can't read the new links (191 s building them, 141 s uploading some 260 MB). Without them about 1 min |
 
-### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; not built)
+### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; released in 0.25.0)
 
-Settings cover the whole of Eris: nothing behind them can be seen, they can't be moved aside, and the rest of Eris
+Settings covered the whole of Eris: nothing behind them can be seen, they can't be moved aside, and the rest of Eris
 is gone until they're closed. The owner finds it claustrophobic. **Wanted:** a smaller window in front of
 Eris that can be moved about, and may be made to fill it; opening Settings must not take Eris over.
 
 **Decided (the owner, 2026-12-24): a real window of its own, belonging to Eris.** The same program with a second window, as when a
 stream is popped out: moved, sized and maximized by itself, over Eris or on another screen, opened and closed without Eris changing.
 Not kept inside Eris's window, not a separate program. Claude's earlier proposal of a panel inside Eris is dropped.
-**Built (2026-12-24, on next)**, as a popped-out stream already was: `windows.js` opens a second window that the main window's own page draws in
+**Built (2026-12-24, released in 0.25.0; the owner tried it on their own desktop)**, as a popped-out stream already was: `windows.js` opens a second window that the main window's own page draws in
 (`SettingsWindow.svelte`), so it has the same live state, with nothing to pass between them and no connection of its own.
 - It follows the palette. Its place and size are kept (settings-window.json). ⚙ again brings it forward. Closing Eris closes it.
 - Whatever asks something of "the window" (a question, a file, the clipboard, the right-click menu, the push-to-talk key) asks the one
@@ -3933,7 +3933,7 @@ Not kept inside Eris's window, not a separate program. Claude's earlier proposal
 - On a phone, or in a browser that blocks it, it opens over Eris as before.
 - Esc closes only what's in front (the emoji picker, a menu, a question), then Settings. The emoji picker for a role's icon stays inside the window: its
   top, with the search box, was out of reach.
-- `app/test-windows.sh` clicks through it all in the real app (with 16.59). Not tried on a real desktop with a window manager, or on Windows.
+- `app/test-windows.sh` clicks through it all in the real app (with 16.59). Not tried on Windows.
 - **Left:** the table's own window still opens a second connection to the server (TableWindow.svelte). It could be drawn the same way, but the 2D table may be replaced
   (16.58), so it waits for that decision.
 
@@ -3992,7 +3992,7 @@ work done with AI, or write our own. So a project's rules on AI are checked earl
 Tabletop Club behind others as something to build on or fork. Using a program unchanged beside Eris is still open, since
 nothing is sent to them: OBS as people already have it, sending its picture into Eris (16.7, step 1).
 
-### 16.59 Left in full screen when a stream is left (the owner for danny, Dev Notes #333, 2026-12-24; fixed on next)
+### 16.59 Left in full screen when a stream is left (the owner for danny, Dev Notes #333, 2026-12-24; released in 0.25.0)
 
 Leave a stream while it's full screen and Eris stayed in full screen, until one watched again and left full screen first (seen in 0.24.0 with
 `app/test-windows.sh`). It's the tile that fills the screen, not the picture: *Stop watching* takes the picture away, but the tile stays, and
@@ -4109,7 +4109,7 @@ processing. Messages grow by about 250 bytes each.
 
 **Later steps, same goal:** names, profiles, pictures, room names and the server's icon and emoji; rooms hidden by roles (today kept by the server's rules, not by a key); the table (16.61).
 
-**Built (2026-12-24, on next): messages, polls, reactions, files and their names, calls' signals; private rooms; public and private, invites.**
+**Built (2026-12-24, released in 0.25.0): messages, polls, reactions, files and their names, calls' signals; private rooms; public and private, invites.**
 - App: `crypt.mjs` (the parts), `record.mjs` (the signed record), `vault.mjs` (keys, joining, rooms, locking and opening; no interface in it), used by
   `conn.svelte.js`; `InvitePanel.svelte` (both links: for the app, and for a browser, which goes straight into the server; the Server page has them too).
   Installers from before 0.25.0 can't read these links, so 0.25.0 has new ones, and an Eris on no server yet looks for updates by itself. Server: `vault.go`. `app/tools/client.mjs` is a member without a window, for tests and bots.
@@ -4163,7 +4163,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Asked for | By, when | Where | State |
 |---|---|---|---|
 | Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
-| Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest built on next |
+| Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
 | Two settings windows: the user's, and one for each server; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | decided; for a future update |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
