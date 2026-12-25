@@ -3906,7 +3906,7 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.23.0 (12-20) | 152 s | | |
 | 0.24.0-rc.1 | 167 s (lossy and paced share: 108 of them) | 3 min 55 s, beside the tests | about 6 min |
 | 0.24.0, promoted | none | 46 s | 3 min 37 s |
-| *tried 12-24, nothing published* | TESTS_S | everything: 38 s (55 s with nothing kept); server only: SERVER_S | see the next release |
+| *0.25.0-rc.1 rehearsed 12-24, nothing published* | 130 s | server only: 45 s, beside the tests (everything: 38 to 55 s) | 2 min 29 s until ready to upload; 14 MB to upload, not 36 |
 
 ### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; not built)
 
