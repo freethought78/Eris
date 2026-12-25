@@ -4186,6 +4186,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The phone as camera and microphone | the owner, 11-27 | 17 | with the phone apps |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
+| "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), README | the owner, 12-24 | 16.53 | decided; **to do in the next session** |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
 | Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
