@@ -1554,7 +1554,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
-| 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; being talked through |
+| 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; main points decided, design next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
@@ -2341,6 +2341,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   its authors; from scratch only as a last resort (16.58). The 2D table may be replaced.
 - 2026-12-24: projects that don't want AI-written work are left be: others are used, or our own written (16.58). Modules put no load on
   servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
+- 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
 - 2026-12-24: built on next: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
@@ -4091,7 +4092,29 @@ a number). It can still delete or hold back messages. A member can always pass o
 **What changes with it:** search happens on the member's PC; mentions are worked out by the apps; losing every device means losing the messages (nobody can reset it);
 nobody can look into a server from outside, also not to help or check a complaint; the table stays readable by the server until 16.61. Messages from before stay readable until they expire.
 
-**Open:** whether new members see what was written before they joined; the order of building; a check by someone outside before Eris calls it secure.
+**Decided (the owner, 2026-12-24):**
+- New members see what's still kept from before they joined.
+- Administrators see that a private room exists and can delete it, not read it. (Today they can open every one but direct messages.)
+- Nobody can bring messages back for someone who loses every device. The same goes for a whole server: when everybody has lost access, nothing in it can be
+  recovered by anyone; it can only stay dead or be deleted and replaced.
+- **Public or private is each community's choice,** made when the server is created and changed later by its administrators, either way:
+  - *Public:* anyone with the link joins, and the open rooms are open to them.
+  - *Private:* the only way in is an invite, made by those with the permission for it.
+  - Private rooms and conversations are the same in both. Not every server becomes private; the locking of what's stored is for all of them.
+
+**What exists of it:** *Only people with an invite* (Settings, Server; `invite_only`, invites.go), off by default, and only the owner makes invites. Missing: choosing it when
+creating a server, a permission for making invites, one clear public/private setting, and the keys that make it more than a rule the server applies.
+
+**Switching, proposed by Claude:**
+- *Public to private:* a new key; the public link stops working; members stay (the administrators are shown who's in). What was written while public may have been read by
+  anybody, and that can't be taken back; it goes with time.
+- *Private to public:* a new key, in the public link. Every member is told before and when it happens.
+- The powers people have are signed by those who gave them, so whoever has the machine can't make themselves an administrator in the
+  database. The owner code works only for the very first member, as now.
+- A community with a single administrator is told to name a second: if the only one loses their key, nobody can run it any more.
+
+**Open:** when a private server goes public, whether newcomers can read what was written while it was private (Claude: no); the order of building; a check by someone
+outside before Eris calls it secure.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
