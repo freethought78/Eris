@@ -971,6 +971,13 @@ files kept on their own PC. Eris would read the mods through a compatibility lay
   who keeps them (16.55's principle, and servers stay slim).
 - How it fits with Eris's own game packs, and what a first useful step would be short of full compatibility.
 
+**Found since (2026-12-24, reading what others went through; not legal advice):** Tabletop Club, an open-source program
+of the same kind (16.58), has this as its most requested feature and hasn't built it. Its author reports Valve's legal
+team saying Workshop files can't be used outside what they were uploaded for, and reads Steam's agreement as
+forbidding conversion without the mod maker's consent. Files from elsewhere looked fine to them if not passed on.
+Tabletop Playground, a commercial rival, does have an official importer. Scripts and Unity's packed models are the hard technical
+part, as expected. ([the discussion](https://github.com/drwhut/tabletop-club/issues/273))
+
 ## 13. The Arcade (built in 0.8.0, removed 2026-11-30)
 
 Built in 0.8.0 and taken out again at the owner's request: it didn't land (its own window
@@ -1530,8 +1537,12 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
-| 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | agreed 2026-12-23; not built |
-| 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the owner's design, 2026-12-23; not built |
+| 16.59 | Left in full screen when a stream is left (danny, #333) | cause found 2026-12-24; not fixed |
+| 16.58 | Modules come from existing open-source software, not from scratch | the owner's rule, 2026-12-24; candidates listed, none chosen |
+| 16.57 | Settings as a movable window | asked for 2026-12-23; not built |
+| 16.56 | Publishing simpler and faster | first in the next round; not started |
+| 16.54 | A mute button on streams; hear how you sound to others (Chunkatuff, #327) | released in 0.24.0 |
+| 16.53 | Modules as tabs in a room: the table, then files, then the whiteboard | the table and files released in 0.24.0; the whiteboard not started |
 | 16.52 | A VPN switched on or off no longer cuts Eris off | released in 0.23.0; confirmed by the owner with Mullvad |
 | 16.51 | Privacy page in the Windows installer; the introducer can be turned off | released in 0.23.0 |
 | 16.50 | A share appears at once: no repeated tests, no waiting on routers | released in 0.22.0 |
@@ -1779,15 +1790,20 @@ Avatars, emoji, the server icon and game pack pictures don't count, and are neve
    packs (in a frame, talking to Eris only through messages, asking for permissions). This
    is the riskiest step, so it comes last.
 
-**Open-source projects become modules this way,** in order of preference:
+**Modules come from existing open-source software wherever that's possible** (the owner; 16.58 has the
+rule, how to choose, and the candidates so far). In order of preference:
 1. use their plugin system or API;
 2. run them as a separate program next to Eris;
-3. fork them.
+3. fork them;
+4. only when nothing fits, write it from scratch.
 
-A fork keeps our changes small, brings in each upstream release, and sends general
-improvements back upstream.
+A fork keeps our changes small, brings in each upstream release, and offers general
+improvements back upstream, where the project's own rules allow it (16.58).
 
-### 16.7 OBS: the first module
+### 16.7 OBS as a module
+
+No longer the first module, nor a room's tab (16.53, 2026-12-23), and what it means in full isn't settled: OBS itself,
+something lighter that does the job, or more than one streaming module to choose from (16.58). As first written down:
 
 The owner's aim (2026-12-01): OBS is **the first module** of the module system (16.6).
 It widens Eris into a streamer's own tool, OBS's abilities built in and joined to the
@@ -2300,6 +2316,8 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   down each release (16.56).
 - 2026-12-23: asked for: Settings as a movable window in front of Eris, not in place of it (16.57).
 - 2026-12-23: a wish to talk through later: loading Tabletop Simulator mods in the 3D table (12.11).
+- 2026-12-24: modules are made from existing open-source software wherever possible, downloaded separately, in touch with
+  its authors; from scratch only as a last resort (16.58). The 2D table may be replaced.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3872,6 +3890,67 @@ Eris that can be moved about, and may be made to fill it; opening Settings must 
   something it needs: it could go through the main window the same way. To simplify when either is worked on.
 - `Settings.svelte` is one fixed layer over everything (`.settings`, inset 0), so it's mostly the frame that changes.
   The frame could serve other boxes later.
+
+### 16.58 Modules from existing open-source software, not from scratch (the owner, reiterated 2026-12-24)
+
+First written down as an order of preference in 16.6 (2026-12-01). The owner wants it to be the rule modules start from.
+
+**The rule**
+- **Don't reinvent the wheel.** Look first for open-source software that does the job, and adapt it. Writing a
+  module from scratch is the last resort, when the search found nothing that fits.
+- **What we already made isn't sacred.** If something from outside fits well, it can replace it: the 2D table may be
+  retired altogether.
+- **Modules needn't be inside Eris.** The big ones stay out of the installer and out of the server: downloaded only
+  by those who use them, when they first do, and updated by themselves. So a module can be large, and there can be more than
+  one for the same job (two streaming modules, say) without costing anyone else anything.
+- **Work with the authors, don't step on their toes.** A free licence may not require asking; we get in touch all the same,
+  early, before building on their work: say what Eris is, what we'd like to do, ask for their blessing, and
+  see whether it can help both. They're named in Eris and linked to.
+
+**How a candidate is judged** (research first, written down here, then the owner chooses)
+1. *Licence:* free software that fits with AGPL-3.0 (16.8), for the code and also for the art and sounds. Nothing
+   that's only for non-commercial use or needs a paid key.
+2. *Fit:* how much of what the owner wants it does already, and how much work the rest is.
+3. *Joining it to Eris:* Eris's accounts, permissions and rooms; its connections (between members' PCs, or the Eris server for small
+   things) instead of the project's own servers; whether it can show in a room's tab or needs its own window; Windows, Linux
+   and later the browser.
+4. *Cost:* download size, memory, and any load on a server, worked out at scale first (DECISIONS.md).
+5. *Privacy:* no reports or usage data, no contact with outside servers members don't know about (16.55).
+6. *Health:* still worked on, by how many people, and what happens to us if it stops.
+7. *The authors:* what they accept from others, and whether they welcome it.
+
+**What it fits with already:** other makers' programs are downloaded from the makers and checked, not hosted by Eris (16.39). A
+fork is the exception, as we'd have to build and host it ourselves: one more reason it comes third. A module that's
+off leaves no trace (16.53). Programs downloaded and run on members' PCs need the same care as Eris's own updates.
+
+**Still to work out, before the first one:** how a module is packed, checked, downloaded, updated and removed; how a separate
+program talks to Eris and shows in its tab; and what happens for members on a browser.
+
+**Candidates so far** (looked up 2026-12-24 on their own pages; none tried, none chosen)
+
+| For | Candidate | Licence | What we know |
+|---|---|---|---|
+| The table | [Tabletop Club](https://github.com/drwhut/tabletop-club) (the owner's example) | MIT | 3D table with physics, multiplayer, its own asset packs; Windows, Linux, macOS; Godot engine; about 80 MB. Active: 0.1.5 in August 2026, a move to Godot 4 in progress, so better not to start from today's version. Players meet through the author's own lobby server, which would have to become Eris's. Doesn't load Tabletop Simulator mods (12.11) |
+| The table | [Vassal](https://github.com/vassalengine/vassal) | LGPL-2.1 | 2D, long-lived, many existing game modules; Java. Not looked into |
+| Streaming | [OBS Studio](https://github.com/obsproject/obs-studio) | GPL-2.0-or-later | 16.7; about 185 MB to download. Lighter alternatives not looked for yet |
+| Whiteboard | [Excalidraw](https://github.com/excalidraw/excalidraw) | MIT | Web technology like Eris, so it could sit in a tab. Not tried |
+| Whiteboard | [tldraw](https://github.com/tldraw/tldraw) | its own, not a standard free one | Read the terms before considering it |
+
+**To know before approaching authors: their rules about AI.** Eris is written with Claude, and these two projects have a say on that:
+- *Tabletop Club* (2026-12-18): AI may help with code offered to them only if most of it was written by hand, and it must be said; no
+  AI-made art in the game. Its author doesn't use AI and has views on it.
+- *OBS:* everything sent to them, code, issues and comments, has to be written by a person.
+
+That doesn't stop us using or forking either (their licences allow it), but improvements Claude writes can't simply be offered back,
+and first contact should come from the owner, in their own words, open about how Eris is made.
+
+### 16.59 Left in full screen when a stream is left (the owner for danny, Dev Notes #333, 2026-12-24; not fixed yet)
+
+Leave a stream while it's full screen and Eris stays in full screen, until one watches again and leaves full screen first.
+Read in the code, not yet reproduced: it's the tile that fills the screen, not the picture (`full()` in Chat.svelte). *Stop watching* takes the
+picture away but the tile stays, still filling the screen, and the button and double-click that leave full screen are only there
+while there's a picture (`t.track`). **To do:** whenever the tile that fills the screen has no picture any more, for whatever reason, leave full screen.
+A short wait while a stream reconnects must not throw anyone out of it.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

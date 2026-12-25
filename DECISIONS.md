@@ -151,10 +151,9 @@ Keep replies short.
   best connections come first. After the players, the best connections
   sit nearest the streamer and get full quality first; whoever gets a lighter picture sits at the
   outer end and never passes it on (2026-12-23). A relay serves only those the
-  sharer sent. Quality while playing changes only when another player comes or goes. (Done on next
-  2026-12-23, tested with simulated members; goes out with the next candidate. Testers can't be
-  summoned: never make work wait for a real session. What real groups show is saved by itself and
-  read at the start of a session. Layers for weak lines: measured, built only if real groups wait.)
+  sharer sent. Quality while playing changes only when another player comes or goes. (Released in
+  0.24.0. What real groups show is saved by itself and read at the start of a session; never wait for
+  one. Layers for weak lines: measured, built only if real groups wait.)
 - **PC sound is mixed into the mic**, not a second track (16.18).
 - **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
   own PC.
@@ -168,12 +167,18 @@ Keep replies short.
 - **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
   notices by itself and is back within seconds. A sound only for a real loss, and then a note
   says when and why.
-- **Modules are tabs in a room** (16.53, 2026-12-23; the common part, the table and files built): chat, voice and
+- **Modules are tabs in a room** (16.53, 2026-12-23): chat, voice and
   video always there; others where the server's owner allows them and the room has them; no tabs
   when there's only chat; a call goes on whatever tab is open. Files in the file module are
   permanent and count against the server's one storage limit; one that doesn't fit may push out
   the oldest chat files, after a warning. Nothing permanent goes by itself: when it
   fills the limit, new files are refused.
+- **Modules are made from existing open-source software wherever that's possible** (16.58, the owner,
+  2026-12-24), from scratch only when nothing fits; what we made ourselves may be replaced (the 2D
+  table too). Before any module: search, judge the candidates by 16.58's list, and bring them to
+  the owner, who chooses. Big ones stay out of the installer, downloaded by those who use them.
+  Authors are approached early and as partners, by the owner in their own words; check each
+  project's rules on AI-written contributions first.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy
@@ -222,7 +227,7 @@ Keep replies short.
 Then measure, write the times down, and tell the owner. Take this paragraph out once it's done.
 
 Infrastructure first (domain: done; files in outside storage: done; cross-server DMs 16.26;
-member call hubs 16.27). The relays (16.27) are done as far as they can be tested here. 16.54 is done, and modules as tabs
-(16.53) with the table. So are files. **Next:** the whiteboard,
-once its cost to a server is worked out (16.53); 16.26 waits for a tester's thoughts. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
+member call hubs 16.27). Relays, 16.54, and modules as tabs with the table and files: in 0.24.0. **Next:** the
+whiteboard, once its cost to a server is worked out (16.53), starting from existing software (16.58). 16.26: the tester
+answered 2026-12-23; the owner goes over it before anything is built. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big
 features stop arriving.
