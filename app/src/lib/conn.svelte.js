@@ -282,7 +282,7 @@ export class Conn {
     const o = await this.vault.open(room || { id: m.room_id, private: '' }, from, m.member_id)
     if (!o.ok) {
       Object.assign(m, { text: '', files: [], sealed: true, wrong: o.wrong || '' })
-      if (m.poll) m.poll = null
+      if (m.poll) (m.votes = m.poll), (m.poll = null) // (put back once it opens)
       return m
     }
     const { what, key } = o
@@ -292,6 +292,7 @@ export class Conn {
     m.text = what.t || ''
     if (!this.vault.fresh(m.room_id, o.mark, m.id)) m.copy = true
     m.files = (what.f || []).filter((f) => m.kept.includes(f.id))
+    if (m.votes) (m.poll = m.votes), (m.votes = null)
     if (m.poll && what.q) m.poll = this.#pollWords(m.poll, what.q)
     if (m.reply && isLocked(m.reply.text)) {
       const r = await this.vault.open(room, m.reply.text)

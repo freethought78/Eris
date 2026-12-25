@@ -722,10 +722,10 @@
     }
     if (a.relay) (relay.choice = a.relay.off ? '0' : ''), (relay.kbps = a.relay.kbps || 0)
     if (!a.join) return
-    const { address, pin } = parseLink(a.join.link || a.join.address)
+    const { address, pin, secret } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
       await bridge.pin(address, pin)
-      const link = { address, pin }
+      const link = { address, pin, secret }
       const r = await join(link, a.join.name, a.join.password || '', a.join.ownerCode || '')
       await added({ address, pin, token: r.token, name: r.member.name, role: r.member.role })
     }
