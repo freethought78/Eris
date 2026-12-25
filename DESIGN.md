@@ -2346,6 +2346,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
+- 2026-12-25: shares of a Linux screen no longer tear: the graphics card takes a snapshot first (16.67).
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
@@ -4187,7 +4188,8 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
 | "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), README | the owner, 12-24 | 16.53 | decided; **to do in the next session** |
-| Shares of a Linux screen show horizontal tearing, worse the more happens on screen (an hour's share, watched by danny) | danny through the owner, 12-25 | here | "Choppy" meant the picture cut into many pieces in busy scenes, not sound or stops (danny, 12-25). Not the line: 30 fps (set by hand) arrived for all 70 minutes, no trouble noted. **Tearing: proven, it's the capture** (`tools/tear-test`, the owner's PC, 2560x1440, NVIDIA, 12-25): x11grab copies the screen without waiting for a finished picture. Copies holding parts of two pictures: whole screen at 30 fps 100% (120 of 120), at 120 fps 3% (game with vsync) and 33% (without); one window at 120 fps 48% and 72%. How bad it is depends on when each copy falls. The owner can't see it: the NVIDIA driver mends it after the point where it's copied. Not measured: AMD, Windows, and a graphics card busy with a game: a slower copy could span more than two pictures, so more pieces (Claude's guess); the test gets that case, and counts pieces per copy. To fix: copy only finished pictures, with no added delay for players (16.27's baseline); check with the same test |
+| Shares of a Linux screen show horizontal tearing, worse the more happens on screen | danny through the owner, 12-25 | 16.67 | fixed on next, not released |
+| A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
 | Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
@@ -4265,6 +4267,32 @@ to save it: what a PC has shown, it can keep. So the wording is that Eris forget
 - Kept for good: may people delete or change what they wrote themselves? Must every member hold a part, or only those who offer?
 - Privacy first: is there a longest time the margins may be set to, so that the name keeps its meaning?
 - Private messages between two people: do they follow the server's kind, or do the two choose (16.62)?
+
+### 16.67 Shares without tearing on Linux (danny through the owner, 2026-12-25; fixed on next, not released)
+
+**What was seen:** the picture cut into horizontal pieces, more of them the more happened on screen. Sound was fine. Not the line: 30 fps arrived
+for all 70 minutes, no trouble noted.
+
+**Why:** FFmpeg's x11grab reads the screen while it's being drawn. Reading takes 3 ms with the graphics card idle, 18 ms while a game keeps it busy, and whatever is drawn meanwhile ends up in
+the same picture. The sharer can't see it: their own screen isn't affected.
+
+**The fix** (`eris_snap`, helper/internal/avenc/avenc.go): the graphics card copies the picture into memory of ours in one go (XCopyArea to a pixmap), and that is read. Nothing in it is
+for one make of card. Where it can't be done (a screen that isn't 32 bits a pixel), x11grab does it as before; `ERIS_CAPTURE=x11grab` forces that, to compare.
+
+**Measured on the owner's PC** (2560x1440, RTX 4070), torn pictures:
+
+| | Before | After |
+|---|---|---|
+| Copying alone, card idle (screen at 30, 47 and 120 fps, one window) | 3 to 21%; 100% in an earlier run at 30 fps, as it depends on when each copy falls | 0 of 277 |
+| Copying alone, card at 100% | 96 to 100%, a window in 6 or more pieces | 0 of 156 |
+| Helper's capture and encoder, decoded, card at 97%, 30 and 60 fps | 138 of 138 | 0 of 217 |
+
+- *Time to copy:* idle 3.3 to 4.0 ms (before 3.3 to 3.4); busy the same as before, 18 ms.
+- *Delay for a player* (`app/test-relays.sh`, an input until it's seen): 98, 100 and 101 ms, before 97 and 101: no difference beyond the runs' own.
+- A shared window that shrinks, hides or closes ends the capture as before.
+- `tools/tear-test/run.sh` repeats it. **Not tried:** AMD and Intel cards, a real share with danny. Windows captures in another way and wasn't looked at.
+
+**Found on the way:** with the card fully busy, copying takes so long that some 44 of 60 pictures a second are made, before and after alike.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

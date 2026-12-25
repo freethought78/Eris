@@ -9,7 +9,7 @@ record of how the helper was tuned.
 
 | Program | Role |
 |---|---|
-| `ptsend` | Host. Captures a screen region (x11grab) and encodes with NVENC using low-latency settings, inside the program with FFmpeg's libraries. Sends each frame over WebRTC (Pion) the moment it's encoded, followed by recovery packets sized to the loss the player reports (`-fec auto`, `off` or a fixed percentage). Never re-sends. Paces packets on links that drop bursts (`-pace auto`, `on`, `off`). Auto-quality follows what the player's connection carries (`-auto`, `-target`, `-min-kbps`, `-max-kbps`; `-kbps` is the starting rate). Makes a keyframe when the player has nothing to show, and applies controller input to a virtual Xbox 360 pad (`-pad`). `-pipeline ffmpeg` uses the `ffmpeg` program instead (also allows `-encoder x264`). |
+| `ptsend` | Host. Captures a screen region (a snapshot by the graphics card, read afterwards, so it never tears) and encodes with NVENC using low-latency settings, inside the program with FFmpeg's libraries. Sends each frame over WebRTC (Pion) the moment it's encoded, followed by recovery packets sized to the loss the player reports (`-fec auto`, `off` or a fixed percentage). Never re-sends. Paces packets on links that drop bursts (`-pace auto`, `on`, `off`). Auto-quality follows what the player's connection carries (`-auto`, `-target`, `-min-kbps`, `-max-kbps`; `-kbps` is the starting rate). Makes a keyframe when the player has nothing to show, and applies controller input to a virtual Xbox 360 pad (`-pad`). `-pipeline ffmpeg` uses the `ffmpeg` program instead (also allows `-encoder x264`). |
 | `ptrecv` | Player's game window. Receives with no smoothing buffer and no waiting for re-sends, rebuilds lost packets from the recovery packets, decodes with NVDEC inside the program (FFmpeg's libraries), draws with SDL as soon as a frame is ready, sends the controller state over a channel that never re-sends, and reports frame timing to the host ten times a second for auto-quality. Prints the delay of each stage. `-decoder ffmpeg` uses the `ffmpeg` program instead. |
 | `ptclock` | Draws the time as a barcode at the top-left of the host's screen (`-busy` adds moving content). `ptrecv` reads it back from each frame to get the true screen-to-screen delay. `-pattern shapes` draws coloured blocks instead of the hard-edged pattern, which the encoder can squeeze to any bitrate; `-noise` sets the size of the random-noise square. |
 
@@ -52,7 +52,7 @@ PATTERN=shapes NOISE=128 NET="delay=15ms,at=10s:5000,at=30s:0" ./run-local.sh 60
 ```
 
 Building needs Go, SDL2 and FFmpeg's development packages
-(`libavcodec-dev libavutil-dev libavformat-dev libavdevice-dev libswscale-dev`).
+(`libx11-dev libxext-dev libavcodec-dev libavutil-dev libavformat-dev libavdevice-dev libswscale-dev`).
 
 Unit tests: `go test ./...` (the virtual-controller test needs `ERIS_UINPUT_TEST=1`).
 
@@ -97,7 +97,7 @@ send back.
 On the player's PC, **Linux**:
 
 1. Install Go, SDL2 and FFmpeg's development packages (`libsdl2-dev
-   libavcodec-dev libavutil-dev libavformat-dev libavdevice-dev
+   libx11-dev libxext-dev libavcodec-dev libavutil-dev libavformat-dev libavdevice-dev
    libswscale-dev` on Ubuntu or Debian).
 2. Get this folder (the repository is private: add them as a collaborator,
    or send them a copy of `helper/`) and build the player:

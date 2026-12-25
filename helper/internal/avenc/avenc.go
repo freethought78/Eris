@@ -1,7 +1,7 @@
 //go:build linux
 
 // Package avenc captures the screen and encodes it inside the program with
-// FFmpeg's libraries: x11grab for capture, then the first encoder that works
+// FFmpeg's libraries: a snapshot of the screen (snap, below), then the first encoder that works
 // on this PC: NVENC (NVIDIA), VA-API (AMD and Intel graphics) or x264 (the
 // processor, any PC), as on Windows (avenc_windows.go).
 // Unlike the ffmpeg program, it can change the bitrate between frames and
@@ -12,8 +12,14 @@
 package avenc
 
 /*
-#cgo pkg-config: libavdevice libavformat libavfilter libavcodec libavutil
+#cgo pkg-config: libavdevice libavformat libavfilter libavcodec libavutil x11 xext
 #include <stdlib.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/XShm.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <libavutil/time.h>
 #include <libavdevice/avdevice.h>
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -24,8 +30,120 @@ package avenc
 #include <libavfilter/buffersrc.h>
 #include <libavfilter/buffersink.h>
 
+// eris_snap copies the screen (or one window) without tearing (DESIGN.md 16.67). Reading the screen takes
+// 3 ms, some 18 ms while a game keeps the graphics card busy, and whatever is drawn meanwhile ends up in the
+// same picture: that's what FFmpeg's x11grab does. Here the graphics card first copies the picture into a
+// pixmap of ours, in one go, and that is read.
 typedef struct {
-	AVFormatContext *in;
+	Display *d;
+	Drawable src; // the screen's root window, or the shared window
+	int x, y, w, h;
+	int src_w, src_h, gone; // the source's size now; gone: hidden or closed
+	Pixmap pix;
+	GC gc;
+	XShmSegmentInfo shm;
+	XImage *im;
+	AVBufferRef *buf;
+	int64_t next, every; // when the next picture is due, microseconds
+} eris_snap;
+
+static int eris_snap_failed; // an X error since it was last cleared
+static int (*eris_x_error_before)(Display *, XErrorEvent *);
+static Display *eris_snap_display; // whose errors are ours: only one capture is open at a time
+static int eris_x_error(Display *d, XErrorEvent *ev) {
+	if (d == eris_snap_display) { eris_snap_failed = 1; return 0; }
+	return eris_x_error_before ? eris_x_error_before(d, ev) : 0;
+}
+
+static void eris_buf_keep(void *opaque, uint8_t *data) {}
+
+static void eris_snap_close(eris_snap *s) {
+	if (!s) return;
+	if (s->d) {
+		if (s->pix) XFreePixmap(s->d, s->pix);
+		if (s->gc) XFreeGC(s->d, s->gc);
+		if (s->shm.shmaddr) { XShmDetach(s->d, &s->shm); XSync(s->d, False); }
+		if (s->im) { s->im->data = NULL; XDestroyImage(s->im); }
+		XCloseDisplay(s->d);
+		if (eris_snap_display == s->d) eris_snap_display = NULL;
+	}
+	av_buffer_unref(&s->buf);
+	if (s->shm.shmaddr) shmdt(s->shm.shmaddr);
+	free(s);
+}
+
+// Opens it, or returns NULL where it can't be done like this (x11grab then does it).
+static eris_snap *eris_snap_open(const char *display, unsigned long window, int x, int y, int w, int h, int fps) {
+	if (w <= 0 || h <= 0 || fps <= 0) return NULL;
+	eris_snap *s = calloc(1, sizeof *s);
+	if (!s) return NULL;
+	if (!(s->d = XOpenDisplay(display))) { free(s); return NULL; }
+	eris_snap_display = s->d;
+	eris_snap_failed = 0;
+	int (*was)(Display *, XErrorEvent *) = XSetErrorHandler(eris_x_error);
+	if (was != eris_x_error) eris_x_error_before = was;
+	s->src = window ? (Drawable)window : DefaultRootWindow(s->d);
+	s->x = x; s->y = y; s->w = w; s->h = h;
+	s->every = 1000000 / fps;
+	XWindowAttributes a;
+	if (!XShmQueryExtension(s->d) || !XGetWindowAttributes(s->d, s->src, &a) || x + w > a.width || y + h > a.height) goto no;
+	s->src_w = a.width; s->src_h = a.height;
+	s->gone = window && a.map_state != IsViewable;
+	XSelectInput(s->d, s->src, StructureNotifyMask); // told when it changes size, hides or closes
+	s->im = XShmCreateImage(s->d, a.visual, a.depth, ZPixmap, NULL, &s->shm, w, h);
+	if (!s->im || s->im->bits_per_pixel != 32 || s->im->byte_order != LSBFirst ||
+	    s->im->red_mask != 0xff0000 || s->im->bytes_per_line != w * 4) goto no;
+	int id = shmget(IPC_PRIVATE, (size_t)w * 4 * h, IPC_CREAT | 0600);
+	if (id < 0) goto no;
+	char *mem = shmat(id, NULL, 0);
+	shmctl(id, IPC_RMID, NULL); // gone by itself once nobody holds it
+	if (mem == (char *)-1) goto no;
+	s->shm.shmid = id;
+	s->shm.shmaddr = s->im->data = mem;
+	s->shm.readOnly = False;
+	if (!XShmAttach(s->d, &s->shm)) goto no;
+	s->pix = XCreatePixmap(s->d, s->src, w, h, a.depth);
+	XGCValues g = {.subwindow_mode = IncludeInferiors, .graphics_exposures = False};
+	s->gc = XCreateGC(s->d, s->src, GCSubwindowMode | GCGraphicsExposures, &g);
+	XSync(s->d, False);
+	s->buf = av_buffer_create((uint8_t *)mem, (size_t)w * 4 * h, eris_buf_keep, NULL, AV_BUFFER_FLAG_READONLY);
+	if (eris_snap_failed || !s->buf) goto no;
+	s->next = av_gettime_relative();
+	return s;
+no:
+	eris_snap_close(s);
+	return NULL;
+}
+
+// Waits for the next picture's time and copies it. Returns 0, or an error when the source is gone or now smaller.
+static int eris_snap_grab(eris_snap *s, AVPacket *to) {
+	s->next += s->every;
+	for (int64_t left; (left = s->next - av_gettime_relative()) > 0;) av_usleep(left);
+	eris_snap_failed = 0;
+	XCopyArea(s->d, s->src, s->pix, s->gc, s->x, s->y, s->w, s->h, 0, 0);
+	Status ok = XShmGetImage(s->d, s->pix, s->im, 0, 0, AllPlanes);
+	while (XPending(s->d)) {
+		XEvent ev;
+		XNextEvent(s->d, &ev);
+		if (ev.type == ConfigureNotify && ev.xconfigure.window == s->src) {
+			s->src_w = ev.xconfigure.width;
+			s->src_h = ev.xconfigure.height;
+		} else if (ev.type == UnmapNotify || ev.type == DestroyNotify) {
+			s->gone = 1;
+		} else if (ev.type == MapNotify) {
+			s->gone = 0;
+		}
+	}
+	if (!ok || eris_snap_failed || s->gone || s->x + s->w > s->src_w || s->y + s->h > s->src_h) return AVERROR(EIO);
+	if (!(to->buf = av_buffer_ref(s->buf))) return AVERROR(ENOMEM);
+	to->data = s->buf->data;
+	to->size = s->w * 4 * s->h;
+	return 0;
+}
+
+typedef struct {
+	eris_snap *snap;     // the capture, or
+	AVFormatContext *in; // x11grab, where that can't be done
 	AVCodecContext *enc;
 	AVPacket *cap;
 	AVPacket *out;
@@ -40,6 +158,8 @@ typedef struct {
 	int kind; // 0 NVENC, 1 VA-API, 2 x264 (software)
 } eris_enc;
 
+static int eris_capture_format(eris_enc *e) { return e->snap ? AV_PIX_FMT_BGR0 : e->in->streams[0]->codecpar->format; }
+
 // Builds capture (bgr0) -> hwupload -> scale_vaapi=w:h:format=nv12 -> sink:
 // VA-API takes the picture on the graphics card, converted and scaled there.
 static int eris_open_vaapi(eris_enc *e, int cw, int ch, int w, int h, int fps) {
@@ -49,7 +169,7 @@ static int eris_open_vaapi(eris_enc *e, int cw, int ch, int w, int h, int fps) {
 	if (!e->graph) return AVERROR(ENOMEM);
 	char args[256];
 	snprintf(args, sizeof args, "video_size=%dx%d:pix_fmt=%d:time_base=1/%d:pixel_aspect=1/1",
-	         cw, ch, e->in->streams[0]->codecpar->format, fps);
+	         cw, ch, eris_capture_format(e), fps);
 	if ((err = avfilter_graph_create_filter(&e->src, avfilter_get_by_name("buffer"), "in", args, NULL, e->graph)) < 0) return err;
 	if ((err = avfilter_graph_create_filter(&e->sink, avfilter_get_by_name("buffersink"), "out", NULL, NULL, e->graph)) < 0) return err;
 	AVFilterContext *up, *scale;
@@ -73,7 +193,7 @@ static int eris_open_soft(eris_enc *e, int cw, int ch, int w, int h, int fps) {
 	if (!e->graph) return AVERROR(ENOMEM);
 	char args[256];
 	snprintf(args, sizeof args, "video_size=%dx%d:pix_fmt=%d:time_base=1/%d:pixel_aspect=1/1",
-	         cw, ch, e->in->streams[0]->codecpar->format, fps);
+	         cw, ch, eris_capture_format(e), fps);
 	int err;
 	if ((err = avfilter_graph_create_filter(&e->src, avfilter_get_by_name("buffer"), "in", args, NULL, e->graph)) < 0) return err;
 	if ((err = avfilter_graph_create_filter(&e->sink, avfilter_get_by_name("buffersink"), "out", NULL, NULL, e->graph)) < 0) return err;
@@ -107,7 +227,7 @@ static int eris_open_scaler(eris_enc *e, int cw, int ch, int w, int h, int fps) 
 	if (!e->graph) return AVERROR(ENOMEM);
 	char args[256];
 	snprintf(args, sizeof args, "video_size=%dx%d:pix_fmt=%d:time_base=1/%d:pixel_aspect=1/1",
-	         cw, ch, e->in->streams[0]->codecpar->format, fps);
+	         cw, ch, eris_capture_format(e), fps);
 	if ((err = avfilter_graph_create_filter(&e->src, avfilter_get_by_name("buffer"), "in", args, NULL, e->graph)) < 0) return err;
 	if ((err = avfilter_graph_create_filter(&e->sink, avfilter_get_by_name("buffersink"), "out", NULL, NULL, e->graph)) < 0) return err;
 	AVFilterContext *up, *scale;
@@ -139,7 +259,6 @@ static int eris_open_capture(eris_enc *e, const char *url, const char *size, con
 	return err;
 }
 
-static int eris_capture_format(eris_enc *e) { return e->in->streams[0]->codecpar->format; }
 static int eris_capture_w(eris_enc *e) { return e->in->streams[0]->codecpar->width; }
 static int eris_capture_h(eris_enc *e) { return e->in->streams[0]->codecpar->height; }
 
@@ -210,6 +329,7 @@ static int eris_open_encoder(eris_enc *e, const char *name, int w, int h, int fp
 // Waits for the next captured screen. Returns 0 or an error.
 static int eris_grab(eris_enc *e) {
 	av_packet_unref(e->cap);
+	if (e->snap) return eris_snap_grab(e->snap, e->cap);
 	return av_read_frame(e->in, e->cap);
 }
 
@@ -260,6 +380,8 @@ static void eris_close(eris_enc *e) {
 	av_packet_free(&e->cap);
 	av_packet_free(&e->out);
 	av_frame_free(&e->frame);
+	eris_snap_close(e->snap); // last: the pictures above were in its memory
+	e->snap = NULL;
 }
 */
 import "C"
@@ -315,10 +437,20 @@ func New(display string, w, h, x, y, outW, outH, fps, kbps int, encoder string) 
 			C.free(unsafe.Pointer(p))
 		}
 	}()
-	if err := C.eris_open_capture(e, url, size, cfps, cwin); err < 0 {
-		C.eris_close(e)
-		C.free(unsafe.Pointer(e))
-		return nil, fmt.Errorf("open capture: %w", averr(err))
+	cdisplay := C.CString(display)
+	defer C.free(unsafe.Pointer(cdisplay))
+	if os.Getenv("ERIS_CAPTURE") != "x11grab" { // (to compare the two)
+		if Window != 0 {
+			x, y = 0, 0
+		}
+		e.snap = C.eris_snap_open(cdisplay, C.ulong(Window), C.int(x), C.int(y), C.int(w), C.int(h), C.int(fps))
+	}
+	if e.snap == nil {
+		if err := C.eris_open_capture(e, url, size, cfps, cwin); err < 0 {
+			C.eris_close(e)
+			C.free(unsafe.Pointer(e))
+			return nil, fmt.Errorf("open capture: %w", averr(err))
+		}
 	}
 	// The encoder asked for first (as a name, or "nvenc", "vaapi", "x264"),
 	// then the others in order: whichever this PC can run.
