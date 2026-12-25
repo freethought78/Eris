@@ -34,5 +34,6 @@ FILETYPE 0x1
   BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
 }
 RC
-(cd "$T" && x86_64-w64-mingw32-windres -O coff -i v.rc -o v.syso)
+# (nothing in it to preprocess, and that would need the whole C compiler)
+(cd "$T" && x86_64-w64-mingw32-windres --preprocessor=cat -O coff -i v.rc -o v.syso)
 cp "$T/v.syso" "$DIR/version_windows_amd64.syso"

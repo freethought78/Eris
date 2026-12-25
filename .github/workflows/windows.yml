@@ -41,7 +41,10 @@ jobs:
       - uses: actions/cache@v6
         if: env.SERVER_ONLY != 'true'
         with:
-          path: ${{ runner.temp }}/win
+          path: |
+            ${{ runner.temp }}/win/*.tar.gz
+            ${{ runner.temp }}/win/*.zip
+            ${{ runner.temp }}/win/vigem
           key: win-sdl2.32.10-vigem1.22.0-${{ hashFiles('app/main/ffmpeg.json') }}
       - name: Compiler
         timeout-minutes: 4
@@ -82,10 +85,10 @@ jobs:
             https://raw.githubusercontent.com/nefarius/ViGEmBus/v1.22.0/LICENSE
           F="$GITHUB_WORKSPACE/app/main/ffmpeg.json"
           get ffmpeg.zip "$(jq -r .sha256 "$F")" "$(jq -r .url "$F")"
-          U="$RUNNER_TEMP/unpacked"; mkdir -p "$U"
-          tar xzf sdl.tar.gz -C "$U"; unzip -q ffmpeg.zip -d "$U"
-          { echo "SDL2_DIR=$U/SDL2-2.32.10/x86_64-w64-mingw32"
-            echo "FFMPEG_DIR=$U/$(jq -r .tag "$F")"
+          # (always unpacked in the same place: Go's kept build remembers where the libraries were)
+          tar xzf sdl.tar.gz; unzip -q ffmpeg.zip
+          { echo "SDL2_DIR=$W/SDL2-2.32.10/x86_64-w64-mingw32"
+            echo "FFMPEG_DIR=$W/$(jq -r .tag "$F")"
             echo "VIGEM_EXE=$W/vigem/ViGEmBus_1.22.0_x64_x86_arm64.exe"; } >> "$GITHUB_ENV"
       - name: Server
         run: |
