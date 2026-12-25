@@ -188,7 +188,8 @@ Keep replies short.
 - **One account everywhere: a key pair** per member, moved by one-time encrypted links; no
   central account service (16.36). Members are never shown twice.
 - **Only members can read a community, never whoever has the machine or the storage** (16.63,
-  2026-12-24; to be designed and built): keys only on members' devices. Administrators don't read
+  2026-12-24; messages, files and private rooms built on next, names and pictures to come): keys
+  only on members' devices. Administrators don't read
   private rooms. Lost keys mean lost messages, a whole server's too. Each community is public or
   private, as its administrators choose, and they can switch.
 - **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are

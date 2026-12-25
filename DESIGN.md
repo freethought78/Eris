@@ -1555,7 +1555,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
 | 16.64 | Everything asked for and not built yet: the complete list | kept up from 2026-12-24 |
-| 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; designed; being built on next |
+| 16.63 | Only members can read a community, not whoever has the machine | messages, files, private rooms, public/private and invites built on next, 2026-12-24; names, pictures and room names next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
@@ -2343,6 +2343,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: projects that don't want AI-written work are left be: others are used, or our own written (16.58). Modules put no load on
   servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
 - 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
+- 2026-12-24: built on next: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: built on next: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
@@ -4104,6 +4105,19 @@ processing. Messages grow by about 250 bytes each.
 
 **Later steps, same goal:** names, profiles, pictures, room names and the server's icon and emoji; rooms hidden by roles (today kept by the server's rules, not by a key); the table (16.61).
 
+**Built (2026-12-24, on next): messages, polls, reactions, files and their names, calls' signals; private rooms; public and private, invites.**
+- App: `crypt.mjs` (the parts), `record.mjs` (the signed record), `vault.mjs` (keys, joining, rooms, locking and opening; no interface in it), used by
+  `conn.svelte.js`; `InvitePanel.svelte`. Server: `vault.go`. `app/tools/client.mjs` is a member without a window, for tests and bots.
+- *Harmful members:* an entry that's signed but not allowed counts for nothing, in every app alike. What one member sends never replaces another's sealed keys on
+  the server; each app picks the copy the record names.
+- *A harmful server:* changed or missing entries, messages under another name, old messages shown again and ones never locked are noticed. Once locked, a server that says it isn't
+  is not believed; nor is one that calls a private room open when nobody who runs it said so.
+- *Tests:* `app/test-vault.mjs`, some 60 checks in about 5 s with attacks on the server's own database, before every release; `app/test-locks.sh`, clicked through in the real app.
+- *Known limits:* which name belongs to which key is the server's word until names are locked too: Eris remembers the key it first saw for each member. A private room that existed
+  before takes its members from the server's list, once. Rooms hidden by roles are hidden by the server, not by a key. The server's own daily check is written unlocked, and marked so.
+  A room's password can be guessed at by whoever sees the room's door: long ones are safer. Not tried yet: a browser, real outside storage, and the live server's own data.
+- *For Claude's bot:* `~/.config/Eris-claude/bin/erisbot.mjs` takes over from the Go one once a server is locked.
+
 **What it can't hide from the machine:** members' internet addresses, when they connect, how much is sent and when, and which member (as a number) wrote in which room (as
 a number). It can still delete or hold back messages. A member can always pass on what they read. In a browser, whoever serves the page has to be trusted too.
 
@@ -4112,7 +4126,7 @@ nobody can look into a server from outside, also not to help or check a complain
 
 **Decided (the owner, 2026-12-24):**
 - New members see what's still kept from before they joined.
-- Administrators see that a private room exists and can delete it, not read it. (Today they can open every one but direct messages.)
+- Administrators see that a private room exists and can delete it, not read it.
 - Nobody can bring messages back for someone who loses every device. The same goes for a whole server: when everybody has lost access, nothing in it can be
   recovered by anyone; it can only stay dead or be deleted and replaced.
 - **Public or private is each community's choice,** made when the server is created and changed later by its administrators, either way:
@@ -4120,7 +4134,7 @@ nobody can look into a server from outside, also not to help or check a complain
   - *Private:* the only way in is an invite, made by those with the permission for it.
   - Private rooms and conversations are the same in both. Not every server becomes private; the locking of what's stored is for all of them.
 
-**What exists of it:** *Only people with an invite* (Settings, Server; `invite_only`, invites.go), off by default, and only the owner makes invites. Missing: choosing it when
+**What there was before:** *Only people with an invite* (Settings, Server; `invite_only`, invites.go), off by default, and only the owner makes invites. Missing: choosing it when
 creating a server, a permission for making invites, one clear public/private setting, and the keys that make it more than a rule the server applies.
 
 **Switching, proposed by Claude:**
@@ -4131,8 +4145,9 @@ creating a server, a permission for making invites, one clear public/private set
   database. The owner code works only for the very first member, as now.
 - A community with a single administrator is told to name a second: if the only one loses their key, nobody can run it any more.
 
-**Open:** when a private server goes public, whether newcomers can read what was written while it was private (Claude: no); the order of building; a check by someone
-outside before Eris calls it secure.
+**When a private server goes public,** newcomers can't read what was written while it was private: Claude's choice, built so, for the owner to confirm.
+
+**Open:** a check by someone outside before Eris calls itself secure.
 
 ### 16.64 Everything asked for and not built yet: the one complete list (made 2026-12-24)
 
@@ -4143,7 +4158,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Asked for | By, when | Where | State |
 |---|---|---|---|
 | Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
-| Only members can read a community; public or private | the owner, 12-24 | 16.63 | main points decided |
+| Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest built on next |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |

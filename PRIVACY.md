@@ -6,13 +6,18 @@ page lists every place the app connects to, what goes there and how to turn it o
 
 ## The servers you join
 
-Everything you do on a server goes to that server, run by its owner: your name, picture and
-profile, your messages, reactions and files, which rooms and calls you're in, and your
-internet address (every server you connect to sees it, and its own log keeps it for 3 days).
+What you do on a server goes to that server, run by its owner. Your app locks these before they
+leave your PC, with keys only members have, so the owner, the machine and its storage can't read
+them: **messages** (in rooms and direct), polls and reactions, **files** and their names.
+
+The server can see: your name, picture and profile, room names and topics, who's a member, who wrote
+in which room and when (not what), how big files are, which calls you're in, games on its table, and
+your internet address (every server you connect to sees it, and its own log keeps it for 3 days).
+A server that hasn't been set up for locked messages yet (its owner hasn't opened Eris since the
+update) also sees messages and files; so does it those written before.
 
 - **Files** may be kept in outside storage chosen by the server's owner (for example
-  Cloudflare R2). Your app encrypts each file before it leaves your PC, so the storage
-  holds only encrypted copies.
+  Cloudflare R2), which holds only locked copies.
 - **Diagnostics** (Settings, About Eris): to help a server's owner fix problems, the app
   sends them, and nobody else, what's about their server: its errors and, once you're in a call
   there, its own log during it, how your calls and shares connect and how well they arrive, your

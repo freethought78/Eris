@@ -16,6 +16,8 @@
   let copied = $state('')
 
   let runs = $derived(conn.can('admin'))
+  // One administrator only: if their key is lost, nobody can run the place.
+  let alone = $derived(runs && conn.members.filter((m) => m.role === 'owner' || m.role === 'admin' || conn.memberMay(m.id, 'admin')).length < 2 && conn.members.length > 2)
   async function load() {
     open = await conn.publicLink()
     list = await conn.invites()
@@ -66,6 +68,7 @@
   {:else}
     <p>{conn.privateServer ? 'This server is private: people join by an invite.' : 'This server is public: anyone with the link can join.'}</p>
   {/if}
+  {#if alone}<p class="small">You're the only administrator. Name a second one you trust (their card, Make admin), and keep a recovery file (Your account): if your key were lost, nobody could run this server any more.</p>{/if}
   <p class="muted small">Private rooms and direct messages are only for the people in them, on every server.</p>
 
   {#if open}

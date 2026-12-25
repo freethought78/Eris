@@ -16,9 +16,11 @@
   controllers, at low latency. Eris adjusts the picture to each player's connection and PC
   as it goes. In our tests on one PC, the stream ran at 60 fps with about 28 ms from the
   host's screen to the player's.
-- **Your own server.** One person hosts it, on their own PC. The connection is encrypted
-  with the server's own certificate, the history and files stay on that PC for as long as
-  its host chooses, and the server updates when its host says so.
+- **Your own server.** One person hosts it, on their own PC. The history and files stay on
+  that PC for as long as its host chooses, and the server updates when its host says so.
+- **Only for the people in it.** Messages and files are locked on your PC and opened on
+  theirs: whoever runs the server, or gets hold of its disk, can't read them
+  ([more](#what-is-locked)).
 
 *Not affiliated with Discord, TeamSpeak or Parsec.*
 
@@ -107,10 +109,8 @@ link, and you join as a new member.
   above the box (pictures with a small preview) until you press **Enter** or **Send**, so
   you can add words first; **×** takes one off. Pictures show in the chat (click one to
   see it full size), audio and videos play in it, and other files get a *Save* button.
-  On a server that keeps files in outside storage (below), your app encrypts each file
-  before it leaves your PC and decrypts it when it comes back, so the storage company
-  can't read it; audio and videos over 40 MB wait for a click (*Load*) before they
-  download.
+  Your app locks each file before it leaves your PC and opens it when it comes back;
+  audio and videos over 40 MB wait for a click (*Load*) before they download.
 - **Right-click** in a text box for cut, copy, paste and spelling suggestions (or to add a
   word to the dictionary); elsewhere to copy text, links and pictures.
 - What you've typed but not sent stays with its room while you look at another. Above the
@@ -343,6 +343,30 @@ link, and you join as a new member.
   voice: muting, deafening or waiting for your turn stops both. Desktop app only. The
   server's owner can use it in any room.
 
+## What is locked
+
+Your Eris locks what you say with keys that only members' devices have, and theirs opens it.
+The server keeps and passes on what it can't read.
+
+- **Locked:** messages in every room and direct messages, polls and reactions, files and their
+  names, and how two PCs set up a call. Voice, cameras and shares never go through a server anyway.
+- **Who can read:** open rooms, the server's members; a private room, those in it (not the
+  administrators, who can only see that it's there and delete it); direct messages, the two of you.
+- **Not locked yet:** names, pictures and profiles, room names and topics, and the board game table.
+- **What a server always knows:** its members' internet addresses, and who (as a number) wrote
+  when, in which room, and how much.
+- **Someone new** can read what a room still keeps from before they came. When someone is removed,
+  what's written from then on is closed to them.
+- **If you lose all your devices,** nobody can bring your messages back, not even the server's
+  owner. Keep a recovery file, or sign in on a second device (Settings, Your account). A server
+  whose members have all lost their devices can't be opened by anyone: only started over.
+- **Warnings:** Eris says so when a server's record of its members was changed, when a message
+  isn't from who it says, or when one wasn't locked at all.
+
+Someone who can read something can always pass it on, and a break-in at one member's PC opens
+what that member can read. Messages from before a server's update stay as they were until they
+run out. The locks haven't been examined by outside experts yet.
+
 ## Settings
 
 **⚙** in the panel under the rooms (by your name) opens Settings; with no server open,
@@ -412,7 +436,7 @@ Eris also runs in a browser, with nothing to install: **[app.erischat.net](https
 (or *Use it in your browser* on [erischat.net](https://erischat.net)). Type the server's
 name (for example `ft.erischat.net`; a join link works too) and yours, and you're in. A link
 like `https://app.erischat.net/?server=ft.erischat.net` goes straight to joining that server
-(add `&invite=CODE` for a server that takes members by invite). You chat, send files,
+(with what the link has after `#`, which your browser never sends to anyone). You chat, send files,
 talk, turn your camera on, watch shares and share your own screen, as in the app. Play
 Together, Go Live, hosting a server, and a push-to-talk key that works outside the tab need
 the Eris app. Already use the app? Make a sign-in link there first (Settings, *Your
@@ -476,10 +500,16 @@ The server comes with the app, on Linux and Windows.
    (Joining other people's servers, talking and watching work with a VPN on.) The Host
    page warns you when this PC's internet goes through a VPN.
 
-**Invites:** on the server's page, **Invites** makes join links that run out (after an
-hour, a day, a week, or never; after 1, 5, 25 uses or any number), and takes them back.
-Tick **Only people with an invite** and new members need one; members already in are
-unaffected.
+**Public or private** (Settings, **Inviting people**): on a *public* server anyone with its
+link can join. On a *private* one people join only by an invite that someone there made for
+them. You choose when you set your server up, and administrators can switch at any time:
+- **Going private,** the public link stops working and everyone who's in stays, so look through
+  the members. What was written while it was public may have been read by others already.
+- **Going public,** newcomers can't read what was written while it was private.
+
+**Invites** (same page) are links for one person or more, for an hour, a day, a week or without
+limit. A link is shown once: copy it then, and send it privately. Taking one back ends it. Who
+may make them: the permission *Make invites* (Settings, Roles).
 
 **Voice goes straight between the members' PCs** in every call: the server carries none of
 it. Each person uploads a copy of their voice for each listener (about 35 kbit/s each
@@ -496,7 +526,8 @@ messages, files sent and fetched, time in calls, and the most people online at o
 **everyone** role (sending messages, files, reactions, making rooms, joining calls,
 speaking, cameras and sharing, to start with); make more roles with a name, a colour and
 permissions (managing messages, rooms, tables and emoji, removing, banning, managing roles,
-mentioning @everyone, and **Administrator**, which is everything), and give them from
+mentioning @everyone, making invites, and **Administrator**, which is everything but reading
+private rooms they aren't in), and give them from
 someone's menu or card (**Roles...**). A member's name takes their highest role's colour
 (unless they chose their own), and a role can have an **icon** (an emoji shown beside its
 members' names). Changing permissions reaches people already in a call straight away.
@@ -510,7 +541,8 @@ both over everyone's. Take away *See the room* to hide it (from everyone but a r
 others are seeing, messages, files, reactions, @everyone, managing messages and the table,
 and the call (joining, speaking, camera, sharing, moving people). The room's owner and
 those who manage rooms set them, and can't allow what they can't do themselves;
-Administrators can always do everything. Someone already in the room's call gets the
+Administrators can do everything in it, but don't get into a private room by that. Hiding a room
+is done by the server; for one nobody else can read at all, make it private. Someone already in the room's call gets the
 changes to the call when they join it again.
 
 **Members:** as owner, click someone in the members list to **Make admin** (or back to
@@ -554,8 +586,8 @@ file with `-limits FILE`.
 **Files in outside storage** (optional): a server started with `-files-r2 FILE` keeps new
 files in Cloudflare R2 (or another S3-compatible storage) instead of on its own disk.
 Members' apps send and fetch them straight there through short-lived links the server
-signs, so files never use the server's own traffic, and each file is encrypted by the app
-with its own key, kept by the server: the storage only ever holds unreadable data. FILE
+signs, so files never use the server's own traffic. Each file is locked by the app with a key
+only members have: neither the storage nor the server can read it. FILE
 holds the storage's details, one `key = value` per line: `endpoint` (for R2,
 `https://ACCOUNT.r2.cloudflarestorage.com`), `files_bucket`, `access_key_id` and
 `secret_access_key` (a key limited to the buckets), and optionally `backups_bucket`. With a
