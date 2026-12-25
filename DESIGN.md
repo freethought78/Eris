@@ -2345,6 +2345,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
   servers (16.60). Settings get a real window of their own (16.57). Game packages are read from the player's own PC, never from Steam (12.11).
 - 2026-12-24: only members can read a community, never whoever has the machine; each community is public or private, as its administrators choose (16.63).
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
+- 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 
@@ -4051,7 +4052,7 @@ carried on another night; joining late; how fast it is with hundreds of cards. M
 encryption of our own (16.58): [LibTMCG](https://www.nongnu.org/libtmcg/) (GPL-2.0-or-later, C++) is made for exactly this; what it does when someone leaves isn't
 checked, and its authors say it's designed mainly against players who are curious, not ones who actively cheat.
 
-### 16.62 Keeping history, or keeping people safe (being talked through, 2026-12-24; nothing decided)
+### 16.62 Keeping history, or keeping people safe (talked through 2026-12-24; for servers decided in 16.66)
 
 **The owner's view:** Eris began as a chat that's really secure. If twenty people each keep everything a community ever
 said, one of them with a compromised PC or account gives all of it away, however well it's encrypted, while everybody believes they're
@@ -4162,10 +4163,11 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 
 | Asked for | By, when | Where | State |
 |---|---|---|---|
-| Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
+| Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; each server's kind (16.66); which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
 | Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
 | Two settings windows: the user's, and one for each server; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | decided; for a future update |
+| Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
 | Voices passed on in big calls | the owner, 12-07 | 16.27 | shares are done; voices not |
@@ -4225,6 +4227,42 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 
 **Open:** what everyone gets on a new server (Claude: nothing on a private one; a day and one use on a public one); whether there's a gear or button besides the right-click, as a right-click isn't easily found, nor
 there on a phone.
+
+### 16.66 Two kinds of server: what's said fades, or what's said stays (the owner, 2026-12-24; for the future, not built)
+
+Settles for servers what 16.62 left open. Every server is set clearly towards one or the other by its administrators. It's a core decision about the server, and **people see
+it before they join**: its entry in the public server list (16.64) shows it by itself, as fair warning.
+
+**Decided:**
+
+| | Privacy first | Kept for good |
+|---|---|---|
+| The promise | messages, files and personal information all fade; nothing is stored permanently | nothing said or done there gets lost |
+| How long | within margins the administrators set | for ever |
+| Where it's kept | on the server until its time is up | on members' PCs, several copies, which check each other and mend what's missing or changed; the server isn't burdened (16.60) |
+| The warning | | still encrypted, but whoever gets hold of one member's PC may be able to read all of it: for communities that would rather be open than lose anything |
+| Members' apps | lose access too, even to what they tried to save, for instance by changing keys | hold the archive, with tools to keep it whole |
+
+This is a different choice from public or private (16.63), which says who gets in. A server has both.
+
+**What privacy first can and can't promise (Claude).** When a time is up, its keys can be destroyed everywhere, so that every locked copy left behind, on the server, in a backup, in storage
+or on a disk stolen later, stays shut for good. That's a real promise and worth making. It can't reach a member who, while they could still read something, took a picture of it or used a changed Eris
+to save it: what a PC has shown, it can keep. So the wording is that Eris forgets, not that nobody can have kept a copy.
+
+**What it takes, seen from today's Eris (Claude's outline, to go over before building):**
+- *Privacy first:* today every new key locks the one before, so the newest opens all that's kept (16.63), and a member's own locking key never changes. Both would have to change here: a key for
+  each stretch of time, not tied to the last, handed out under short-lived locking keys, and all of it wiped when the time is up. Backups count towards the margin. The signed record of who belongs, and
+  names and pictures, need their own way to fade. Files kept in the file module are permanent today (16.53); here they'd need a time too.
+- *Kept for good:* messages are already signed by whoever wrote them, so a changed copy can be told apart. New: a list of what there should be, which PC holds what, how many copies are enough, and mending straight between PCs. Each
+  member sets how much disk space they give; files need far more than text. "For ever" holds only while enough members keep their copies, so Eris shows how safe the archive is and warns when copies run low.
+
+**Open, for the owner:**
+- May a server change kind later? Claude: from privacy first to kept, only for what's written afterwards, with everyone told first. The other way, the copies already on members' PCs can't be called
+  back, so that has to be said plainly.
+- Which kind today's servers become. They keep messages for 30 days unless set otherwise, which is nearer to privacy first.
+- Kept for good: may people delete or change what they wrote themselves? Must every member hold a part, or only those who offer?
+- Privacy first: is there a longest time the margins may be set to, so that the name keeps its meaning?
+- Private messages between two people: do they follow the server's kind, or do the two choose (16.62)?
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

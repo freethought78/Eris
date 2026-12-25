@@ -188,8 +188,9 @@ Keep replies short.
 - **Only members can read a community, never whoever has the machine or the storage** (16.63,
   2026-12-24; messages, files and private rooms in 0.25.0, names and pictures to come): keys
   only on members' devices. Administrators don't read
-  private rooms. Lost keys mean lost messages, a whole server's too. Each community is public or
-  private, as its administrators choose, and they can switch.
+  private rooms. Lost keys mean lost messages, a whole server's too. Administrators choose public or private, and can switch.
+- **Every server is to be one of two kinds** (16.66, 2026-12-24; not built): privacy first (all fades, in
+  members' apps too) or kept for good (archive on members' PCs). Shown before joining.
 - **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are
   encrypted by the apps (16.28).
 - **License AGPL-3.0-or-later**; nothing in Eris depends on anyone else's permission
@@ -226,8 +227,7 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; call hubs 16.27: shares
-done, voices not). 0.25.0 (2026-12-24, live server too) has locked messages (16.63), public and private,
-and Settings' window. **Ready to choose from for the next round; the owner picks:** locking names,
+done, voices not). 0.25.0 is out (live server too). **Ready for the next round; the owner picks:** locking names,
 pictures and room names (16.63); two settings windows, invites by right-click (16.65); the public
-server list (16.64); the whiteboard (16.60, 16.58). 16.26 waits for the tester's answers. The whole list:
-16.64. Werewolf/Mafia (12.9) later. Phone apps (17) much later, once big features stop arriving.
+server list (16.64); the whiteboard (16.60, 16.58). 16.26 waits for a tester's answers.
+All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.
