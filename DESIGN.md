@@ -1554,6 +1554,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
+| 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; being talked through |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
@@ -4062,6 +4063,35 @@ the server keeps things, before joining and after; a longer time for private mes
 but stored readable in the server's database: whoever runs the server, or breaks into it, can read them. Files in outside storage are encrypted, but the
 server has their keys. End-to-end encryption is planned only for messages between servers (16.26). Doing it for private messages
 within a server is far simpler than for rooms, where search, new members and new devices all need the older messages. For the owner to weigh.
+
+### 16.63 Only members can read a community, not whoever has the machine (the owner's goal, 2026-12-24; being talked through, nothing built)
+
+**The goal, in the owner's terms:** for a community that's by invite only, nobody outside it can read anything of it: messages in any room,
+open ones too, files, streams, or who its members are. Not whoever runs the machine, the hosting company, the outside storage, or someone who gets hold of the
+disk. Someone running the community has more powers inside it, but can't read what isn't theirs either. On a server anyone may join by a public
+link it makes no difference for its open rooms, but private rooms and messages stay private there too.
+
+**Today:** calls, cameras and shares already go between members' PCs. Everything else the server can read: messages (private ones too), names, profiles, pictures,
+room names, invites, the last internet address of each member. Files are locked in the outside storage, but the server's database has their keys. Search runs on the server.
+
+**Proposed by Claude, to go over:**
+- *Two roles, apart:* whoever has the machine (no keys, can read nothing) and whoever runs the community (a member, with powers but only the keys of the rooms they're in).
+- *Keys only on members' devices:* one for each community, one for each private room, one for each private conversation. The server keeps only locked
+  copies, each openable by one member's account key (16.36), so a new device of theirs gets them too.
+- *Joining:* the invite link holds the key in the part that's never sent to the server. A one-time invite opens one sealed copy, removed once used.
+- *Leaving or being removed:* a new key for everything written after.
+- *The server can't slip someone in:* a new member counts only when signed for by a member's invite, checked by every app.
+- *One way for every server.* On a public one the key is in the public link, and Eris says plainly that anyone can read it.
+- *Not made by us:* an established standard or library (16.58). To compare: MLS (RFC 9420), made for groups, with free libraries; and simpler sealed keys, which
+  suit new devices and kept history better.
+
+**What it can't hide from the machine:** members' internet addresses, when they connect, how much is sent and when, and which member (as a number) wrote in which room (as
+a number). It can still delete or hold back messages. A member can always pass on what they read. In a browser, whoever serves the page has to be trusted too.
+
+**What changes with it:** search happens on the member's PC; mentions are worked out by the apps; losing every device means losing the messages (nobody can reset it);
+nobody can look into a server from outside, also not to help or check a complaint; the table stays readable by the server until 16.61. Messages from before stay readable until they expire.
+
+**Open:** whether new members see what was written before they joined; the order of building; a check by someone outside before Eris calls it secure.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
