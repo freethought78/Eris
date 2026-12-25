@@ -1555,7 +1555,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
 | 16.64 | Everything asked for and not built yet: the complete list | kept up from 2026-12-24 |
-| 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; main points decided, design next |
+| 16.63 | Only members can read a community, not whoever has the machine | the owner's goal, 2026-12-24; designed; being built on next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
@@ -4076,16 +4076,33 @@ link it makes no difference for its open rooms, but private rooms and messages s
 **Today:** calls, cameras and shares already go between members' PCs. Everything else the server can read: messages (private ones too), names, profiles, pictures,
 room names, invites, the last internet address of each member. Files are locked in the outside storage, but the server's database has their keys. Search runs on the server.
 
-**Proposed by Claude, to go over:**
-- *Two roles, apart:* whoever has the machine (no keys, can read nothing) and whoever runs the community (a member, with powers but only the keys of the rooms they're in).
-- *Keys only on members' devices:* one for each community, one for each private room, one for each private conversation. The server keeps only locked
-  copies, each openable by one member's account key (16.36), so a new device of theirs gets them too.
-- *Joining:* the invite link holds the key in the part that's never sent to the server. A one-time invite opens one sealed copy, removed once used.
-- *Leaving or being removed:* a new key for everything written after.
-- *The server can't slip someone in:* a new member counts only when signed for by a member's invite, checked by every app.
-- *One way for every server.* On a public one the key is in the public link, and Eris says plainly that anyone can read it.
-- *Not made by us:* an established standard or library (16.58). To compare: MLS (RFC 9420), made for groups, with free libraries; and simpler sealed keys, which
-  suit new devices and kept history better.
+**The design (2026-12-24; the owner: go ahead).** After Keybase's team keys: published, checked by outside experts (NCC Group, 2018), and made for what was decided here: groups that
+change, several devices, and new members who read what's kept. MLS (RFC 9420) was the other choice: it hides old messages from newcomers and new devices by
+design, and needs a state kept per device, so it would have to be worked around. Only standard parts: Ed25519, X25519, HKDF, AES-256-GCM (the browser's own) and HPKE (RFC 9180, the
+[hpke](https://github.com/panva/hpke) library, MIT).
+
+1. *Account.* The key pair of 16.36 signs; a second one for locking (X25519) is worked out from it, so every device of a member has both and links stay as they are.
+2. *A space* is what has a key of its own: the community (its open rooms), and each private room. A key has a number (epoch); a new one is made when someone leaves or is removed. The new
+   key locks the one before it, so whoever has the newest reads all that's kept. The server holds each key only as sealed boxes, one per member.
+3. *The record.* Each space has a list of signed entries, each naming the one before it: who founded it, invites, who joined by which, powers given, removals, new keys, public or private. Apps
+   work out from it, by themselves, who's in and who may do what, and seal keys only to those. The server keeps it but can't add to it, change it or leave something out of the middle. Each app remembers how far
+   it had read, and messages carry the sender's place in it, so a server showing different people different records is noticed.
+4. *Invites* are key pairs too. The link carries the secret after "#", which browsers and Eris never send. Whoever joins signs with it. The server knows only its public half. A public community's link is an
+   invite without end; there, any app that's online also lets in whoever the server says joined, as anybody may.
+5. *A room's password* works as an invite made from the password, so the server never sees it. It's as strong as the password: whoever has the disk can try guesses.
+6. *Two people's messages:* a key both sides work out from their own private and the other's public key. Nothing is stored for it.
+7. *A message* holds its text, quote, poll, files' names, types and keys, the time and the sender's signature, all locked. The server sees who, which room, when, how big. Votes are kept as numbers of answers, reactions locked.
+8. *Files* are locked by the app on every server, not only with outside storage, and their keys travel in the message (or, in Files, in the locked name).
+9. *Calls* are arranged through the server, which could have put itself in between; what two apps tell each other for that is now locked for the two.
+10. *Search* is done by the app over what it can open.
+
+**Changing over.** Servers there now become public ones. The owner's app founds the record the first time it connects with the new version, naming the members the server had; until then all goes on
+as before. Older messages stay as they were and go with time.
+
+**Cost to a server:** about 0.4 KB per entry and 0.15 KB per member and key; for 100 members with a new key each week, some 15 KB a week, and hardly any
+processing. Messages grow by about 250 bytes each.
+
+**Later steps, same goal:** names, profiles, pictures, room names and the server's icon and emoji; rooms hidden by roles (today kept by the server's rules, not by a key); the table (16.61).
 
 **What it can't hide from the machine:** members' internet addresses, when they connect, how much is sent and when, and which member (as a number) wrote in which room (as
 a number). It can still delete or hold back messages. A member can always pass on what they read. In a browser, whoever serves the page has to be trusted too.

@@ -25,7 +25,8 @@ Keep replies short.
   log 16.9). A decision that changes an earlier one replaces its line here, dated.
 - **Everything asked for has a row in DESIGN.md 16.64** the day it's asked for, until it's released
   or dropped (2026-12-24: the public server list, agreed 12-09, had slipped out of sight). Asked what's
-  left, answer from that list, and say so when the answer is shortened.
+  left, answer from that list, and say so when the answer is shortened. Each session starts by showing
+  the owner's messages not yet gone through for requests (new-requests.py).
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
   so plainly first (16.25).
 - **Fewest new moving parts**: reuse what exists; after about three failed runs of
