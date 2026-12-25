@@ -1,8 +1,9 @@
 // A space's record (DESIGN.md 16.63): signed entries, each naming the one
 // before it. Every app works out from it, by itself, who's in, who may do
-// what and which key is in use; the server only keeps it. An entry that
-// breaks the rules makes the whole record invalid from there on: an app never
-// goes past it, and says so.
+// what and which key is in use; the server only keeps it. An entry that isn't
+// signed right, or isn't the next one, means someone changed the record: an
+// app never goes past it, and says so. One that's signed but not allowed (any
+// member can send the server one) counts for nothing, in every app alike.
 //
 // An entry is {body, sig}: body the exact text that was signed (JSON: space,
 // seq, prev, type, by, at and its own fields), so nobody has to write it the
@@ -29,9 +30,10 @@ export async function make(st, who, type, fields = {}, at = Math.floor(Date.now(
 // What someone joining signs with their invite: them, in this space.
 export const joinWords = (id, pub, box) => `eris-join-v1|${id}|${pub}|${box}`
 
-// add: the state after one more entry; throws when it isn't allowed. st isn't
-// changed. outer: the community's state, for a room's record.
-export async function add(st, entry, outer = null) {
+// add: the state after one more entry. st isn't changed. outer: the
+// community's state, for a room's record. strict: throws when the entry isn't
+// allowed (for what we're about to send ourselves).
+export async function add(st, entry, outer = null, strict = false) {
   let e
   try {
     e = JSON.parse(entry.body)
@@ -40,8 +42,25 @@ export async function add(st, entry, outer = null) {
   }
   if (e.space !== st.space || e.seq !== st.seq + 1 || e.prev !== st.head) FAIL(`entry ${st.seq + 1} is out of place`)
   if (!isKey(e.by) || !(await verify(e.by, 'eris-record-v1|' + entry.body, entry.sig))) FAIL(`entry ${e.seq} isn't signed by who it says`)
-  const s = structuredClone(st)
   const h = await hash(entry.body)
+  // Needs more of the community's record than we have: that first.
+  if (e.type === 'gone' && outer && e.at_c > outer.seq && !outer.latest) throw Object.assign(new Error('behind'), { behind: true })
+  let s = structuredClone(st)
+  try {
+    await apply(s, e, h, outer)
+  } catch (err) {
+    if (strict || st.seq === 0) throw err
+    s = structuredClone(st) // (as if it weren't there)
+  }
+  s.seq = e.seq
+  s.head = h
+  s.hashes[e.seq] = h.slice(0, 12)
+  delete s.hashes[e.seq - KEEP]
+  return s
+}
+
+// apply: what an entry does, or a throw when it may not.
+async function apply(s, e, h, outer) {
   const put = (pub, box, more = {}) => {
     if (!isKey(pub) || !isKey(box)) FAIL(`entry ${e.seq}: a key is missing`)
     s.people[pub] = { box, can: [], since: e.seq, ...more }
@@ -108,6 +127,11 @@ export async function add(st, entry, outer = null) {
         drop(e.who)
         keeper()
         break
+      case 'open': // a private room is open to everyone from now on, or private again
+        admin()
+        if (!s.community) FAIL(`entry ${e.seq}: only for a room`)
+        s.open = !!e.open
+        break
       case 'grant': {
         admin()
         if (e.who === '*') { // what everybody may do: only invite
@@ -171,11 +195,6 @@ export async function add(st, entry, outer = null) {
         FAIL(`entry ${e.seq}: "${e.type}" isn't something this Eris knows`)
     }
   }
-  s.seq = e.seq
-  s.head = h
-  s.hashes[e.seq] = h.slice(0, 12)
-  delete s.hashes[e.seq - KEEP]
-  return s
 }
 
 // follow: the state after all of entries.

@@ -22,7 +22,9 @@ export class Vault {
   // off: this server has no record yet; waiting: no key yet; open; bad: see problem.
   state = 'off'
   problem = ''
+  warning = '' // something odd that doesn't stop us
   #h
+  #ahead = null // the furthest anyone's message says the community's record goes: {seq, by}
   #sp = new Map() // space -> {st, keys: Map(epoch -> key), have: Set(pub), last}
   #busy = Promise.resolve()
   #again = 0
@@ -71,6 +73,7 @@ export class Vault {
   #broke(err) {
     if (this.#closed) return
     console.warn(`vault: ${err?.message || err}`)
+    if (err?.name === 'NotSupportedError') (this.state = 'waiting'), (this.problem = "This browser is too old to open locked messages: update it, or use the Eris app.")
     if (err?.record) (this.state = 'bad'), (this.problem = err.message)
     this.#h.changed()
   }
@@ -94,9 +97,14 @@ export class Vault {
     if (!c.st.people[me.pub] && !(await this.#join())) return
     // Members of private rooms who left the community leave those too, and
     // rooms get their records.
-    const rooms = this.#h.rooms().filter((r) => PRIVATE.has(r.private) && r.access)
+    // (Also of rooms that were private: whether they really were opened.)
+    const rooms = this.#h.rooms().filter((r) => r.access && r.private !== 'dm' && (PRIVATE.has(r.private) || this.room(r.id).seq))
     if (rooms.length) await this.#read(rooms.map((r) => R.roomSpace(r.id)))
-    for (const r of rooms) await this.#roomDuty(r, me)
+    for (const r of rooms) if (PRIVATE.has(r.private)) await this.#roomDuty(r, me)
+    // Someone's message says there's more to the record than this server
+    // shows us: it may be keeping something from us.
+    const a = this.#ahead
+    this.warning = a && a.seq > c.st.seq ? `${this.#h.members().find((m) => m.id === a.by)?.name || 'Someone'}'s Eris has seen more of this server's record of who belongs to it than the server shows you. It may be keeping something back, such as that someone was removed.` : this.warning.startsWith('This server shows') ? this.warning : ''
     await this.#duty(c, me)
     this.#set(c.keys.has(c.st.epoch) ? 'open' : 'waiting')
   }
@@ -107,7 +115,7 @@ export class Vault {
   }
 
   // #read: the newest of these spaces from the server.
-  async #read(spaces, as = []) {
+  async #read(spaces, as = [], late = false) {
     const me = await this.#h.me()
     const old = await this.#h.before()
     const q = new URLSearchParams(spaces.map((s) => [s, String(this.#space(s).st.seq)]))
@@ -120,24 +128,33 @@ export class Vault {
       const sp = this.#space(name)
       if (got.seq < sp.st.seq) throw Object.assign(new Error('This server now shows an older record of who belongs to it than it did before. It may have been put back from a backup, or someone may have tampered with it.'), { record: true })
       try {
-        sp.st = await R.follow(sp.st, got.entries, name === R.COMMUNITY ? null : this.community)
+        sp.st = await R.follow(sp.st, got.entries, name === R.COMMUNITY ? null : { ...this.community, latest: late })
       } catch (err) {
+        if (err.behind && !late) {
+          await this.#read([R.COMMUNITY])
+          return this.#read(spaces, as, true)
+        }
         throw Object.assign(new Error(`This server's record of who belongs to it doesn't add up (${err.message}). Someone may have tampered with it.`), { record: true })
       }
       if (name !== R.COMMUNITY && sp.st.seq && sp.st.community !== this.community.id) throw Object.assign(new Error("A private room's record belongs to another server."), { record: true })
       if (got.entries.length) this.#h.set('vault:' + name, sp.st)
-      sp.have = new Set(got.have)
+      // (There may be several of one: only the one the record names is right.)
+      const wrong = new Set()
       for (const b of got.boxes) {
         if (sp.keys.has(b.epoch)) continue
         const who = [me, ...as, ...old].find((p) => p.pub === b.pub)
         const key = who && (await C.openFrom(who, this.#where('seal', sp, b.epoch), b.box).catch(() => null))
         if (key && (await C.keyId(key)) === sp.st.ids[b.epoch]) sp.keys.set(b.epoch, key)
+        else if (b.pub === me.pub && b.epoch === sp.st.epoch) wrong.add(b.epoch)
       }
       for (const ch of [...got.chains].sort((a, b) => b.epoch - a.epoch)) {
         if (!sp.keys.has(ch.epoch) || sp.keys.has(ch.epoch - 1)) continue
         const key = await C.unlock(sp.keys.get(ch.epoch), this.#where('chain', sp, ch.epoch), ch.data).catch(() => null)
         if (key && (await C.keyId(key)) === sp.st.ids[ch.epoch - 1]) sp.keys.set(ch.epoch - 1, key)
       }
+      // Only wrong ones of the key in use: they go, and whoever has the right
+      // one sees we lack it.
+      for (const e of wrong) if (!sp.keys.has(e)) await this.#h.api('POST', '/api/vault/' + name, { drop: e })
     }
     return true
   }
@@ -157,7 +174,7 @@ export class Vault {
       const outer = name === R.COMMUNITY ? null : this.community
       const add = async (type, fields) => {
         const e = await R.make(st, me, type, fields)
-        st = await R.add(st, e, outer)
+        st = await R.add(st, e, outer, true)
         out.entries.push(e)
         return st
       }
@@ -264,6 +281,9 @@ export class Vault {
     const st = sp.st
     if (!st.people[me.pub] || !sp.keys.has(st.epoch)) return
     const now = performance.now()
+    const have = await this.#h.api('GET', `/api/vault/${st.space}/have?epoch=${st.epoch}`)
+    if (have.status !== 200) return
+    sp.have = new Set(have.json)
     const lacking = this.#holders(st).filter((p) => !sp.have.has(p.pub))
     if (!st.stale && !lacking.length) return (sp.due = 0)
     if (!sp.due) sp.due = now + (300 + Math.random() * 2500) * this.slow
@@ -332,7 +352,7 @@ export class Vault {
     if (gone.length && sp.st.people[me.pub]) {
       const proofs = Object.fromEntries(Object.entries(com.removals).map(([h, p]) => [p, h]))
       await this.#write(name, async (st, add) => {
-        for (const p of gone.slice(0, 10)) if (st.people[p] && proofs[p]) await add('gone', { who: p, proof: proofs[p] })
+        for (const p of gone.slice(0, 10)) if (st.people[p] && proofs[p]) st = await add('gone', { who: p, proof: proofs[p], at_c: com.seq })
       })
     }
     // Those we put in before they'd ever opened a locked Eris.
@@ -509,8 +529,23 @@ export class Vault {
   cantSay(room) {
     if (this.state === 'bad') return this.problem
     if (room.private === 'dm') return R.boxOf(this.community, this.keyOf(room.with)) ? '' : "They haven't opened Eris since messages are locked here. Once they have, you can write to them."
+    if (this.#faked(room)) return this.#faked(room)
     const sp = this.#space(PRIVATE.has(room.private) ? R.roomSpace(room.id) : R.COMMUNITY)
     return sp.keys.has(sp.st.epoch) ? '' : this.problem || 'Your Eris is waiting for the key to this room: it comes as soon as someone who has it is online.'
+  }
+
+  // #faked: the server calls a private room open, though nobody who runs it
+  // said so: what's written there would be locked for everyone.
+  #faked(room) {
+    const st = this.room(room.id)
+    return !room.private && st.seq && !st.open ? 'This room was private, and the server now calls it open, though nobody who runs it did that. Nothing is sent there.' : ''
+  }
+  // opened: a private room is open to everyone from now on, or private again.
+  opened(id, open) {
+    return (this.#busy = this.#busy.catch(() => {}).then(() => this.#write(R.roomSpace(id), async (st, add) => {
+      if (!st.seq || !!st.open === open) return false
+      await add('open', { open })
+    })).catch((err) => this.#broke(err)))
   }
 
   // #keyFor: which key a room's words are locked with now: {epoch, key}.
@@ -520,6 +555,7 @@ export class Vault {
       if (!box) throw new Error("They haven't opened Eris since messages are locked here, so nothing can be locked for them yet. Try again once they've been online.")
       return { epoch: 0, key: await C.between(await this.#h.me(), box, this.community.id) }
     }
+    if (this.#faked(room)) throw new Error(this.#faked(room))
     const sp = this.#space(PRIVATE.has(room.private) ? R.roomSpace(room.id) : R.COMMUNITY)
     const key = sp.keys.get(sp.st.epoch)
     if (!key) throw new Error('Your Eris is still waiting for the key to this room: it comes as soon as someone who has it is online.')
@@ -578,11 +614,11 @@ export class Vault {
         // Their place in the record, against ours.
         const [seq, h] = what.h || []
         const ours = this.community.hashes[seq]
-        if (ours && h && ours !== h && this.state !== 'bad') {
-          this.state = 'bad'
-          this.problem = 'This server shows different people different records of who belongs to it. Someone may have tampered with it.'
+        const name = () => this.#h.members().find((m) => m.id === by)?.name || 'someone'
+        if (ours && h && ours !== h && !this.warning) {
+          this.warning = `This server shows you another record of who belongs to it than it shows ${name()}, or their Eris says so. Someone may have tampered with it: ask them, somewhere else than here.`
           this.#h.changed()
-        }
+        } else if (seq > (this.#ahead?.seq || 0) && seq > this.community.seq) (this.#ahead = { seq, by }), this.#soon('ahead', 1500)
         return { ok: true, what, mark: what.u, epoch, key }
       } catch {
         return { ok: false, wrong: "it can't be read" }

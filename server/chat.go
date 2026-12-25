@@ -544,6 +544,7 @@ func (s *Store) Cleanup(now time.Time) ([]Message, error) {
 			return gone, err
 		}
 	}
+	s.vaultTidy(now)
 	return gone, s.trimStorage()
 }
 

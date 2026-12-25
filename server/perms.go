@@ -330,7 +330,7 @@ const roomPermsMask = PermView | PermSend | PermAttach | PermReact | PermMention
 // roomPermList: the permissions a room can change, for its settings.
 func roomPermList() []any {
 	out := []any{map[string]any{"bit": PermView, "key": "view", "group": "Room", "name": "See the room",
-		"help": "Without it, the room is hidden from them."}}
+		"help": "Without it, the room is hidden from them. The server does the hiding: for a room nobody else can read at all, make it private."}}
 	for _, p := range permList {
 		if p.Bit&roomPermsMask != 0 {
 			out = append(out, permView(p.Bit, p.Key, p.Group, p.Name, p.Help))

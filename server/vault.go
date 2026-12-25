@@ -11,8 +11,13 @@ package main
 //   - keys, each sealed for one member or invite: useless to anyone else.
 //   - for each new key, the one before it, locked with it.
 //
+// What a member sends never replaces or removes what another sent: a wrong key
+// could otherwise push out the right one. Each app picks out what's right
+// (the record says which key it has to be); old ones go with time.
+//
 //	GET  /api/vault?c=SEQ&r12=SEQ&as=PUB   what's new since those entries, and our keys
-//	POST /api/vault/{space}                {entries, boxes, chain}: all of it, or nothing
+//	GET  /api/vault/{space}/have?epoch=N   who has a sealed copy of that key
+//	POST /api/vault/{space}                {entries, boxes, chain, drop}: all of it, or nothing
 //	POST /api/invites, DELETE /api/invites/{code}   an invite, by those who may make them
 
 import (
@@ -25,6 +30,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -73,8 +79,8 @@ func isLocked(s string) bool { return lockedText.MatchString(s) }
 func (s *Store) initVault() error {
 	_, err := s.db.Exec(`
 		CREATE TABLE IF NOT EXISTS vault_log (space TEXT NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, sig TEXT NOT NULL, PRIMARY KEY (space, seq));
-		CREATE TABLE IF NOT EXISTS vault_box (space TEXT NOT NULL, epoch INTEGER NOT NULL, pub TEXT NOT NULL, box TEXT NOT NULL, PRIMARY KEY (space, pub, epoch));
-		CREATE TABLE IF NOT EXISTS vault_chain (space TEXT NOT NULL, epoch INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (space, epoch));`)
+		CREATE TABLE IF NOT EXISTS vault_box (space TEXT NOT NULL, epoch INTEGER NOT NULL, pub TEXT NOT NULL, by TEXT NOT NULL, box TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (space, pub, epoch, by));
+		CREATE TABLE IF NOT EXISTS vault_chain (space TEXT NOT NULL, epoch INTEGER NOT NULL, by TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (space, epoch, by));`)
 	if err != nil {
 		return err
 	}
@@ -101,6 +107,10 @@ func (s *Store) vaultTop(space string) (int64, string) {
 	return seq, base64.RawURLEncoding.EncodeToString(h[:])
 }
 
+// vaultTries: what members who aren't administrators send, so nobody fills
+// the record: 60 times in 10 minutes is far more than anyone needs.
+var vaultTries = newTries(60, 10*time.Minute)
+
 // vaultRoom: the room a space is for (0: the community's), if m may see it.
 func (s *Store) vaultRoom(m Member, space string) (int64, bool) {
 	if !vaultSpaceName.MatchString(space) {
@@ -114,7 +124,7 @@ func (s *Store) vaultRoom(m Member, space string) (int64, bool) {
 }
 
 // vaultPut adds entries and keys to a space, in one go.
-func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []vaultBox, chain *vaultChain) error {
+func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []vaultBox, chain *vaultChain, drop int64) error {
 	mine := s.keyOf(m.ID)
 	if mine == "" {
 		return errors.New("your account has no key here yet")
@@ -127,12 +137,18 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 	if seq == 0 && space == "c" && m.Role != "owner" {
 		return errors.New("only the server's owner starts its record")
 	}
+	if seq == 0 && space != "c" {
+		id, _ := strconv.ParseInt(space[1:], 10, 64)
+		if made := s.RoomOwner(id); made != m.ID && !(made == 0 && m.Role == "owner") {
+			return errors.New("only whoever made a room starts its record")
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	newKey, mode := int64(0), ""
+	mode := ""
 	for _, e := range entries {
 		var h vaultHead
 		if len(e.Body) > maxEntry || json.Unmarshal([]byte(e.Body), &h) != nil || h.Space != space {
@@ -152,12 +168,6 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 		sum := sha256.Sum256([]byte(e.Body))
 		seq, head = h.Seq, base64.RawURLEncoding.EncodeToString(sum[:])
 		switch h.Type {
-		case "key":
-			newKey = h.Epoch
-		case "remove", "gone": // their sealed keys go with them
-			if who, ok := h.Who.(string); ok {
-				tx.Exec(`DELETE FROM vault_box WHERE space = ? AND pub = ?`, space, who)
-			}
 		case "mode", "found":
 			if !admin && space == "c" {
 				return errVaultBad
@@ -165,24 +175,23 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 			if space == "c" && (h.Mode == "public" || h.Mode == "private") {
 				mode = h.Mode
 			}
-		case "uninvite":
-			tx.Exec(`DELETE FROM vault_box WHERE space = ? AND pub = ?`, space, h.Pub)
 		}
+	}
+	if drop > 0 { // a sealed key of ours that doesn't open
+		tx.Exec(`DELETE FROM vault_box WHERE space = ? AND epoch = ? AND pub = ?`, space, drop, mine)
 	}
 	for _, b := range boxes {
 		if !vaultKey.MatchString(b.Pub) || len(b.Box) > 400 || b.Epoch < 1 {
 			return errVaultBad
 		}
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO vault_box (space, epoch, pub, box) VALUES (?, ?, ?, ?)`, space, b.Epoch, b.Pub, b.Box); err != nil {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO vault_box (space, epoch, pub, by, box, at) VALUES (?, ?, ?, ?, ?, ?)`, space, b.Epoch, b.Pub, mine, b.Box, time.Now().Unix()); err != nil {
 			return err
 		}
 	}
-	if chain != nil && newKey > 0 && chain.Epoch == newKey && len(chain.Data) < 400 {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO vault_chain (space, epoch, data) VALUES (?, ?, ?)`, space, chain.Epoch, chain.Data); err != nil {
+	if chain != nil && chain.Epoch > 1 && len(chain.Data) < 400 {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO vault_chain (space, epoch, by, data) VALUES (?, ?, ?, ?)`, space, chain.Epoch, mine, chain.Data); err != nil {
 			return err
 		}
-		// The newest opens the ones before it, as far back as they're linked: sealed copies of those aren't needed any more.
-		tx.Exec(`DELETE FROM vault_box WHERE space = ? AND epoch < ? AND EXISTS (SELECT 1 FROM vault_chain c WHERE c.space = vault_box.space AND c.epoch = vault_box.epoch + 1)`, space, newKey)
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -197,7 +206,7 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 }
 
 // vaultView: a space since an entry the app has: what's new, the keys sealed
-// for these holders, and who has none of the newest yet.
+// for these holders.
 func (s *Store) vaultView(space string, since int64, pubs []string) map[string]any {
 	entries := []vaultEntry{}
 	if rows, err := s.db.Query(`SELECT body, sig FROM vault_log WHERE space = ? AND seq > ? ORDER BY seq`, space, since); err == nil {
@@ -211,7 +220,7 @@ func (s *Store) vaultView(space string, since int64, pubs []string) map[string]a
 	}
 	boxes := []vaultBox{}
 	for _, p := range pubs {
-		if rows, err := s.db.Query(`SELECT epoch, pub, box FROM vault_box WHERE space = ? AND pub = ? ORDER BY epoch`, space, p); err == nil {
+		if rows, err := s.db.Query(`SELECT epoch, pub, box FROM vault_box WHERE space = ? AND pub = ? ORDER BY epoch DESC, at LIMIT 500`, space, p); err == nil {
 			for rows.Next() {
 				var b vaultBox
 				if rows.Scan(&b.Epoch, &b.Pub, &b.Box) == nil {
@@ -222,7 +231,7 @@ func (s *Store) vaultView(space string, since int64, pubs []string) map[string]a
 		}
 	}
 	chains := []vaultChain{}
-	if rows, err := s.db.Query(`SELECT epoch, data FROM vault_chain WHERE space = ? ORDER BY epoch`, space); err == nil {
+	if rows, err := s.db.Query(`SELECT epoch, data FROM vault_chain WHERE space = ? ORDER BY epoch DESC LIMIT 2000`, space); err == nil {
 		for rows.Next() {
 			var c vaultChain
 			if rows.Scan(&c.Epoch, &c.Data) == nil {
@@ -232,14 +241,14 @@ func (s *Store) vaultView(space string, since int64, pubs []string) map[string]a
 		rows.Close()
 	}
 	seq, _ := s.vaultTop(space)
-	return map[string]any{"seq": seq, "entries": entries, "boxes": boxes, "chains": chains, "have": s.vaultHave(space)}
+	return map[string]any{"seq": seq, "entries": entries, "boxes": boxes, "chains": chains}
 }
 
-// vaultHave: who has the space's newest key (the first few letters are
-// enough to tell), so an app that has it can hand it to those who don't.
-func (s *Store) vaultHave(space string) []string {
+// vaultHave: who has a sealed copy of a key, so an app that has it can hand
+// it to those who don't.
+func (s *Store) vaultHave(space string, epoch int64) []string {
 	out := []string{}
-	rows, err := s.db.Query(`SELECT pub FROM vault_box WHERE space = ?1 AND epoch = (SELECT MAX(epoch) FROM vault_box WHERE space = ?1)`, space)
+	rows, err := s.db.Query(`SELECT DISTINCT pub FROM vault_box WHERE space = ? AND epoch = ?`, space, epoch)
 	if err != nil {
 		return out
 	}
@@ -251,6 +260,14 @@ func (s *Store) vaultHave(space string) []string {
 		}
 	}
 	return out
+}
+
+// vaultTidy: sealed copies of keys whose messages are gone by now, where the
+// holder has one of a newer key.
+func (s *Store) vaultTidy(now time.Time) {
+	days := s.Settings().messageRetention()
+	s.db.Exec(`DELETE FROM vault_box WHERE at < ? AND EXISTS (SELECT 1 FROM vault_box n WHERE n.space = vault_box.space AND n.pub = vault_box.pub AND n.epoch > vault_box.epoch AND n.at < ?)`,
+		now.AddDate(0, 0, -days-7).Unix(), now.AddDate(0, 0, -days-7).Unix())
 }
 
 // vaultDrop: a room is gone, and its record with it.
@@ -310,6 +327,14 @@ func vaultRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	}))
+	mux.HandleFunc("GET /api/vault/{space}/have", with(func(w http.ResponseWriter, r *http.Request, m Member) {
+		if _, ok := store.vaultRoom(m, r.PathValue("space")); !ok {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": errLocked.Error()})
+			return
+		}
+		epoch, _ := strconv.ParseInt(r.URL.Query().Get("epoch"), 10, 64)
+		writeJSON(w, http.StatusOK, store.vaultHave(r.PathValue("space"), epoch))
+	}))
 	mux.HandleFunc("POST /api/vault/{space}", with(func(w http.ResponseWriter, r *http.Request, m Member) {
 		space := r.PathValue("space")
 		room, ok := store.vaultRoom(m, space)
@@ -321,13 +346,24 @@ func vaultRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			Entries []vaultEntry `json:"entries"`
 			Boxes   []vaultBox   `json:"boxes"`
 			Chain   *vaultChain  `json:"chain"`
+			Drop    int64        `json:"drop"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&in) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
 			return
 		}
+		if !store.isAdmin(m) {
+			who := strconv.FormatInt(m.ID, 10)
+			if vaultTries.over(who) {
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too much at once: wait a few minutes"})
+				return
+			}
+			for range max(1, len(in.Entries)) {
+				vaultTries.note(who)
+			}
+		}
 		was := store.locked()
-		if err := store.vaultPut(m, space, in.Entries, in.Boxes, in.Chain); err != nil {
+		if err := store.vaultPut(m, space, in.Entries, in.Boxes, in.Chain, in.Drop); err != nil {
 			status := http.StatusBadRequest
 			if errors.Is(err, errVaultRace) {
 				status = http.StatusConflict

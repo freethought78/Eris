@@ -721,6 +721,7 @@
       }, 500)
     }
     if (a.relay) (relay.choice = a.relay.off ? '0' : ''), (relay.kbps = a.relay.kbps || 0)
+    if (a.unlocked) Conn.unlocked = true
     if (!a.join) return
     const { address, pin, secret } = parseLink(a.join.link || a.join.address)
     if (!servers.some((s) => s.address === address)) {
@@ -1716,6 +1717,8 @@
         {:else if conn.vaultState === 'bad'}
           <div class="banner warn"><p><b>Careful.</b> {conn.vaultNote} Nothing is sent here until this is cleared up: ask whoever runs the server.</p>
             <button onclick={() => confirm('Believe what this server shows now?\n\nOnly do this when whoever runs it has told you, somewhere else than here, that they put it back from a backup.') && conn.vault.forget()}>It was put back from a backup</button></div>
+        {:else if conn.vaultWarning}
+          <div class="banner warn"><p><b>Careful.</b> {conn.vaultWarning}</p></div>
         {:else if conn.status === 'online' && conn.vaultState === 'waiting'}
           <div class="banner warn"><p>🔒 {conn.vaultNote || 'Waiting for this server\'s key: your Eris gets it as soon as someone else from here is online. Until then, messages stay closed.'}</p></div>
         {/if}

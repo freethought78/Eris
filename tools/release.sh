@@ -151,6 +151,7 @@ else
   (cd "$R/app" && npx vite build >/dev/null 2>&1) || { echo "the app doesn't build: no release (cd app && npx vite build)" >&2; exit 1; }
   (cd "$R/server" && go build -o bin/eris-server . ) || { echo "the server doesn't build: no release" >&2; exit 1; }
   (cd "$R/helper" && go build -o bin/ ./cmd/...) || { echo "the helper doesn't build: no release" >&2; exit 1; }
+  gate "locked messages" vault node "$R/app/test-vault.mjs"
   gate "code updates" codeupdate node "$R/app/test-codeupdate.mjs"
   gate "call" calls "$R/app/test-calls.sh"
   gate "network-change" netchange "$R/app/test-netchange.sh"

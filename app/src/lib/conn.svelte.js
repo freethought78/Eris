@@ -162,6 +162,7 @@ export const wsBase = (entry) => 'wss' + httpBase(entry).slice('https'.length)
 
 export class Conn {
   static appVersion = '0.0.0'
+  static unlocked = false // tests with simulated members (helper cmd/crowd), who have no locks: a new server isn't given any
 
   seenIp = '' // this PC's address as the server sees it
   roles = $state([]) // the server's roles (server/perms.go), everyone's first
@@ -213,6 +214,7 @@ export class Conn {
   locked = $state(false) // the server takes only locked messages
   vaultState = $state('off') // off, waiting (no key yet), open, or bad
   vaultNote = $state('') // what's wrong, or what we're waiting for
+  vaultWarning = $state('') // something odd that doesn't stop us
   privateServer = $state(false) // new members only by invite
   vault = new Vault({
     api: async (method, path, body) => bridge.api({ method, url: this.#at(path), token: this.entry.token, body }),
@@ -238,6 +240,8 @@ export class Conn {
     changed: () => this.#vaultChanged(),
   })
   #inviteOnly = false
+  #settled = false // the vault has been brought up to date on this connection
+  #settling = Promise.resolve()
   #line = Promise.resolve() // what comes is opened, and shown, in the order it came
   #out = Promise.resolve() // and what's sent goes in the order it was said
   #keys = new Map() // message id -> the key it's locked with (its reactions are too)
@@ -247,6 +251,7 @@ export class Conn {
     const was = this.vaultState
     this.vaultState = v.state
     this.vaultNote = v.problem
+    this.vaultWarning = v.warning
     if (v.state !== 'off') this.locked = true
     this.privateServer = v.private && v.state !== 'off'
     if (v.state !== was) console.info(`vault: ${this.entry.address}: ${v.state}${v.problem ? ` (${v.problem})` : ''}`)
@@ -279,6 +284,8 @@ export class Conn {
     }
     m.raw = from
     m.kept ||= (m.files || []).map((f) => f.id) // (files go before their messages do: these are still there)
+    // (Just connected: the keys come first, so nothing shows as closed for a moment.)
+    if (!this.#settled) await Promise.race([this.#settling, new Promise((r) => setTimeout(r, 4000))])
     const o = await this.vault.open(room || { id: m.room_id, private: '' }, from, m.member_id)
     if (!o.ok) {
       Object.assign(m, { text: '', files: [], sealed: true, wrong: o.wrong || '' })
@@ -774,6 +781,8 @@ export class Conn {
 
   sendMessage(roomId, text, files = [], replyTo = 0) {
     if (this.locked) {
+      // (The server can't see it to check.)
+      if (/@everyone/i.test(text) && !this.canIn('everyone', this.room(roomId))) return (this.error = "you can't mention @everyone here")
       const f = files.map((id) => this.#sent.get(id)).filter(Boolean)
       return this.#say(async () => this.send({ type: 'message', room_id: roomId, text: await this.#lock(roomId, { t: text.trim(), ...(f.length ? { f } : {}) }), files, reply_to: replyTo || 0 }))
     }
@@ -892,7 +901,15 @@ export class Conn {
       const i = t.indexOf('@' + name.toLowerCase())
       return i >= 0 && !/[\p{L}\p{N}_]/u.test(t[i + 1 + name.length] || '')
     }
-    return at(this.you.name) || at('everyone')
+    return at(this.you.name) || (at('everyone') && this.memberMay(msg.member_id, 'everyone'))
+  }
+
+  // memberMay: whether a member's roles let them do something (server-wide).
+  memberMay(id, key) {
+    const m = this.member(id)
+    if (!m || m.role === 'owner' || m.role === 'admin') return !!m
+    const bit = (k) => this.permList.find((p) => p.key === k)?.bit || 0
+    return this.roles.some((r) => (r.everyone || m.roles?.includes(r.id)) && r.perms & (bit(key) | bit('admin')))
   }
 
   editMessage(id, text) {
@@ -954,6 +971,7 @@ export class Conn {
     if (!this.locked || (!room.private && !was?.private)) return this.send({ type: 'room-update', id, room })
     this.#say(async () => {
       const [sent, made] = await this.#roomLock(room)
+      if (was?.private !== room.private && (!room.private || !was?.private)) await this.vault.opened(id, !room.private)
       this.send({ type: 'room-update', id, room: sent })
       if (!room.private) return
       if (!this.vault.room(id).seq) return this.vault.made(id, made || { allowed: room.allowed })
@@ -1437,11 +1455,15 @@ export class Conn {
         this.homeAddress = m.server?.address || ''
         this.desktopLink = m.server?.link || ''
         this.webName = m.server?.web || ''
-        this.locked = !!m.server?.locked
+        // Locked once is locked for good: a server that says otherwise isn't
+        // believed, nor for one whose link came with a secret.
+        this.locked = !!m.server?.locked || !!this.vault.community.seq || !!this.vault.kept('invite')
         this.#inviteOnly = !!m.server?.invite_only
-        account.sync(this, m.your_key || '')
+        this.#settled = false
+        this.#settling = account.sync(this, m.your_key || '')
           .catch((err) => console.info(`account: ${err.message || err}`))
-          .then(() => this.keyNote || this.vault.sync(!!m.server?.locked))
+          .then(() => this.keyNote || (Conn.unlocked && !m.server?.locked) || this.vault.sync(this.locked))
+          .then(() => (this.#settled = true))
         if (m.server?.via) setVia(this.entry.address, m.server.via) // its introducer, for when it can't be reached straight
         this.you = m.you
         this.serverName = m.server?.name || ''

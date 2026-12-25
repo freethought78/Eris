@@ -68,7 +68,7 @@ if [ -n "${WINE:-}" ]; then # the player's app gets a folder of helpers of its o
 fi
 app() { # app NAME DISPLAY AUTO
   local code=(); [ -n "${WINE:-}" ] && [ $1 = player ] && code=(env ERIS_CODE_DIR=/tmp/code)
-  (cd "$R/app" && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-relay-$1 DISPLAY=:$2 in_ $1 "${code[@]}" ./node_modules/electron/dist/electron . --no-sandbox --disable-gpu --auto="$3" > "$T/$1.log" 2>&1) &
+  (cd "$R/app" && ERIS_FAKE_MEDIA=1 ERIS_PROFILE=e2e-relay-$1 DISPLAY=:$2 in_ $1 "${code[@]}" ./node_modules/electron/dist/electron . --no-sandbox --disable-gpu --auto="${3/\{/\{\"unlocked\":true,}" > "$T/$1.log" 2>&1) &
 }
 app host $DH "{\"join\":{\"link\":\"10.9.0.1:7300#$FP\",\"name\":\"Host\",\"ownerCode\":\"$CODE\"},\"voice\":true,\"live\":true$([ -n "${FIRST:-}" ] && echo ",\"unheard\":true")}"
 until_ 40 'grep -q "Host joined" $T/server.log' || die "the host didn't join"

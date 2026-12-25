@@ -133,7 +133,7 @@ try {
   await ann.vault.forget(); await isOpen(ann)
   // They give themselves powers, or a key that isn't the one.
   const fake = await R.make(bob.vault.community, bob.me, 'grant', { who: bob.me.pub, can: ['admin'] })
-  check('a member can write no powers for themselves', await R.add(bob.vault.community, fake).then(() => false, () => true))
+  check('a member can write no powers for themselves', !R.isAdmin(await R.add(bob.vault.community, fake), bob.me.pub))
   check('the apps refuse a key that is not the one named', await (async () => {
     const st = bob.vault.community
     const box = await C.sealTo(bob.me.box, `eris-seal-v1|${st.id}|c|${st.epoch}`, C.newKey())
@@ -144,6 +144,24 @@ try {
     s.db((db) => db.prepare("DELETE FROM vault_box WHERE space = 'c' AND pub = ?").run(bob.me.pub))
     return ok
   })())
+
+  // A member who means harm.
+  const mal = async (type, fields, more = {}) => { await bob.vault.sync(); return (await bob.api('POST', '/api/vault/c', { entries: type ? [await R.make(bob.vault.community, bob.me, type, fields)] : [], ...more })).status }
+  bob.close(); await bob.open(); await isOpen(bob)
+  await mal('remove', { who: owner.me.pub }); await mal('key', { epoch: 2, id: 'x', chained: true }, { chain: { epoch: 2, data: 'AAAA' }, boxes: [{ epoch: 2, pub: ann.me.pub, box: await C.sealTo(ann.me.box, 'nonsense', C.newKey()) }] })
+  await mal('grant', { who: bob.me.pub, can: ['admin'] }); await mal('nonsense', {})
+  await owner.vault.sync(); await ann.vault.sync()
+  check("a member's forbidden entries count for nothing", owner.vault.state === 'open' && !!ann.vault.community.people[owner.me.pub] && ann.vault.community.epoch === 1 && !R.isAdmin(ann.vault.community, bob.me.pub), [owner.vault.problem, ann.vault.community.epoch])
+  await owner.say(lobby, 'still going: bagpipe'); check('and nobody is stopped by them', await text(ann, 'still going: bagpipe'))
+  check('changing the server to private is not for them', (await mal('mode', { mode: 'private' })) !== 200)
+  // The server says things of its own.
+  check('a private room it calls open gets nothing', await owner.vault.lock({ ...owner.room(inner), private: '' }, { t: 'x' }).then(() => false, (e) => /calls it open/.test(e.message)))
+  const then = structuredClone(ann.vault.community) 
+  ann.hold = (path) => path.startsWith('/api/vault?') // (from here on it keeps new entries from Ann)
+  await owner.vault.invite(3); await owner.say(lobby, 'you will not see why: hurdy-gurdy'); await text(ann, 'you will not see why: hurdy-gurdy')
+  await until(() => ann.vault.warning)
+  check('entries kept from someone are noticed', /keeping something back/.test(ann.vault.warning) && ann.vault.community.seq === then.seq, [ann.vault.warning, ann.vault.community.seq, then.seq])
+  ann.hold = null; await ann.vault.sync(); check('and the warning goes when they come', !ann.vault.warning)
 
   // --- Someone is removed ---
   bob.close(); await bob.open(); await isOpen(bob)
@@ -179,10 +197,7 @@ try {
   check('a member the server made up gets no key, not even as an administrator', ghost.vault.state === 'waiting' && (await ghost.history(lobby)).filter((m) => m.raw.startsWith('e1.')).every((m) => m.sealed), [ghost.vault.state])
   const byGhost = await ghost.api('POST', '/api/vault/c', { entries: [await R.make(eve.vault.community, ghost.me, 'join', { box: ghost.me.box })] })
   await owner.vault.sync(); await ann.vault.sync()
-  check('nor by writing themselves in', owner.vault.state === 'bad' || byGhost.status !== 200, [byGhost, owner.vault.state])
-  s.db((db) => db.prepare("DELETE FROM vault_log WHERE space = 'c' AND seq > ?").run(eve.vault.community.seq))
-  await owner.vault.forget(); await isOpen(owner)
-  await ann.vault.forget(); await isOpen(ann)
+  check('nor by writing themselves in: that counts for nothing, and all goes on', byGhost.status === 200 && owner.vault.state === 'open' && ann.vault.state === 'open' && !owner.vault.community.people[ghost.me.pub], [byGhost, owner.vault.state, owner.vault.problem])
   await owner.vault.setMode('public')
   check('public again, with a new link', !owner.vault.private && !!(await owner.vault.link()))
   await owner.say(lobby, 'for all: kazoo')
