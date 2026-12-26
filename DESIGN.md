@@ -2347,7 +2347,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
-- 2026-12-25: a check-up in three parts, the owner's idea: Orphans, Matrix, Runway; all three a full trace (16.69).
+- 2026-12-25: a check-up in three parts, the owner's idea: Orphans, Matrix, Runway; all three a full trace; typed as `/trace` (16.69).
 - 2026-12-25: released as 0.26.0, the live server with it: settings in two kinds of window, invites by right-click with limits by role, leaving, clearing out, Make owner, Delete (16.65).
 - 2026-12-25: the next round agreed: two settings windows, invites by right-click, leaving a server, clearing out, Delete (16.65); traceability matrix before building it.
 - 2026-12-25: nothing is published that won't reach the members: a release and the live server's update go together, once there's enough in it (DECISIONS.md). 0.25.1 went out without that, and reached only who looked for it.
@@ -4200,7 +4200,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | named: Orphans, Matrix, Runway, a full trace; how each works being talked over |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Orphans and the first Runway still to run |
 | Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
 | Free code signing | upkeep | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | upkeep | the owner, 11-30 | DECISIONS.md | when Eris goes public |
@@ -4358,7 +4358,7 @@ the same size, for low delay, so it came out coarse and sharpened over the next 
 - *A player's delay:* 97 and 98 ms, as before. The lossy and the paced share: no freezes, 60 fps.
 - **Not tried:** AMD and Intel cards, anywhere; on Windows it's only known to build. Hence the check in 4.
 
-### 16.69 The full trace: Orphans, Matrix, Runway (the owner's idea, 2026-12-25; names decided, the rest being talked over)
+### 16.69 The full trace: Orphans, Matrix, Runway (the owner's idea, decided 2026-12-25; no Orphans or Runway run yet)
 
 **The owner's idea:** the traceability matrix works, and could be one of three reports, run as one pass with a short name:
 - *Past:* code that maps to no decision. For each find: bloat to remove, or a decision that was made and never written down?
@@ -4376,13 +4376,12 @@ code and technical ground already there for what comes next is the *architectura
 **Decided too, the levels** of how sure the owner is of a request, which the Runway goes by: **committed** (the way must stay open, and new work can't block it), **planned** (agreed in outline; clashes are reported),
 **exploring** (noted), **idea** (listed). Each open request has one in 16.64.
 
-**Proposed by Claude, not decided:**
-- *Orphans* sorts each find: an unwritten decision (write it down), bloat (remove it, with the owner's OK), a leftover of something dropped, or plumbing other things need (keep it, note why). One big first run, then only what changed since.
-- *Runway* says for each request whether it's clear, needs something first or clashes, and suggests
-  the next batch. It maps the road and builds nothing ahead.
+**Decided (the owner, 2026-12-25: "Set it up"), how they run:** typed as `/trace matrix`, `/trace orphans`, `/trace runway`, or `/trace` for all three. The instructions are in `.claude/skills/trace/SKILL.md`, on the owner's PC (not in the repository).
+- *Orphans* sorts each find: an unwritten decision (write it down), bloat (remove it, with the owner's OK), a leftover of something dropped, or plumbing other things need (keep it, note why). One big first run, in a session of its own, then only what changed since.
+- *Runway* says for each request whether it's clear, needs something first or clashes, and suggests the next batch. It maps the road and builds nothing ahead.
 - *When:* the Matrix before each round, the Runway when choosing one, Orphans after big ones, a full trace at milestones.
-- A typed command, `/trace`, for all or one of them.
-- In the Matrix, each row says whether it was looked at this time or carried over.
+- Every row says whether it was looked at this time or carried over; one carried twice in a row is looked at.
+- Reports change nothing and go in `audits/`.
 
 **First candidate for Orphans:** the server's `/api/admin/invites`: nothing in the app uses it since invites moved to `/api/invites` (16.63).
 

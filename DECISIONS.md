@@ -29,7 +29,8 @@ Keep replies short.
   the owner's messages not yet gone through for requests (new-requests.py).
 - **The names for check-ups** (16.69, the owner, 2026-12-25): the **Matrix** (do our decisions hold in the
   code?), **Orphans** (code no decision names: written down, or removed with the owner's OK) and the
-  **Runway** (is the way open for what's asked for?). All three together: a **full trace**.
+  **Runway** (is the way open for what's asked for?). All three together: a **full trace**. Run them as the
+  `/trace` skill says, only when the owner asks; they change nothing.
   Each request in 16.64 has a level, how sure the owner is of it: **committed** (new work can't block it),
   **planned**, **exploring** or **idea**. Only the owner changes a level.
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
