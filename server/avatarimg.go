@@ -3,7 +3,7 @@ package main
 // Avatar pictures: any size comes in (up to maxAvatarIn); the server cuts
 // out the square the member chose (crop, in the picture's own pixels) and
 // makes it small. A still picture becomes a 256-pixel PNG; an animated GIF
-// stays animated (every frame cut the same, 160 pixels, on its own colours).
+// stays animated (every frame cut the same, 160 pixels, on its own colours): DESIGN.md 15.
 
 import (
 	"bytes"

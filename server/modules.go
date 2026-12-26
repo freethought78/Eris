@@ -109,12 +109,7 @@ func (h *Hub) modulesChanged() {
 	if !h.store.hasModule("table") {
 		h.saveTables()
 		h.tb.mu.Lock()
-		for room, cs := range h.tb.at {
-			for c := range cs {
-				c.send <- encode(map[string]any{"type": "table-removed", "room_id": room})
-			}
-			delete(h.tb.at, room)
-		}
+		clear(h.tb.at) // (the apps see it in the rooms list)
 		h.tb.mu.Unlock()
 	}
 	h.sendRooms()

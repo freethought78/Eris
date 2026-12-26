@@ -6,8 +6,6 @@ package main
 // meeting at points, a star of holes, tracks, pits) is one drawing routine,
 // and game packs can bring boards of their own the same way.
 
-import "math"
-
 // BoardSpec is a board, centred on its object's position.
 type BoardSpec struct {
 	W      float64      `json:"w"`
@@ -196,35 +194,6 @@ func morrisBoard(diagonals bool) *BoardSpec {
 	return b
 }
 
-// crossBoard: the cross of 33 holes (Fox and Geese with its lines, Peg Solitaire without).
-func crossBoard(lines bool) (*BoardSpec, func(c, r int) (float64, float64)) {
-	const gap = 64.0
-	at := func(c, r int) (float64, float64) { return float64(c-3) * gap, float64(r-3) * gap }
-	in := func(c, r int) bool {
-		return c >= 0 && r >= 0 && c < 7 && r < 7 && ((c >= 2 && c <= 4) || (r >= 2 && r <= 4))
-	}
-	b := &BoardSpec{W: 7*gap + 30, H: 7*gap + 30, Fill: "#c8a06a", Frame: "#6b4423", Reach: gap * 0.5}
-	for r := 0; r < 7; r++ {
-		for c := 0; c < 7; c++ {
-			if !in(c, r) {
-				continue
-			}
-			x, y := at(c, r)
-			if lines {
-				for _, d := range [][2]int{{1, 0}, {0, 1}, {1, 1}, {1, -1}} {
-					if in(c+d[0], r+d[1]) && (d[0] == 0 || d[1] == 0 || (c+r)%2 == 0) {
-						x2, y2 := at(c+d[0], r+d[1])
-						b.Lines = append(b.Lines, Line{X1: x, Y1: y, X2: x2, Y2: y2, W: 2, Color: "#4a3218"})
-					}
-				}
-			}
-			b.Spots = append(b.Spots, Spot{X: x, Y: y, R: 9, Color: "#4a3218"})
-			b.Snaps = append(b.Snaps, [2]float64{x, y})
-		}
-	}
-	return b, at
-}
-
 // starBoard: Chinese Checkers' star of 121 holes; it gives the holes of each
 // of the six corners (top first, going round).
 func starBoard() (*BoardSpec, [6][][2]float64) {
@@ -267,10 +236,4 @@ func starBoard() (*BoardSpec, [6][][2]float64) {
 // blend: a corner's colour, darkened for its holes.
 func blend(c string) string {
 	return map[string]string{"#e94560": "#7a2a3a", "#f0a500": "#7a5a14", "#4ecca3": "#22705c", "#5b7fe0": "#2c4580", "#b267e6": "#5a3576", "#ffffff": "#8a9aaa"}[c]
-}
-
-// circleAt places n things evenly round a circle (used by tracks' pieces).
-func circleAt(i, n int, r float64) (float64, float64) {
-	a := 2 * math.Pi * float64(i) / float64(n)
-	return r * math.Cos(a), r * math.Sin(a)
 }

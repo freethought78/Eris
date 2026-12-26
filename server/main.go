@@ -2,7 +2,7 @@
 // build covers what testing between homes needs: joining with a member
 // token, who's online, who's streaming, passing connection setup between two
 // members' streaming helpers, and collecting stream test results. Text,
-// files, voice and LiveKit come later.
+// files and the rest are in the files beside this one.
 //
 //	eris-server [-addr :7300] [-data DIR] [-public NAME]
 //
@@ -26,7 +26,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -134,7 +133,7 @@ func main() {
 	mux := routes(store, hub)
 	adminRoutes(mux, store, hub, ctl)
 	iconRoutes(mux, store, hub, ctl)
-	diagRoutes(mux, store, ctl)
+	diagRoutes(mux, store)
 
 	cert, fingerprint, err := loadCert(dir)
 	if err != nil {
@@ -457,50 +456,6 @@ func routes(store *Store, hub *Hub) *http.ServeMux {
 		log.Printf("%s joined (%s) from %s", m.Name, m.Role, r.RemoteAddr)
 		hub.broadcast(encode(map[string]any{"type": "presence", "member": m, "online": false}))
 		writeJSON(w, http.StatusOK, map[string]any{"token": token, "member": m})
-	})
-	mux.HandleFunc("POST /api/tests", func(w http.ResponseWriter, r *http.Request) {
-		m, ok := authed(store, r)
-		if !ok {
-			log.Printf("test result from %s refused: unknown member token", r.RemoteAddr)
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
-			return
-		}
-		var in struct {
-			TestID  string          `json:"test_id"`
-			Side    string          `json:"side"`
-			Summary json.RawMessage `json:"summary"`
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil ||
-			(in.Side != "host" && in.Side != "player") || len(in.Summary) == 0 {
-			log.Printf("test result from %s refused: bad request (%v)", m.Name, err)
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
-			return
-		}
-		res, err := store.AddTestResult(m, in.TestID, in.Side, in.Summary)
-		if err != nil {
-			log.Printf("test result: %v", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "couldn't store it"})
-			return
-		}
-		log.Printf("test %s: %s's %s results stored", in.TestID, m.Name, in.Side)
-		hub.broadcast(encode(map[string]any{"type": "test-result", "result": res}))
-		writeJSON(w, http.StatusOK, res)
-	})
-	mux.HandleFunc("GET /api/tests", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := authed(store, r); !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
-			return
-		}
-		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		if limit <= 0 || limit > 200 {
-			limit = 50
-		}
-		res, err := store.TestResults(limit)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, res)
 	})
 	mux.HandleFunc("GET /api/ws", hub.serveWS)
 	return mux

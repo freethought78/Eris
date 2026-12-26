@@ -23,7 +23,6 @@ import (
 //	{"type":"live","on":true,"title":"..."}          start or stop streaming
 //	{"type":"share","on":true,"kind":"screen","room_id":ID} sharing in a call (the picture goes peer to peer)
 //	{"type":"signal","to":ID,"data":...}             to another member's app
-//	{"type":"test-invite","to":ID,"test_id":"...","seconds":N}
 //	{"type":"message","room_id":ID,"text":"...","files":["id",...]}
 //	{"type":"edit","id":ID,"text":"..."}  {"type":"delete","id":ID}
 //	{"type":"voice","room_id":ID}  joined that room's voice (0: left voice)
@@ -40,8 +39,6 @@ import (
 //	{"type":"live","member_id":ID,"on":true,"title":"..."}
 //	{"type":"share","member_id":ID,"on":true,"kind":"window","room_id":ID}
 //	{"type":"signal","from":ID,"data":...}
-//	{"type":"test-invite","from":ID,"test_id":"...","seconds":N}
-//	{"type":"test-result","result":{...}}
 //	{"type":"message","message":{...}}  {"type":"message-edit","message":{...}}
 //	{"type":"message-delete","id":ID,"room_id":ID}
 //	{"type":"voice","member_id":ID,"room_id":ID}  (0: left), to those who can see the room
@@ -381,8 +378,6 @@ type inMsg struct {
 	Kind    string          `json:"kind"` // share
 	To      int64           `json:"to"`
 	Data    json.RawMessage `json:"data"`
-	TestID  string          `json:"test_id"`
-	Seconds int             `json:"seconds"`
 	Version string          `json:"version"` // auth: the app's version
 	Bot     bool            `json:"bot"`     // auth: a bot, not the app
 
@@ -751,8 +746,6 @@ func (h *Hub) handle(c *client, in inMsg) {
 		if !h.toMember(in.To, encode(map[string]any{"type": "signal", "from": c.who().ID, "data": in.Data})) {
 			c.send <- encode(map[string]any{"type": "error", "error": "that member isn't connected"})
 		}
-	case "test-invite":
-		h.toMember(in.To, encode(map[string]any{"type": "test-invite", "from": c.who().ID, "test_id": in.TestID, "seconds": in.Seconds}))
 	case "ping":
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
@@ -767,7 +760,7 @@ func (h *Hub) handle(c *client, in inMsg) {
 		if room != 0 {
 			h.toRoom(room, encode(map[string]any{"type": "voice-mute", "member_id": c.who().ID, "muted": in.On}))
 		}
-	case "wallet-get", "wallet-reset", "wallet-ask", "wallet-refill", "wallet-asks", "wallet-rules": // chips (chips.go)
+	case "wallet-get", "wallet-reset", "wallet-ask", "wallet-refill", "wallet-rules": // chips (chips.go)
 		h.walletMsg(c, in)
 	case "queue-raise", "queue-lower", "queue-next", "queue-remove": // the mic queue (queue.go)
 		if err := h.queueMsg(c, in); err != nil {

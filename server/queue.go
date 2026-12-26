@@ -39,12 +39,6 @@ func (s *Store) initMicQueue() error {
 	return nil
 }
 
-func (s *Store) pcSound(room int64) bool {
-	var n int
-	_ = s.db.QueryRow(`SELECT pc_sound FROM rooms WHERE id = ?`, room).Scan(&n)
-	return n == 1
-}
-
 func (s *Store) micQueue(room int64) bool {
 	var n int
 	_ = s.db.QueryRow(`SELECT mic_queue FROM rooms WHERE id = ?`, room).Scan(&n)

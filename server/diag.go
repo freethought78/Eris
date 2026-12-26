@@ -5,21 +5,17 @@ package main
 // never messages) to the server, which keeps them for its owner in
 // logs/ in the data folder: one file per member per day, kept for logDays
 // (logs.go). Apps can turn this off in their settings. The server's own log
-// and LiveKit's are there too.
+// is there too. To be phased out altogether (DESIGN.md 16.55).
 //
-//	POST /api/diag         a member's app: a JSON array of entries
-//	GET  /api/admin/diag   the owner: ?member=ID&lines=N, the last lines
+//	POST /api/diag   a member's app: a JSON array of entries
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
-	"strconv"
 	"sync"
 	"time"
 )
@@ -63,34 +59,7 @@ func (s *Store) AddDiag(m Member, entries []json.RawMessage) error {
 	return nil
 }
 
-// DiagTail is the last n lines of a member's diagnostics.
-func (s *Store) DiagTail(memberID int64, n int) ([]string, error) {
-	m, ok := s.ByID(memberID)
-	if !ok {
-		return nil, errNotFound
-	}
-	files, _ := filepath.Glob(filepath.Join(logDir(s.dir), diagPrefix(m)+"-*.jsonl"))
-	sort.Strings(files) // oldest day first
-	lines := []string{}
-	for _, p := range files {
-		f, err := os.Open(p)
-		if err != nil {
-			continue
-		}
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 1<<20), 1<<20)
-		for sc.Scan() {
-			lines = append(lines, sc.Text())
-			if len(lines) > n {
-				lines = lines[1:]
-			}
-		}
-		f.Close()
-	}
-	return lines, nil
-}
-
-func diagRoutes(mux *http.ServeMux, store *Store, c *control) {
+func diagRoutes(mux *http.ServeMux, store *Store) {
 	mux.HandleFunc("POST /api/diag", func(w http.ResponseWriter, r *http.Request) {
 		m, ok := authed(store, r)
 		if !ok {
@@ -107,23 +76,6 @@ func diagRoutes(mux *http.ServeMux, store *Store, c *control) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-	})
-	mux.HandleFunc("GET /api/admin/diag", func(w http.ResponseWriter, r *http.Request) {
-		if !c.allowed(store, r) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the server's owner can read diagnostics"})
-			return
-		}
-		id, _ := strconv.ParseInt(r.URL.Query().Get("member"), 10, 64)
-		n, _ := strconv.Atoi(r.URL.Query().Get("lines"))
-		if n <= 0 || n > 20000 {
-			n = 500
-		}
-		lines, err := store.DiagTail(id, n)
-		if err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, lines)
 	})
 	go func() {
 		for range time.Tick(time.Hour) {

@@ -134,20 +134,8 @@ type Member struct {
 	Key     string   `json:"key,omitempty"`         // their account's public key (keys.go)
 }
 
-// TestResult is one side's report from a stream test.
-type TestResult struct {
-	ID       int64           `json:"id"`
-	TestID   string          `json:"test_id"`
-	MemberID int64           `json:"member_id"`
-	Member   string          `json:"member"`
-	Side     string          `json:"side"` // host or player
-	At       int64           `json:"at"`
-	Summary  json.RawMessage `json:"summary"`
-}
-
-// Store is the server's data: SQLite for members and test results, a JSON
-// file for settings, and each test result also as a file in tests/ so it can
-// be read without the app.
+// Store is the server's data: SQLite, a JSON file for settings, and folders
+// for files and pictures.
 type Store struct {
 	dir     string
 	db      *sql.DB
@@ -175,7 +163,7 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Open opens (or creates) the data folder.
 func Open(dir string) (*Store, bool, error) {
-	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, false, err
 	}
 	db, err := sql.Open("sqlite", filepath.Join(dir, "eris.db")+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
@@ -187,9 +175,6 @@ func Open(dir string) (*Store, bool, error) {
 		CREATE TABLE IF NOT EXISTS members (
 			id INTEGER PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
 			role TEXT NOT NULL, joined INTEGER NOT NULL);
-		CREATE TABLE IF NOT EXISTS test_results (
-			id INTEGER PRIMARY KEY, test_id TEXT NOT NULL, member_id INTEGER NOT NULL,
-			side TEXT NOT NULL, at INTEGER NOT NULL, summary TEXT NOT NULL);
 	`); err != nil {
 		return nil, false, err
 	}
@@ -377,56 +362,4 @@ func (s *Store) Members() ([]Member, error) {
 	rows.Close()
 	s.memberRoles(out)
 	return out, nil
-}
-
-// AddTestResult stores one side's report, in the database and as a file.
-func (s *Store) AddTestResult(m Member, testID, side string, summary json.RawMessage) (TestResult, error) {
-	r := TestResult{TestID: testID, MemberID: m.ID, Member: m.Name, Side: side, At: time.Now().Unix(), Summary: summary}
-	res, err := s.db.Exec(`INSERT INTO test_results (test_id, member_id, side, at, summary) VALUES (?, ?, ?, ?, ?)`,
-		r.TestID, r.MemberID, r.Side, r.At, string(r.Summary))
-	if err != nil {
-		return r, err
-	}
-	r.ID, _ = res.LastInsertId()
-	b, _ := json.MarshalIndent(r, "", "  ")
-	name := fmt.Sprintf("%s-%s-%s-%d.json", time.Unix(r.At, 0).Format("20060102-150405"), safe(testID), side, m.ID)
-	return r, os.WriteFile(filepath.Join(s.dir, "tests", name), append(b, '\n'), 0o600)
-}
-
-// TestResults returns the most recent results, newest first.
-func (s *Store) TestResults(limit int) ([]TestResult, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.test_id, r.member_id, m.name, r.side, r.at, r.summary
-		FROM test_results r JOIN members m ON m.id = r.member_id ORDER BY r.id DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []TestResult
-	for rows.Next() {
-		var r TestResult
-		var sum string
-		if err := rows.Scan(&r.ID, &r.TestID, &r.MemberID, &r.Member, &r.Side, &r.At, &sum); err != nil {
-			return nil, err
-		}
-		r.Summary = json.RawMessage(sum)
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-// safe keeps a string to letters, digits and dashes, for file names.
-func safe(s string) string {
-	out := []rune{}
-	for _, r := range s {
-		if r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			out = append(out, r)
-		}
-	}
-	if len(out) == 0 {
-		return "test"
-	}
-	if len(out) > 40 {
-		out = out[:40]
-	}
-	return string(out)
 }

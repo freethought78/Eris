@@ -321,7 +321,7 @@ func (h *Hub) walletMsg(c *client, in inMsg) {
 		c.send <- encode(msg)
 	}
 	switch in.Type {
-	case "wallet-get", "wallet-asks":
+	case "wallet-get":
 	case "wallet-reset":
 		if err := h.store.walletReset(me, me.ID); err != nil {
 			fail(err)

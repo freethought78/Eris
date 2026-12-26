@@ -24,20 +24,22 @@ func stunServe(port int, intro *introducer) {
 		log.Printf("stun: UDP %d: %v (the direct road for Play Together needs forwarded ports instead)", port, err)
 		return
 	}
-	go func() {
-		buf := make([]byte, 1500)
-		for {
-			n, from, err := c.ReadFromUDP(buf)
-			if err != nil {
-				return
-			}
-			if resp := stunAnswer(buf[:n], from); resp != nil {
-				_, _ = c.WriteToUDP(resp, from)
-			} else if intro != nil {
-				intro.packet(c, buf[:n], from)
-			}
+	go stunAnswers(c, intro)
+}
+
+func stunAnswers(c *net.UDPConn, intro *introducer) {
+	buf := make([]byte, 1500)
+	for {
+		n, from, err := c.ReadFromUDP(buf)
+		if err != nil {
+			return
 		}
-	}()
+		if resp := stunAnswer(buf[:n], from); resp != nil {
+			_, _ = c.WriteToUDP(resp, from)
+		} else if intro != nil {
+			intro.packet(c, buf[:n], from)
+		}
+	}
 }
 
 // stunAnswer is the Binding success response to a Binding request from

@@ -1,6 +1,6 @@
 import { bridge } from './bridge.js'
 import { account } from './account.svelte.js'
-// One connection to one server: who's there, who's live, test results, and
+// One connection to one server: who's there, who's live, and
 // the live WebSocket (DESIGN.md 3.4). Reconnects by itself (the server may
 // restart, after an update for example). Before each connection it asks the
 // server's version: if the server is newer than this app, it stops there
@@ -183,7 +183,6 @@ export class Conn {
   webName = '' // its name for browsers, with a port when not 443 (the test server)
   keyNote = $state('') // this device's key isn't the account's here (account.svelte.js)
   cameras = $state({}) // member id -> room id: whose camera is on in which call (peer to peer too, DESIGN.md 16.1)
-  results = $state([]) // newest first
   rooms = $state([]) // {id, name, private, access, last_id, allowed}
   chat = $state({}) // room id -> {messages, loading, done}
   read = $state({}) // room id -> newest message id seen (kept on this PC)
@@ -629,11 +628,6 @@ export class Conn {
 
   invite(to, testId, seconds) {
     this.send({ type: 'test-invite', to, test_id: testId, seconds })
-  }
-
-  async loadResults() {
-    const r = await bridge.api({ method: 'GET', url: this.#at('/api/tests?limit=100'), token: this.entry.token })
-    if (r.status === 200 && Array.isArray(r.json)) this.results = r.json
   }
 
   // --- Rooms and chat ---
@@ -1556,7 +1550,6 @@ export class Conn {
         this.voiceOn = !!m.server?.voice
         this.queues = m.queues || {}
         this.icon = m.server?.icon || ''
-        this.loadResults()
         for (const fn of this.#handlers.hello) fn()
         for (const fn of this.#handlers.shelf) fn({ hello: true })
         break
@@ -1725,9 +1718,6 @@ export class Conn {
         break
       case 'test-invite':
         for (const fn of this.#handlers.invite) fn(m.from, m.test_id, m.seconds)
-        break
-      case 'test-result':
-        this.results = [m.result, ...this.results]
         break
       case 'error':
         this.error = m.error

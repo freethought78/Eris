@@ -170,39 +170,6 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"days": days, "stored_bytes": store.filesSize()})
 	}))
-	// Invites (invites.go): made, listed and taken back by the owner and admins.
-	mux.HandleFunc("GET /api/admin/invites", guard(func(w http.ResponseWriter, r *http.Request) {
-		list, err := store.Invites()
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, list)
-	}))
-	mux.HandleFunc("POST /api/admin/invites", guard(func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Hours int `json:"hours"`
-			Uses  int `json:"uses"`
-		}
-		if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&in) != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send hours and uses as JSON"})
-			return
-		}
-		m, _ := authed(store, r)
-		inv, err := store.CreateInvite(m, in.Hours, in.Uses)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, inv)
-	}))
-	mux.HandleFunc("DELETE /api/admin/invites/{code}", guard(func(w http.ResponseWriter, r *http.Request) {
-		if err := store.RevokeInvite(r.PathValue("code")); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{})
-	}))
 	mux.HandleFunc("POST /api/admin/settings", guard(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			MessageDays   *int      `json:"message_retention_days"`

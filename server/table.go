@@ -761,12 +761,7 @@ func (h *Hub) tableAddRemove(c *client, in inMsg) {
 	if in.Type == "table-add" {
 		h.store.db.Exec(`UPDATE rooms SET has_table = 1 WHERE id = ?`, room)
 	} else {
-		h.tb.mu.Lock()
-		for o := range h.tb.at[room] {
-			o.send <- encode(map[string]any{"type": "table-removed", "room_id": room})
-		}
-		h.tb.mu.Unlock()
-		h.dropTable(room)
+		h.dropTable(room) // (the apps see it in the rooms list)
 		h.store.db.Exec(`UPDATE rooms SET has_table = 0 WHERE id = ?`, room)
 	}
 	h.sendRooms()

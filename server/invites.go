@@ -100,11 +100,7 @@ func (s *Store) noFreeInvites() {
 	}
 }
 
-// CreateInvite: valid for hours (0: no limit) and uses (0: no limit).
-func (s *Store) CreateInvite(by Member, hours, uses int) (Invite, error) {
-	return s.createInvite(by, randomToken(9), hours, uses)
-}
-
+// createInvite: code is its public half; valid for hours (0: no limit) and uses (0: no limit).
 func (s *Store) createInvite(by Member, code string, hours, uses int) (Invite, error) {
 	if hours < 0 || hours > maxInviteHours || uses < 0 || uses > maxInviteUses {
 		return Invite{}, errors.New("an invite lasts up to a year and up to 1,000 uses")

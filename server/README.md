@@ -39,9 +39,6 @@ What it does now:
   carries the certificate's fingerprint, so give members the whole link. Plain
   HTTP on the same port answers only `/api/info`, for apps from before
   encryption to see they need updating.
-- **Stream test results:** `POST /api/tests` (each side posts its own summary)
-  and `GET /api/tests`. Each result is also written to `eris-data/tests/` as a
-  JSON file, so it can be read without the app.
 
 **Updating:** the owner decides when. Every hour (`-update-every`) the server
 checks Eris's GitHub releases and, when there's a newer one, only says so
@@ -85,7 +82,7 @@ certificate it gets and renews itself. The API only: it serves no files.
 **Logs and diagnostics** (`logs.go`, `diag.go`): the server's log and members' diagnostics (their apps send their log, voice connection stats and
 Play Together sessions' logs; never messages: `POST /api/diag`) go in `logs/` in
 the data folder, one file per day each, kept for 3 days, with a size cap per
-day. The owner reads a member's with `GET /api/admin/diag?member=ID&lines=N`.
+day.
 
 **Server icon** (`icon.go`): `GET /api/icon`; the owner sets it with
 `POST /api/admin/icon` (a PNG, JPEG, WebP or GIF up to 1 MB) or removes it with

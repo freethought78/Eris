@@ -15,12 +15,13 @@ every session start; if it isn't in context, read it before doing anything else.
 
 Eris is being redesigned. `DESIGN.md` is the source of truth: an Electron app, a Go helper
 for streaming and controllers, and a Go dedicated server. Calls go straight between
-members' PCs; servers never carry them (LiveKit, later, only for members relaying calls).
+members' PCs; servers never carry them. LiveKit is gone (2026-12-25): members' PCs pass shares on with
+Eris's own helper.
 
 - `helper/`: the streaming helper, grown from the Phase 0 prototype (`ptsend` host,
   `ptrecv` player). Its README has the prototype's measurements.
 - `server/`: eris-server (Go): joining, presence, rooms, chat and files, encryption, who
-  is in which call (calls themselves go between PCs), stream signalling, stream test results, owner controls and self-updates.
+  is in which call (calls themselves go between PCs), stream signalling, owner controls and self-updates.
 - `app/`: the Electron app (Svelte): servers, rooms with chat, files, voice and cameras,
   members, Go Live, Join, stream tests, and Host (starts and controls this PC's server, which runs in
   its own terminal window: app/main/host.js, server/control.go).

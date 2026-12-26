@@ -2,11 +2,7 @@
 
 package main
 
-import (
-	"os"
-	"syscall"
-)
+import "syscall"
 
+// (Linux only: child_linux.go.)
 func childProcAttr() *syscall.SysProcAttr { return nil }
-
-func stopChild(p *os.Process) error { return p.Kill() }

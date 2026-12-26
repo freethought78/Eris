@@ -4,8 +4,8 @@ package main
 // newer routers and by some providers' shared-address equipment, which
 // UPnP never reaches. Same port as NAT-PMP (5351 on the router). We ask it
 // to map the server's ports to the same ports outside; a router that can
-// only give other ports outside is reported, not used (the join link and
-// voice name one port).
+// only give other ports outside is reported, not used (the join link
+// names one port). DESIGN.md 16.23.
 
 import (
 	"context"

@@ -1,7 +1,10 @@
 # Orphans, the first trial: the server only (2026-12-25)
 
 Code nobody can point to a reason for (DESIGN.md 16.69). Run at 5c6814e. **Only the server** (53 files, 14,742 lines, about a third of Eris), to try the
-process. The app, the helper, tools and tests aren't done. Nothing was changed or removed.
+process. The app, the helper, tools and tests aren't done.
+
+**Afterwards, the same evening, at the owner's word:** put right: 1, 2, 3, 5, 6, 7, 8, 13, and of 4 the server's part and the fetch on every connect. The LiveKit files on the live server are deleted; its empty `tests` folder is still
+there. Left: 9, 10, the rest of 4, and 11 and 12 for the owner. **Missed at first:** a fourth flag that does nothing, `-media-port`, which Eris still passes when it starts a server.
 
 **Looked at:** 566 functions, 53 addresses, 57 kinds of message, 25 flags, 27 tables, 27 columns added later, 18 settings, and every limit. A script made a
 first list; everything below was then checked by hand. Three suspicions were wrong (stop, restart and update: the app puts their addresses together as it runs).

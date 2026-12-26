@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,7 +74,7 @@ func (c *wsc) next(typ string) map[string]any {
 	}
 }
 
-func TestJoinPresenceSignalAndResults(t *testing.T) {
+func TestJoinPresenceAndSignal(t *testing.T) {
 	dir := t.TempDir()
 	store, first, err := Open(dir)
 	if err != nil || !first {
@@ -119,27 +117,10 @@ func TestJoinPresenceSignalAndResults(t *testing.T) {
 		t.Fatalf("signal: %v", s)
 	}
 
-	if st, _ := post(t, srv.URL+"/api/tests", "", map[string]any{"test_id": "t1", "side": "host", "summary": map[string]any{}}); st != 401 {
-		t.Fatalf("results without a token: %d", st)
-	}
-	st, _ = post(t, srv.URL+"/api/tests", friendTok, map[string]any{"test_id": "t1", "side": "player",
-		"summary": map[string]any{"fps": 60}})
-	if st != 200 {
-		t.Fatalf("results: %d", st)
-	}
-	if r := a.next("test-result"); r["result"].(map[string]any)["side"] != "player" {
-		t.Fatalf("test-result: %v", r)
-	}
-	files, _ := filepath.Glob(filepath.Join(dir, "tests", "*-t1-player-*.json"))
-	if len(files) != 1 {
-		t.Fatalf("result file: %v", files)
-	}
-	if b, _ := os.ReadFile(files[0]); !bytes.Contains(b, []byte(`"fps": 60`)) {
-		t.Fatalf("result file content: %s", b)
-	}
-
 	b.conn.Close(websocket.StatusNormalClosure, "")
-	if p := a.next("presence"); p["online"] != false {
-		t.Fatalf("offline presence: %v", p)
+	for { // (one saying they came may still be on its way)
+		if p := a.next("presence"); p["member"].(map[string]any)["id"] == friendID && p["online"] == false {
+			break
+		}
 	}
 }

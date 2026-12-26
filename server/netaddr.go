@@ -6,7 +6,7 @@ import (
 
 // outboundIP: the address this PC reaches the internet from (towards public,
 // if given), or "" with no route. Nothing is sent: only the route is asked
-// for.
+// for. For the router checks (nat.go, DESIGN.md 16.23).
 func outboundIP(public string) string {
 	target := public
 	if target == "" {

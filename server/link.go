@@ -181,20 +181,6 @@ func (in *introducer) tooMany(ip string, now time.Time) bool {
 	return len(in.asks[ip]) > 30
 }
 
-// serve: an introducer on a socket of its own (tests).
-func (in *introducer) serve(pc net.PacketConn) {
-	buf := make([]byte, 4096)
-	for {
-		n, from, err := pc.ReadFrom(buf)
-		if err != nil {
-			return
-		}
-		if ua, ok := from.(*net.UDPAddr); ok {
-			in.packet(pc, buf[:n], ua)
-		}
-	}
-}
-
 // packet answers one packet from ua.
 func (in *introducer) packet(pc net.PacketConn, b []byte, ua *net.UDPAddr) {
 	now := time.Now()

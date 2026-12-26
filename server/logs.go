@@ -2,8 +2,8 @@ package main
 
 // Logs that can't grow without end: one file per day (name-YYYY-MM-DD.ext),
 // deleted after logDays, and each day's file stops at a size cap (with a
-// note saying so). Used for the server's log, LiveKit's log and members'
-// diagnostics, all in the data folder.
+// note saying so). Used for the server's log and members' diagnostics,
+// in the data folder. How long: PRIVACY.md says it too.
 
 import (
 	"fmt"

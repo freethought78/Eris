@@ -1,15 +1,15 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-// Diagnostics: any member's app sends them; only the owner reads them back.
+// Diagnostics: any member's app sends them; they are kept in a file of theirs for the day.
 func TestDiagnostics(t *testing.T) {
 	dir := t.TempDir()
 	s, _, err := Open(dir)
@@ -17,10 +17,10 @@ func TestDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	_, ownerTok, _ := s.Join("Owner", "", s.Settings().OwnerCode)
+	_, _, _ = s.Join("Owner", "", s.Settings().OwnerCode)
 	m, memberTok, _ := s.Join("Danny", "", "")
 	mux := http.NewServeMux()
-	diagRoutes(mux, s, &control{started: time.Now(), dataDir: dir})
+	diagRoutes(mux, s)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	call := func(method, path, tok, body string) (int, string) {
@@ -48,14 +48,11 @@ func TestDiagnostics(t *testing.T) {
 	if code, _ := call("POST", "/api/diag", "nobody", `[]`); code != http.StatusUnauthorized {
 		t.Fatalf("a stranger posted: %d", code)
 	}
-	path := "/api/admin/diag?member=" + itoa(m.ID)
-	if code, _ := call("GET", path, memberTok, ""); code != http.StatusForbidden {
-		t.Fatalf("a member read diagnostics: %d", code)
+	files, _ := filepath.Glob(filepath.Join(logDir(dir), diagPrefix(m)+"-*.jsonl"))
+	if len(files) != 1 {
+		t.Fatalf("kept in: %v", files)
 	}
-	code, body := call("GET", path, ownerTok, "")
-	var lines []string
-	json.Unmarshal([]byte(body), &lines)
-	if code != 200 || len(lines) != 2 || !strings.Contains(lines[1], `"rtt_ms":31`) {
-		t.Fatalf("reading: %d %q", code, body)
+	if b, _ := os.ReadFile(files[0]); strings.Count(strings.TrimSpace(string(b)), "\n") != 1 || !strings.Contains(string(b), `"rtt_ms":31`) {
+		t.Fatalf("kept: %s", b)
 	}
 }

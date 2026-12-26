@@ -20,7 +20,7 @@ func TestIntroducer(t *testing.T) {
 	}
 	defer pc.Close()
 	in := newIntroducer()
-	go in.serve(pc)
+	go stunAnswers(pc.(*net.UDPConn), in)
 	via := pc.LocalAddr().String()
 
 	cert, id, err := loadCert(t.TempDir())

@@ -60,7 +60,6 @@ func TestModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.modulesChanged()
-	a.next("table-removed")
 	if has() {
 		t.Fatal("the table shows with the module off")
 	}

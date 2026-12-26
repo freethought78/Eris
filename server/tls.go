@@ -4,7 +4,8 @@ package main
 // certificate on first run (tls/ in the data folder) and the join link
 // carries its fingerprint, so apps trust exactly that certificate: no domain
 // name or certificate authority needed. Apps that already know the server
-// trust it the first time they see it, and refuse a different one after.
+// trust it the first time they see it, and refuse a different one after
+// (DESIGN.md 3.4).
 //
 // The same port also answers plain HTTP, but only GET /api/info: that's how
 // apps from before encryption learn the server is newer and offer to update.

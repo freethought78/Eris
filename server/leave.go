@@ -73,7 +73,6 @@ func (s *Store) depart(id int64, files bool) error {
 		`DELETE FROM room_access WHERE member_id = ? AND room_id NOT IN (SELECT id FROM rooms WHERE private = 'dm')`,
 		`DELETE FROM wallets WHERE member_id = ?`,
 		`DELETE FROM dm_closed WHERE member_id = ?`,
-		`DELETE FROM test_results WHERE member_id = ?`,
 		`DELETE FROM invites WHERE by = ?`,
 	} {
 		if _, err := s.db.Exec(q, id); err != nil {

@@ -17,7 +17,7 @@ import (
 // installed an update), starts a brand-new one from the program on disk, in
 // the same window. So a restart is a real one: a fresh process running the
 // program as it is now, started the way this version starts it, never the
-// old process carrying a new version. Stopping the server, or closing the
+// old process carrying a new version (README.md, "Updates"). Stopping the server, or closing the
 // window, ends the keeper too.
 const (
 	childEnv    = "ERIS_SERVER_PROCESS" // set in the server the keeper starts

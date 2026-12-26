@@ -65,8 +65,7 @@ same from any PC (not Start), and the server's icon.
 The app talks to this PC's server with the control token the server leaves in
 its data folder and trusts only that folder's certificate; owners elsewhere use
 their member token (server/control.go). The server runs from an updatable copy,
-`~/.config/Eris-server/bin/`, refreshed from the one the app carries (with
-LiveKit beside it). Settings: `~/.config/Eris-server/host.json` (`data`, `addr`,
+`~/.config/Eris-server/bin/`, refreshed from the one the app carries. Settings: `~/.config/Eris-server/host.json` (`data`, `addr`,
 `public`, `media_port`), written the first time a server is started.
 `Eris --server` starts the server in its window and exits.
 
@@ -75,10 +74,10 @@ to is newer, and when you press Check for updates.
 
 ## Voice, cameras and screen sharing
 
-`src/lib/voice.svelte.js` (livekit-client): one room's voice at a time; voices
+`src/lib/voice.svelte.js`: one room's voice at a time; voices
 and cameras are received automatically, screen shares only after **Watch** (so
 nothing is sent to those not watching). Voices play through a Web Audio engine
-of ours (LiveKit's webAudioMix), so a person's volume goes to 300%, with a
+of ours, so a person's volume goes to 300%, with a
 limiter (a fast compressor) on each. In the room view (`Chat.svelte`) any camera
 or share (your own included) can be made big, resized by dragging, or put
 fullscreen. Sharing uses Electron's display-media

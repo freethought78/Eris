@@ -30,7 +30,8 @@ Keep replies short.
 - **The names for check-ups** (16.69, the owner, 2026-12-25): the **Matrix** (do our decisions hold in the
   code?), **Orphans** (code no decision names: written down, or removed with the owner's OK) and the
   **Runway** (is the way open for what's asked for?). All three together: a **full trace**. Run them as the
-  `/trace` skill says, only when the owner asks; they change nothing.
+  `/trace` skill says, only when the owner asks; they change nothing. **In this order of importance**: the
+  Matrix, then Orphans, both kept clean at all times; then the Runway.
   Each request in 16.64 has a level, how sure the owner is of it: **committed** (new work can't block it),
   **planned**, **exploring** or **idea**. Only the owner changes a level.
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
@@ -60,7 +61,7 @@ Keep replies short.
   silently; one-off proofs run only when their code changes (16.33).
 - **Don't re-upload what hasn't changed, and don't make members re-download it.** The
   owner's words (2026-12-09): "we don't want to re-upload every time there's an update."
-  Things maintained by others (FFmpeg, LiveKit) are not bundled into releases or
+  Things maintained by others (FFmpeg) are not bundled into releases or
   installers; they're downloaded once and kept until their version changes (16.33).
   **Code updates (16.38, 2026-12-15):** releases and candidates upload only Eris's code,
   changed helper files and the compressed server programs (~15 MB a candidate, not
@@ -68,8 +69,8 @@ Keep replies short.
   re-uploads nothing unchanged. Only compressed server programs go up (the uncompressed
   ones, for servers from before 0.20.0, dropped at the owner's word after 0.20.1).
   **Third-party programs come from their makers** (16.39, 2026-12-15): FFmpeg from BtbN's
-  month-end builds (kept two years; ffmpeg.json says until when), checked by checksum;
-  LiveKit later from LiveKit's own releases. Eris hosts no copies of others' programs.
+  month-end builds (kept two years; ffmpeg.json says until when), checked by checksum.
+  Eris hosts no copies of others' programs.
 - **Small releases**: English-only Electron, helpers without debug symbols (16.33).
 - **Never a silent wait** (16.40, 2026-12-15): nothing keeps anyone waiting more than a
   couple of seconds without saying what's happening, how far along, and for downloads the
@@ -135,7 +136,7 @@ Keep replies short.
   PCs. Pairs that can't connect: split tunnelling for VPNs (16.19), the introducer for
   difficult routers (16.23); if neither works, the app says so: no relay.
 - **Members' PCs will relay for each other** in big calls, spread evenly with spares
-  (16.27); servers never do. Whether with LiveKit or Eris's own helper is to be proven.
+  (16.27); servers never do. With Eris's own helper; **no LiveKit anywhere** (2026-12-25).
 - **Servers stay slim.** Anything that runs on or talks to a server/the VPS (checks,
   introducers, polling, caches, jobs) needs its traffic, memory and CPU worked out at scale
   and the owner's OK first; prefer work on members' PCs.

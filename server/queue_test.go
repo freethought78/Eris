@@ -99,17 +99,19 @@ func TestMoveVoice(t *testing.T) {
 func TestPcSoundSetting(t *testing.T) {
 	s, owner, other := chatStore(t)
 	dj, _ := s.CreateRoom(owner, RoomSettings{Name: "dj", PcSound: true})
-	shown := false
-	rooms, _ := s.Rooms(other)
-	for _, r := range rooms {
-		if r.ID == dj {
-			shown = r.PcSound
+	shown := func() bool {
+		rooms, _ := s.Rooms(other)
+		for _, r := range rooms {
+			if r.ID == dj {
+				return r.PcSound
+			}
 		}
+		return false
 	}
-	if !shown || !s.pcSound(dj) {
+	if !shown() {
 		t.Fatal("the room doesn't say it allows PC sound")
 	}
-	if err := s.UpdateRoom(dj, RoomSettings{Name: "dj"}); err != nil || s.pcSound(dj) {
+	if err := s.UpdateRoom(dj, RoomSettings{Name: "dj"}); err != nil || shown() {
 		t.Fatalf("switching it off: %v", err)
 	}
 }

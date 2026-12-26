@@ -39,43 +39,38 @@ up to commit `ea7f535`. It is replaced, not extended.
 
 ## 2. The pieces
 
+*(Sections 1 to 11 are the first plan, of November 2026. Where they differ from DECISIONS.md or section 16, those are right. LiveKit, which they name in places, is gone: servers don't carry calls (16.34).)*
+
 ```
 ┌──────────────────────────── Eris app (Electron) ─────────────────────────────┐
 │  UI: server list · channels · chat · members · voice · watch streams         │
-│  LiveKit client (voice, cameras, watching)                                    │
+│  WebRTC, straight to the others' PCs (voice, cameras, watching)               │
 │        │ spawns and talks to (stdin/stdout)                                   │
 │        ▼                                                                      │
 │  eris-helper (Go): capture + hardware encode (FFmpeg) · game audio minus     │
 │  Eris voice · virtual controllers · player game window · controller polling  │
 └────────┬───────────────────────────────────────────────────┬─────────────────┘
          │ 1 TCP port: HTTP + WebSocket                       │ direct (players only)
-         │ 1 UDP port: media                                  ▼
+         │ 1 UDP port: finding a way through (STUN)          ▼
 ┌────────▼──────────────── Eris server (host machine) ──┐   another player's
 │  eris-server (Go, single binary)                       │   eris-helper
 │   · SQLite: channels, messages, members, roles         │
 │   · files folder: uploads                              │
 │   · WebSocket: live chat, presence, signalling         │
-│   · starts and configures LiveKit, proxies its port    │
-│  livekit-server (bundled, managed by eris-server)      │
-│   · relays voice, cameras, Go Live to everyone         │
+│   · never carries voice, cameras or shares             │
 └────────────────────────────────────────────────────────┘
 ```
 
 | Piece | Language | What it does |
 |---|---|---|
-| **Eris app** | Svelte, Electron, JavaScript | The interface, in Electron (a web version later, DESIGN.md 17). Voice, cameras and watching are WebRTC in the app (LiveKit's client library when a server uses LiveKit). |
+| **Eris app** | Svelte, Electron, JavaScript | The interface, in Electron (a web version later, DESIGN.md 17). Voice, cameras and watching are WebRTC in the app, straight between members' PCs. |
 | **eris-helper** | Go, ships inside the app | Everything that needs native code: screen capture and hardware encoding, game audio, virtual controllers, the player's game window. |
-| **eris-server** | Go, single binary | Stores and serves everything persistent, handles live chat, hands out LiveKit access, starts LiveKit. |
-| **livekit-server** | Bundled binary (Apache 2.0) | The media relay. Never seen by the host; eris-server runs it. |
+| **eris-server** | Go, single binary | Stores and serves everything persistent, handles live chat, and introduces members' PCs to each other for calls. |
 
 ### Why these choices
 
-- **LiveKit instead of our own WebRTC code.** It already does the relay, simulcast (each
-  viewer gets the quality their connection can take), reconnection, device switching and
-  speaking detection. That's the largest and most fiddly part of a voice app, and it's
-  solved.
 - **Go for the server and helper.** Hosts get one file to run, no Node install. Go
-  cross-compiles to Windows and Linux easily. Pion (Go's WebRTC library) and LiveKit's Go SDK
+  cross-compiles to Windows and Linux easily. Pion (Go's WebRTC library)
   can send video that's already been encoded, which the helper needs.
 - **SQLite via `modernc.org/sqlite`** (pure Go, no C compiler needed). One file holds the
   whole server; backing up means copying a folder.
@@ -101,8 +96,7 @@ eris-server            # first run creates eris-data/ next to the binary
 On first run it:
 
 1. Creates `eris-data/` with `eris.db`, `files/` and `settings.json`.
-2. Generates LiveKit keys and starts LiveKit.
-3. Prints the address to share and a one-time **owner code**. The first person to join with
+2. Prints the address to share and a one-time **owner code**. The first person to join with
    that code becomes the owner.
 
 **From the app (decided 2026-11-27):** one icon for everyone. The app starts its host's
@@ -117,12 +111,11 @@ versions. See app/README.md, "Hosting a server".
 **The router (2026-11-28, Dev Notes #99):** on start the server asks the router to forward
 its TCP and UDP ports (UPnP IGD, or NAT-PMP; server/nat.go), an hour at a time, renewed
 every 20 minutes and removed on stop, and takes the internet address the router reports for
-the join link and LiveKit's node address. No relay (the user's choice). Development builds
+the join link. No relay (the user's choice). Development builds
 don't, so tests never touch a real router.
 
-**Ports:** one TCP port (default `7300`) for HTTP and WebSocket, including LiveKit's
-signalling, which eris-server proxies. One UDP port (default `7301`) for all media, using
-LiveKit's single-port mode. The host forwards those two ports. That's all.
+**Ports:** TCP `7300` for HTTP and WebSocket, and UDP `7300` and `7302` to help members' PCs find a way to each other. No
+media goes through the server.
 
 ### 3.2 Identity and roles
 
@@ -131,7 +124,7 @@ an "everyone" role every member has, plus named, coloured roles with permission 
 (messages, files, reactions, @everyone, rooms, tables, emoji, calls: join, speak, camera,
 share; remove, ban, roles; Administrator). The owner and the older "admin" role count as
 Administrator. Permissions are checked on the server (messages, rooms, tables, emoji,
-moderation, and LiveKit tokens' `canPublishSources`). Nobody grants what they lack;
+moderation); in a call the apps hold to them. Nobody grants what they lack;
 Administrator is the owner's.
 
 *Per-room permissions (2026-11-29):* a room can allow or deny permissions for everyone and
@@ -140,9 +133,8 @@ then the member's roles' together (an allow wins over a deny between roles, as o
 Discord); Administrators aren't affected. The room-level permissions are View (a new bit
 everyone has unless a room takes it away; it hides the room), messages, files,
 reactions, @everyone, managing messages and the table, and the call (join, speak, camera,
-share, Move members). Checked on the server for messages, reactions, deleting, tables and
-the LiveKit token's sources; a token already given keeps its sources until its holder
-joins the call again. The room's owner and those who manage rooms set them, never
+share, Move members). Checked on the server for messages, reactions, deleting and
+tables; in a call the apps hold to them. The room's owner and those who manage rooms set them, never
 allowing what they lack. *Move members* (Dev Notes #102): the server asks the member's app
 to join the other room's call ("voice-moved"); only the owner moves administrators.
 
@@ -150,7 +142,7 @@ to join the other room's call ("voice-moved"); only the owner moves administrato
 (rooms.mic_queue, server/queue.go): a line per room, kept in memory; raise and lower your
 hand, the speaker (or someone who runs the room) passes on, leaving the call takes you out.
 The apps close the microphones of those not up, once the call is connected (never while
-joining); the server doesn't enforce it yet (it could by changing their LiveKit permissions).
+joining); the server doesn't enforce it.
 
 *Calls from outside the host's home (2026-11-29):* 0.7.0 (this work, first time round) left
 members outside the host's home unable to connect to calls, while the host's own PC could;
@@ -198,7 +190,7 @@ A cleanup job runs hourly and deletes anything past its retention.
 - **WebSocket** for everything live: new messages, edits, deletes, presence, who's in which
   room's voice, typing, Go Live and Play Together signalling.
 - **HTTP** for everything bulk: message history (paged), file upload and download
-  (streamed straight to and from disk), and LiveKit access tokens.
+  (streamed straight to and from disk).
 - Messages are JSON. Formats are defined in code as we build, not here.
 
 ---
@@ -2347,7 +2339,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
-- 2026-12-25: Orphans tried on the server (`audits/2026-12-25-orphans-server.md`).
+- 2026-12-25: Orphans tried on the server (`audits/2026-12-25-orphans-server.md`), and nine of its finds put right. LiveKit is out of the living parts of these notes.
 - 2026-12-25: the first Runway (`audits/2026-12-25-runway.md`).
 - 2026-12-25: a check-up in three parts, the owner's idea: Orphans, Matrix, Runway; all three a full trace; typed as `/trace` (16.69).
 - 2026-12-25: released as 0.26.0, the live server with it: settings in two kinds of window, invites by right-click with limits by role, leaving, clearing out, Make owner, Delete (16.65).
@@ -4202,7 +4194,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; Orphans tried on the server, the rest still to run |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; Orphans done for the server, the app, helper, tools and tests still to run |
 | A temporary invite without a right-click (phones): a button in Joining and invites | upkeep | found 12-25 | the Runway | small |
 | The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | upkeep | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
@@ -4387,7 +4379,12 @@ code and technical ground already there for what comes next is the *architectura
 - Every row says whether it was looked at this time or carried over; one carried twice in a row is looked at.
 - Reports change nothing and go in `audits/`.
 
-**Orphans, first trial (2026-12-25), the server only:** 13 finds, some 400 lines, under 3%: `audits/2026-12-25-orphans-server.md`. Two are for the owner: `-auto-update`, against a later decision, and limits Claude chose, against "no artificial limits". The app, helper, tools and tests are still to do. Nothing removed.
+**Orphans, first trial (2026-12-25), the server only:** 13 finds: `audits/2026-12-25-orphans-server.md`. **Nine put right the same evening** at the owner's word (some 380 lines gone; server and release tests pass; not released, they go
+with the next real update), and LiveKit's two old files deleted from the live server. *Left:* the flags that do nothing (an older set-up may still start a server with them, and it wouldn't start; Eris itself still passes
+`-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. *For Orphans on the app, first:* the rest of the stream tests, which share code with playing on a
+stream, and the comments that still name LiveKit. The helper, tools and tests are to do too.
+
+**In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
 
 **First Runway (2026-12-25):** 3 clear, 8 need something first, 3 clash. One missing piece, a data link straight between members' PCs, holds up five features.
 
