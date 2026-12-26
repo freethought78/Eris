@@ -2347,6 +2347,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
+- 2026-12-25: a check-up in three parts, past, present and future: the owner's idea, being talked over (16.69).
 - 2026-12-25: released as 0.26.0, the live server with it: settings in two kinds of window, invites by right-click with limits by role, leaving, clearing out, Make owner, Delete (16.65).
 - 2026-12-25: the next round agreed: two settings windows, invites by right-click, leaving a server, clearing out, Delete (16.65); traceability matrix before building it.
 - 2026-12-25: nothing is published that won't reach the members: a release and the live server's update go together, once there's enough in it (DECISIONS.md). 0.25.1 went out without that, and reached only who looked for it.
@@ -4196,6 +4197,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code; with names for them | the owner, 12-25 | 16.69 | being talked over |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
 | Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
@@ -4240,7 +4242,7 @@ everyone on a new public server may invite one person for a day, nobody on a pri
 marked "(left)"; clearing out is off until the owner turns it on, never the owner or administrators. **Before building, read `audits/2026-12-25-traceability.md`:** seven things in the plan (A to G) have to be put
 right first, as 16.31 is older than the encryption (16.63) and accounts by key (16.36).
 
-**Built (2026-12-25), with leaving and clearing out:**
+**Built (2026-12-25), with leaving and clearing out** (told in Dev Notes #338; still to hear: Windows, and danny's and the owner's next shares, 16.67, 16.68)**:**
 - *Windows:* `windows.js` keeps one for the user and one for each server (`eris-server-ADDRESS`), all drawn by the main window as in 16.57. `Settings.svelte` is the user's,
   `ServerSettings.svelte` a server's (`sectionsOf`: what you may see there; nothing: the menu doesn't offer it), `SettingsFrame.svelte` what both look like. *Your server (this PC)* became
   *On this PC* in that server's window; hosting for the first time starts from **+**.
@@ -4352,6 +4354,21 @@ the same size, for low delay, so it came out coarse and sharpened over the next 
 - On the processor, the ordinary pictures gained too: 34.5 dB in place of 26, as only 3.2 of the 11.9 Mbps had been used.
 - *A player's delay:* 97 and 98 ms, as before. The lossy and the paced share: no freezes, 60 fps.
 - **Not tried:** AMD and Intel cards, anywhere; on Windows it's only known to build. Hence the check in 4.
+
+### 16.69 A check-up in three parts (the owner's idea, 2026-12-25; being talked over, nothing decided)
+
+**The owner's idea:** the traceability matrix works, and could be one of three reports, run as one pass with a short name:
+- *Past:* code that maps to no decision. For each find: bloat to remove, or a decision that was made and never written down?
+- *Present:* the matrix as it is: do the decisions hold in the code? It also brings Claude up to date with them before work.
+- *Future:* what's asked for, by how sure the owner is of it, laid onto the code: does today's code leave the way open, what clashes, and what makes a clean next batch?
+
+**What the matrix really does** (for the talk): it starts from the decisions, so it can't see code that no decision names; and rows marked "same" were often carried over, not looked at again.
+Earlier, by hand: the stripping pass (16.41) was a first *past* report, and part 1 and 2 of the matrix of 2026-12-25 a small *future* one (seven clashes in the plan).
+
+**Usual names:** forward and backward traceability, together *bidirectional traceability* (NASA's software handbook, ISO/IEC 24765); code with no reason is *orphan* or *extraneous* code, and what nobody asked for *gold plating*;
+code and technical ground already there for what comes next is the *architectural runway* (SAFe).
+
+**Claude's proposal:** *orphans*, *matrix* and *runway*; all three: a *full trace*. **For the owner to decide:** the names, how sure-ness is graded, and how often each runs.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

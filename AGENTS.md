@@ -36,6 +36,8 @@ members' PCs; servers never carry them (LiveKit, later, only for members relayin
   `app/test-scrub.mjs` checks what diagnostics may hold and who gets them (before every release);
   `app/test-feeds.mjs` checks who feeds whom against the rules (a second, before every release);
   `app/test-relays.sh` tries relays among simulated members in a sealed-off network (DESIGN.md 16.27).
+- `audits/`: the traceability matrices, one file each time: every decision against the code
+  (the newest first; its row numbers carry over). A round starts with one when the owner asks.
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in
 git history. Its UI palette lives on in `app/src/app.css`.
