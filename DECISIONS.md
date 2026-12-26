@@ -30,6 +30,8 @@ Keep replies short.
 - **The names for check-ups** (16.69, the owner, 2026-12-25): the **Matrix** (do our decisions hold in the
   code?), **Orphans** (code no decision names: written down, or removed with the owner's OK) and the
   **Runway** (is the way open for what's asked for?). All three together: a **full trace**.
+  Each request in 16.64 has a level, how sure the owner is of it: **committed** (new work can't block it),
+  **planned**, **exploring** or **idea**. Only the owner changes a level.
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
   so plainly first (16.25).
 - **Fewest new moving parts**: reuse what exists; after about three failed runs of

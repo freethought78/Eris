@@ -4171,36 +4171,39 @@ Made because the public server list was left out when the owner asked what's lef
 website. Gone through for it: every message of the owner's since 2026-11-25, all of Dev Notes, and these notes. **Whoever asks what's left gets it from here, and is told if anything
 is left out of the answer.** Anything newly asked for goes here the same day; it leaves when it's released or dropped.
 
-| Asked for | By, when | Where | State |
-|---|---|---|---|
-| Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; each server's kind (16.66); which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
-| Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
-| Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
-| Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
-| Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
-| Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
-| Voices passed on in big calls | the owner, 12-07 | 16.27 | shares are done; voices not |
-| A lighter picture for weak lines from the same stream | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
-| 3D table with physics; Tabletop Simulator mods | the owner, 11-28, 12-23 | 12.7, 12.11, 16.58 | software to be chosen |
-| Rules modules for games | the owner, 11-28 | 12.5 | optional, later |
-| Werewolf and Mafia, and other free party games | the owner, 12-05 | 12.9 | after the table's future is settled |
-| OBS, and Eris as a streamer's one place | the owner, 12-01, 12-23; Chunkatuff #209 | 16.7, 16.58 | a longer talk first; OBS as people have it could come before |
-| Bots, and plugins, which a server can run itself | the owner, 12-01 | 16.6 | not started |
-| Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour) | the owner, 12-23 | here | ideas, not requirements (the owner's words) |
-| Folders in Files that clear themselves by age or size | the owner, 12-23 | 16.53 | not settled |
-| Files sent straight to who's online, kept nowhere | the owner, 12-01 | 16.5 | not built |
-| Limits for messages by size as well as by age; one limit with files | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
-| Merging two accounts | the owner, 12-08 | 16.31 | not built; done by hand |
-| Android and iPhone apps | the owner, 12-05 | 17 | much later |
-| The phone as camera and microphone | the owner, 11-27 | 17 | with the phone apps |
-| Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
-| The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
-| A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
-| Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code| the owner, 12-25 | 16.69 | named: Orphans, Matrix, Runway, a full trace; how each works being talked over |
-| Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
-| Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
-| The old server address out of the repo and its history | the owner, 11-30 | DECISIONS.md | when Eris goes public |
+**Levels** (16.69): how sure the owner is of something, not how soon it comes. *Graded by Claude from the owner's words, 2026-12-25: for the owner to correct.* *Upkeep*: repairs and chores, which need no level.
+
+| Asked for | Level | By, when | Where | State |
+|---|---|---|---|---|
+| Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; each server's kind (16.66); which servers take new people as a home server | committed | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
+| Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | committed | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
+| Shared data nobody can look into unseen | committed | the owner, 12-24 | 16.61 | designed in outline |
+| Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | planned | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
+| Whiteboard | planned | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
+| Friends list; messages between servers; later, calls between friends | committed | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
+| Voices passed on in big calls | committed | the owner, 12-07 | 16.27 | shares are done; voices not |
+| A lighter picture for weak lines from the same stream | exploring | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
+| 3D table with physics | planned | the owner, 11-28, 12-23 | 12.7, 16.58 | software to be chosen |
+| Tabletop Simulator mods in the 3D table | exploring | the owner, 12-23 | 12.11 | legal and technical questions listed, nothing checked |
+| Rules modules for games | planned | the owner, 11-28 | 12.5 | optional, later |
+| Werewolf and Mafia, and other free party games | planned | the owner, 12-05 | 12.9 | after the table's future is settled |
+| OBS, and Eris as a streamer's one place | exploring | the owner, 12-01, 12-23; Chunkatuff #209 | 16.7, 16.58 | a longer talk first; OBS as people have it could come before |
+| Bots, and plugins, which a server can run itself | exploring | the owner, 12-01 | 16.6 | not started |
+| Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour) | idea | the owner, 12-23 | here | ideas, not requirements (the owner's words) |
+| Folders in Files that clear themselves by age or size | exploring | the owner, 12-23 | 16.53 | not settled |
+| Files sent straight to who's online, kept nowhere | exploring | the owner, 12-01 | 16.5 | not built |
+| Limits for messages by size as well as by age; one limit with files | planned | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
+| Merging two accounts | planned | the owner, 12-08 | 16.31 | not built; done by hand |
+| Android and iPhone apps | planned | the owner, 12-05 | 17 | much later |
+| The phone as camera and microphone | planned | the owner, 11-27 | 17 | with the phone apps |
+| Private servers are slow to be found when they come online | upkeep | the owner, 12-07 | here | no record that it was looked into; to be measured |
+| The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
+| A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
+| Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | named: Orphans, Matrix, Runway, a full trace; how each works being talked over |
+| Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
+| Free code signing | upkeep | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
+| The old server address out of the repo and its history | upkeep | the owner, 11-30 | DECISIONS.md | when Eris goes public |
 
 **Dropped, so nobody proposes them again unasked:** the Arcade and game emulators (11-30; "might revisit"), importing Discord history (12-24), a relay on any server
 (12-06), fixes for one VPN only (11-28).
@@ -4370,9 +4373,12 @@ code and technical ground already there for what comes next is the *architectura
 
 **Decided (the owner, 2026-12-25), the names:** past: **Orphans**. Present: the **Matrix**. Future: the **Runway**. All three: a **full trace**.
 
+**Decided too, the levels** of how sure the owner is of a request, which the Runway goes by: **committed** (the way must stay open, and new work can't block it), **planned** (agreed in outline; clashes are reported),
+**exploring** (noted), **idea** (listed). Each open request has one in 16.64.
+
 **Proposed by Claude, not decided:**
 - *Orphans* sorts each find: an unwritten decision (write it down), bloat (remove it, with the owner's OK), a leftover of something dropped, or plumbing other things need (keep it, note why). One big first run, then only what changed since.
-- *Runway* grades each request: *committed* (the way must stay open), *planned* (agreed in outline; clashes are reported), *exploring* (noted), *idea* (listed). It says whether each is clear, needs something first or clashes, and suggests
+- *Runway* says for each request whether it's clear, needs something first or clashes, and suggests
   the next batch. It maps the road and builds nothing ahead.
 - *When:* the Matrix before each round, the Runway when choosing one, Orphans after big ones, a full trace at milestones.
 - A typed command, `/trace`, for all or one of them.
