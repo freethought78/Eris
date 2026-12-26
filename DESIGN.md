@@ -4374,7 +4374,7 @@ code and technical ground already there for what comes next is the *architectura
 **exploring** (noted), **idea** (listed). Each open request has one in 16.64.
 
 **Decided (the owner, 2026-12-25: "Set it up"), how they run:** typed as `/trace matrix`, `/trace orphans`, `/trace runway`, or `/trace` for all three. The instructions are in `.claude/skills/trace/SKILL.md`, on the owner's PC (not in the repository).
-- *Orphans* is the Matrix the other way round (the owner, put right 2026-12-25): it starts from what the code does, in use or not, and pairs each behaviour with the decision that justifies it. With none, the error goes one of two ways: **undocumented** (it was wanted: write the decision down, so later runs don't stop at it) or **unrequested** (Eris does something nobody asked for: it goes, if the owner doesn't want it). Unused code is a smaller part of it. In parts, the first time; then only what changed.
+- *Orphans* is the Matrix the other way round (the owner, put right 2026-12-25): it starts from what the code does, in use or not, and pairs each behaviour with a decision **in the one central list, DECISIONS.md, the same the Matrix checks against** (the owner, 2026-12-25). Dev Notes, conversations and these notes show where a missing decision can be found; it justifies nothing until it's in the list. Getting every decision into one place, in plain words, is as much the point as removing code. With none, the error goes one of two ways: **undocumented** (it was wanted: write the decision down, so later runs don't stop at it) or **unrequested** (Eris does something nobody asked for: it goes, if the owner doesn't want it). Unused code is a smaller part of it. In parts, the first time; then only what changed.
 - *Runway* says for each request whether it's clear, needs something first or clashes, and suggests the next batch. It maps the road and builds nothing ahead.
 - *When:* the Matrix before each round, the Runway when choosing one, Orphans after big ones, a full trace at milestones.
 - Every row says whether it was looked at this time or carried over; one carried twice in a row is looked at.
@@ -4389,6 +4389,8 @@ stream, and the comments that still name LiveKit. The helper, tools and tests ar
 test; half of App.svelte is test code. The helper, tools and tests are still to do.
 
 **Both runs were only the smaller half:** they looked for unused code, not for the decision behind working code. **The real Orphans trace hasn't been run on any part yet.**
+
+**What the list lacks today:** DECISIONS.md holds rules and principles (the Matrix has 67 rows from it), hardly any of what Eris is to do for people. That's spread over this document, the open requests (16.64), Dev Notes and conversations. *How the one list is to be laid out: being talked over.*
 
 **In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
 
