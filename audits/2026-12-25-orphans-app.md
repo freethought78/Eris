@@ -1,4 +1,7 @@
-# Orphans: the app (2026-12-25)
+# Unused code: the app (2026-12-25)
+
+**This is only half of what an Orphans trace is, and the smaller half** (the owner, the same evening). It looked for code nothing uses, and for things that go against a decision. It did **not** match working code to the decision that justifies it, which
+is the point of the trace (DESIGN.md 16.69). What it found stands; what it says about the rest being fine doesn't.
 
 Code nobody can point to a reason for (DESIGN.md 16.69). Run at f84ab2b, on `app/src` and `app/main`: 107 files, 22,209 lines. Follows audits/2026-12-25-orphans-server.md. The
 streaming helper, the tools and the tests aren't done. Nothing was changed or removed.
@@ -6,7 +9,7 @@ streaming helper, the tools and the tests aren't done. Nothing was changed or re
 **Looked at:** 1,717 names of functions, settings and values; every call to the PC, to the server, between members and to the helper; what's kept on the PC; the automated-test settings; the libraries;
 every limit. A script made the first list (`orphans-app.py` beside the `/trace` instructions); everything below was checked by hand.
 
-**Result: 14 finds.** 10 leftovers, 1 bloat, 1 unwritten decision, 2 plumbing. **Everyday code is clean:** by the script's count, not one of the 1,717 names is unused. What's left over is three whole ways of doing things that were
+**Result: 14 finds.** 10 leftovers, 1 bloat, 1 unwritten decision, 2 plumbing. By the script's count, not one of the 1,717 names is unused; whether each is *wanted* wasn't looked at. What's left over is three whole ways of doing things that were
 replaced, and test code.
 
 | # | What | Why it's here | Kind | Risk of removing | What I'd do |
@@ -24,7 +27,7 @@ replaced, and test code.
 | 11 | Tidying up a setting that went on 12-01 (`eris-play-mode`) | For the first start after that update | leftover | None | remove |
 | 12 | Nine places for servers older than the app, some from before 0.10, and 26 checks whether a server's messages are locked | A server's owner updates it when they like | leftover | Real for a server from before 0.25 | leave, as for the server (its find 10) |
 | 13 | **Limits I chose:** About me 400 letters; a poll's answer 100; a server's name 48; your own emoji 10 MB, though the server takes any size | You decided: no artificial limits | unwritten decision | | **you decide,** with the server's (its find 12) |
-| 14 | 25 files with a clear purpose that don't say where it was decided (small pieces of the screen, mostly) | | plumbing | None | add a line where there's a decision to name |
+| 14 | 25 files that don't say where they were decided | | **not judged** | | exactly what a real Orphans trace has to look into: calling them plumbing without looking was wrong |
 
 ## How the process did
 

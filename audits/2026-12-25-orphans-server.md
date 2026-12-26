@@ -1,4 +1,7 @@
-# Orphans, the first trial: the server only (2026-12-25)
+# Unused code, the first trial: the server only (2026-12-25)
+
+**This is only half of what an Orphans trace is, and the smaller half** (the owner, the same evening). It looked for code nothing uses, and for things that go against a decision. It did **not** match working code to the decision that justifies it, which
+is the point of the trace (DESIGN.md 16.69). What it found stands; what it says about the rest being fine doesn't.
 
 Code nobody can point to a reason for (DESIGN.md 16.69). Run at 5c6814e. **Only the server** (53 files, 14,742 lines, about a third of Eris), to try the
 process. The app, the helper, tools and tests aren't done.
@@ -34,7 +37,7 @@ password for it that opens nothing any more. I'd remove them.
 
 - **It works, and it's cheap in this form:** the list took a second, the checking a few minutes.
 - **The best find wasn't unused code.** The stream tests are called, documented and tested; only following them up to a person showed that nobody can reach them.
-- **"No decision" was rarer than expected.** Nearly everything had a reason; what had lost it was mostly older than a decision that replaced it.
+- *(Taken back: this said nearly everything had a reason. That was never checked; only whether files mention one.)*
 - **The limits were the surprise:** a decision of yours, and numbers of mine beside it that you never saw.
 - What it taught is in the `/trace` instructions, and the script is kept for next time.
 

@@ -4195,7 +4195,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; Orphans run for the server and the app; the helper, tools and tests still to run |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; for Orphans, only unused code has been looked for (server and app); pairing working code with its decisions still to run, everywhere |
 | A temporary invite without a right-click (phones): a button in Joining and invites | upkeep | found 12-25 | the Runway | small |
 | The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | upkeep | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
@@ -4374,7 +4374,7 @@ code and technical ground already there for what comes next is the *architectura
 **exploring** (noted), **idea** (listed). Each open request has one in 16.64.
 
 **Decided (the owner, 2026-12-25: "Set it up"), how they run:** typed as `/trace matrix`, `/trace orphans`, `/trace runway`, or `/trace` for all three. The instructions are in `.claude/skills/trace/SKILL.md`, on the owner's PC (not in the repository).
-- *Orphans* sorts each find: an unwritten decision (write it down), bloat (remove it, with the owner's OK), a leftover of something dropped, or plumbing other things need (keep it, note why). One big first run, in a session of its own, then only what changed since.
+- *Orphans* is the Matrix the other way round (the owner, put right 2026-12-25): it starts from what the code does, in use or not, and pairs each behaviour with the decision that justifies it. With none, the error goes one of two ways: **undocumented** (it was wanted: write the decision down, so later runs don't stop at it) or **unrequested** (Eris does something nobody asked for: it goes, if the owner doesn't want it). Unused code is a smaller part of it. In parts, the first time; then only what changed.
 - *Runway* says for each request whether it's clear, needs something first or clashes, and suggests the next batch. It maps the road and builds nothing ahead.
 - *When:* the Matrix before each round, the Runway when choosing one, Orphans after big ones, a full trace at milestones.
 - Every row says whether it was looked at this time or carried over; one carried twice in a row is looked at.
@@ -4387,6 +4387,8 @@ stream, and the comments that still name LiveKit. The helper, tools and tests ar
 
 **Orphans, the app (2026-12-25):** 14 finds, `audits/2026-12-25-orphans-app.md`; nothing removed. The old game window (`ptrecv`, 13 MB in every install) can't be opened by anyone, nor by a test; Go Live as a mode of its own is only used by the relay
 test; half of App.svelte is test code. The helper, tools and tests are still to do.
+
+**Both runs were only the smaller half:** they looked for unused code, not for the decision behind working code. **The real Orphans trace hasn't been run on any part yet.**
 
 **In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
 

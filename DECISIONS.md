@@ -28,7 +28,8 @@ Keep replies short.
   left, answer from that list, and say so when the answer is shortened. Each session starts by showing
   the owner's messages not yet gone through for requests (new-requests.py).
 - **The names for check-ups** (16.69, the owner, 2026-12-25): the **Matrix** (do our decisions hold in the
-  code?), **Orphans** (code no decision names: written down, or removed with the owner's OK) and the
+  code?), **Orphans** (the Matrix the other way round: every working piece of code paired with the decision that
+  justifies it; one with none is either undocumented or unrequested, and the owner says which) and the
   **Runway** (is the way open for what's asked for?). All three together: a **full trace**. Run them as the
   `/trace` skill says, only when the owner asks; they change nothing. **In this order of importance**: the
   Matrix, then Orphans, both kept clean at all times; then the Runway.
