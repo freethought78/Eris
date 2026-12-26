@@ -80,6 +80,10 @@ Keep replies short.
   against a local copy of the update files, the app's screens locally). Changes collect on
   next until then; a fix found while testing locally is not a new candidate. Never offer a
   publish after each change. Every upload, stored file and token is the owner's money.
+- **Never publish what won't reach the members** (the owner, 2026-12-25): apps move to a new version when
+  their server does, so a release and the live server's update go together, and it holds enough to be
+  worth it. Small fixes wait on next for the next round. If the owner says "publish" and it wouldn't
+  reach anyone, or the server isn't to be updated, say so before publishing.
 - **Publishing gets simpler and faster, never slower** (the owner, 2026-12-23; it had crept up round
   by round). The whole of it, start to finish, stays under 5 minutes. Nothing is built, tested,
   downloaded or uploaded twice, on this PC or on GitHub. Each release's times go in DESIGN.md
