@@ -4171,7 +4171,7 @@ Made because the public server list was left out when the owner asked what's lef
 website. Gone through for it: every message of the owner's since 2026-11-25, all of Dev Notes, and these notes. **Whoever asks what's left gets it from here, and is told if anything
 is left out of the answer.** Anything newly asked for goes here the same day; it leaves when it's released or dropped.
 
-**Levels** (16.69): how sure the owner is of something, not how soon it comes. *Graded by Claude from the owner's words, 2026-12-25: for the owner to correct.* *Upkeep*: repairs and chores, which need no level.
+**Levels** (16.69): how sure the owner is of something, not how soon it comes. Graded by Claude from the owner's words and confirmed by the owner, 2026-12-25; only the owner changes one. *Upkeep*: repairs and chores, which need no level.
 
 | Asked for | Level | By, when | Where | State |
 |---|---|---|---|---|
