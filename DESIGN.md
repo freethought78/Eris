@@ -2347,6 +2347,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
+- 2026-12-25: the next round agreed: two settings windows, invites by right-click, leaving a server, clearing out, Delete (16.65); traceability matrix before building it.
 - 2026-12-25: nothing is published that won't reach the members: a release and the live server's update go together, once there's enough in it (DECISIONS.md). 0.25.1 went out without that, and reached only who looked for it.
 - 2026-12-25: shares of a Linux screen no longer tear: the graphics card takes a snapshot first (16.67).
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
@@ -4171,7 +4172,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; each server's kind (16.66); which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
 | Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
-| Two settings windows: the user's, and one for each server; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | decided; for a future update |
+| Two settings windows: the user's, and one for each server; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | in the next round |
 | Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
@@ -4186,12 +4187,14 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Folders in Files that clear themselves by age or size | the owner, 12-23 | 16.53 | not settled |
 | Files sent straight to who's online, kept nowhere | the owner, 12-01 | 16.5 | not built |
 | Limits for messages by size as well as by age; one limit with files | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
-| Leaving a server; clearing out members long gone; merging two accounts | the owner, 12-08 | 16.31 | not built; merging done by hand |
+| Leaving a server; clearing out members long gone | the owner, 12-08 | 16.31, 16.65 | in the next round; the plan corrected by the matrix of 12-25 |
+| Merging two accounts | the owner, 12-08 | 16.31 | not built; done by hand |
+| Handing a server over to another owner | found 12-25 | the matrix, E | proposed for the next round |
 | Android and iPhone apps | the owner, 12-05 | 17 | much later |
 | The phone as camera and microphone | the owner, 11-27 | 17 | with the phone apps |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
-| "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), README | the owner, 12-24 | 16.53 | decided; **to do in the next session** |
+| "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), the message when storage is full (`server/shelf.go`), README | the owner, 12-24 | 16.53, 16.65 | in the next round |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
@@ -4233,7 +4236,12 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 - Two permissions, *Make temporary invites* and *Make permanent invites*, and for each role the longest time and the most uses. As invites count in the signed record (16.63), the
   limits go there too, so every app holds to them and not only the server.
 
-**Open:** what everyone gets on a new server (Claude: nothing on a private one; a day and one use on a public one); whether there's a gear or button besides the right-click, as a right-click isn't easily found, nor
+**The next round (the owner, 2026-12-25: "that sounds good"):** this section, leaving a server and clearing out members long gone (16.31), and *Delete* in Files. Agreed with it:
+everyone on a new public server may invite one person for a day, nobody on a private one until allowed; a small gear by the server's name; leaving takes effect after 7 days, messages stay
+marked "(left)"; clearing out is off until the owner turns it on, never the owner or administrators. **Before building, read `audits/2026-12-25-traceability.md`:** seven things in the plan (A to G) have to be put
+right first, as 16.31 is older than the encryption (16.63) and accounts by key (16.36).
+
+**Was open, settled with the round:** what everyone gets on a new server (Claude: nothing on a private one; a day and one use on a public one); whether there's a gear or button besides the right-click, as a right-click isn't easily found, nor
 there on a phone.
 
 ### 16.66 Two kinds of server: what's said fades, or what's said stays (the owner, 2026-12-24; for the future, not built)
