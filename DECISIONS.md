@@ -27,6 +27,9 @@ Keep replies short.
   or dropped (2026-12-24: the public server list, agreed 12-09, had slipped out of sight). Asked what's
   left, answer from that list, and say so when the answer is shortened. Each session starts by showing
   the owner's messages not yet gone through for requests (new-requests.py).
+- **The names for check-ups** (16.69, the owner, 2026-12-25): the **Matrix** (do our decisions hold in the
+  code?), **Orphans** (code no decision names: written down, or removed with the owner's OK) and the
+  **Runway** (is the way open for what's asked for?). All three together: a **full trace**.
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
   so plainly first (16.25).
 - **Fewest new moving parts**: reuse what exists; after about three failed runs of
