@@ -26,7 +26,7 @@ if (!(await until(find))) {
   console.log('no Settings window:', JSON.stringify((await list()).map((t) => [t.type, t.url, t.title])), await main.run(`return [...document.querySelectorAll('button')].filter(b=>/etting/.test(b.title)).map(b=>b.title+' '+JSON.stringify(b.getBoundingClientRect())).join('; ')+' over: '+!!document.querySelector('.settings')`))
   process.exit(1)
 }
-const s = await page(await find())
+let s = await page(await find())
 check('Settings has a window of its own, with its sections', await until(() => s.run(`return document.querySelectorAll('nav button').length > 6`)), await s.run(`return document.title + ': ' + [...document.querySelectorAll('nav button')].map(b=>b.textContent).join(', ')`))
 check('Eris itself still shows the chat', await main.run(`return !document.querySelector('.settings') && !!document.querySelector('.chat')`))
 await wait(400); await s.shot('settings'); await main.shot('eris-behind')
@@ -48,7 +48,14 @@ if (await s.run(`return !!${keyBtn}`)) {
   check('the push-to-talk key is taken there', await until(() => s.run(`return [...document.querySelectorAll('button,b')].some(b=>b.textContent.trim()==='G')`), 3000))
 } else check('the push-to-talk key button is there', false)
 // A module put on in Settings shows at once in the server's state here.
-await s.mouse(btn('Server:')); await until(() => s.run(`return !!document.querySelector('.module input')`))
+const yours = s
+await main.mouse(q('.srvgear'))
+const second = async () => (await list()).find((t) => /: settings - Eris/.test(t.title))
+s = await page(await until(second))
+check("the server's settings have a window of their own beside yours", (await list()).length === 3, (await list()).map((t) => t.title).join(' | '))
+const both = [await yours.run(`return [...document.querySelectorAll('nav button')].map(b=>b.textContent)`), await until(async () => { const l = await s.run(`return [...document.querySelectorAll('nav button')].map(b=>b.textContent)`); return l.length && l })]
+check('with nothing in both', !both[0].some((x) => both[1].includes(x)), both.map((l) => l.join(', ')).join(' || '))
+await s.mouse(btn('The server')); await until(() => s.run(`return !!document.querySelector('.module input')`))
 await s.mouse(q('.module input'))
 check('a switch there works (the table: Chips appears)', await until(() => s.run(`return !!${btn('Chips')}`)))
 await s.shot('server')
@@ -79,7 +86,9 @@ const question = await s.event('Page.javascriptDialogOpening')
 check('yes or no is asked there', question, question?.message)
 await s.send('Page.handleJavaScriptDialog', { accept: true })
 check('and the answer is followed', await until(() => s.run(`return !${own}`)))
-await s.key('Escape'); check('Esc closes the picker alone', (await until(() => s.run(`return !document.querySelector('.picker')`))) && (await list()).length === 2)
+await s.key('Escape'); check('Esc closes the picker alone', (await until(() => s.run(`return !document.querySelector('.picker')`))) && (await list()).length === 3)
+await s.key('Escape'); check('and then that window, not yours', await until(async () => (await list()).length === 2 && !(await second())))
+s = yours
 await s.mouse(btn('Your stream')); await wait(200); await s.shot('stream')
 // Bigger, for next time; the gear brings the same one forward.
 await s.run(`window.resizeTo(1111, 640)`); await wait(800)

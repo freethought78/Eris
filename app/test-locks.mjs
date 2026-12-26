@@ -16,7 +16,7 @@ const box = `document.querySelector('textarea[placeholder^="Message "]')`
 const say = async (p, words) => { await until(() => p.run(`return !!${box} && !${box}.disabled`)); await p.type(box, words); await p.key('Enter') }
 const shows = (p, words, ms) => until(() => p.run(`return [...document.querySelectorAll('.msg')].some(m=>m.textContent.includes(${JSON.stringify(words)}))`), ms)
 const settings = async (section) => {
-  await a.mouse(`document.querySelector('button[title^="Settings:"]')`)
+  await a.mouse(`document.querySelector('.srvgear')`) // (the server's own window)
   const s = await A.page(await until(async () => (await A.list()).find((t) => t.url === 'about:blank')))
   await until(() => s.run(`return !!${btn(section)}`)); await s.mouse(btn(section))
   return s
@@ -25,7 +25,7 @@ const settings = async (section) => {
 if (part === 'first') {
   await say(a, 'said before anyone came: pomegranate')
   check('the owner can write at once', await shows(a, 'pomegranate'))
-  const s = await settings('Inviting people')
+  const s = await settings('Joining and invites')
   const link = await until(() => s.run(`return [...document.querySelectorAll('.link')].map(e=>e.textContent.trim().split(' ')[0]).find(t=>/#.+&k=/.test(t))`))
   check('Settings shows the link, with its secret', link)
   await s.shot('inviting'); fs.writeFileSync(T + '/link', link || '')
@@ -81,12 +81,12 @@ if (part === 'both') {
   const found = ['pomegranate', 'tangerine', 'kumquat', 'papaya', 'lychee', 'Which fruit', 'fruit list', 'persimmon', 'ackee', 'feijoa', 'sesame'].filter((w) => disk.includes(w))
   check('the server has none of it on its disk', !found.length, found)
   // Private.
-  const s = await settings('Inviting people'); await s.send('Page.enable')
+  const s = await settings('Joining and invites'); await s.send('Page.enable')
   s.mouse(`[...document.querySelectorAll('.opt')].find(o=>o.textContent.includes('Private')).querySelector('input')`)
   const ask = await s.event('Page.javascriptDialogOpening')
   check('going private asks first', /private/i.test(ask?.message || '')); await s.send('Page.handleJavaScriptDialog', { accept: true })
-  check('then it is private, with no link for all', await until(() => s.run(`return [...document.querySelectorAll('.opt')].find(o=>o.textContent.includes('Private')).querySelector('input').checked && !document.body.innerText.includes('The link')`)))
-  await s.mouse(btn('Make an invite link'))
+  check('then it is private, with no link for all', await until(() => s.run(`return [...document.querySelectorAll('.opt')].find(o=>o.textContent.includes('Private')).querySelector('input').checked && !document.querySelector('.link')`)))
+  await s.mouse(btn('Make a permanent invite'))
   const inv = await until(() => s.run(`return [...document.querySelectorAll('.link')].map(e=>e.textContent.trim().split(' ')[0]).find(t=>/#.+&k=/.test(t))`))
   check('an invite is made', inv); await s.shot('private')
   const [, pin, secret] = /#([^&]+)&k=(\S+)/.exec(inv)

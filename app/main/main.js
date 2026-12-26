@@ -47,7 +47,10 @@ if (process.env.ERIS_PROFILE) {
 }
 
 let win = null
-let settingsWin = null // Settings' own window, while it's open
+const settingsWins = new Map() // the settings windows open now (windows.js), by name: yours, and one for each server
+const isSettings = (name) => name === 'eris-settings' || name.startsWith('eris-server-')
+const settingsPlace = (name) => (name === 'eris-settings' ? 'settings-window.json' : 'server-window.json')
+const closeSettings = () => [...settingsWins.values()].forEach((w) => !w.isDestroyed() && w.close())
 const helpers = {} // role ("host", "player" or "relay") -> child process
 
 function userFile(name) {
@@ -358,7 +361,7 @@ function createWindow() {
   win.on('close', (e) => {
     if (app.isQuitting || !appSettings().closeToTray || !tray) return
     e.preventDefault()
-    settingsWin?.close()
+    closeSettings()
     win.hide()
     if (!toldTray) {
       toldTray = true
@@ -366,7 +369,7 @@ function createWindow() {
     }
   })
   windowState.track(win, userFile('window.json'))
-  win.on('closed', () => settingsWin?.close())
+  win.on('closed', closeSettings)
   contextMenu.setup(win, send)
   // The window keeps its own title (the page's would hide "(dev)").
   win.on('page-title-updated', (e) => e.preventDefault())
@@ -381,8 +384,11 @@ function createWindow() {
       }
     }
     // Settings (windows.js), where and how big they were left.
-    if (url === 'about:blank' && frameName === 'eris-settings') {
-      const s = windowState.load(userFile('settings-window.json'))
+    // Yours, and one for each server.
+    if (url === 'about:blank' && isSettings(frameName)) {
+      const s = windowState.load(userFile(settingsPlace(frameName)))
+      const others = [...settingsWins.keys()].filter((n) => settingsPlace(n) === settingsPlace(frameName)).length
+      if (s.x != null) (s.x += 36 * others), (s.y += 36 * others) // (not exactly over the one that's open)
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -410,13 +416,13 @@ function createWindow() {
   // Windows Eris opens itself go nowhere else, and open links in the browser.
   win.webContents.on('did-create-window', (child, { frameName }) => {
     child.setMenuBarVisibility(false)
-    if (frameName === 'eris-settings') {
-      settingsWin = child
-      const file = userFile('settings-window.json')
+    if (isSettings(frameName)) {
+      settingsWins.set(frameName, child)
+      const file = userFile(settingsPlace(frameName))
       if (windowState.load(file).maximized) child.maximize()
       windowState.track(child, file)
       contextMenu.attach(child, send)
-      child.on('closed', () => settingsWin === child && (settingsWin = null))
+      child.on('closed', () => settingsWins.get(frameName) === child && settingsWins.delete(frameName))
     }
     child.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) shell.openExternal(url)
@@ -629,7 +635,7 @@ ipcMain.handle('upload', async (_e, { id, url, token, type, data }) => {
 ipcMain.handle('test-shot', async (_e, name, ofSettings) => {
   const dir = process.env.ERIS_SHOTS
   if (!dir || !process.env.ERIS_FAKE_MEDIA || !win || !/^[a-z0-9-]+$/.test(String(name))) return false
-  const img = await (ofSettings && settingsWin ? settingsWin : win).webContents.capturePage()
+  const img = await ((ofSettings && [...settingsWins.values()].at(-1)) || win).webContents.capturePage()
   fs.writeFileSync(path.join(dir, name + '.png'), img.toPNG())
   return true
 })
@@ -1033,10 +1039,11 @@ ipcMain.handle('focus-window', () => {
 })
 
 // Settings, already open: in front again.
-ipcMain.handle('front-settings', () => {
-  if (!settingsWin || settingsWin.isDestroyed()) return
-  if (settingsWin.isMinimized()) settingsWin.restore()
-  settingsWin.focus()
+ipcMain.handle('front-settings', (_e, name) => {
+  const w = settingsWins.get(String(name || 'eris-settings'))
+  if (!w || w.isDestroyed()) return
+  if (w.isMinimized()) w.restore()
+  w.focus()
 })
 
 // Hosting a server on this PC.

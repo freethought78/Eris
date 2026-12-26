@@ -34,7 +34,7 @@
           {#if r.perms & adminBit}<span class="muted small">(Administrator)</span>{/if}
         </label>
       {:else}
-        <p class="muted">No roles yet: make some in Settings, Roles.</p>
+        <p class="muted">No roles yet: make some in the server's settings, Roles.</p>
       {/each}
       <p class="muted small">Everyone also has the everyone role.</p>
       <div class="row">

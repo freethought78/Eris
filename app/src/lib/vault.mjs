@@ -9,6 +9,7 @@
 //   api(method, path, body) -> {status, json}
 //   me() -> the account's crypt.mjs person, before() -> those of its replaced keys
 //   you() -> our member {id, role}, rooms(), members(): as the server lists them
+//   everyone() -> what the server's everyone role gives that counts in the record: {can, inv}
 //   get(name), set(name, value): kept on this PC
 //   changed(): something can be opened, or sent, that couldn't before
 import * as C from './crypt.mjs'
@@ -46,7 +47,8 @@ export class Vault {
   #space(name) {
     if (!this.#sp.has(name)) {
       const kept = this.#h.get('vault:' + name)
-      this.#sp.set(name, { st: kept?.space === name ? kept : R.blank(name), keys: new Map(), have: new Set() })
+      const old = kept?.space === name && kept.rules !== R.RULES ? { seq: kept.seq, head: kept.head } : null
+      this.#sp.set(name, { st: kept?.space === name && !old ? kept : R.blank(name), old, keys: new Map(), have: new Set() })
     }
     return this.#sp.get(name)
   }
@@ -105,6 +107,7 @@ export class Vault {
     // shows us: it may be keeping something from us.
     const a = this.#ahead
     this.warning = a && a.seq > c.st.seq ? `${this.#h.members().find((m) => m.id === a.by)?.name || 'Someone'}'s Eris has seen more of this server's record of who belongs to it than the server shows you. It may be keeping something back, such as that someone was removed.` : this.warning.startsWith('This server shows') ? this.warning : ''
+    if (await this.#goodbyes(c, me)) return
     await this.#duty(c, me)
     this.#set(c.keys.has(c.st.epoch) ? 'open' : 'waiting')
   }
@@ -126,7 +129,7 @@ export class Vault {
       const got = r.json[name]
       if (!got) continue
       const sp = this.#space(name)
-      if (got.seq < sp.st.seq) throw Object.assign(new Error('This server now shows an older record of who belongs to it than it did before. It may have been put back from a backup, or someone may have tampered with it.'), { record: true })
+      if (got.seq < Math.max(sp.st.seq, sp.old?.seq || 0)) throw Object.assign(new Error('This server now shows an older record of who belongs to it than it did before. It may have been put back from a backup, or someone may have tampered with it.'), { record: true })
       try {
         sp.st = await R.follow(sp.st, got.entries, name === R.COMMUNITY ? null : { ...this.community, latest: late })
       } catch (err) {
@@ -136,6 +139,9 @@ export class Vault {
         }
         throw Object.assign(new Error(`This server's record of who belongs to it doesn't add up (${err.message}). Someone may have tampered with it.`), { record: true })
       }
+      // Read anew by newer rules: it has to be the very record we had before.
+      if (sp.old?.seq && sp.st.hashes[sp.old.seq] && sp.st.hashes[sp.old.seq] !== sp.old.head.slice(0, 12)) throw Object.assign(new Error("This server now shows another record of who belongs to it than it did before. Someone may have tampered with it."), { record: true })
+      sp.old = null
       if (name !== R.COMMUNITY && sp.st.seq && sp.st.community !== this.community.id) throw Object.assign(new Error("A private room's record belongs to another server."), { record: true })
       if (got.entries.length) this.#h.set('vault:' + name, sp.st)
       // (There may be several of one: only the one the record names is right.)
@@ -228,7 +234,10 @@ export class Vault {
       const me = await this.#h.me()
       st = await add('found', { box: me.box, mode: this.#h.inviteOnly?.() ? 'private' : 'public', known: known.filter((k) => k !== me.pub) })
       st = await this.#newKey(this.#space(R.COMMUNITY), st, add, out)
-      if (st.mode === 'public') await this.#openLink(st, add, out)
+      if (st.mode !== 'public') return
+      st = await this.#openLink(st, add, out)
+      const all = this.#h.everyone?.()
+      if (all?.can.length) await add('grant', { who: '*', ...all })
     }).catch(async (err) => {
       // (Another device of theirs was first.)
       if (!(await this.#read([R.COMMUNITY])) || !this.community.seq) throw err
@@ -273,6 +282,21 @@ export class Vault {
     })
     this.#h.set('invite', null)
     return true
+  }
+
+  // #goodbyes: those whose day to leave has come are out, said by whoever is
+  // here first (they signed that they want to). true: that's us.
+  async #goodbyes(sp, me) {
+    const due = (st) => Object.entries(st.people).filter(([, p]) => p.leaving && p.leaving <= Date.now() / 1000).map(([k]) => k)
+    if (!due(sp.st).length) return false
+    const mine = due(sp.st).includes(me.pub)
+    if (!mine) await sleep(Math.random() * 1500 * this.slow)
+    await this.#write(R.COMMUNITY, async (st, add) => {
+      for (const who of due(st).sort((a) => (a === me.pub ? 1 : -1)).slice(0, 10)) st = await add('left', { who })
+    }).catch((err) => console.warn(`vault: noting who left: ${err.message}`)) // (the next time, then)
+    if (mine && sp.st.people[me.pub]) return false
+    if (mine) this.close()
+    return mine
   }
 
   // #duty: what's anybody's job who has the key: a new one when one is due,
@@ -441,19 +465,47 @@ export class Vault {
   #do(plan) {
     return (this.#busy = this.#busy.catch(() => {}).then(() => this.#write(R.COMMUNITY, plan)))
   }
-  // remove: someone out of the community, and at once a new key.
-  remove(pub) {
-    return this.#do(async (st, add, out) => {
-      if (!st.people[pub]) return false
-      st = await add('remove', { who: pub })
-      await this.#newKey(this.#space(R.COMMUNITY), st, add, out)
+  // remove: one or several out of the community, and at once one new key.
+  async remove(pubs) {
+    let done = false
+    for (let left = [pubs].flat(); left.length; left = left.slice(14)) {
+      const last = left.length <= 14
+      done = (await this.#do(async (st, add, out) => {
+        for (const who of left.slice(0, 14)) if (st.people[who]) st = await add('remove', { who, inv: 1 })
+        if (last && st.stale) await this.#newKey(this.#space(R.COMMUNITY), st, add, out)
+      })) || done
+    }
+    return done
+  }
+  // grant: what someone ('*': everyone) may do; inv: how far their invites may
+  // go, {hours, uses} (record.mjs).
+  grant(pub, can, inv = null) {
+    return this.#do(async (st, add) => {
+      const p = pub === '*' ? { can: st.all, inv: st.allInv } : st.people[pub]
+      const invites = can.includes('invite')
+      const same = (a) => a?.hours === inv?.hours && a?.uses === inv?.uses
+      if (!p || p.can.includes('owner') || (p.can.length === can.length && can.every((c) => p.can.includes(c)) && (!invites || same(p.inv)))) return false
+      await add('grant', { who: pub, can, ...(invites && inv ? { inv } : {}) })
     })
   }
-  grant(pub, can) {
+  // leaving: we leave the community in so many days; staying: we don't after
+  // all. handOver: it's theirs now, and we're an administrator. The server
+  // reads these too, and does its part (server/vault.go).
+  async leaving(days = 7) {
+    const me = await this.#h.me()
     return this.#do(async (st, add) => {
-      const has = pub === '*' ? st.all : st.people[pub]?.can
-      if (!has || has.includes('owner') || (has.length === can.length && can.every((c) => has.includes(c)))) return false
-      await add('grant', { who: pub, can })
+      if (!st.people[me.pub]) return false
+      await add('leaving', { on: Math.floor(Date.now() / 1000) + Math.round(days * 86400) })
+    })
+  }
+  async staying() {
+    const me = await this.#h.me()
+    return this.#do(async (st, add) => (st.people[me.pub]?.leaving ? void (await add('staying')) : false))
+  }
+  handOver(pub) {
+    return this.#do(async (st, add) => {
+      if (!st.people[pub]) throw new Error("They haven't opened this server with a locked Eris yet, so it can't be handed to them.")
+      await add('owner', { who: pub })
     })
   }
   // setMode: public or private. Links given to everyone end with private;
@@ -461,21 +513,26 @@ export class Vault {
   setMode(mode) {
     return this.#do(async (st, add, out) => {
       if (st.mode === mode) return false
-      st = await add('mode', { mode })
+      st = await add('mode', { mode, ...(mode === 'private' ? { strict: 1 } : {}) })
       st = await this.#newKey(this.#space(R.COMMUNITY), st, add, out)
       if (mode === 'public') await this.#openLink(st, add, out)
     })
   }
   // invite: a new one: {code, secret}. until: seconds since 1970, or 0.
-  async invite(uses = 0, until = 0) {
+  async newInvite() {
     const secret = C.random(32)
-    const inv = await C.invitePerson(secret)
+    const person = await C.invitePerson(secret)
+    return { code: person.pub, secret: C.b64(secret), person }
+  }
+  async invite(uses = 0, until = 0, made = null) {
+    made ||= await this.newInvite()
+    const inv = made.person
     const sp = this.#space(R.COMMUNITY)
     await this.#do(async (st, add, out) => {
       st = await add('invite', { pub: inv.pub, box: inv.box, uses, until })
       out.boxes.push(...(await this.#boxes(st, st.epoch, sp.keys.get(st.epoch), [inv])))
     })
-    return { code: inv.pub, secret: C.b64(secret) }
+    return { code: made.code, secret: made.secret }
   }
   uninvite(code) {
     return this.#do(async (st, add, out) => {

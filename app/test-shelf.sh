@@ -19,4 +19,4 @@ app player 82 "{\"join\":{\"link\":\"127.0.0.1:7373#$FP\",\"name\":\"Player\"},\
 H=$T/cfg/Eris-shelf-host/logs/app.log P=$T/cfg/Eris-shelf-player/logs/app.log; WATCH+=("$H" "$P")
 waitfor "both to be done" 40 -- sh -c "grep -q \"the other's came by itself\" '$H' && grep -q 'with mine:' '$P'"
 grep -h "auto test:\|rror" "$H" "$P" | grep -v "auto test: Eris" | cut -c1-300
-grep -q "nothing of them before true, on true; added: Maps empty, big one.zip 2.9 MB, island.png .*, notes.txt 293 KB" "$H" && grep -q "now: Maps 1 inside, big one.zip" "$H" && grep -q "with theirs I may: Save to this PC; with mine: Save to this PC/Rename.../Move/Take out" "$P" && ! grep -q "Uncaught" "$H" "$P" && [ -z "$STALLED" ] && echo PASS || { echo "FAIL $STALLED"; exit 1; }
+grep -q "nothing of them before true, on true; added: Maps empty, big one.zip 2.9 MB, island.png .*, notes.txt 293 KB" "$H" && grep -q "now: Maps 1 inside, big one.zip" "$H" && grep -q "with theirs I may: Save to this PC; with mine: Save to this PC/Rename.../Move/Delete" "$P" && ! grep -q "Uncaught" "$H" "$P" && [ -z "$STALLED" ] && echo PASS || { echo "FAIL $STALLED"; exit 1; }

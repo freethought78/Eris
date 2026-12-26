@@ -1554,7 +1554,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.43 | Voice & video lists the devices again | released in 0.21.0 |
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
-| 16.65 | Two settings windows: yours, and a server's; invites by right-click | the owner's decision, 2026-12-24; not built |
+| 16.65 | Two settings windows: yours, and a server's; invites by right-click | built 2026-12-25 on next, not released |
 | 16.64 | Everything asked for and not built yet: the complete list | kept up from 2026-12-24 |
 | 16.63 | Only members can read a community, not whoever has the machine | messages, files, private rooms, public/private and invites released in 0.25.0; names, pictures and room names next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
@@ -2347,6 +2347,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
+- 2026-12-25: the round is built, on next: settings in two kinds of window, invites by right-click with limits by role, leaving, clearing out, Make owner, Delete (16.65).
 - 2026-12-25: the next round agreed: two settings windows, invites by right-click, leaving a server, clearing out, Delete (16.65); traceability matrix before building it.
 - 2026-12-25: nothing is published that won't reach the members: a release and the live server's update go together, once there's enough in it (DECISIONS.md). 0.25.1 went out without that, and reached only who looked for it.
 - 2026-12-25: shares of a Linux screen no longer tear: the graphics card takes a snapshot first (16.67).
@@ -3008,7 +3009,7 @@ road never had.
   first plan now shares the line with anyone already watching, and the tested watcher's
   start re-plans too. cmd/ptsend/replan_test.go checks it.
 
-### 16.31 Accounts: more than one device, merging, leaving, and clean-up (planned 2026-12-08; linking built as 16.36, the rest not built)
+### 16.31 Accounts: more than one device, merging, leaving, and clean-up (planned 2026-12-08; linking built as 16.36, leaving and clearing out as 16.65; merging not)
 
 danny moved to a new PC on 2026-12-08 and joined again as a second "danny": a member is one
 login (a token on one PC), and nothing moves it. Claude merged the two by hand on the live
@@ -4172,7 +4173,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; each server's kind (16.66); which servers take new people as a home server | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
 | Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
 | Shared data nobody can look into unseen | the owner, 12-24 | 16.61 | designed in outline |
-| Two settings windows: the user's, and one for each server; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | in the next round |
+| Two settings windows; right-click for server settings and temporary invites, with limits by role; permanent invites in the server's window | the owner, 12-24 | 16.65 | built 12-25 on next, not released |
 | Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
 | Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
@@ -4187,14 +4188,14 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Folders in Files that clear themselves by age or size | the owner, 12-23 | 16.53 | not settled |
 | Files sent straight to who's online, kept nowhere | the owner, 12-01 | 16.5 | not built |
 | Limits for messages by size as well as by age; one limit with files | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
-| Leaving a server; clearing out members long gone | the owner, 12-08 | 16.31, 16.65 | in the next round; the plan corrected by the matrix of 12-25 |
+| Leaving a server; clearing out members long gone | the owner, 12-08 | 16.31, 16.65 | built 12-25 on next, not released |
 | Merging two accounts | the owner, 12-08 | 16.31 | not built; done by hand |
-| Handing a server over to another owner | found 12-25 | the matrix, E | proposed for the next round |
+| Handing a server over to another owner | found 12-25 | 16.65 | built 12-25 on next, not released |
 | Android and iPhone apps | the owner, 12-05 | 17 | much later |
 | The phone as camera and microphone | the owner, 11-27 | 17 | with the phone apps |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
-| "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), the message when storage is full (`server/shelf.go`), README | the owner, 12-24 | 16.53, 16.65 | in the next round |
+| "Take out" in Files renamed to **Delete** | the owner, 12-24 | 16.53 | built 12-25 on next, not released |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
@@ -4204,7 +4205,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 **Dropped, so nobody proposes them again unasked:** the Arcade and game emulators (11-30; "might revisit"), importing Discord history (12-24), a relay on any server
 (12-06), fixes for one VPN only (11-28).
 
-### 16.65 Two settings windows: yours, and a server's (the owner, 2026-12-24; for a future update, not built)
+### 16.65 Two settings windows: yours, and a server's (the owner, 2026-12-24; built 2026-12-25 on next, not released)
 
 **Why:** the one settings window (16.57) has become too cluttered: it mixes what's about this Eris and its user with what's about whichever server is open.
 
@@ -4240,6 +4241,26 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 everyone on a new public server may invite one person for a day, nobody on a private one until allowed; a small gear by the server's name; leaving takes effect after 7 days, messages stay
 marked "(left)"; clearing out is off until the owner turns it on, never the owner or administrators. **Before building, read `audits/2026-12-25-traceability.md`:** seven things in the plan (A to G) have to be put
 right first, as 16.31 is older than the encryption (16.63) and accounts by key (16.36).
+
+**Built (2026-12-25), with leaving and clearing out:**
+- *Windows:* `windows.js` keeps one for the user and one for each server (`eris-server-ADDRESS`), all drawn by the main window as in 16.57. `Settings.svelte` is the user's,
+  `ServerSettings.svelte` a server's (`sectionsOf`: what you may see there; nothing: the menu doesn't offer it), `SettingsFrame.svelte` what both look like. *Your server (this PC)* became
+  *On this PC* in that server's window; hosting for the first time starts from **+**.
+- *Invites:* `InviteBox.svelte`, where the right-click was. Two permissions: *temporary* (with the role's longest time and most people) and *permanent*. The server holds to them (`inviteRule`, invites.go) and so
+  does every app, from the record (`mayInvite`, record.mjs). At most 10 open for each member who isn't an administrator. The invites of someone who leaves or is removed end: until now someone removed from a
+  private server could come back by one they had made.
+- *Going private* takes inviting from the everyone role and ends ordinary members' invites (B).
+- *Leaving:* signed in the record (`leaving`, `staying`, `left`), and the server reads it there and does its part (`server/leave.go`): nothing is done twice, and nobody can be put out before their day. Anyone's Eris who
+  is online writes `left` when the day has come.
+- *Clearing out:* the server says who is due, to administrators' apps only; one of them takes them out of the record with one new key, then the server deletes. Nobody goes in the first 7 days after it's put on. The server's
+  own member (*Eris server*) never goes.
+- *Make owner:* the record's `owner` entry; the server follows it.
+- *Older records (G):* powers given before have no limits, and entries that mean more now say so (`strict`, `inv`). `app/test-data/record-0.25.json`, written by 0.25.0's own code, has to read the same. What an app had worked out by
+  the older rules is worked out anew once (`RULES`), and has to be the same record as before.
+- *On a server from before,* Leave and Make owner aren't offered: it couldn't read them.
+- *Also:* a file that's no longer kept is said so in its message, instead of vanishing; a role that's deleted takes its powers out of the record too; on a server with one room, a private conversation nobody was left in couldn't be deleted.
+- *Tests:* `test-vault.mjs` (92 checks, 8 s, in the gate), `server/leave_test.go`, and `app/test-belong.sh`, clicked through in the real app with two members (25 steps; not in the gate). Not tried: Windows, a phone's or browser's version of the menus,
+  a server with many members.
 
 **Was open, settled with the round:** what everyone gets on a new server (Claude: nothing on a private one; a day and one use on a public one); whether there's a gear or button besides the right-click, as a right-click isn't easily found, nor
 there on a phone.

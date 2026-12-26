@@ -17,7 +17,10 @@
   import RoomDialog from './lib/RoomDialog.svelte'
   import Settings from './lib/Settings.svelte'
   import SettingsWindow from './lib/SettingsWindow.svelte'
-  import { openSettingsWindow, here } from './lib/windows.js'
+  import ServerSettings, { sectionsOf } from './lib/ServerSettings.svelte'
+  import InviteBox from './lib/InviteBox.svelte'
+  import { inviting } from './lib/invites.svelte.js'
+  import { openSettingsWindow, here, serverWindow } from './lib/windows.js'
   import Gear from '@lucide/svelte/icons/settings'
   import PanelLeft from '@lucide/svelte/icons/panel-left'
   import PanelRight from '@lucide/svelte/icons/panel-right'
@@ -206,12 +209,25 @@
     bridge.frontSettings?.()
   }
   const settingsProps = {
-    get conn() { return conn },
-    get info() { return { ...info, canHostServer: !!hostInfo?.canHost } },
+    get table() { return !servers.length || Object.values(conns).some((c) => c.hasModule('table')) },
+    get info() { return info },
     get section() { return settings },
+    onclose: () => (settings = null),
+  }
+  // One server's settings (DESIGN.md 16.65), a window for each. 'host': this
+  // PC's server before it's in the list.
+  const HOST = 'host'
+  let serverWins = $state({}) // address (or HOST) -> {section, over: drawn over Eris}
+  const hostsHere = (address) => !!hostInfo?.canHost && (address === HOST || (!!conns[address] && isLocalServer(conns[address])))
+  const serverSections = (address) => sectionsOf(conns[address] || null, hostsHere(address))
+  const serverProps = (address) => ({
+    get conn() { return conns[address] || null },
+    get host() { return hostsHere(address) },
+    get info() { return info },
+    get section() { return serverWins[address]?.section || '' },
     get localApi() { return localApi },
     get remoteApi() { return remoteApi },
-    onjoin: (st) => ((settings = null), joinOwn(st)),
+    onjoin: (st) => (closeServerSettings(address), joinOwn(st)),
     listed: (st) => !!ownListed(st),
     // The link people join by, with its secret (undefined: we aren't in it, or it's from before).
     linkOf: async (st) => {
@@ -219,8 +235,62 @@
       const c = Object.values(conns).find((c) => c.entry.pin && c.entry.pin === pin)
       return c?.locked && c.vaultState === 'open' ? c.publicLink() : undefined
     },
-    onclose: () => ((settings = null), checkHost()),
+    onclose: () => (closeServerSettings(address), checkHost()),
+  })
+  const serverParts = {} // address -> closes its window
+  // openServerSettings: a window for that server, or its own brought forward.
+  function openServerSettings(address, section = '') {
+    if (serverWins[address]) {
+      if (section) serverWins[address].section = section
+      bridge.frontSettings?.(serverWindow(address))
+      return
+    }
+    const props = serverProps(address)
+    serverWins[address] = { section, over: false }
+    const w = narrow ? null : openSettingsWindow(props.onclose, serverWindow(address), `${conns[address]?.serverName || 'Your server'}: settings - Eris`)
+    if (!w) return (serverWins[address].over = true)
+    const part = mount(SettingsWindow, { target: w.target, props: { win: w.win, rest: props, server: true } })
+    voice.hearKeys?.(w.win)
+    serverParts[address] = () => (unmount(part), w.close())
   }
+  function closeServerSettings(address) {
+    delete serverWins[address]
+    const end = serverParts[address]
+    delete serverParts[address]
+    end?.()
+  }
+  // serverItems: a right-click's choices about a server: on its icon, a room,
+  // or the empty space in the rooms list.
+  function serverItems(address, e) {
+    const c = conns[address]
+    return [
+      c?.status === 'online' && c.locked && c.inviteRule.any && { label: 'Invite someone...', onclick: () => inviting.open(c, e.clientX, e.clientY) },
+      serverSections(address).length && { label: 'Server settings...', onclick: () => openServerSettings(address) },
+    ].filter(Boolean)
+  }
+  const dayOf = (on) => new Date(on * 1000).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
+  function serverMenu(e, address) {
+    const c = conns[address]
+    const items = serverItems(address, e)
+    if (items.length) items.push('sep')
+    if (c?.mayLeave()) {
+      if (c.you?.role === 'owner') items.push({ label: 'Leave (make someone else the owner first)', disabled: true })
+      else if (c.leavingOn) items.push({ label: `Stay (you leave on ${dayOf(c.leavingOn)})`, onclick: () => c.stay() })
+      else items.push({ label: 'Leave server...', danger: true, onclick: () => leave(address) })
+    }
+    items.push({ label: 'Take off my list...', onclick: () => remove(address) })
+    menu.open(e, items)
+  }
+  function leave(address) {
+    const c = conns[address]
+    const back = c.privateServer ? 'you need a new invite' : 'you join again, as a new member'
+    if (confirm(`Leave ${c.serverName || 'this server'}?\n\nYou leave in 7 days, on all your devices; until then you can still choose to stay. Then your profile, roles and place in its rooms go, and to come back ${back}. What you wrote stays, marked (left).`)) c.leave()
+  }
+  // Left, or let go: off the list by itself.
+  $effect(() => {
+    for (const [address, c] of Object.entries(conns))
+      if (c.gone) untrack(() => (notes.say(`You left ${c.serverName || address}.`), drop(address)))
+  })
   // A window of its own (DESIGN.md 16.57), drawn from here: windows.js.
   let settingsOpen = $derived(!!settings)
   $effect(() => {
@@ -650,7 +720,11 @@
   async function remove(address) {
     const name = conns[address]?.serverName || servers.find((s) => s.address === address)?.name || 'this server'
     const owner = conns[address]?.you?.role === 'owner'
-    if (!confirm(`Remove ${name} from your server list?\n\nThis PC forgets your membership: to come back you need its join link, and you join as a new member${owner ? ' (without your owner rights)' : ''}.`)) return
+    if (!confirm(`Take ${name} off this PC's list?\n\nYou stay a member${owner ? ' and its owner' : ''}: any link to it signs you back in as yourself.${owner ? '' : ' To give up your membership, choose Leave server instead.'}`)) return
+    await drop(address)
+  }
+  async function drop(address) {
+    closeServerSettings(address)
     if (conns[address]) diag.detach(conns[address])
     conns[address]?.close()
     delete conns[address]
@@ -1152,15 +1226,16 @@
         // A new server has no modules: no tabs, nothing of the table anywhere;
         // its owner puts the table on (DESIGN.md 16.53).
         const none = !document.querySelector('.tabs') && !c.shownPerms(c.permList).some((p) => p.key === 'tables')
-        settings = 'server'
-        await until(() => here().document.querySelector('.module input'))
-        const r1 = { ok: !here().document.querySelector('.module input').checked }
-        here().document.querySelector('.module input').click()
+        openServerSettings(c.entry.address, 'server')
+        const at = () => here(serverWindow(c.entry.address)).document
+        await until(() => at().querySelector('.module input'))
+        const r1 = { ok: !at().querySelector('.module input').checked }
+        at().querySelector('.module input').click()
         await until(() => c.hasModule('table'))
-        here().document.querySelector('.module').scrollIntoView({ block: 'center' })
+        at().querySelector('.module').scrollIntoView({ block: 'center' })
         await new Promise((res) => setTimeout(res, 300))
         await bridge.testShot('modules', true)
-        settings = null
+        closeServerSettings(c.entry.address)
         console.info(`auto test: modules: nothing of the table before ${none}, put on ${r1.ok}, permission listed ${c.shownPerms(c.permList).some((p) => p.key === 'tables')}, tabs still none ${!document.querySelector('.tabs')}`)
       }
       if (a.table === 'host' && !r.table) c.send({ type: 'table-add', room_id: r.id })
@@ -1663,7 +1738,7 @@
   <nav class="servers">
     {#each servers as s (s.address)}
       <button class="icon" class:sel={s.address === selected} class:pic={!!conns[s.address]?.icon} title={conns[s.address]?.serverName || s.address} onclick={() => (selected = s.address)}
-        oncontextmenu={(e) => menu.open(e, [{ label: 'Remove server...', danger: true, onclick: () => remove(s.address) }])}>
+        oncontextmenu={(e) => serverMenu(e, s.address)}>
         {#if conns[s.address]?.icon}
           <img src={conns[s.address].iconUrl()} alt="" />
         {:else}
@@ -1684,7 +1759,7 @@
       <button class="primary" onclick={() => ((addInitial = { address: isWeb ? WEB_SERVER : DEV_SERVER }), (adding = true))}>{TEST ? 'Join the Eris test server' : 'Join the Eris development server'}</button>
       <button onclick={() => ((addInitial = {}), (adding = true))}>Add another server</button>
       {#if hostInfo?.canHost}
-        <p class="muted">Or host your own: <button onclick={() => openSettings('host')}>Host a server on this PC</button></p>
+        <p class="muted">Or host your own: <button onclick={() => openServerSettings(HOST, 'host')}>Host a server on this PC</button></p>
       {/if}
       <!-- With no server open there's no gear by your name (Dev Notes #158). -->
       <button class="emptysettings" onclick={() => openSettings()}><Gear size={16} /> Settings</button>
@@ -1693,7 +1768,8 @@
     <div class="server">
       <header>
         <div class="title">
-          <h1>{conn.serverName || conn.entry.address}{#if info.dev}<span class="devtag" title="Built from the source folder, not a release">DEV</span>{/if}</h1>
+          <h1>{conn.serverName || conn.entry.address}{#if info.dev}<span class="devtag" title="Built from the source folder, not a release">DEV</span>{/if}
+            {#if serverSections(conn.entry.address).length}<button class="srvgear" title="This server's settings" onclick={() => openServerSettings(conn.entry.address)}><Gear size={15} /></button>{/if}</h1>
           <span class="muted">You are {conn.you?.name || conn.entry.name}{conn.you?.role === 'owner' ? ' (Owner)' : ''} · {cap(conn.status)}{conn.serverVersion ? ` · Server ${conn.serverVersion}` : ''} · App {info.version}</span>
         </div>
         {#if narrow}
@@ -1725,6 +1801,9 @@
         {:else if conn.status === 'online' && conn.vaultState === 'waiting'}
           <div class="banner warn"><p>🔒 {conn.vaultNote || 'Waiting for this server\'s key: your Eris gets it as soon as someone else from here is online. Until then, messages stay closed.'}</p></div>
         {/if}
+        {#if conn.leavingOn && conn.status === 'online'}
+          <div class="banner"><span>You leave this server on <b>{dayOf(conn.leavingOn)}</b>.</span><button onclick={() => conn.stay()}>Stay</button></div>
+        {/if}
         {#if conn.status !== 'online' && isLocalServer(conn) && hostInfo && !hostInfo.running}
           <div class="banner warn start">
             <span>This is your server, on this PC, and it isn't running.</span>
@@ -1732,7 +1811,7 @@
           </div>
         {:else if conn.error && conn.status !== 'online'}
           <div class="banner bad">{conn.error}
-            {#if conn.status === 'rejected'}<button class="danger" onclick={() => remove(conn.entry.address)}>Remove this server</button>{/if}
+            {#if conn.status === 'rejected'}<button class="danger" onclick={() => remove(conn.entry.address)}>Take it off the list</button>{/if}
             <button class="x" onclick={() => (conn.error = '')}>×</button></div>
         {/if}
         {#if incoming}
@@ -1763,6 +1842,7 @@
           onedit={(r) => (roomDialog = { room: r })}
           oncreate={() => (roomDialog = { room: null })}
           onsettings={() => openSettings()}
+          onserver={(e) => serverItems(conn.entry.address, e)}
           canHost={info.canHost}
         />
         {/if}
@@ -1787,13 +1867,15 @@
 {#if stream.playing?.lk && stream.playing.state === 'playing'}<GameView />{/if}
 
 {#if settings && settingsOver}<Settings {...settingsProps} />{/if}
+{#each Object.entries(serverWins).filter(([, w]) => w.over) as [address] (address)}<ServerSettings {...serverProps(address)} />{/each}
+<InviteBox />
 
 {#if roomDialog}
   <RoomDialog {conn} room={roomDialog.room} onclose={() => (roomDialog = null)} />
 {/if}
 
 {#if adding}
-  <AddServer initial={addInitial} onadded={added} oncancel={() => (adding = false)} />
+  <AddServer initial={addInitial} onadded={added} oncancel={() => (adding = false)} onhost={hostInfo?.canHost ? () => ((adding = false), openServerSettings(HOST, 'host')) : null} />
 {/if}
 
 <style>
@@ -1822,6 +1904,8 @@
   .panelbtn:hover { background: var(--surface-2); }
   .panelbtn.off { color: var(--muted); }
   h1 { margin: 0 0 2px; font-size: 18px; }
+  .srvgear { background: none; border: none; padding: 2px 4px; color: var(--muted); line-height: 0; vertical-align: middle; border-radius: 6px; }
+  .srvgear:hover { color: var(--text); background: var(--surface-2); }
   .title .muted { font-size: 12px; }
   .devtag { background: var(--warn); color: #1a1a2e; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-left: 8px; vertical-align: middle; }
   .toasts { position: fixed; right: 16px; bottom: 76px; z-index: 4; width: min(400px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }

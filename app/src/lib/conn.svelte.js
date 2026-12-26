@@ -215,6 +215,8 @@ export class Conn {
   vaultState = $state('off') // off, waiting (no key yet), open, or bad
   vaultNote = $state('') // what's wrong, or what we're waiting for
   vaultWarning = $state('') // something odd that doesn't stop us
+  leavingOn = $state(0) // the day we leave this server (Unix seconds), 0: we aren't
+  gone = $state(false) // we left it, or were let go: it comes off the list
   privateServer = $state(false) // new members only by invite
   vault = new Vault({
     api: async (method, path, body) => bridge.api({ method, url: this.#at(path), token: this.entry.token, body }),
@@ -236,6 +238,10 @@ export class Conn {
         else localStorage.setItem(`eris-${name}@${this.entry.address}`, JSON.stringify(v))
       } catch {}
     },
+    everyone: () => {
+      const p = this.#powers(this.roles.filter((r) => r.everyone))
+      return { ...p, can: p.can.filter((c) => c === 'invite' || c === 'forever') }
+    },
     inviteOnly: () => this.#inviteOnly || this.vault.kept('private-first') === true,
     changed: () => this.#vaultChanged(),
   })
@@ -254,6 +260,7 @@ export class Conn {
     this.vaultWarning = v.warning
     if (v.state !== 'off') this.locked = true
     this.privateServer = v.private && v.state !== 'off'
+    account.person().then((me) => (this.leavingOn = v.community.people[me.pub]?.leaving || 0))
     if (v.state !== was) console.info(`vault: ${this.entry.address}: ${v.state}${v.problem ? ` (${v.problem})` : ''}`)
     this.#reopen()
   }
@@ -299,6 +306,7 @@ export class Conn {
     m.text = what.t || ''
     if (!this.vault.fresh(m.room_id, o.mark, m.id)) m.copy = true
     m.files = (what.f || []).filter((f) => m.kept.includes(f.id))
+    m.lost = (what.f || []).filter((f) => !m.kept.includes(f.id)).map((f) => f.name) // (their time was up, or who sent them is gone)
     if (m.votes) (m.poll = m.votes), (m.votes = null)
     if (m.poll && what.q) m.poll = this.#pollWords(m.poll, what.q)
     if (m.reply && isLocked(m.reply.text)) {
@@ -432,6 +440,8 @@ export class Conn {
       }
       if (ev.code === 4001) {
         this.status = 'rejected'
+        // (We left it, from another device or while this one was off.)
+        if (this.vault.community.seq) account.person().then((me) => { const on = this.vault.community.people[me.pub]?.leaving; if (on && on * 1000 <= Date.now()) this.gone = true })
         this.error = 'This server no longer knows us (the member token was refused). Remove it and join again.'
         return
       }
@@ -447,7 +457,8 @@ export class Conn {
       }
       if (ev.code === 4003) {
         this.status = 'rejected'
-        this.error = `You were ${ev.reason || 'removed from this server'}.`
+        if (ev.reason === 'you left this server') this.gone = true
+        this.error = /^you /.test(ev.reason || '') ? ev.reason[0].toUpperCase() + ev.reason.slice(1) + '.' : `You were ${ev.reason || 'removed from this server'}.`
         return
       }
       this.status = 'offline'
@@ -487,7 +498,7 @@ export class Conn {
     if (!r?.ok) {
       quietInfo(address, `server ${address}: not reachable straight, nor through the introducer ${via} (${r?.error || 'no answer'})`)
       this.#viaWhy = /get through/.test(r?.error || '')
-        ? "its home router and yours are both too strict for a direct connection; its owner can forward TCP 7300 to their PC (Settings, Your server shows how)"
+        ? "its home router and yours are both too strict for a direct connection; its owner can forward TCP 7300 to their PC (its settings, On this PC, show how)"
         : ''
       return false
     }
@@ -853,11 +864,16 @@ export class Conn {
 
   saveRole(role) {
     this.send({ type: 'role-save', role_data: role })
-    const now = () => this.roles.find((r) => r.id === role.id)?.perms === role.perms
+    const now = () => {
+      const r = this.roles.find((r) => r.id === role.id)
+      return r?.perms === role.perms && (!(r.perms & this.#bit('invite')) || (r.invite_hours === role.invite_hours && r.invite_uses === role.invite_uses))
+    }
     if (role.id) this.#grant(this.roles.find((r) => r.id === role.id)?.everyone ? '*' : this.members.filter((m) => m.roles?.includes(role.id)).map((m) => m.id), now)
   }
   deleteRole(id) {
+    const had = this.members.filter((m) => m.roles?.includes(id)).map((m) => m.id)
     this.send({ type: 'role-delete', id })
+    if (had.length) this.#grant(had, () => !this.roles.some((r) => r.id === id) && !this.members.some((m) => m.roles?.includes(id))) // (what it gave them ends in the record too)
   }
   setMemberRoles(id, roles) {
     this.send({ type: 'member-roles', id, roles })
@@ -903,6 +919,9 @@ export class Conn {
     }
     return at(this.you.name) || (at('everyone') && this.memberMay(msg.member_id, 'everyone'))
   }
+
+  // nameOf: who wrote a message, also when they aren't here any more.
+  nameOf = (id, name) => (this.member(id) || !this.members.length ? name : `${name} (left)`)
 
   // memberMay: whether a member's roles let them do something (server-wide).
   memberMay(id, key) {
@@ -988,8 +1007,13 @@ export class Conn {
   setPrivate(on) {
     return this.#say(() => this.vault.setMode(on ? 'private' : 'public'))
   }
-  // mayInvite: the server's roles say so, and so does the record.
-  mayInvite = () => this.can('invite')
+  // inviteRule: how far our invites may go, by our roles (as the server's
+  // inviteRule, invites.go): {any, forever, hours, uses}; 0: no limit.
+  get inviteRule() {
+    if (this.can('admin')) return { any: true, forever: true, hours: 0, uses: 0 }
+    const { can, inv } = this.#powers(this.roles.filter((r) => r.everyone || this.member(this.you?.id)?.roles?.includes(r.id)))
+    return { any: can.includes('invite') || can.includes('forever'), forever: can.includes('forever'), hours: inv.hours, uses: inv.uses }
+  }
   // links: this server's own link for the app and for browsers, with an
   // invite's secret behind the "#" (which is never sent anywhere).
   links(secret, code = '') {
@@ -1006,14 +1030,19 @@ export class Conn {
     const l = await this.vault.link().catch(() => null)
     return l && this.links(l.secret, l.code)
   }
+  // makeInvite: the server looks first whether we may, so nothing goes in the
+  // record (for good) that it then refuses.
   async makeInvite(hours, uses) {
-    if (!(await this.vault.may('invite'))) throw new Error("An administrator has to confirm that you may make invites: ask one to give you the role again.")
+    if (!(await this.vault.may('invite')) && !(await this.vault.may('forever'))) throw new Error("An administrator has to confirm that you may make invites: ask one to give you the role again.")
     const until = hours ? Math.floor(Date.now() / 1000) + hours * 3600 : 0
-    const inv = await this.vault.invite(uses, until)
+    const inv = await this.vault.newInvite()
     const r = await bridge.api({ method: 'POST', url: this.#at('/api/invites'), token: this.entry.token, body: { code: inv.code, hours, uses } })
-    if (r.status !== 200) {
-      await this.vault.uninvite(inv.code).catch(() => {})
-      throw new Error(r.json?.error || `the server answered ${r.status}`)
+    if (r.status !== 200) throw new Error(r.json?.error || `the server answered ${r.status}`)
+    try {
+      await this.vault.invite(uses, until, inv)
+    } catch (err) {
+      await bridge.api({ method: 'DELETE', url: this.#at('/api/invites/' + encodeURIComponent(inv.code)), token: this.entry.token })
+      throw err
     }
     return this.links(inv.secret, inv.code)
   }
@@ -1033,21 +1062,63 @@ export class Conn {
     this.#say(async () => {
       for (const end = Date.now() + 5000; Date.now() < end && !ready(); ) await new Promise((r) => setTimeout(r, 100))
       if (!ready()) return
-      if (ids === '*') return this.vault.grant('*', this.#powers(this.roles.filter((r) => r.everyone)).filter((c) => c === 'invite'))
+      if (ids === '*') {
+        const p = this.#powers(this.roles.filter((r) => r.everyone))
+        return this.vault.grant('*', p.can.filter((c) => c === 'invite' || c === 'forever'), p.inv)
+      }
       for (const id of ids) {
         const m = this.member(id)
         const pub = m && this.vault.keyOf(id)
         if (!pub || m.role === 'owner' || (this.you?.role !== 'owner' && m.role === 'admin')) continue
-        const can = this.#powers(this.roles.filter((r) => m.roles?.includes(r.id)))
+        const { can, inv } = this.#powers(this.roles.filter((r) => m.roles?.includes(r.id)))
         if (m.role === 'admin' && !can.includes('admin')) can.push('admin')
-        await this.vault.grant(pub, can)
+        await this.vault.grant(pub, can, inv)
       }
     })
   }
+  #bit = (key) => this.permList.find((p) => p.key === key)?.bit || 0
+  // #powers: what these roles give that counts in the record: {can, inv: how
+  // far temporary invites go, the widest of them}.
   #powers(roles) {
-    const bit = (key) => this.permList.find((p) => p.key === key)?.bit || 0
-    const has = (key) => roles.some((r) => r.perms & bit(key))
-    return [has('admin') && 'admin', has('invite') && 'invite', (has('remove') || has('ban')) && 'remove'].filter(Boolean)
+    const has = (key) => roles.some((r) => r.perms & this.#bit(key))
+    const widest = (key) => {
+      const all = roles.filter((r) => r.perms & this.#bit('invite')).map((r) => r[key] || 0)
+      return all.includes(0) ? 0 : Math.max(0, ...all)
+    }
+    return {
+      can: [has('admin') && 'admin', has('invite') && 'invite', has('forever') && 'forever', (has('remove') || has('ban')) && 'remove'].filter(Boolean),
+      inv: { hours: widest('invite_hours'), uses: widest('invite_uses') },
+    }
+  }
+
+  // --- Leaving, and handing the server over (DESIGN.md 16.31) ---
+
+  // leave: in 7 days, unless we stay after all (on any of our devices). The
+  // record says it, and the server reads it there.
+  // (A server from before 0.26 couldn't read it.)
+  mayLeave = () => this.status === 'online' && this.vaultState === 'open' && !!this.#bit('forever')
+  leave() {
+    return this.#say(() => this.vault.leaving(7))
+  }
+  stay() {
+    return this.#say(() => this.vault.staying())
+  }
+  // mayHandOver: only to someone who's in the record by their own key.
+  mayHandOver = (id) => this.you?.role === 'owner' && this.mayLeave() && !!this.vault.community.people[this.vault.keyOf(id)]
+  handOver(id) {
+    return this.#say(() => this.vault.handOver(this.vault.keyOf(id)))
+  }
+  // #clearOut: members long gone, who the server says are due (leave.go): out
+  // of the record, then out of the server. Done by itself, by whichever
+  // administrator's Eris is here.
+  #clearOut(ids) {
+    if (!this.can('admin')) return
+    return this.#say(async () => {
+      if (this.vaultState !== 'open') return
+      const pubs = ids.map((id) => this.vault.keyOf(id)).filter((p) => this.vault.community.people[p])
+      if (pubs.length) await this.vault.remove(pubs)
+      this.send({ type: 'member-clear', ids })
+    })
   }
 
   deleteRoom(id) {
@@ -1623,6 +1694,10 @@ export class Conn {
         delete this.shares[m.id]
         delete this.cameras[m.id]
         delete this.voice[m.id]
+        if (this.locked) this.vault.sync()
+        break
+      case 'clear':
+        this.#settling.then(() => this.#clearOut(m.ids || []))
         break
       case 'bans':
         this.bans = m.bans

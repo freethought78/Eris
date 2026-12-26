@@ -181,8 +181,8 @@ Keep replies short.
   kept (messages, files) is the server owner's cost. Can't be done so? The owner hears first, with numbers.
 - **What modules share is encrypted on everyone's PC, and never opened unseen** (16.61, 2026-12-24): a
   module either lets people look at each other's hidden things, telling everyone, or not at all.
-- **Settings is a real window of its own** (16.57, 2026-12-24), as a popped-out stream is. To be two
-  kinds with nothing in both (16.65): the user's, and one for a server. New settings go where they belong.
+- **Settings is a real window of its own** (16.57, 2026-12-24), as a popped-out stream is. Two kinds,
+  with nothing in both (16.65): the user's, and one for each server. New settings go where they belong.
 - **No artificial limits**: limits only where the host sets them for practical reasons.
 
 ## Accounts, security, privacy
@@ -231,7 +231,7 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; call hubs 16.27: shares
-done, voices not). 0.25.1 is out (live server on 0.25.0). **Ready for the next round; the owner picks:** locking names,
-pictures and room names (16.63); two settings windows, invites by right-click (16.65); the public
+done, voices not). 0.25.1 is out (live server on 0.25.0). On next, waiting for the word to publish: settings windows, invites, leaving, Make owner (16.65). **Ready for the next round; the owner picks:** locking names,
+pictures and room names (16.63); the public
 server list (16.64); the whiteboard (16.60, 16.58). 16.26 waits for a tester's answers.
 All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.

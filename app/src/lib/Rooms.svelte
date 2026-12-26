@@ -19,7 +19,8 @@
   import Video from '@lucide/svelte/icons/video'
   import MonitorUp from '@lucide/svelte/icons/monitor-up'
 
-  let { conn, selected, onselect, onedit, oncreate, onsettings, canHost = false } = $props()
+  let { conn, selected, onselect, onedit, oncreate, onsettings, onserver = () => [], canHost = false } = $props()
+  // onserver(e): what a right-click offers about the server itself (App.svelte).
 
   let staff = $derived(conn.can('rooms'))
   let volumeFor = $state(null) // member id whose volume slider is open
@@ -122,6 +123,8 @@
     if (filesRights(r)) items.push(tableRights(r) ? null : 'sep', { label: r.files ? 'Remove Files (once empty)' : 'Add Files (folders that stay)', onclick: () => conn.send({ type: 'room-files', room_id: r.id, on: !r.files }) })
     if (r.private !== 'dm' && !r.access && staff) items.push('sep', { label: 'Delete the room...', danger: true, onclick: () => confirm(`Delete #${r.name} with all its messages and files? You can't see what's in it, and this can't be undone.`) && conn.deleteRoom(r.id) })
     if (r.private !== 'dm' && r.access && (staff || r.owner === conn.you?.id)) items.push('sep', { label: 'Room settings...', onclick: () => onedit(r) })
+    const about = r.private === 'dm' ? [] : onserver(e)
+    if (about.length) items.push('sep', ...about)
     menu.open(e, items)
   }
 </script>
@@ -140,7 +143,8 @@
 
 <!-- Shift+wheel sizes it: names, pictures and the voice buttons. -->
 <div class="rooms" style:--z={sizes.rooms} onwheel={sizer('rooms')}>
-  <div class="list">
+  <!-- Right-click where there's nothing: the server's own menu. -->
+  <div class="list" role="presentation" oncontextmenu={(e) => menu.open(e, onserver(e))}>
   <div class="head">
     <span>Rooms</span>
     {#if staff || conn.can('createrooms')}<button class="add" title={staff ? 'Add a room' : 'Add a room of your own (it goes when everyone has left)'} onclick={oncreate}>+</button>{/if}

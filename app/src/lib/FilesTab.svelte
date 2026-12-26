@@ -147,7 +147,7 @@
     if (name?.trim() && name !== it.name) act({ op: 'rename', id: it.id, name, in: folder })
   }
   function remove(it) {
-    if (confirm(it.folder ? `Take out the folder ${it.name} with everything in it? It can't be brought back.` : `Take out ${it.name}? It can't be brought back.`)) act({ op: 'remove', id: it.id })
+    if (confirm(it.folder ? `Delete the folder ${it.name} with everything in it? It can't be brought back.` : `Delete ${it.name}? It can't be brought back.`)) act({ op: 'remove', id: it.id })
   }
 
   // Moving: cut here, put down in another folder; or dragged onto one.
@@ -173,7 +173,7 @@
       it.folder ? { label: 'Open', onclick: () => load(it.id) } : { label: 'Save to this PC', onclick: () => save(it) },
       ...(it.mine ? ['sep', { label: 'Rename...', onclick: () => rename(it) }, { label: 'Move', onclick: () => (cut = it) }] : []),
       it.folder && view.manage ? { label: 'Who it is for...', onclick: () => (who = { it, see: [...it.see], put: [...it.put] }) } : null,
-      ...(it.mine ? ['sep', { label: 'Take out', onclick: () => remove(it) }] : []),
+      ...(it.mine ? ['sep', { label: 'Delete', onclick: () => remove(it) }] : []),
     ])
   }
 
@@ -278,7 +278,7 @@
           {/each}
         </div>
         <p class="muted small">{who.see.length ? `Only ${roles.filter((r) => who.see.includes(r.id)).map((r) => r.name).join(', ')} see it.` : 'Everyone who sees the folder above sees it.'} {who.put.length ? `Only ${roles.filter((r) => who.put.includes(r.id)).map((r) => r.name).join(', ')} add to it.` : ''}</p>
-      {:else}<p class="muted">This server has no roles yet: make some in Settings, Roles, then choose here which ones a folder is for.</p>{/if}
+      {:else}<p class="muted">This server has no roles yet: make some in the server's settings, Roles, then choose here which ones a folder is for.</p>{/if}
       {#if error}<p class="bad small">{error}</p>{/if}
       <div class="acts"><button onclick={() => (who = null)}>Cancel</button>{#if roles.length}<button class="primary" onclick={saveWho}>Save</button>{/if}</div>
     </div>

@@ -157,7 +157,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			"online": hub.onlineNames(), "live": hub.liveCount(), "update": updateNow(),
 			"join_link": c.currentLink(), "router": c.router.status(), "link": c.link.status(), "owner_code": st.OwnerCode, "data": c.dataDir, "pid": os.Getpid(),
 			"vpn": vpnGuess(), "storage": storageView(store), "checks": checksView(store, c), "modules": modulesView(store),
-			"invite_only": st.InviteOnly,
+			"invite_only": st.InviteOnly, "inactive": map[string]any{"days": st.InactiveDays, "soon": store.quiet(time.Now(), clearNotice)},
 		})
 	}))
 	// Usage (usage.go): the last 30 days, and the files stored now.
@@ -213,6 +213,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			NameConfirmed *string   `json:"name_confirmed"`
 			InviteOnly    *bool     `json:"invite_only"`
 			Modules       *[]string `json:"modules"`
+			InactiveDays  *int      `json:"inactive_days"`
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send the settings as JSON"})
@@ -259,6 +260,12 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			if in.InviteOnly != nil && !store.locked() { // (else it goes by the community's record: vault.go)
 				s.InviteOnly = *in.InviteOnly
 			}
+			if in.InactiveDays != nil && *in.InactiveDays != s.InactiveDays {
+				if d := *in.InactiveDays; d != 0 && (d < 30 || d > 3650) {
+					return errors.New("members are cleared out after 30 days to 10 years, or never (0)")
+				}
+				s.InactiveDays, s.InactiveSince = *in.InactiveDays, dayOf(time.Now())
+			}
 			if in.Modules != nil {
 				if err := setModules(s, *in.Modules); err != nil {
 					return err
@@ -275,7 +282,7 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 		if in.Modules != nil {
 			hub.modulesChanged()
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"storage": storageView(store), "checks": checksView(store, c), "modules": modulesView(store)})
+		writeJSON(w, http.StatusOK, map[string]any{"storage": storageView(store), "checks": checksView(store, c), "modules": modulesView(store), "inactive": map[string]any{"days": st.InactiveDays, "soon": store.quiet(time.Now(), clearNotice)}})
 	}))
 	mux.HandleFunc("POST /api/admin/check", guard(func(w http.ResponseWriter, r *http.Request) {
 		if c.health == nil {

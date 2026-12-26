@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('eris', {
   shareMainScreenNext: () => ipcRenderer.invoke('share-main-screen-next'),
   clipboardFiles: () => ipcRenderer.invoke('clipboard-files'),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
-  frontSettings: () => ipcRenderer.invoke('front-settings'),
+  frontSettings: (name) => ipcRenderer.invoke('front-settings', name),
   idleSeconds: () => ipcRenderer.invoke('idle-seconds'),
   voiceState: (s) => ipcRenderer.invoke('voice-state', s),
   appSettings: (change) => ipcRenderer.invoke('app-settings', change),

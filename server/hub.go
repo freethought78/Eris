@@ -397,6 +397,7 @@ type inMsg struct {
 	Emoji    string       `json:"emoji"`
 	RoleData Role         `json:"role_data"` // role-save
 	RoleIDs  []int64      `json:"roles"`     // member-roles
+	IDs      []int64      `json:"ids"`       // member-clear
 	Poll     *PollSpec    `json:"poll"`      // a message that's a poll
 	Option   int          `json:"option"`    // poll-vote
 	Profile  *Profile     `json:"profile"`   // profile
@@ -807,6 +808,8 @@ func (h *Hub) handle(c *client, in inMsg) {
 			return
 		}
 		h.sendEmoji()
+	case "member-clear": // members long gone, taken out of the record by this administrator's app (leave.go)
+		h.clearOut(c, in.IDs)
 	case "member-role", "member-remove", "bans", "unban", "role-save", "role-delete", "member-roles":
 		h.moderate(c, in)
 	case "room-files": // a room's files tab, on or off
@@ -1046,6 +1049,7 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	// helper can't know its own internet address).
 	c.send <- encode(map[string]any{"type": "address", "ip": ip})
 	h.add(c)
+	h.due(c)
 	defer h.remove(c)
 	log.Printf("%s connected from %s", m.Name, r.RemoteAddr)
 

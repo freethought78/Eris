@@ -50,6 +50,9 @@ func (s *Store) initMembers() error {
 	if err := s.initUsage(); err != nil {
 		return err
 	}
+	if err := s.initLeave(); err != nil {
+		return err
+	}
 	if err := s.initInvites(); err != nil {
 		return err
 	}
@@ -179,6 +182,7 @@ func (s *Store) Remove(by Member, id int64, ban bool) (Member, error) {
 		return Member{}, err
 	}
 	_, _ = s.db.Exec(`DELETE FROM sessions WHERE member_id = ?`, id) // every device signed out
+	_, _ = s.db.Exec(`DELETE FROM invites WHERE by = ?`, id)         // (or they'd come back in by one)
 	if ban {
 		var ip string
 		_ = s.db.QueryRow(`SELECT last_ip FROM members WHERE id = ?`, id).Scan(&ip)
@@ -228,7 +232,7 @@ func (s *Store) banned(ip string) bool {
 }
 
 func (s *Store) seen(id int64, ip string) {
-	s.db.Exec(`UPDATE members SET last_ip = ? WHERE id = ?`, ip, id)
+	s.db.Exec(`UPDATE members SET last_ip = ?, last_day = ? WHERE id = ?`, ip, dayOf(time.Now()), id)
 }
 
 func hostOf(remote string) string {

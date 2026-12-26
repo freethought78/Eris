@@ -41,9 +41,10 @@ const (
 	PermAddPacks // add game packs to the server's library (packs.go)
 	PermAddShelf // add files to a room's files (shelf.go)
 	PermManageShelf
-	PermInvite // make invites (vault.go)
+	PermInvite        // make invites that end by themselves, within the role's limits (invites.go)
+	PermInviteForever // and ones that don't
 
-	permAll = PermInvite<<1 - 1
+	permAll = PermInviteForever<<1 - 1
 )
 
 // The permissions as the app shows them, in groups.
@@ -69,9 +70,10 @@ var permList = []struct {
 	{PermShare, "share", "Voice and video", "Share screens and go live", "Screen shares and Play Together."},
 	{PermMove, "move", "Voice and video", "Move members", "Drag people from one room's call to another's."},
 	{PermAddPacks, "packs", "Rooms", "Add game packs", "Add games to the server's library for everyone's tables."},
-	{PermAddShelf, "addfiles", "Rooms", "Add to Files", "Put files and folders in a room's Files, where they stay. They can take out their own."},
-	{PermManageShelf, "managefiles", "Rooms", "Manage Files", "Give rooms a Files tab; rename, move and take out anyone's files; choose who a folder is for."},
-	{PermInvite, "invite", "Members", "Make invites", "Links that let new people join. On a private server they're the only way in."},
+	{PermAddShelf, "addfiles", "Rooms", "Add to Files", "Put files and folders in a room's Files, where they stay. They can delete their own."},
+	{PermManageShelf, "managefiles", "Rooms", "Manage Files", "Give rooms a Files tab; rename, move and delete anyone's files; choose who a folder is for."},
+	{PermInvite, "invite", "Members", "Make temporary invites", "Links that let new people join, for a while. On a private server invites are the only way in."},
+	{PermInviteForever, "forever", "Members", "Make permanent invites", "Links that go on until someone takes them back, for as many people as they like."},
 	{PermRemove, "remove", "Members", "Remove members", "They can join again with the link."},
 	{PermBan, "ban", "Members", "Ban members", "Their internet address can't join again."},
 	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
@@ -79,7 +81,7 @@ var permList = []struct {
 }
 
 // What everyone may do on a new server.
-const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | PermConnect | PermSpeak | PermVideo | PermShare | PermAddPacks
+const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | PermConnect | PermSpeak | PermVideo | PermShare | PermAddPacks | PermInvite // (one person for a day; not on a private server: noFreeInvites)
 
 // Role is a named set of permissions.
 type Role struct {
@@ -90,6 +92,9 @@ type Role struct {
 	Position int    `json:"position"`
 	Perms    Perm   `json:"perms"`
 	Everyone bool   `json:"everyone,omitempty"` // the role everyone has
+	// How far its temporary invites go: the longest, and for how many people (0: any).
+	InviteHours int `json:"invite_hours"`
+	InviteUses  int `json:"invite_uses"`
 }
 
 func (s *Store) initRoles() error {
@@ -97,6 +102,17 @@ func (s *Store) initRoles() error {
 		id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
 		perms INTEGER NOT NULL, everyone INTEGER NOT NULL DEFAULT 0);
 		CREATE TABLE IF NOT EXISTS member_roles (member_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (member_id, role_id))`); err != nil {
+		return err
+	}
+	// Limits for invites (2026-12-25). Roles that could make them already had none.
+	if _, err := s.db.Exec(`ALTER TABLE roles ADD COLUMN invite_hours INTEGER NOT NULL DEFAULT 24`); err == nil {
+		if _, err := s.db.Exec(`ALTER TABLE roles ADD COLUMN invite_uses INTEGER NOT NULL DEFAULT 1`); err != nil {
+			return err
+		}
+		if _, err := s.db.Exec(`UPDATE roles SET invite_hours = 0, invite_uses = 0 WHERE perms & ? != 0`, int64(PermInvite)); err != nil {
+			return err
+		}
+	} else if !strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
 	var n int
@@ -110,7 +126,7 @@ func (s *Store) initRoles() error {
 
 // Roles lists the roles, everyone's first, then by position.
 func (s *Store) Roles() ([]Role, error) {
-	rows, err := s.db.Query(`SELECT id, name, color, position, perms, everyone, icon FROM roles ORDER BY everyone DESC, position, id`)
+	rows, err := s.db.Query(`SELECT id, name, color, position, perms, everyone, icon, invite_hours, invite_uses FROM roles ORDER BY everyone DESC, position, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +135,7 @@ func (s *Store) Roles() ([]Role, error) {
 	for rows.Next() {
 		var r Role
 		var p int64
-		if err := rows.Scan(&r.ID, &r.Name, &r.Color, &r.Position, &p, &r.Everyone, &r.Icon); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Color, &r.Position, &p, &r.Everyone, &r.Icon, &r.InviteHours, &r.InviteUses); err != nil {
 			return nil, err
 		}
 		r.Perms = Perm(p)
@@ -215,10 +231,21 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if changed&^mine != 0 {
 		return Role{}, errors.New("you can't give or take permissions you don't have")
 	}
+	if r.InviteHours < 0 || r.InviteHours > maxInviteHours || r.InviteUses < 0 || r.InviteUses > maxInviteUses {
+		return Role{}, errors.New("an invite lasts up to a year and up to 1,000 uses")
+	}
+	if r.Perms&PermInvite == 0 { // (as it begins, for when it's given)
+		r.InviteHours, r.InviteUses = 24, 1
+	} else if was := (Role{}); !s.inviteRule(by).within(r.InviteHours, r.InviteUses) {
+		if s.db.QueryRow(`SELECT invite_hours, invite_uses FROM roles WHERE id = ?`, r.ID).Scan(&was.InviteHours, &was.InviteUses) != nil ||
+			old&PermInvite == 0 || was.InviteHours != r.InviteHours || was.InviteUses != r.InviteUses {
+			return Role{}, errors.New("you can't give wider limits for invites than your own")
+		}
+	}
 	if r.ID == 0 {
 		var pos int
 		_ = s.db.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1 FROM roles`).Scan(&pos)
-		res, err := s.db.Exec(`INSERT INTO roles (name, color, position, perms, icon) VALUES (?, ?, ?, ?, ?)`, r.Name, r.Color, pos, int64(r.Perms), r.Icon)
+		res, err := s.db.Exec(`INSERT INTO roles (name, color, position, perms, icon, invite_hours, invite_uses) VALUES (?, ?, ?, ?, ?, ?, ?)`, r.Name, r.Color, pos, int64(r.Perms), r.Icon, r.InviteHours, r.InviteUses)
 		if err != nil {
 			return Role{}, err
 		}
@@ -229,7 +256,7 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if everyone {
 		r.Name = "everyone" // its name stays
 	}
-	_, err = s.db.Exec(`UPDATE roles SET name = ?, color = ?, perms = ?, icon = ? WHERE id = ?`, r.Name, r.Color, int64(r.Perms), r.Icon, r.ID)
+	_, err = s.db.Exec(`UPDATE roles SET name = ?, color = ?, perms = ?, icon = ?, invite_hours = ?, invite_uses = ? WHERE id = ?`, r.Name, r.Color, int64(r.Perms), r.Icon, r.InviteHours, r.InviteUses, r.ID)
 	r.Everyone = everyone
 	return r, err
 }

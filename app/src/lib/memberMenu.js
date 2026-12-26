@@ -27,6 +27,13 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
       onclose()
     }
   }
+  const canHandOver = !me && conn.mayHandOver(m.id)
+  const handOver = () => {
+    if (confirm(`Make ${m.name} the owner of ${conn.serverName || 'this server'}?\n\nIt's theirs from then on: its settings, who runs it, whether it's stopped or updated. You become an administrator. Only ${m.name} can give it back.`)) {
+      conn.handOver(m.id)
+      onclose()
+    }
+  }
   return [
     me ? null : { label: 'Message', onclick: () => conn.openDM(m.id) },
     me ? null : { label: 'Call', onclick: () => conn.call(m.id) },
@@ -45,6 +52,7 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
     canRoles ? { label: 'Roles...', onclick: () => rolesFor(conn, m) } : null,
     canRole && m.role !== 'admin' ? { label: 'Make admin', onclick: () => conn.setRole(m.id, 'admin') } : null,
     canRole && m.role === 'admin' ? { label: 'Make member (not admin)', onclick: () => conn.setRole(m.id, 'member') } : null,
+    canHandOver ? { label: 'Make owner...', onclick: handOver } : null,
     canPicture ? { label: 'Change their picture...', onclick: async () => { const err = await setPicture(conn, m.id); if (err) alert(err) } } : null,
     canRemove ? { label: 'Remove from server...', danger: true, onclick: () => remove(false) } : null,
     canBan ? { label: 'Ban...', danger: true, onclick: () => remove(true) } : null,

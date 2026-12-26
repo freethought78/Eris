@@ -63,6 +63,7 @@ type vaultHead struct {
 	Epoch int64  `json:"epoch"`
 	Pub   string `json:"pub"`
 	Mode  string `json:"mode"`
+	On    int64  `json:"on"` // leaving: the day
 }
 
 var (
@@ -124,57 +125,90 @@ func (s *Store) vaultRoom(m Member, space string) (int64, bool) {
 }
 
 // vaultPut adds entries and keys to a space, in one go.
-func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []vaultBox, chain *vaultChain, drop int64) error {
+func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []vaultBox, chain *vaultChain, drop int64) (vaultEffects, error) {
+	var did vaultEffects
 	mine := s.keyOf(m.ID)
 	if mine == "" {
-		return errors.New("your account has no key here yet")
+		return did, errors.New("your account has no key here yet")
 	}
 	if len(entries) > 20 || len(boxes) > 5000 {
-		return errors.New("too much at once")
+		return did, errors.New("too much at once")
 	}
 	admin := s.isAdmin(m) // (asked now: the one connection to the database is taken once we've begun)
 	seq, head := s.vaultTop(space)
 	if seq == 0 && space == "c" && m.Role != "owner" {
-		return errors.New("only the server's owner starts its record")
+		return did, errors.New("only the server's owner starts its record")
 	}
 	if seq == 0 && space != "c" {
 		id, _ := strconv.ParseInt(space[1:], 10, 64)
 		if made := s.RoomOwner(id); made != m.ID && !(made == 0 && m.Role == "owner") {
-			return errors.New("only whoever made a room starts its record")
+			return did, errors.New("only whoever made a room starts its record")
 		}
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return did, err
 	}
 	defer tx.Rollback()
-	mode := ""
+	leaving := int64(-1)
+	owner := m.Role == "owner"
 	for _, e := range entries {
 		var h vaultHead
 		if len(e.Body) > maxEntry || json.Unmarshal([]byte(e.Body), &h) != nil || h.Space != space {
-			return errVaultBad
+			return did, errVaultBad
 		}
 		if h.Seq != seq+1 || h.Prev != head {
-			return errVaultRace
+			return did, errVaultRace
 		}
 		pub, err1 := base64.RawURLEncoding.DecodeString(h.By)
 		sig, err2 := base64.RawURLEncoding.DecodeString(e.Sig)
 		if err1 != nil || err2 != nil || len(pub) != ed25519.PublicKeySize || h.By != mine || !ed25519.Verify(pub, []byte("eris-record-v1|"+e.Body), sig) {
-			return errVaultBad
+			return did, errVaultBad
 		}
 		if _, err := tx.Exec(`INSERT INTO vault_log (space, seq, body, sig) VALUES (?, ?, ?, ?)`, space, h.Seq, e.Body, e.Sig); err != nil {
-			return errVaultRace
+			return did, errVaultRace
 		}
 		sum := sha256.Sum256([]byte(e.Body))
 		seq, head = h.Seq, base64.RawURLEncoding.EncodeToString(sum[:])
 		switch h.Type {
 		case "mode", "found":
 			if !admin && space == "c" {
-				return errVaultBad
+				return did, errVaultBad
 			}
 			if space == "c" && (h.Mode == "public" || h.Mode == "private") {
-				mode = h.Mode
+				did.mode = h.Mode
 			}
+		}
+		// What members leaving, and a new owner, mean for this server (leave.go).
+		if space != "c" {
+			continue
+		}
+		who := func() (t Member) {
+			k, _ := h.Who.(string)
+			tx.QueryRow(`SELECT id, name, leaving FROM members WHERE pubkey = ? AND pubkey <> '' AND removed = 0`, k).Scan(&t.ID, &t.Name, &t.Joined)
+			return t // (Joined: here, the day they leave)
+		}
+		switch h.Type {
+		case "leaving":
+			if owner {
+				return did, errors.New("the owner hands the server over first")
+			}
+			leaving = h.On
+		case "staying":
+			leaving = 0
+		case "left":
+			if t := who(); t.ID != 0 { // (0: gone here already)
+				if t.Joined == 0 || t.Joined > time.Now().Unix()+60 {
+					return did, errVaultBad
+				}
+				did.left = append(did.left, t)
+			}
+		case "owner":
+			t := who()
+			if !owner || t.ID == 0 || t.ID == m.ID {
+				return did, errVaultBad
+			}
+			did.owner, owner = t.ID, false
 		}
 	}
 	if drop > 0 { // a sealed key of ours that doesn't open
@@ -182,27 +216,45 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 	}
 	for _, b := range boxes {
 		if !vaultKey.MatchString(b.Pub) || len(b.Box) > 400 || b.Epoch < 1 {
-			return errVaultBad
+			return did, errVaultBad
 		}
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO vault_box (space, epoch, pub, by, box, at) VALUES (?, ?, ?, ?, ?, ?)`, space, b.Epoch, b.Pub, mine, b.Box, time.Now().Unix()); err != nil {
-			return err
+			return did, err
 		}
 	}
 	if chain != nil && chain.Epoch > 1 && len(chain.Data) < 400 {
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO vault_chain (space, epoch, by, data) VALUES (?, ?, ?, ?)`, space, chain.Epoch, mine, chain.Data); err != nil {
-			return err
+			return did, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return did, err
 	}
 	if space == "c" && len(entries) > 0 {
 		s.vaultOn.Store(true)
 	}
-	if mode != "" { // (and here: whether anyone with the link may join)
-		return s.UpdateSettings(func(st *Settings) error { st.InviteOnly = mode == "private"; return nil })
+	if leaving >= 0 {
+		s.leaveChanged(m.ID, leaving)
 	}
-	return nil
+	if did.owner != 0 {
+		if err := s.handOver(m.ID, did.owner); err != nil {
+			return did, err
+		}
+	}
+	for _, t := range did.left {
+		if err := s.depart(t.ID, false); err != nil {
+			return did, err
+		}
+	}
+	if did.mode != "" { // (and here: whether anyone with the link may join)
+		if err := s.UpdateSettings(func(st *Settings) error { st.InviteOnly = did.mode == "private"; return nil }); err != nil {
+			return did, err
+		}
+		if did.mode == "private" {
+			s.noFreeInvites()
+		}
+	}
+	return did, nil
 }
 
 // vaultView: a space since an entry the app has: what's new, the keys sealed
@@ -363,7 +415,8 @@ func vaultRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			}
 		}
 		was := store.locked()
-		if err := store.vaultPut(m, space, in.Entries, in.Boxes, in.Chain, in.Drop); err != nil {
+		did, err := store.vaultPut(m, space, in.Entries, in.Boxes, in.Chain, in.Drop)
+		if err != nil {
 			status := http.StatusBadRequest
 			if errors.Is(err, errVaultRace) {
 				status = http.StatusConflict
@@ -379,6 +432,7 @@ func vaultRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			hub.toRoom(room, msg)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"seq": seq})
+		hub.did(m, did)
 	}))
 	// Invites, by whoever may make them (perms.go). The code is the invite's
 	// public key; its secret is only ever in the link.
@@ -392,7 +446,7 @@ func vaultRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
 			return
 		}
-		if !store.can(m, PermInvite) {
+		if !store.inviteRule(m).any {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you can't make invites here"})
 			return
 		}
@@ -404,7 +458,7 @@ func vaultRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		writeJSON(w, http.StatusOK, inv)
 	}))
 	mux.HandleFunc("GET /api/invites", with(func(w http.ResponseWriter, r *http.Request, m Member) {
-		if !store.can(m, PermInvite) {
+		if !store.inviteRule(m).any {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you can't make invites here"})
 			return
 		}

@@ -751,7 +751,7 @@ func (h *Hub) tableAddRemove(c *client, in inMsg) {
 	fail := func(err error) { c.send <- encode(map[string]any{"type": "error", "error": err.Error()}) }
 	room := in.RoomID
 	if !h.store.hasModule("table") {
-		fail(errors.New("this server doesn't have the table on: its owner can (Settings, Server, Modules)"))
+		fail(errors.New("this server doesn't have the table on: its owner can (the server's settings, Modules)"))
 		return
 	}
 	if !h.store.roomExists(room) || !(h.store.canChangeRoom(c.who(), room) || h.store.canIn(c.who(), room, PermManageTables)) {

@@ -1172,7 +1172,7 @@
         {:else if finder.done && !finder.list.length}<p class="muted">{finder.kind === 'pins' ? (canPin ? 'Nothing pinned yet. Right-click a message, Pin to the room.' : 'Nothing pinned yet.') : 'Nothing found.'}</p>{/if}
         {#each finder.list as r (r.id)}
           <div class="fitem" role="button" tabindex="0" onclick={() => openResult(r)} onkeydown={(e) => e.key === 'Enter' && openResult(r)}>
-            <div class="muted small"><b style={conn.nameStyle(conn.member(r.member_id))}>{r.member}</b>{#if r.room_id !== room.id} in {conn.room(r.room_id) ? (conn.room(r.room_id).private === 'dm' ? '@' : '#') + conn.roomName(conn.room(r.room_id)) : '?'}{/if} · {new Date(r.at).toLocaleString()}</div>
+            <div class="muted small"><b style={conn.nameStyle(conn.member(r.member_id))}>{conn.nameOf(r.member_id, r.member)}</b>{#if r.room_id !== room.id} in {conn.room(r.room_id) ? (conn.room(r.room_id).private === 'dm' ? '@' : '#') + conn.roomName(conn.room(r.room_id)) : '?'}{/if} · {new Date(r.at).toLocaleString()}</div>
             <div class="ftext">{plainText(r.text || '').slice(0, 300) || (r.files?.length ? '📎 ' + r.files.map((f) => f.name).join(', ') : '')}</div>
             {#if finder.kind === 'pins' && canPin}<button class="unpin" title="Take the pin off" onclick={(e) => (e.stopPropagation(), conn.pin(r.id, false))}>Unpin</button>{/if}
           </div>
@@ -1221,7 +1221,7 @@
         {/if}
         <div class="msg" class:first={starts(i)} class:forme={conn.forYou(m)} class:pinned={m.pinned} title={m.pinned ? 'Pinned' : undefined} id={m.id ? 'msg-' + m.id : undefined} oncontextmenu={(e) => msgMenu(e, m)} role="article">
           {#if starts(i)}
-            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b style={conn.nameStyle(conn.member(m.member_id))}>{m.member}</b>{#if conn.roleIcon(conn.member(m.member_id))}<span class="ricon" title={conn.roleIconTitle(conn.member(m.member_id))}>{conn.roleIcon(conn.member(m.member_id))}</span>{/if} <span class="muted">{when(m.at)}</span></div>
+            <div class="who"><Avatar {conn} member={conn.member(m.member_id) || { id: m.member_id, name: m.member }} size={22} dot={false} /> <b style={conn.nameStyle(conn.member(m.member_id))}>{conn.nameOf(m.member_id, m.member)}</b>{#if conn.roleIcon(conn.member(m.member_id))}<span class="ricon" title={conn.roleIconTitle(conn.member(m.member_id))}>{conn.roleIcon(conn.member(m.member_id))}</span>{/if} <span class="muted">{when(m.at)}</span></div>
           {/if}
           {#if m.reply}
             <button class="quote" onclick={() => goto(m.reply.id)} title="Go to the message">↪ <b>{m.reply.member}</b> {plainText(m.reply.text || '') || (m.reply.files ? '(a file)' : '')}</button>
@@ -1298,6 +1298,7 @@
               </div>
             {/if}
           {/each}
+          {#each m.lost || [] as name, n (n)}<div class="quote muted">{name}: this file isn't kept here any more</div>{/each}
           {#if m.reactions?.length}
             <div class="reacts">
               {#each m.reactions as r (r.emoji)}

@@ -157,11 +157,13 @@ func (s *Store) DeleteRoom(id int64) error {
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM rooms WHERE private != 'dm'`).Scan(&n); err != nil {
 		return err
 	}
-	if n <= 1 {
+	var private string
+	_ = s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, id).Scan(&private)
+	if n <= 1 && private != "dm" {
 		return errors.New("a server keeps at least one room")
 	}
 	if n := s.shelfCount(id); n > 0 {
-		return fmt.Errorf("this room keeps files (%d) that are meant to stay: take them out of its Files tab first", n)
+		return fmt.Errorf("this room keeps files (%d) that are meant to stay: delete them in its Files tab first", n)
 	}
 	files, err := s.fileIDs(`SELECT f.id FROM files f JOIN messages m ON m.id = f.message_id WHERE m.room_id = ?`, id)
 	if err != nil {

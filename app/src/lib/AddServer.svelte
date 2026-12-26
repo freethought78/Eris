@@ -2,7 +2,7 @@
   import { bridge, isWeb } from './bridge.js'
   import { join, parseLink, startPrivate, webLink } from './conn.svelte.js'
 
-  let { onadded, oncancel, initial = {} } = $props()
+  let { onadded, oncancel, onhost = null, initial = {} } = $props()
 
   let address = $state(initial.address || '')
   let name = $state(initial.name || '')
@@ -49,6 +49,7 @@
         <label class="opt"><input type="radio" name="who" checked={priv} onchange={() => (priv = true)} /> Private: only people you invite</label>
       </fieldset>
     {/if}
+    {#if onhost && !initial.address}<p class="muted">Or <button type="button" class="linklike" onclick={onhost}>host a server on this PC</button></p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="row">
       <button type="button" onclick={oncancel}>Cancel</button>
@@ -67,5 +68,6 @@
   legend { font-size: 12px; padding: 0 4px; }
   .opt { display: flex; align-items: center; }
   .opt input { width: auto; }
-  p { margin: 0; }
+  p { margin: 0; font-size: 13px; }
+  .linklike { background: none; border: none; padding: 0; color: var(--text); text-decoration: underline; }
 </style>

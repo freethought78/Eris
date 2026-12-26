@@ -7,6 +7,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -28,14 +29,95 @@ func (s *Store) initInvites() error {
 	return err
 }
 
+const (
+	maxInviteHours = 24 * 365
+	maxInviteUses  = 1000
+	maxOpenInvites = 10 // for each member who isn't an administrator: every invite stays in the record for good
+)
+
+// inviteRule: how far a member's invites may go (DESIGN.md 16.65): the widest
+// of what their roles allow. The apps hold to the same (record.mjs).
+type inviteRule struct {
+	any     bool // may invite at all
+	forever bool // also without an end, whatever the limits
+	hours   int  // the longest (0: any)
+	uses    int  // the most (0: any)
+}
+
+func (r inviteRule) allows(hours, uses int) bool {
+	if r.forever {
+		return true
+	}
+	return r.any && hours > 0 && (r.hours == 0 || hours <= r.hours) && (r.uses == 0 || (uses > 0 && uses <= r.uses))
+}
+
+// within: a role with these limits gives nothing the rule doesn't have.
+func (r inviteRule) within(hours, uses int) bool {
+	wide := func(have, want int) bool { return have == 0 || (want > 0 && want <= have) }
+	return r.forever || (r.any && wide(r.hours, hours) && wide(r.uses, uses))
+}
+
+func (s *Store) inviteRule(m Member) inviteRule {
+	if s.isAdmin(m) {
+		return inviteRule{any: true, forever: true}
+	}
+	var r inviteRule
+	roles, _ := s.Roles()
+	mine := map[int64]bool{}
+	for _, id := range s.rolesOf(m.ID) {
+		mine[id] = true
+	}
+	for _, x := range roles {
+		if !x.Everyone && !mine[x.ID] {
+			continue
+		}
+		if x.Perms&PermInviteForever != 0 {
+			r.any, r.forever = true, true
+		}
+		if x.Perms&PermInvite == 0 {
+			continue
+		}
+		if !r.any || (r.hours != 0 && (x.InviteHours == 0 || x.InviteHours > r.hours)) {
+			r.hours = x.InviteHours
+		}
+		if !r.any || (r.uses != 0 && (x.InviteUses == 0 || x.InviteUses > r.uses)) {
+			r.uses = x.InviteUses
+		}
+		r.any = true
+	}
+	return r
+}
+
+// noFreeInvites: the server is private now: everyone's role may no longer
+// invite, and the invites of those who aren't administrators end.
+func (s *Store) noFreeInvites() {
+	s.db.Exec(`UPDATE roles SET perms = perms & ~? WHERE everyone = 1`, int64(PermInvite|PermInviteForever))
+	list, _ := s.Invites()
+	for _, i := range list {
+		if m, ok := s.ByID(i.By); !ok || !s.isAdmin(m) {
+			s.RevokeInvite(i.Code)
+		}
+	}
+}
+
 // CreateInvite: valid for hours (0: no limit) and uses (0: no limit).
 func (s *Store) CreateInvite(by Member, hours, uses int) (Invite, error) {
 	return s.createInvite(by, randomToken(9), hours, uses)
 }
 
 func (s *Store) createInvite(by Member, code string, hours, uses int) (Invite, error) {
-	if hours < 0 || hours > 24*365 || uses < 0 || uses > 1000 {
+	if hours < 0 || hours > maxInviteHours || uses < 0 || uses > maxInviteUses {
 		return Invite{}, errors.New("an invite lasts up to a year and up to 1,000 uses")
+	}
+	if rule := s.inviteRule(by); !rule.allows(hours, uses) {
+		return Invite{}, errors.New("your roles here don't allow an invite that lasts that long, or for that many people")
+	}
+	if !s.isAdmin(by) {
+		var n int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM invites WHERE by = ? AND uses_left != 0 AND (expires = 0 OR expires >= ?)`, by.ID, time.Now().Unix()).Scan(&n)
+		if n >= maxOpenInvites {
+			return Invite{}, fmt.Errorf("you have %d invites open: take one back first (the server's settings, Joining and invites)", n)
+		}
 	}
 	now := time.Now()
 	inv := Invite{Code: code, By: by.ID, Created: now.Unix(), UsesLeft: -1}

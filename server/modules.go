@@ -21,7 +21,7 @@ type moduleInfo struct {
 
 var moduleList = []moduleInfo{
 	{"table", "The table", "Board games, cards, dice and chips to play with together, in the rooms that want one.", []string{"tables", "packs"}},
-	{"files", "Files", "Folders of files in the rooms that want them. They stay until someone takes them out, and count against the server's storage below.", []string{"addfiles", "managefiles"}},
+	{"files", "Files", "Folders of files in the rooms that want them. They stay until someone deletes them, and count against the server's storage below.", []string{"addfiles", "managefiles"}},
 }
 
 // moduleOf: the module a permission is about ("" for Eris's own).

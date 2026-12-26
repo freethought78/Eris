@@ -12,7 +12,9 @@ them: **messages** (in rooms and direct), polls and reactions, **files** and the
 
 The server can see: your name, picture and profile, room names and topics, who's a member, who wrote
 in which room and when (not what), how big files are, which calls you're in, games on its table, and
-your internet address (every server you connect to sees it, and its own log keeps it for 3 days).
+your internet address (every server you connect to sees it, and its own log keeps it for 3 days), and
+the day you were last there (kept so its owner can choose to let go of members nobody has seen for a
+long time; only the owner is shown it, a week before someone goes).
 A server that hasn't been set up for locked messages yet (its owner hasn't opened Eris since the
 update) also sees messages and files; so does it those written before.
 
@@ -30,7 +32,11 @@ update) also sees messages and files; so does it those written before.
   well they arrived; member numbers, no names) are kept until they've been studied. You can turn
   this off there.
 - How long a server keeps messages and chat files is set by its owner and shown in its
-  settings. Files put in a room's **Files** tab stay until someone takes them out.
+  settings. Files put in a room's **Files** tab stay until someone deletes them.
+- **When you leave a server** (right-click its icon), your profile, pictures, roles and sign-ins there are
+  deleted after 7 days. Your name stays on what you wrote, until the server's time for keeping messages is up.
+  If its owner lets you go after a long absence, the files you sent in chat are deleted too. Its backups
+  can hold them until those run out.
 
 ## The people you talk with
 

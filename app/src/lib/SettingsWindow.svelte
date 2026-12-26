@@ -1,13 +1,14 @@
 <script>
-  // What's in Settings' own window (windows.js): Settings, with the
-  // right-click menu and the question box its panels use.
+  // What's in a settings window (windows.js): Settings, or one server's
+  // (server), with the right-click menu and the question box its panels use.
   import Settings from './Settings.svelte'
+  import ServerSettings from './ServerSettings.svelte'
   import ContextMenu from './ContextMenu.svelte'
   import AskBox from './AskBox.svelte'
 
-  let { win, rest } = $props() // rest: Settings' own (App.svelte)
+  let { win, rest, server = false } = $props() // rest: what it's given (App.svelte)
 </script>
 
-<Settings {...rest} own />
+{#if server}<ServerSettings {...rest} own {win} />{:else}<Settings {...rest} own {win} />{/if}
 <ContextMenu {win} />
 <AskBox {win} />

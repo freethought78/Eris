@@ -93,9 +93,19 @@ The first time you open a private room, Eris asks for its password; you only giv
 While Eris is in development, a fresh install offers to join the Eris development server
 straight away (or add another).
 
-**Removing a server:** right-click its icon on the left and choose **Remove server**. It
-comes off your list and this PC forgets your membership: to come back you need its join
-link, and you join as a new member.
+**Inviting someone:** right-click the server's icon, one of its rooms, or the empty space in the
+rooms list, and choose **Invite someone...** Say how long the link works and for how many people,
+and copy it. It's shown once; send it privately. How far your invites may go depends on your
+roles there.
+
+**Taking a server off your list:** right-click its icon, **Take off my list**. You stay a member:
+any link to it signs you back in as yourself.
+
+**Leaving a server:** right-click its icon, **Leave server**. You leave in 7 days, on all your
+devices; until then a line at the bottom right says when, with a **Stay** button. After that your
+profile, roles and place in its rooms are gone, and the server is off your list. What you wrote
+stays, marked *(left)*. To come back you join again as a new member, on a private server with a new
+invite. An owner first makes someone else the owner (below).
 
 ## Chatting
 
@@ -370,9 +380,11 @@ run out. The locks haven't been examined by outside experts yet.
 ## Settings
 
 **⚙** in the panel under the rooms (by your name) opens Settings; with no server open,
-**Settings** on the welcome page. It's a window of its own: move it, size it or put it on another
-screen while you go on using Eris. It opens again where and how you left it; Esc closes it. (On a
-phone, or in a browser that doesn't allow another window, it opens over Eris.) Also:
+**Settings** on the welcome page. That's about you and this Eris. What's about one server is in
+**that server's settings**: the small ⚙ by its name at the top, or right-click its icon, a room or
+the empty space in the rooms list. Each is a window of its own: move it, size it or put it on another
+screen while you go on using Eris. They open again where and how you left them; Esc closes one. (On a
+phone, or in a browser that doesn't allow another window, they open over Eris.) Also:
 - **Messages from Eris** (someone moved you, a call, a stream starting, something that
   didn't work) appear in the bottom right corner over the window, not across the top: passing
   news goes by itself after a few seconds (or press ×), and questions (a call, someone
@@ -406,8 +418,6 @@ phone, or in a browser that doesn't allow another window, it opens over Eris.) A
 - **If a server is lost** for more than 15 seconds, Eris plays a sound, and a note from **@Eris**
   says when it went, when it came back and why. Shorter breaks are mended quietly.
 - **Network:** whether a VPN carries Eris's traffic, and how to leave Eris outside it.
-- **Bans:** (for those who can ban) who's banned from this server, to lift a ban.
-- **Roles:** (for those who manage roles) what members may do; see Hosting your own server.
 - **Your stream:** the picture your whole-screen share or Go Live sends: **resolution**,
   **bitrate** and **frame rate**, each set by hand or *Automatic*, and **Automatic** for all
   three. Automatic is worked out once, when the first person starts watching, and then
@@ -420,15 +430,21 @@ phone, or in a browser that doesn't allow another window, it opens over Eris.) A
   the result. Changes by hand work straight away, even while you stream, and each one
   goes into the stream's diagnostics with how the picture arrived, so test sessions can
   compare settings.
-- **Your server (this PC):** host a server on this PC (see below).
-- **Server: (name):** for a server you own, from any PC: its status, log, icon, *Check for
-  updates*, *Restart* and *Stop*, its **Storage** (how long messages and files are kept,
-  the largest file, files in total) and its **Daily check** (below).
 - **About Eris:** your version and updates, and **diagnostics**: Eris sends the owner of each
   server what helps them fix problems there, and nobody else: the app's errors and, once
   you're in a call there, its log during it, how calls and shares connect, Play Together sessions' logs, your
   graphics card and driver, your kind of router and whether a VPN is on. Never your
   messages, internet address or VPN's name. Kept for 3 days. You can turn it off there.
+
+**A server's settings** show only what you may see or do there:
+- **The server:** (its owner, from any PC) its status, name, icon, modules, log, *Check for
+  updates*, *Restart* and *Stop*, its **Storage** (how long messages and files are kept,
+  the largest file, files in total), **Members long gone** and its **Daily check** (below).
+- **On this PC:** for a server hosted on the PC you're at (see below).
+- **Joining and invites:** public or private, its link, permanent invites, and the invites that work now.
+- **Roles:** (for those who manage roles) what members may do.
+- **Bans:** (for those who can ban) who's banned, to lift a ban.
+- **Chips:** your wallet for the table.
 
 ## Eris in your browser
 
@@ -466,10 +482,10 @@ keeps on your device (nobody else holds it, and there's no Eris account service)
 
 The server comes with the app, on Linux and Windows.
 
-1. Open **Settings**, **Your server (this PC)**, and press **Start server**. The server opens
+1. Press **+** at the top left, **host a server on this PC**, and press **Start server**. The server opens
    in its own small terminal window, which shows who's online and stays open as long as it
    runs. It keeps running when you close Eris; close its window (or press *Stop server*) to
-   stop it. If it's stopped, its page in Eris says so and offers **Start server**.
+   stop it. If it's stopped, its settings (**On this PC**) say so and offer **Start server**.
 2. Copy the **join link** there and give it to your friends. The first time, press
    **Join it** yourself: the **owner code** is filled in, and whoever joins with it first
    becomes the owner.
@@ -500,17 +516,22 @@ The server comes with the app, on Linux and Windows.
    (Joining other people's servers, talking and watching work with a VPN on.) The Host
    page warns you when this PC's internet goes through a VPN.
 
-**Public or private** (Settings, **Inviting people**): on a *public* server anyone with its
+**Public or private** (the server's settings, **Joining and invites**): on a *public* server anyone with its
 link can join. On a *private* one people join only by an invite that someone there made for
 them. The page has two links: one for the app, and one that opens straight in a browser. You
 choose when you set your server up, and administrators can switch at any time:
-- **Going private,** the public link stops working and everyone who's in stays, so look through
+- **Going private,** the public link stops working, and so do invites made by anyone who isn't an
+  administrator; only administrators invite until you give a role the permission again. Everyone who's in stays, so look through
   the members. What was written while it was public may have been read by others already.
 - **Going public,** newcomers can't read what was written while it was private.
 
-**Invites** (same page) are links for one person or more, for an hour, a day, a week or without
-limit. A link is shown once: copy it then, and send it privately. Taking one back ends it. Who
-may make them: the permission *Make invites* (Settings, Roles).
+**Invites** are links for one person or more. **Temporary** ones end by themselves and are made by a
+right-click (*Invite someone...*, above) by those with the permission *Make temporary invites*; each role has its own
+limits for how long they may last and for how many people. On a new public server everyone may invite
+one person for a day. **Permanent** ones are made in the server's settings, Joining and invites, by those with
+*Make permanent invites*, and go on until someone takes them back. That page also lists the
+invites that work now (an administrator sees all, others their own), to take one back. Someone who leaves
+or is removed takes their invites with them.
 
 **Voice goes straight between the members' PCs** in every call: the server carries none of
 it. Each person uploads a copy of their voice for each listener (about 35 kbit/s each
@@ -523,9 +544,9 @@ connections). A server never carries anyone's calls.
 **Usage:** the server's page shows what it used today, in the last 7 and 30 days:
 messages, files sent and fetched, time in calls, and the most people online at once.
 
-**Roles** (Settings, **Roles**), as on Discord: what members may do. Every member has the
+**Roles** (the server's settings, **Roles**), as on Discord: what members may do. Every member has the
 **everyone** role (sending messages, files, reactions, making rooms, joining calls,
-speaking, cameras and sharing, to start with); make more roles with a name, a colour and
+speaking, cameras and sharing, to start with; inviting too on a public server); make more roles with a name, a colour and
 permissions (managing messages, rooms, tables and emoji, removing, banning, managing roles,
 mentioning @everyone, making invites, and **Administrator**, which is everything but reading
 private rooms they aren't in), and give them from
@@ -550,10 +571,20 @@ changes to the call when they join it again.
 member; an admin is the same as an Administrator role). Those allowed can **Remove** someone
 (they can join again with the link, as a new member) or **Ban** them (they can't join again
 from their internet address); only the owner removes administrators. Administrators can
-**change someone's picture** from their card. **Settings, Bans** shows who's banned, to
+**change someone's picture** from their card. The server's settings, **Bans**, show who's banned, to
 lift a ban.
 
-As owner, **Settings, Server: (name)** also renames the server and sets its **icon**, which
+**Another owner:** as owner, click someone in the members list, **Make owner**. The server is
+theirs from then on, and you become an administrator; only they can give it back. (A server on
+your PC goes on running there.)
+
+**Members long gone** (the server's settings, *The server*; off to begin with): Eris can let go of members
+nobody has seen for as long as you choose, 90 days to 2 years. It happens by itself whenever an administrator's Eris is
+online; the page names them a week before, and how much space it frees. Their profile, roles, chips and the
+files they sent in chat go; what they wrote stays, and so does what's in rooms' **Files**. They can
+join again. The owner and administrators never go. Days are counted from the update to 0.26.
+
+As owner, the server's settings also rename the server and set its **icon**, which
 everyone sees in their server list. The **+** next to *Rooms* adds a room; the gear beside a room changes
 it or makes it private, makes its call take turns, or changes its permissions.
 
@@ -571,7 +602,7 @@ the server really starts again, fresh, in the same window.
 
 **The daily check:** once a day the server checks that its name (in the join link) still
 leads to it, its disk space, voice, updates and backups. Pick a room for its reports in
-Settings, *Server: (name)*, Daily check: it posts there, as "Eris server", when something
+the server's settings, Daily check: it posts there, as "Eris server", when something
 goes wrong and again when it's fixed, and nothing while all is well. *Check now* runs it
 straight away. If the name is a free No-IP one, No-IP deletes it unless you confirm it
 every 30 days: mark the day you did (*I confirmed it today*), and the server posts a
@@ -614,14 +645,14 @@ from app.erischat.net. Desktop apps go on using the usual port.
 folder, the port and the address in the join link; `server-data/settings.json` holds the
 server's name, an optional password, and how long messages and files are kept (30 days by
 default), the largest file allowed (100 MB) and the total space for files (10 GB); you can
-change those from the app too (Settings, *Server: (name)*, Storage). Its
+change those from the app too (the server's settings, Storage). Its
 logs (its own and members' diagnostics) are in `server-data/logs`, kept for 3
 days.
 
 ## Files: folders that stay
 
 A room can keep files in folders, for as long as you want them: maps for a game, photos,
-documents. It's a module: the server's owner puts it on in Settings, *Server: (name)*,
+documents. It's a module: the server's owner puts it on in the server's settings,
 **Modules**; then a room's owner (or anyone who manages files) gives the room its **Files** tab,
 in its ⚙ or by right-clicking the room. A room that disappears when everyone has left can't
 have one.
@@ -631,22 +662,22 @@ have one.
 - **Opening:** click a folder to go in, a picture, sound or video to see or hear it, and
   anything else to save it to your PC. The way back up is at the top.
 - **Changing:** right-click something (or **⋯**): *Rename*, *Move* (then go to the folder and
-  press *Put it here*; or drag it onto a folder), *Take out*. You can change what you added;
-  those who manage files, everything. What's taken out can't be brought back.
+  press *Put it here*; or drag it onto a folder), *Delete*. You can change what you added;
+  those who manage files, everything. What's deleted can't be brought back.
 - **Who a folder is for** (right-click it, for those who manage files): only some roles see it,
   or only some add to it. A folder in it follows it unless it says otherwise.
-- **They stay** until someone takes them out, whatever the server's settings say about how
+- **They stay** until someone deletes them, whatever the server's settings say about how
   long chat files are kept. They count against the same storage as chat files. If a new file
   only fits when the oldest chat files go, Eris asks first; if it doesn't fit beside the files
   that stay, it says so before sending anything.
 - A room that still keeps files can't be deleted, nor lose its Files tab: take them out first.
-- Two permissions (Settings, Roles, and each room's own): *Add to Files* (everyone has it when
+- Two permissions (the server's settings, Roles, and each room's own): *Add to Files* (everyone has it when
   the module is first put on) and *Manage Files*.
 
 ## The table: board games, cards and tiles
 
 The table is a **module**: something a server can have besides chat, voice and video. A new
-server has none; its owner puts them on in Settings, *Server: (name)*, **Modules** (a server
+server has none; its owner puts them on in the server's settings, **Modules** (a server
 from before there was a choice has the table). One that's off isn't seen anywhere, and what
 rooms had in it is kept.
 
@@ -698,8 +729,8 @@ by the rules, as at a real table.
 - **Chips (play money):** *+ Add*, *Chips...*: the table's own chips (a starting stack for
   everyone, gone with the table; whether players may go back to it is the table's choice),
   or everyone's server-wide **wallet**. Bet, put the bets in the pot, pay the pot to the
-  winner, give chips. Chips are never bought and never cashed out. Wallets: Settings,
-  **Chips** shows yours; the server's owner chooses how they refill (a daily top-up, a
+  winner, give chips. Chips are never bought and never cashed out. Wallets: the server's settings,
+  **Chips**, show yours; the server's owner chooses how they refill (a daily top-up, a
   refill when empty, asking an admin, or resetting your own).
 - **Undo and redo:** **Undo** and **Redo** at the top (Ctrl+Z, Ctrl+Y), whoever made the
   move; everyone sees who undid what. The last 30 moves are kept, even when the server

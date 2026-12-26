@@ -201,7 +201,8 @@ func main() {
 	// Calls go straight between the members' PCs (DESIGN.md 16.25, 16.34):
 	// this server carries no one's sound or pictures.
 	log.Printf("voice: straight between the members' PCs")
-	go hub.countUsage() // what this server uses, day by day (usage.go)
+	go hub.countUsage()   // what this server uses, day by day (usage.go)
+	go hub.watchLeavers() // whose day to leave has come, who is long gone (leave.go)
 	// The daily self-check (health.go), reported in the room the owner picks.
 	ctl.health = newHealth(hub, store, dir, *public, func() string {
 		if rt == nil {

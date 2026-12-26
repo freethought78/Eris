@@ -7,6 +7,14 @@
 import * as C from '../src/lib/crypt.mjs'
 import { Vault, isLocked } from '../src/lib/vault.mjs'
 
+// everyoneOf: what the server's everyone role gives that the record holds too.
+function everyoneOf(hello) {
+  const bit = (key) => hello?.perm_list?.find((p) => p.key === key)?.bit || 0
+  const r = hello?.roles?.find((r) => r.everyone)
+  const can = r ? ['invite', 'forever'].filter((c) => r.perms & bit(c)) : []
+  return { can, inv: { hours: r?.invite_hours || 0, uses: r?.invite_uses || 0 } }
+}
+
 export async function client({ base, server, seed = C.random(32), store = new Map(), slow = 1, version = '0.0.0', bot = true }) {
   const me = await C.person(seed)
   const api = async (method, path, body, raw) => {
@@ -59,7 +67,7 @@ export async function client({ base, server, seed = C.random(32), store = new Ma
           // (hold: a test's server that keeps new entries of the record to itself)
           api: async (m, path, b) => { const r = await api(m, path, b); if (m === 'GET' && self.hold?.(path) && r.json?.c) r.json.c = { ...r.json.c, entries: [], seq: self.vault.community.seq }; return r }, me: async () => me, before: async () => self.old, you: () => self.you, rooms: () => self.rooms, members: () => self.members,
           get: (k) => { const v = store.get(k); return v === undefined ? null : structuredClone(v) }, set: (k, v) => (v === null ? store.delete(k) : store.set(k, structuredClone(v))),
-          inviteOnly: () => !!self.privateFirst, changed: () => self.changed?.(),
+          inviteOnly: () => !!self.privateFirst, everyone: () => everyoneOf(self.hello), changed: () => self.changed?.(),
         })
         self.vault.slow = slow
         await self.vault.sync(m.server.locked)
@@ -70,7 +78,7 @@ export async function client({ base, server, seed = C.random(32), store = new Ma
         if (i >= 0) self.members[i] = { ...m.member, online: m.online }
         else self.members.push({ ...m.member, online: m.online })
         if (m.member.id === self.you.id) self.you = m.member
-      } else if (m.type === 'member-removed') self.members = self.members.filter((x) => x.id !== m.id)
+      } else if (m.type === 'member-removed') (self.members = self.members.filter((x) => x.id !== m.id)), self.vault?.sync()
       else if (m.type === 'message' || m.type === 'message-edit') {
         await self.read(m.message)
         self.got.push(m.message)

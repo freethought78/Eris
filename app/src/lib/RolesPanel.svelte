@@ -1,6 +1,7 @@
 <script>
   import { confirm } from './windows.js'
   import EmojiPicker from './EmojiPicker.svelte'
+  import { spanOf, peopleOf } from './invites.svelte.js'
   // Settings, Roles: the server's roles, after Discord's. Pick one to change
   // its name, colour and permissions; everyone's role is what every member
   // may do. You can't give what you can't do, and Administrator is the
@@ -16,7 +17,12 @@
   })
   let owner = $derived(conn.you?.role === 'owner')
   let groups = $derived([...new Set(conn.shownPerms(conn.permList).map((p) => p.group))])
-  let dirty = $derived(!!draft && !!sel && (draft.name !== sel.name || draft.color !== sel.color || (draft.icon || '') !== (sel.icon || '') || draft.perms !== sel.perms))
+  let dirty = $derived(!!draft && !!sel && (draft.name !== sel.name || draft.color !== sel.color || (draft.icon || '') !== (sel.icon || '') || draft.perms !== sel.perms || (invites && (draft.invite_hours !== sel.invite_hours || draft.invite_uses !== sel.invite_uses))))
+  // How far its temporary invites go (DESIGN.md 16.65): nobody gives more than they have.
+  let invites = $derived(!!draft && !!(draft.perms & (conn.permList.find((p) => p.key === 'invite')?.bit || 0)))
+  const HOURS = [1, 24, 72, 168, 720, 8760]
+  const USES = [1, 5, 10, 25, 100, 1000]
+  const within = (list, most, now) => [...new Set([...list, now])].filter((v) => v && (!most || v <= most || v === now)).sort((a, b) => a - b)
 
   function mayChange(p) {
     if (p.key === 'admin') return owner && !draft?.everyone
@@ -26,10 +32,10 @@
     draft = { ...draft, perms: on ? draft.perms | p.bit : draft.perms & ~p.bit }
   }
   function save() {
-    conn.saveRole({ id: draft.id, name: draft.name, color: draft.color || '', icon: draft.icon || '', perms: draft.perms })
+    conn.saveRole({ id: draft.id, name: draft.name, color: draft.color || '', icon: draft.icon || '', perms: draft.perms, invite_hours: Number(draft.invite_hours), invite_uses: Number(draft.invite_uses) })
   }
   function add() {
-    conn.saveRole({ id: 0, name: 'New role', color: '', perms: 0 })
+    conn.saveRole({ id: 0, name: 'New role', color: '', perms: 0, invite_hours: 24, invite_uses: 1 })
   }
   function del() {
     if (confirm(`Delete the role ${sel.name}? Members who have it lose it.`)) {
@@ -70,6 +76,13 @@
               <input type="checkbox" checked={(draft.perms & p.bit) === p.bit} disabled={!mayChange(p)} onchange={(e) => toggle(p, e.target.checked)} />
               <span><b>{p.name}</b>{#if p.help}<span class="muted small help">{p.help}</span>{/if}</span>
             </label>
+            {#if p.key === 'invite' && invites}
+              {@const mine = conn.inviteRule}
+              <div class="limits">
+                <label>Lasting up to <select bind:value={draft.invite_hours} disabled={!mayChange(p)}>{#each within(HOURS, mine.hours, draft.invite_hours) as h (h)}<option value={h}>{spanOf(h)}</option>{/each}{#if !mine.hours || !draft.invite_hours}<option value={0}>any time</option>{/if}</select></label>
+                <label>for up to <select bind:value={draft.invite_uses} disabled={!mayChange(p)}>{#each within(USES, mine.uses, draft.invite_uses) as u (u)}<option value={u}>{peopleOf(u)}</option>{/each}{#if !mine.uses || !draft.invite_uses}<option value={0}>any number of people</option>{/if}</select></label>
+              </div>
+            {/if}
           {/each}
         {/each}
         <div class="row">
@@ -102,6 +115,9 @@
   .perm { display: flex !important; gap: 8px; align-items: flex-start; }
   .perm input { width: auto; margin-top: 3px; }
   .perm.off { opacity: 0.55; }
+  .limits { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 4px 24px; font-size: 13px; }
+  .limits label { display: flex; align-items: center; gap: 6px; }
+  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 6px; }
   .row { display: flex; gap: 8px; margin-top: 10px; }
   .grow { flex: 1; }
   .small { font-size: 12px; }

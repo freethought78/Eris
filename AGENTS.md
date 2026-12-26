@@ -30,6 +30,7 @@ members' PCs; servers never carry them (LiveKit, later, only for members relayin
   `app/test-vault.mjs` tries the locks, and attacks on them, with the real server (before every
   release; DESIGN.md 16.63); `app/test-locks.sh` clicks through them in the real app;
   `app/test-web.sh` joins by a browser link in a real Chrome;
+  `app/test-belong.sh` clicks through invites, a server's settings, leaving and handing over with two (DESIGN.md 16.65);
   `app/test-windows.sh` clicks through Settings' own window and full screen (DESIGN.md 16.57, 16.59);
   `app/test-table.sh` plays at the table with two in the real app, with the tabs (DESIGN.md 16.53);
   `app/test-scrub.mjs` checks what diagnostics may hold and who gets them (before every release);

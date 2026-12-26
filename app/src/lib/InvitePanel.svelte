@@ -1,26 +1,29 @@
 <script>
-  // Inviting people (Settings; DESIGN.md 16.63): whether a server is public or
-  // private, its public link, and invites. A link's secret is only ever in the
-  // link itself: the server never has it, so an invite is shown once.
-  import { front, confirm } from './windows.js'
+  // Joining and invites (a server's settings; DESIGN.md 16.63, 16.65): whether
+  // it's public or private, its public link, invites without an end, and the
+  // ones that work now. Temporary ones are made by a right-click
+  // (InviteBox.svelte). A link's secret is only ever in the link itself: the
+  // server never has it, so an invite is shown once.
+  import { confirm } from './windows.js'
+  import { usesFor, peopleOf } from './invites.svelte.js'
+  import InviteLinks from './InviteLinks.svelte'
 
   let { conn } = $props()
 
   let open = $state(null) // the public link: {app, web}
   let list = $state([])
-  let hours = $state(24)
   let uses = $state(1)
   let made = $state(null) // the invite just made: {app, web}
   let error = $state('')
   let busy = $state('')
-  let copied = $state('')
 
   let runs = $derived(conn.can('admin'))
+  let rule = $derived(conn.inviteRule)
   // One administrator only: if their key is lost, nobody can run the place.
   let alone = $derived(runs && conn.members.filter((m) => m.role === 'owner' || m.role === 'admin' || conn.memberMay(m.id, 'admin')).length < 2 && conn.members.length > 2)
   async function load() {
     open = await conn.publicLink()
-    list = await conn.invites()
+    list = conn.inviteRule.any ? await conn.invites() : []
   }
   $effect(() => {
     conn.privateServer
@@ -39,24 +42,16 @@
     busy = ''
     load()
   }
-  const copy = (t) => front().navigator.clipboard.writeText(t).then(() => ((copied = t), setTimeout(() => (copied = ''), 2000)))
 
   function setPrivate(on) {
     const ask = on
-      ? 'Make this server private?\n\nNew people can only join by an invite someone here makes for them, and the public link stops working. Everyone who is a member now stays: look through the list and remove anyone who shouldn\'t be here. What was written while it was public may already have been read by others.'
+      ? 'Make this server private?\n\nNew people can only join by an invite someone here makes for them, and the public link stops working. So do invites made by anyone but administrators, and only administrators can invite until you give a role the permission (Roles). Everyone who is a member now stays: look through the list and remove anyone who shouldn\'t be here. What was written while it was public may already have been read by others.'
       : 'Make this server public?\n\nAnyone with its link can join and read the open rooms from then on. What was written while it was private stays closed to them, and private rooms and direct messages stay as they are. Members are told.'
     if (confirm(ask)) during('mode', () => conn.setPrivate(on))
   }
   const left = (inv) => (inv.uses_left < 0 ? `used ${inv.used} time${inv.used === 1 ? '' : 's'}` : `${inv.uses_left} use${inv.uses_left === 1 ? '' : 's'} left`)
   const who = (id) => conn.member(id)?.name || 'someone who left'
 </script>
-
-{#snippet link(label, text)}
-  {#if text}
-    <span class="muted">{label}</span>
-    <b class="link">{text} <button class="mini" onclick={() => copy(text)}>{copied === text ? 'Copied' : 'Copy'}</button></b>
-  {/if}
-{/snippet}
 
 <div class="pane">
   <h2>Who can join</h2>
@@ -73,19 +68,26 @@
 
   {#if open}
     <h2>The link</h2>
-    <div class="facts">{@render link('For the app', open.app)}{@render link('In a browser', open.web)}</div>
+    <InviteLinks {...open} />
   {/if}
 
-  <h2>Invite someone</h2>
-  <div class="make">
-    <select bind:value={hours} aria-label="How long it works"><option value={1}>for 1 hour</option><option value={24}>for 1 day</option><option value={168}>for 7 days</option><option value={0}>with no time limit</option></select>
-    <select bind:value={uses} aria-label="How often it works"><option value={1}>for 1 person</option><option value={5}>for 5 people</option><option value={25}>for 25 people</option><option value={0}>for any number</option></select>
-    <button class="primary" disabled={!!busy || conn.vaultState !== 'open'} onclick={() => during('invite', async () => (made = await conn.makeInvite(hours, uses)))}>{busy === 'invite' ? 'Making it...' : 'Make an invite link'}</button>
-  </div>
+  {#if rule.forever}
+    <h2>A permanent invite</h2>
+    <p class="muted small">A link without an end, until someone here takes it back. For one that ends by itself: right-click the server or its rooms, <i>Invite someone...</i></p>
+    <div class="make">
+      <select bind:value={uses} aria-label="How often it works">{#each usesFor(rule) as u (u)}<option value={u}>for {u ? peopleOf(u) : 'any number of people'}</option>{/each}</select>
+      <button class="primary" disabled={!!busy || conn.vaultState !== 'open'} onclick={() => during('invite', async () => (made = await conn.makeInvite(0, uses)))}>{busy === 'invite' ? 'Making it...' : 'Make a permanent invite'}</button>
+    </div>
+    {#if made}
+      <InviteLinks {...made} />
+      <p class="muted small">Copy it now: it's shown only this once. Send it privately, as whoever has it can join and read what's kept here.</p>
+    {/if}
+  {/if}
   {#if error}<p class="error">{error}</p>{/if}
-  {#if made}
-    <div class="facts">{@render link('For the app', made.app)}{@render link('In a browser', made.web)}</div>
-    <p class="muted small">Copy it now: it's shown only this once. Send it to them privately, as whoever has it can join and read what's kept here.</p>
+
+  {#if rule.any}
+    <h2>{runs ? 'Invites that work now' : 'Your invites that work now'}</h2>
+    {#if !list.length}<p class="muted small">None. To make one: right-click the server or its rooms, <i>Invite someone...</i></p>{/if}
   {/if}
   {#each list as inv (inv.code)}
     <div class="inv">
@@ -102,8 +104,6 @@
   .small { font-size: 12px; }
   .opt { display: flex; gap: 10px; align-items: flex-start; }
   .opt input { width: auto; margin-top: 3px; }
-  .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: baseline; }
-  .link { font-weight: 400; overflow-wrap: anywhere; user-select: text; }
   .make { display: flex; flex-wrap: wrap; gap: 8px; }
   select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
   .mini { padding: 2px 8px; font-size: 12px; }

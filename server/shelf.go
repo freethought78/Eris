@@ -76,7 +76,7 @@ func (s *Store) hasFiles(room int64) bool {
 // one, so nobody loses what was meant to stay.
 func (s *Store) setRoomFiles(by Member, room int64, on bool) error {
 	if !s.hasModule("files") {
-		return errors.New("this server doesn't have files on: its owner can (Settings, Server, Modules)")
+		return errors.New("this server doesn't have files on: its owner can (the server's settings, Modules)")
 	}
 	if !s.roomExists(room) || !s.managesShelf(by, room) {
 		return errors.New("only the room's owner, or someone who manages files, adds or removes its files")
@@ -244,7 +244,7 @@ func (s *Store) kept() (shelf, chat int64) {
 type noRoom struct{ need, left int64 }
 
 func (e noRoom) Error() string {
-	return fmt.Sprintf("there isn't room for it: %s are free beside the files that stay, and this takes %s. Take something out, or the server's owner gives it more storage", human(max(0, e.left)), human(e.need))
+	return fmt.Sprintf("there isn't room for it: %s are free beside the files that stay, and this takes %s. Delete something, or the server's owner gives it more storage", human(max(0, e.left)), human(e.need))
 }
 
 func human(n int64) string {

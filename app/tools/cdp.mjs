@@ -11,7 +11,7 @@ export const cdp = (port, out) => {
     const asked = new Map()
     const events = []
     ws.onmessage = (m) => { const d = JSON.parse(m.data); d.method ? events.push(d) : asked.get(d.id)?.(d.result ?? d) }
-    const event = (method) => until(async () => events.find((e) => e.method === method)?.params)
+    const event = (method) => until(async () => { const i = events.findIndex((e) => e.method === method); return i >= 0 && events.splice(i, 1)[0].params }) // (each once)
     const send = (method, params = {}) => Promise.race([wait(10000).then(() => ({ late: method })), new Promise((r) => (asked.set(++id, r), ws.send(JSON.stringify({ id, method, params }))))])
     const run = async (js) => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${js}})()`, awaitPromise: true, userGesture: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(js + ': ' + r.exceptionDetails.exception?.description); return r.result?.value }
     const at = async (sel) => run(`const e=${sel}; e.scrollIntoView({block:'center'}); const b=e.getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2]`)

@@ -12,14 +12,34 @@ import { hash, verify } from './crypt.mjs'
 
 export const COMMUNITY = 'c'
 export const roomSpace = (id) => 'r' + id
+// RULES goes up when entries can mean something they didn't: a state kept from
+// an older Eris is then worked out anew from the first entry (vault.mjs).
+export const RULES = 2
 const KEEP = 400 // how many entries' hashes are remembered, to compare with others'
 
-export const blank = (space) => ({ space, id: '', seq: 0, head: '', mode: 'public', people: {}, past: {}, invites: {}, epoch: 0, keyId: '', chained: true, stale: false, unlink: false, ids: {}, all: [], hashes: {}, removals: {} })
+export const blank = (space) => ({ rules: RULES, space, id: '', seq: 0, head: '', mode: 'public', people: {}, past: {}, invites: {}, epoch: 0, keyId: '', chained: true, stale: false, unlink: false, ids: {}, all: [], hashes: {}, removals: {} })
 
 const FAIL = (why) => { throw new Error(why) }
 const isAdmin = (st, pub) => !!st.people[pub]?.can.some((c) => c === 'owner' || c === 'admin')
 const can = (st, pub, what) => isAdmin(st, pub) || (!!st.people[pub] && (st.people[pub].can.includes(what) || st.all.includes(what)))
-const POWERS = ['admin', 'invite', 'remove']
+const POWERS = ['admin', 'invite', 'forever', 'remove']
+const count = (n, most) => (Number.isInteger(n) && n > 0 ? Math.min(n, most) : 0)
+// limits: how far someone's invites may go: {hours, uses}, 0 for no limit.
+const limits = (v) => (v && typeof v === 'object' ? { hours: count(v.hours, 8760), uses: count(v.uses, 1000) } : undefined)
+// mayInvite: whether they may make this invite. 'invite' is for ones that end
+// by themselves, within their limits; 'forever' for any (DESIGN.md 16.65).
+// A power given before there were limits has none, or people who came by such
+// an invite would be out again when the record is read anew.
+function mayInvite(st, pub, e) {
+  if (isAdmin(st, pub)) return true
+  const p = st.people[pub]
+  return [[p.can, p.inv], [st.all, st.allInv]].some(([can, inv]) => {
+    if (can.includes('forever')) return true
+    if (!can.includes('invite')) return false
+    if (!inv) return true
+    return e.until > 0 && (!inv.hours || e.until - e.at <= inv.hours * 3600 + 120) && (!inv.uses || (e.uses > 0 && e.uses <= inv.uses))
+  })
+}
 const isKey = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s)
 
 // make: the next entry, signed. who: crypt.mjs person.
@@ -72,6 +92,9 @@ async function apply(s, e, h, outer) {
     delete s.people[pub]
     s.stale = true
   }
+  // The invites they made end with them, or they'd come back in by one. (The
+  // public link isn't theirs.)
+  const dropInvites = (pub) => { for (const [p, i] of Object.entries(s.invites)) if (i.by === pub && !i.link) delete s.invites[p] }
   // A room whose last keeper went: whoever has been in it longest runs it.
   const keeper = () => {
     if (!s.community || Object.keys(s.people).some((p) => isAdmin(s, p))) return
@@ -118,7 +141,24 @@ async function apply(s, e, h, outer) {
           if (t.can.includes('owner') || (t.can.includes('admin') && !s.people[e.by].can.includes('owner'))) FAIL(`entry ${e.seq}: only the owner removes administrators`)
         }
         drop(e.who)
+        if (e.inv) dropInvites(e.who) // (entries from before 0.26 don't say so: those are read as they were)
         keeper()
+        break
+      }
+      case 'leaving': // the community, on a day they choose (DESIGN.md 16.31): until then they can still stay
+        if (s.community || inside().can.includes('owner')) FAIL(`entry ${e.seq}: the owner hands the server over first`)
+        if (!(e.on >= e.at && e.on <= e.at + 60 * 86400)) FAIL(`entry ${e.seq}: a bad day`)
+        inside().leaving = e.on
+        break
+      case 'staying':
+        delete inside().leaving
+        break
+      case 'left': { // their day has come: anyone in it may note that
+        inside()
+        const t = s.people[e.who]
+        if (!t?.leaving || e.at < t.leaving) FAIL(`entry ${e.seq}: they aren't leaving, or not yet`)
+        drop(e.who)
+        dropInvites(e.who)
         break
       }
       case 'gone': // out of a room because they left the community: anyone in it may note that
@@ -135,7 +175,8 @@ async function apply(s, e, h, outer) {
       case 'grant': {
         admin()
         if (e.who === '*') { // what everybody may do: only invite
-          s.all = (e.can || []).filter((c) => c === 'invite')
+          s.all = (e.can || []).filter((c) => c === 'invite' || c === 'forever')
+          s.allInv = limits(e.inv)
           break
         }
         const t = s.people[e.who] || FAIL(`entry ${e.seq}: they aren't in`)
@@ -143,16 +184,18 @@ async function apply(s, e, h, outer) {
         const owner = s.people[e.by].can.includes('owner')
         if (t.can.includes('owner') || (!owner && (t.can.includes('admin') || want.includes('admin')))) FAIL(`entry ${e.seq}: only the owner makes administrators`)
         t.can = want
+        t.inv = limits(e.inv)
         break
       }
       case 'owner': // the community (or room) handed to another
         if (!inside().can.includes('owner') || !s.people[e.who]) FAIL(`entry ${e.seq} is by someone who may not do that`)
         s.people[e.by].can = ['admin']
         s.people[e.who].can = ['owner']
+        delete s.people[e.who].leaving
         break
       case 'invite':
         inside()
-        if (!can(s, e.by, 'invite')) FAIL(`entry ${e.seq} is by someone who may not invite`)
+        if (!mayInvite(s, e.by, e)) FAIL(`entry ${e.seq} is by someone who may not make such an invite`)
         if (!isKey(e.pub) || !isKey(e.box) || s.people[e.pub] || s.invites[e.pub]) FAIL(`entry ${e.seq}: a bad invite`)
         s.invites[e.pub] = { box: e.box, by: e.by, left: e.uses > 0 ? e.uses : -1, until: e.until > 0 ? e.until : 0, ...(e.link ? { link: String(e.link) } : {}) }
         break
@@ -170,7 +213,10 @@ async function apply(s, e, h, outer) {
         s.unlink = s.unlink || (e.mode === 'public' && s.mode === 'private')
         s.mode = e.mode
         // Links given to everyone stop with it; those made for someone stay.
-        if (e.mode === 'private') for (const [p, i] of Object.entries(s.invites)) if (i.link) delete s.invites[p]
+        if (e.mode === 'private') for (const [p, i] of Object.entries(s.invites)) if (i.link || (e.strict && !isAdmin(s, i.by))) delete s.invites[p]
+        // Nor does everyone go on inviting: administrators choose anew who may.
+        // (Entries from before 0.26 didn't say so: those are read as they were.)
+        if (e.mode === 'private' && e.strict) (s.all = []), (s.allInv = undefined)
         s.stale = true
         break
       case 'key': // a new key: an administrator any time; anyone in, when one is due

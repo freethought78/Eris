@@ -169,6 +169,17 @@
     if (!r.ok) modError = r.error
     if (r.modules) st.modules = r.modules
   }
+  // Members long gone (server/leave.go): days are counted since 1970.
+  let inactiveError = $state('')
+  const dayText = (d) => new Date(d * 86400000).toLocaleDateString([], { timeZone: 'UTC' })
+  async function setInactive(e) {
+    const days = Number(e.target.value)
+    inactiveError = ''
+    if (days && !confirm(`Clear out members who haven't been here for ${days} days?\n\nNobody goes in the first week: until then this page shows who would.`)) return (e.target.value = String(st.inactive.days))
+    const r = await api.saveSettings({ inactive_days: days })
+    if (!r.ok) return (inactiveError = r.error), (e.target.value = String(st.inactive.days))
+    st.inactive = r.inactive
+  }
   const gb = (b) => (b / 2 ** 30).toFixed(b < 2 ** 30 ? 2 : 1)
   async function saveStorage() {
     stoError = ''
@@ -286,7 +297,7 @@
         </b>
       {/if}
       <span class="muted">Join link</span>
-      {#if joinLink === null}<b>Private: people join by an invite (Settings, Inviting people).</b>{:else}<b class="link">{joinLink} <button class="mini" onclick={() => copy(joinLink)}>{copied ? 'Copied' : 'Copy'}</button></b>{/if}
+      {#if joinLink === null}<b>Private: people join by an invite (see Joining and invites).</b>{:else}<b class="link">{joinLink} <button class="mini" onclick={() => copy(joinLink)}>{copied ? 'Copied' : 'Copy'}</button></b>{/if}
       {#if webLink}<span class="muted">Join link for a browser</span><b class="link">{webLink} <button class="mini" onclick={() => copy(webLink)}>Copy</button></b>{/if}
       {#if st.vpn}
         <span class="muted">VPN</span>
@@ -367,6 +378,20 @@
         <b><button class="mini primary" onclick={saveStorage}>{stoSaved ? 'Saved' : 'Save'}</button>{#if stoError}<span class="bad small"> {stoError}</span>{/if}</b>
       </div>
     {/if}
+    {#if api.saveSettings && st.inactive}
+      <h3>Members long gone</h3>
+      <p class="muted small">Eris can let go of members nobody has seen for a long time, by itself, whenever an administrator's Eris is online. Their profile, roles and chips go, and the files they sent in chat; what they wrote stays, and so does what's in rooms' Files. They can join again. Never the owner or administrators.</p>
+      <div class="facts">
+        <span class="muted">Clear out members not here for</span>
+        <b><select value={st.inactive.days} onchange={(e) => setInactive(e)}>
+          {#each [...new Set([0, 90, 180, 365, 730, st.inactive.days])].sort((a, b) => a - b) as d (d)}<option value={d}>{d ? (d % 365 ? `${d} days` : d === 365 ? 'a year' : `${d / 365} years`) : 'never'}</option>{/each}
+        </select>{#if inactiveError}<span class="bad small"> {inactiveError}</span>{/if}</b>
+        {#if st.inactive.days}
+          <span class="muted">Within a week</span>
+          <b>{#each st.inactive.soon as q (q.id)}<span class="quiet">{q.name}: last here {dayText(q.last)}, goes {dayText(q.goes)}{q.bytes ? ` (frees ${mb(q.bytes)})` : ''}</span>{:else}nobody{/each}</b>
+        {/if}
+      </div>
+    {/if}
     {#if api.usage && use}
       <h3>Usage</h3>
       <div class="facts">
@@ -408,6 +433,8 @@
 </section>
 
 <style>
+  .quiet { display: block; font-weight: normal; }
+  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 6px; }
   .usage { font-weight: normal; }
   .invmake { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-weight: normal; }
   .inl { display: inline-flex; gap: 6px; align-items: center; font-weight: normal; }

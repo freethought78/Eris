@@ -273,6 +273,80 @@ try {
   early.send({ type: 'message', room_id: 1, text: 'an app that does not lock' })
   check('nothing unlocked is taken any more', await until(() => early.errors.some((e) => /only locked/.test(e))))
   await third.open(); check('someone who comes later is let in too', await isOpen(third) && (await third.history(1)).some((m) => m.text === 'from before'))
+
+  // --- Invites within limits, leaving, a new owner (DESIGN.md 16.65, 16.31) ---
+  const w = await server('three', 7383)
+  const oli = await w.member('Oli', { owner_code: w.code }); await isOpen(oli)
+  const una = await w.member('Una'), vic = await w.member('Vic'); await isOpen(una); await isOpen(vic)
+  const room = oli.rooms[0].id
+  const H = 3600, now0 = () => Math.floor(Date.now() / 1000)
+  const invite = async (c, hours, uses) => {
+    const i = await c.vault.newInvite()
+    const srv = (await c.api('POST', '/api/invites', { code: i.code, hours, uses })).status
+    const rec = await c.vault.invite(uses, hours ? now0() + hours * H : 0, i).then(() => true, () => false)
+    return { ...i, srv, rec }
+  }
+  let i = await invite(una, 24, 1)
+  check('on a new public server everyone may invite one person for a day', i.srv === 200 && i.rec, i)
+  for (const [what, h, n] of [['for longer', 25, 1], ['for more people', 24, 2], ['for good', 0, 1], ['for any number', 24, 0]]) {
+    i = await invite(una, h, n); check(`not ${what}: neither the server nor the record takes it`, i.srv !== 200 && !i.rec, i)
+  }
+  const forged = async (c, type, f) => { await c.vault.sync(); return (await c.api('POST', '/api/vault/c', { entries: [await R.make(c.vault.community, c.me, type, f)] })).status }
+  const wide = await C.invitePerson(C.random(32))
+  await forged(una, 'invite', { pub: wide.pub, box: wide.box, uses: 0, until: 0 }); await oli.vault.sync()
+  check('written past her own Eris it counts for nothing', !oli.vault.community.invites[wide.pub] && oli.vault.state === 'open')
+  oli.send({ type: 'role-save', role_data: { id: 0, name: 'Hosts', color: '', perms: oli.hello.perm_list.find((p) => p.key === 'invite').bit, invite_hours: 168, invite_uses: 5 } })
+  const roleId = await until(() => w.db((db) => db.prepare("SELECT id FROM roles WHERE name = 'Hosts'").get()?.id))
+  oli.send({ type: 'member-roles', id: una.you.id, roles: [roleId] }); await oli.vault.grant(una.me.pub, ['invite'], { hours: 168, uses: 5 })
+  await until(() => w.db((db) => db.prepare('SELECT COUNT(*) n FROM member_roles').get().n === 1))
+  const ofUna = await invite(una, 168, 5); check('with a role that allows more: a week, for 5', ofUna.srv === 200 && ofUna.rec, ofUna)
+  i = await invite(una, 169, 5); check('and no more than that', i.srv !== 200 && !i.rec, i)
+  const ofVic = await invite(vic, 24, 1); const boss = await invite(oli, 0, 0)
+  check("an administrator's invites have no limits", ofVic.rec && boss.srv === 200 && boss.rec, boss)
+  await oli.vault.setMode('private'); await vic.vault.sync()
+  check("private: ordinary members' invites end, an administrator's go on", !oli.vault.community.invites[ofVic.code] && !!oli.vault.community.invites[boss.code] && w.db((db) => db.prepare('SELECT COUNT(*) n FROM invites WHERE by <> 1').get().n) === 0, Object.keys(oli.vault.community.invites).length)
+  i = await invite(vic, 24, 1); check('and not everyone invites any more', i.srv !== 200 && !i.rec, i)
+  i = await invite(una, 24, 1); check('who has a role for it still does', i.srv === 200 && i.rec, i)
+  await oli.vault.remove(una.me.pub); oli.send({ type: 'member-remove', id: una.you.id, on: false })
+  await until(() => w.db((db) => db.prepare('SELECT removed FROM members WHERE id = ?').get(una.you.id).removed))
+  check("someone removed doesn't come back by an invite of their own", !oli.vault.community.invites[i.code] && await w.member('Una again', { secret: i.secret }).then(() => false, () => true))
+  await until(() => vic.vault.community.epoch === oli.vault.community.epoch); await vic.say(room, 'before I go: bassoon'); await text(oli, 'before I go: bassoon')
+
+  const row1 = () => w.db((db) => db.prepare('SELECT removed, leaving, role FROM members WHERE id = ?').get(vic.you.id))
+  await vic.vault.leaving(7); await oli.vault.sync()
+  check('leaving, in 7 days: everyone and the server know', oli.vault.community.people[vic.me.pub].leaving > now0() + 6 * 86400 && row1().leaving > now0() + 6 * 86400)
+  check('nobody can put them out earlier by it', (await forged(oli, 'left', { who: vic.me.pub })) !== 200 && !!oli.vault.community.people[vic.me.pub] && !row1().removed)
+  await vic.vault.staying(); await oli.vault.sync()
+  check('staying after all', !oli.vault.community.people[vic.me.pub].leaving && !row1().leaving)
+  check("the owner can't leave", await oli.vault.leaving(7).then(() => false, () => true))
+  const was2 = oli.vault.community.epoch
+  await vic.vault.leaving(0); await oli.vault.sync()
+  await until(() => row1().removed && oli.vault.community.epoch > was2 && !oli.vault.community.people[vic.me.pub])
+  check('their day come, they are out: record, server and a new key', row1().removed === 1 && oli.vault.community.epoch > was2 && !oli.vault.community.people[vic.me.pub], [row1(), was2, oli.vault.community.epoch, oli.errors])
+  check('signed out everywhere', (await vic.api('GET', `/api/rooms/${room}/messages`)).status === 401 && await until(() => /4003/.test(vic.closed || '')), vic.closed)
+  check('what they said stays', (await oli.history(room)).some((m) => m.text === 'before I go: bassoon' && m.member === 'Vic'))
+  const wes = await w.member('Vic', { secret: boss.secret }); check('and their name is free for someone else', await isOpen(wes) && wes.you.id !== vic.you.id)
+
+  const xia = await w.member('Xia', { secret: boss.secret }); await isOpen(xia)
+  check("a member can't make themselves the owner", (await forged(xia, 'owner', { who: xia.me.pub })) !== 200 && oli.vault.community.people[oli.me.pub].can.includes('owner'))
+  await oli.vault.sync(); await oli.vault.handOver(xia.me.pub); await xia.vault.sync(); await wes.vault.sync()
+  const roles = w.db((db) => db.prepare('SELECT id, role FROM members WHERE removed = 0').all())
+  check('the server handed over: hers in the record and on the server', xia.vault.community.people[xia.me.pub].can.includes('owner') && wes.vault.community.people[oli.me.pub].can[0] === 'admin' && roles.find((r) => r.id === xia.you.id).role === 'owner' && roles.find((r) => r.id === oli.you.id).role === 'admin', roles)
+  check('she runs it, and he no longer does', (await xia.api('GET', '/api/admin/status')).status === 200 && (await oli.api('GET', '/api/admin/status')).status === 403)
+  const set = await xia.api('POST', '/api/admin/settings', { inactive_days: 90 })
+  check('clearing out is on, with nobody due who was just here', set.status === 200 && set.json.inactive.days === 90 && set.json.inactive.soon.length === 0, set.json)
+  const e0 = xia.vault.community.epoch
+  await xia.vault.remove([oli.me.pub, wes.me.pub]); check('several out at once take one new key', xia.vault.community.epoch === e0 + 1 && Object.keys(xia.vault.community.people).length === 1)
+
+  // --- A record from before these rules ---
+  const from = JSON.parse(fs.readFileSync(path.join(here, 'test-data/record-0.25.json')))
+  const read = await R.follow(R.blank('c'), from.entries)
+  check("a record written by 0.25.0 is read as it was: nobody who came by an old invite is out", JSON.stringify([Object.keys(read.people).sort(), Object.keys(read.invites).sort()]) === JSON.stringify([from.people, from.invites]), Object.keys(read.people).length)
+  // What an app kept under the older rules is worked out anew, and has to be the same record.
+  const keptOld = (change) => { const v = structuredClone(xia.store.get('vault:c')); delete v.rules; v.people = {}; change?.(v); const m = new Map([...xia.store].map(([k, x]) => [k, structuredClone(x)])); m.set('vault:c', v); return m }
+  const again = async (store) => { const c = await client({ base: w.base, server: w.pin, slow: 0, seed: xia.seed, store }); c.token = xia.token; await c.open(); return c }
+  const fine = await again(keptOld()); check('a state kept by an older Eris is worked out anew', await isOpen(fine) && !!fine.vault.community.people[xia.me.pub], fine.vault.problem)
+  const odd = await again(keptOld((v) => (v.head = 'x'.repeat(43)))); check('and another record than before is noticed', odd.vault.state === 'bad' && /another record/.test(odd.vault.problem), [odd.vault.state, odd.vault.problem])
   console.log(bad ? `== ${bad} wrong` : '== all right')
 } catch (err) {
   console.log('WRONG: ' + (err.stack || err)); bad++

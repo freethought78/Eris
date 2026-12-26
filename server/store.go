@@ -51,6 +51,11 @@ type Settings struct {
 	// New members only with an invite (invites.go).
 	InviteOnly bool `json:"invite_only,omitempty"`
 
+	// Members not here for so many days are cleared out (leave.go; 0: never),
+	// and the day that was chosen (days since 1970).
+	InactiveDays  int   `json:"inactive_days,omitempty"`
+	InactiveSince int64 `json:"inactive_since,omitempty"`
+
 	// Which modules it has (modules.go).
 	Modules *[]string `json:"modules,omitempty"`
 	// The files module has been on: everyone was given "Add to Files" then.
@@ -292,7 +297,8 @@ func (s *Store) JoinWith(name, password, ownerCode, invite string) (Member, stri
 	if s.settings.OwnerCode != "" && ownerCode == s.settings.OwnerCode {
 		role = "owner"
 	}
-	if role != "owner" && s.settings.InviteOnly && !s.useInvite(invite) {
+	// (A public server counts the uses too, but needs no invite.)
+	if ok := s.useInvite(invite); !ok && role != "owner" && s.settings.InviteOnly {
 		return Member{}, "", errInvite
 	}
 	var taken int

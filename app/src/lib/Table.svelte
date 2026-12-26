@@ -687,7 +687,7 @@
     menu.open(e, [
       r.self_reset ? { label: `Reset my wallet to ${r.start}`, onclick: () => op({ op: 'rebuy' }) } : null,
       r.ask_admin ? { label: 'Ask an admin for a refill', onclick: () => (conn.send({ type: 'wallet-ask' }), say('Asked the admins for a refill')) } : null,
-      { label: 'More in Settings, Chips', onclick: () => {} },
+      { label: "More in the server's settings, Chips", onclick: () => {} },
     ])
   }
 

@@ -1,18 +1,22 @@
-// Settings in a window of its own (DESIGN.md 16.57): a second window of this
+// Settings in windows of their own (DESIGN.md 16.57, 16.65): one for this
+// Eris and its user, and one for each server. Each is another window of this
 // same page, as a popped-out video is. What's drawn in it is part of the main
 // window's app, so it has the same live state, and no connection of its own.
 //
 // Whatever asks something of "the window" (a question, a key press, the
 // clipboard, a file) has to ask the one the person is using: front().
-const NAME = 'eris-settings'
-let child = null
+export const SETTINGS = 'eris-settings'
+export const serverWindow = (address) => 'eris-server-' + address
+const children = new Map() // its name -> the window
 let last = window // where the person last clicked or typed
 
-const isOpen = () => !!child && !child.closed
-
-// here: the window Settings is in (this one, where it can't have its own).
-export const here = () => (isOpen() ? child : window)
-export const front = () => (isOpen() && last === child ? child : window)
+// here: the window something opened by that name is in (this one, where it
+// can't have its own).
+export const here = (name = SETTINGS) => {
+  const w = children.get(name)
+  return w && !w.closed ? w : window
+}
+export const front = () => (last !== window && !last.closed && [...children.values()].includes(last) ? last : window)
 export const confirm = (question) => front().confirm(question)
 
 const used = (e) => (last = e.currentTarget)
@@ -43,18 +47,19 @@ function dress(w) {
 // openSettingsWindow gives {target, win, close}, or null where a window of
 // its own isn't allowed (a browser that blocks it): then it's drawn over Eris.
 // onclosed: the person closed it.
-export function openSettingsWindow(onclosed) {
-  const w = window.open('', NAME, 'popup,width=980,height=720')
+export function openSettingsWindow(onclosed, name = SETTINGS, title = 'Settings - Eris') {
+  const w = window.open('', name, 'popup,width=980,height=720')
   if (!w) return null
-  child = last = w
-  w.document.title = 'Settings - Eris'
+  children.set(name, (last = w))
+  w.document.title = title
   const target = w.document.body // (the body itself: the right-click menu is put straight in it)
   target.replaceChildren()
   const undress = dress(w)
   watch(w)
   const gone = () => {
     undress()
-    if (child === w) (child = null), (last = window)
+    if (children.get(name) === w) children.delete(name)
+    if (last === w) last = window
   }
   const closed = () => (gone(), onclosed())
   const leaving = () => w.close() // (a browser: Eris's own tab is closed)
