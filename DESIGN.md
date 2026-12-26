@@ -801,7 +801,7 @@ selling anything built on it):**
 - *Not usable:* Secret Hitler's material (CC BY-NC-SA: non-commercial); any edition's art
   or rulebook text.
 
-**How it fits the table (12.1–12.5) and what's missing:**
+**How it fits the table (12.1–12.5) and what's missing** (2026-12-25: the private peek, swapping unseen, the moderator view and hidden votes below have been built since)**:**
 - Works today: a deck of role cards, dealt one to each hand (hands are really secret,
   12.3); one-night "centre" cards face down on the table; chat polls for the vote; voice
   for the talking.
@@ -2347,6 +2347,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
+- 2026-12-25: the first Runway (`audits/2026-12-25-runway.md`).
 - 2026-12-25: a check-up in three parts, the owner's idea: Orphans, Matrix, Runway; all three a full trace; typed as `/trace` (16.69).
 - 2026-12-25: released as 0.26.0, the live server with it: settings in two kinds of window, invites by right-click with limits by role, leaving, clearing out, Make owner, Delete (16.65).
 - 2026-12-25: the next round agreed: two settings windows, invites by right-click, leaving a server, clearing out, Delete (16.65); traceability matrix before building it.
@@ -4200,7 +4201,9 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Orphans and the first Runway still to run |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; the first Orphans still to run |
+| A temporary invite without a right-click (phones): a button in Joining and invites | upkeep | found 12-25 | the Runway | small |
+| The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | upkeep | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
 | Free code signing | upkeep | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
 | The old server address out of the repo and its history | upkeep | the owner, 11-30 | DECISIONS.md | when Eris goes public |
@@ -4358,7 +4361,7 @@ the same size, for low delay, so it came out coarse and sharpened over the next 
 - *A player's delay:* 97 and 98 ms, as before. The lossy and the paced share: no freezes, 60 fps.
 - **Not tried:** AMD and Intel cards, anywhere; on Windows it's only known to build. Hence the check in 4.
 
-### 16.69 The full trace: Orphans, Matrix, Runway (the owner's idea, decided 2026-12-25; no Orphans or Runway run yet)
+### 16.69 The full trace: Orphans, Matrix, Runway (the owner's idea, decided 2026-12-25; the first Runway is in `audits/`, no Orphans run yet)
 
 **The owner's idea:** the traceability matrix works, and could be one of three reports, run as one pass with a short name:
 - *Past:* code that maps to no decision. For each find: bloat to remove, or a decision that was made and never written down?
@@ -4383,7 +4386,9 @@ code and technical ground already there for what comes next is the *architectura
 - Every row says whether it was looked at this time or carried over; one carried twice in a row is looked at.
 - Reports change nothing and go in `audits/`.
 
-**First candidate for Orphans:** the server's `/api/admin/invites`: nothing in the app uses it since invites moved to `/api/invites` (16.63).
+**First candidates for Orphans:** the server's `/api/admin/invites`: nothing in the app uses it since invites moved to `/api/invites` (16.63); and `/api/search`, only for servers whose messages aren't locked yet.
+
+**First Runway (2026-12-25):** 3 clear, 8 need something first, 3 clash. One missing piece, a data link straight between members' PCs, holds up five features.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
