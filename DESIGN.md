@@ -3918,6 +3918,8 @@ in the good run, so it would save little, and mean rewriting a script that works
 | 0.25.0-rc.1 (12-24) | 134 s, with the new encryption test (4 s) | about 45 s, beside the tests; 4 s waited for it | **3 min 22 s**; 14 MB uploaded, not 36 |
 | 0.25.0-rc.2 (12-24) | 135 s | 4 s waited for it | 3 min 12 s |
 | 0.25.0, promoted | none | 191 s, with new installers | 6 min 25 s: over 5 minutes this once, as old installers can't read the new links (191 s building them, 141 s uploading some 260 MB). Without them about 1 min |
+| 0.25.1-rc.1 (12-26) | 129 s | whole helper, as it changed: 13 s waited for it | 4 min 13 s; 31 MB uploaded (62 s), as the helper changed on both systems |
+| 0.25.1, promoted | none | 35 s waited for it | 3 min 28 s; 107 s of it waiting for GitHub to show the new release as the newest, which is checked last. The rest goes on during that wait from the next release |
 
 ### 16.57 Settings in a window of their own, in front of Eris (the owner's request, 2026-12-23; released in 0.25.0)
 
@@ -4189,9 +4191,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | no record that it was looked into; to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
 | "Take out" in Files renamed to **Delete**: right-click menu and confirmation (`FilesTab.svelte`), the descriptions of *Add to Files* and *Manage Files* (`server/perms.go`), README | the owner, 12-24 | 16.53 | decided; **to do in the next session** |
-| Shares of a Linux screen show horizontal tearing, worse the more happens on screen | danny through the owner, 12-25 | 16.67 | fixed on next, not released |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
-| danny's shares pulse every couple of seconds: colours shift, then settle | the owner, 12-25 | 16.68 | fixed on next, not released; to be seen on danny's AMD card |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
 | Free code signing | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
@@ -4271,7 +4271,7 @@ to save it: what a PC has shown, it can keep. So the wording is that Eris forget
 - Privacy first: is there a longest time the margins may be set to, so that the name keeps its meaning?
 - Private messages between two people: do they follow the server's kind, or do the two choose (16.62)?
 
-### 16.67 Shares without tearing on Linux (danny through the owner, 2026-12-25; fixed on next, not released)
+### 16.67 Shares without tearing on Linux (danny through the owner, 2026-12-25; released in 0.25.1, to be confirmed in a real share)
 
 **What was seen:** the picture cut into horizontal pieces, more of them the more happened on screen. Sound was fine. Not the line: 30 fps arrived
 for all 70 minutes, no trouble noted.
@@ -4297,7 +4297,7 @@ for one make of card. Where it can't be done (a screen that isn't 32 bits a pixe
 
 **Found on the way:** with the card fully busy, copying takes so long that some 44 of 60 pictures a second are made, before and after alike.
 
-### 16.68 Keyframes that don't pulse (the owner, 2026-12-25; built on next, not released)
+### 16.68 Keyframes that don't pulse (the owner, 2026-12-25; released in 0.25.1, to be confirmed in a real share)
 
 **What was seen:** danny's share (AMD card, Linux) pulsed every couple of seconds. AMD's and Intel's encoders there were told to make a keyframe every 2 s (on Windows every second).
 

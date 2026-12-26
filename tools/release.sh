@@ -362,7 +362,9 @@ PY
 fi
 echo "== published v$V ($((SECONDS - U0)) s uploading)"
 took "uploading"
-node "$R/app/test-oldupdate.mjs" "$V" || echo "!! APPS FROM BEFORE 0.20.0 CAN'T UPDATE: put this right now (DESIGN.md 16.47)" >&2
+# GitHub can take a couple of minutes to show a new release as the newest
+# (107 s for 0.25.1): the rest goes on meanwhile.
+node "$R/app/test-oldupdate.mjs" "$V" > "$OUT/oldupdate.log" 2>&1 & OLDCHECK=$!
 # The website's download links follow new installers.
 [ -n "$INSTALLERS" ] && { "$R/tools/pages-deploy.sh" site || echo "the website's download links weren't updated (tools/pages-deploy.sh site)" >&2; }
 "$R/tools/pages-deploy.sh" app || echo "the web client wasn't deployed (tools/pages-deploy.sh app): do it by hand" >&2
@@ -374,6 +376,10 @@ if [ "$START" = next ]; then
 fi
 # Nothing left to test: the test server goes down (its data kept).
 "$R/tools/test-server.sh" down || echo "the test server is still up (tools/test-server.sh down)" >&2
-tidy
 took "web client, branches and test server"
+echo "== waiting for GitHub to show $V as the newest release"
+wait "$OLDCHECK" || echo "!! APPS FROM BEFORE 0.20.0 CAN'T UPDATE: put this right now (DESIGN.md 16.47)" >&2
+cat "$OUT/oldupdate.log"
+took "until GitHub shows it"
+tidy
 times

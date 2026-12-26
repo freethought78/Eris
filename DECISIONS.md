@@ -227,7 +227,7 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; call hubs 16.27: shares
-done, voices not). 0.25.0 is out (live server too). **Ready for the next round; the owner picks:** locking names,
+done, voices not). 0.25.1 is out (live server on 0.25.0). **Ready for the next round; the owner picks:** locking names,
 pictures and room names (16.63); two settings windows, invites by right-click (16.65); the public
 server list (16.64); the whiteboard (16.60, 16.58). 16.26 waits for a tester's answers.
 All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.
