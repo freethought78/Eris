@@ -4195,7 +4195,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; for Orphans, only unused code has been looked for (server and app); pairing working code with its decisions still to run, everywhere |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; for Orphans, only unused code has been looked for (server and app). Next, when the owner starts it: the one list laid out and filled, by pairing working code with its decisions, an area at a time |
 | A temporary invite without a right-click (phones): a button in Joining and invites | upkeep | found 12-25 | the Runway | small |
 | The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | upkeep | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
@@ -4390,7 +4390,14 @@ test; half of App.svelte is test code. The helper, tools and tests are still to 
 
 **Both runs were only the smaller half:** they looked for unused code, not for the decision behind working code. **The real Orphans trace hasn't been run on any part yet.**
 
-**What the list lacks today:** DECISIONS.md holds rules and principles (the Matrix has 67 rows from it), hardly any of what Eris is to do for people. That's spread over this document, the open requests (16.64), Dev Notes and conversations. *How the one list is to be laid out: being talked over.*
+**What the list lacks today:** DECISIONS.md holds rules and principles (the Matrix has 67 rows from it), hardly any of what Eris is to do for people. That's spread over this document, the open requests (16.64), Dev Notes and conversations. 
+
+**How the one list is laid out (the owner, 2026-12-25: an improvement for now, to be judged in practice; not started):** all in DECISIONS.md. (1) *How we work:* the rules, as now. (2) *What Eris does,* by area (chat, rooms, voice, sharing and playing,
+servers, privacy...): one plain line for each decision, with a number (CHAT-7), its date and who asked. (3) *What Eris will do:* the open requests with their levels, moved in from 16.64, so that there's no second list. This document then explains
+*how*, and points to the number. It's filled by the first real Orphans run, an area at a time; nothing goes in as the owner's decision without their yes. *To see to then:* the session hook loads DECISIONS.md in two parts of at most about 10,000
+characters, so it should load the rules only.
+
+**The name may change** (the owner): "Orphans" led to a search for unused code, which isn't what it's for. Kept until the owner picks another; *reverse Matrix* says it better.
 
 **In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
 
