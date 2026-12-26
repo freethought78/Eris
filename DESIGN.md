@@ -2339,6 +2339,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: to come: two settings windows with nothing in both, invites by right-click with limits by role (16.65).
 - 2026-12-24: for the future: every server is either privacy first (everything fades) or kept for good (an archive on members' PCs), shown before joining (16.66).
 - 2026-12-25: keyframes in shares get the room they need, and come only when asked for (16.68).
+- 2026-12-25: Orphans run on the app (`audits/2026-12-25-orphans-app.md`).
 - 2026-12-25: Orphans tried on the server (`audits/2026-12-25-orphans-server.md`), and nine of its finds put right. LiveKit is out of the living parts of these notes.
 - 2026-12-25: the first Runway (`audits/2026-12-25-runway.md`).
 - 2026-12-25: a check-up in three parts, the owner's idea: Orphans, Matrix, Runway; all three a full trace; typed as `/trace` (16.69).
@@ -4194,7 +4195,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
 | A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; Orphans done for the server, the app, helper, tools and tests still to run |
+| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; Orphans run for the server and the app; the helper, tools and tests still to run |
 | A temporary invite without a right-click (phones): a button in Joining and invites | upkeep | found 12-25 | the Runway | small |
 | The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | upkeep | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
@@ -4383,6 +4384,9 @@ code and technical ground already there for what comes next is the *architectura
 with the next real update), and LiveKit's two old files deleted from the live server. *Left:* the flags that do nothing (an older set-up may still start a server with them, and it wouldn't start; Eris itself still passes
 `-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. *For Orphans on the app, first:* the rest of the stream tests, which share code with playing on a
 stream, and the comments that still name LiveKit. The helper, tools and tests are to do too.
+
+**Orphans, the app (2026-12-25):** 14 finds, `audits/2026-12-25-orphans-app.md`; nothing removed. The old game window (`ptrecv`, 13 MB in every install) can't be opened by anyone, nor by a test; Go Live as a mode of its own is only used by the relay
+test; half of App.svelte is test code. The helper, tools and tests are still to do.
 
 **In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
 
