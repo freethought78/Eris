@@ -2350,7 +2350,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 - 2026-12-28: home servers go ahead (the owner, with Chunkatuff); waiting messages, several devices, passwords and old builds being settled (16.70).
-- 2026-12-28: 16.70 decided: a password for everyone, one for each server or a saved default; limits for waiting messages; administrators may let someone back in; old installers come down with each new set (the first two pairs that day). One question open in it.
+- 2026-12-28: 16.70 decided: a password for everyone, one for each server or a saved default; limits for waiting messages; administrators may let someone back in; old installers come down with each new set (the first two pairs that day).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -4441,17 +4441,18 @@ Joining anew under her name was refused, as it should be (16.36), but with a way
 - *Private conversations* stay on people's own devices until deleted, or for a time both choose. (Claude's reading of the owner's yes to "until deleted, or a time both people choose".)
 - *Old installers come down whenever there are new ones,* from now on.
 
-**A password for each server, and still one account (Claude's design, 2026-12-28; the last question in it is the owner's):**
+**A password for each server, and still one account (Claude's design, 2026-12-28, from the owner's answer):**
 - If every server kept a locked copy of the account's key, whoever runs any one of them could try passwords against it, and the weakest password would open the account everywhere. So each server keeps only what opens *that* server:
   - *An ordinary server:* a second key, made for this person on this server, locked with the password they use there. The account's key signs it into the server's record ("this one acts for me here"), next to today's entry for a changed key (`rekey`, record.mjs). It can sign in, read and write there, and nothing elsewhere.
-  - *The home server:* the locked copy of the account itself, with the friends, servers and settings of B4. Its password brings everything back.
+  - *The home server:* the locked copy of the account itself, with the friends, servers and settings of B4.
 - For the person it's one form everywhere: server, name, password. With the same password everywhere, they never notice the difference.
 - The password as typed never goes to a server. A dishonest one can still try guesses, so weak ones are refused, and a separate salt is used for each server.
 - *Saved on the PC:* in the system's own protected storage, where there is one. A signed-in device needs no password at all (it holds the key), so saving matters for joining further servers. Setting a new password from a signed-in device doesn't ask for the old one; every other device is told.
 - *Those there now* are asked to choose one the first time Eris opens after the update. Accounts without a key (Caitlin, jarro, Skipzzz) need an administrator to let them back in.
 - *Clash with what's committed (16.63):* names are to be hidden from the server, but signing in by name means it has to find the account. It can keep a scrambled form of the name: enough to find it, though whoever has the disk can check whether a certain name is there. For an unknown name it answers as for a known one.
 - *Cost to a server:* about 1 KB for each person, and one more sealed key (0.15 KB) for each key change.
-- **Open, for the owner:** does the home server's password open the servers with a password of their own too, or do those ask for theirs? Claude: it opens them all; that's what makes one password enough on a new PC, and who wants a server kept apart can tick that for it.
+- **On a new device (the owner's words of 12-28 settle it):** signing in at the home server brings back the friends, settings and list of servers. Each server then opens by itself where the password is the same (or saved); one with a password of its own asks for that. No password opens a server it wasn't set for.
+  So a server has to ask a new device for its password even when that device holds the account's key, and hand over nothing before: to be worked out with the rest.
 
 **What was proposed and is now decided:**
 
