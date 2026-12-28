@@ -92,23 +92,25 @@ to choose from: locking names and pictures, the public server list, the whiteboa
 
 - Set aside on 11-30 ("not now"), when the owner picked from what Discord sells as Nitro: stickers, super reactions, a soundboard and entrance sounds, camera backgrounds, a sharper screen share in calls.
 
-## Does this belong in Eris?
+## To be taken out, or changed (the owner, 2026-12-28)
 
-Found while writing down what Eris does (2026-12-28): what's out of date, or was never asked for as far as the notes show. **Nothing is removed until the owner says.** A yes to keeping one gives it a line in DECISIONS.md; one that goes is noted in PAST.md.
+Found while writing down what Eris does, talked through and decided the same day. Done with the next round of work, not before; each is then noted in PAST.md.
 
-| | What | Why it's here | Claude would |
-|---|---|---|---|
-| 1 | **The old game window,** and what's left of the stream tests; the helper's way of streaming without Eris, with its own quality control | Playing happens inside Eris since 12-01. Nobody can open it any more, yet it's 13 MB in every install | remove, measuring a player's delay before and after |
-| 2 | **"Go Live" as something of its own** | Replaced by sharing in a call and offering a controller. Only a test still starts it; the manual still names it | have the test do what people do, then remove |
-| 3 | **A server password** | From before private servers and invites. It can only be set by editing a file, but everyone joining is asked for one "if it has one" | remove |
-| 4 | **Administrators made in two ways:** *Make admin*, and a role with *Administrator* | The first is from before roles; both do the same | keep the role, and let *Make admin* go |
-| 5 | **A server that updates itself** (`-auto-update`, off unless asked for) | Against UPD-3: never automatic server updates | remove |
-| 6 | **Reminders to confirm a No-IP name every 30 days** | Made for the owner's own server, which has a name of its own now | keep only the warning that a name leads nowhere |
-| 7 | **Limits Claude chose:** names 32 letters, a server's name 48, About me 400, a room's topic 300, a poll's question 300 and answer 100, 20 different reactions, 10 files in a message, 20 uploads at once, 10 seats, a server's icon 1 MB, your own emoji 10 MB, moving pictures 400 frames, game packs 200 pictures or 16 MB, 10 open invites | "No artificial limits" is a rule, and the owner never saw these | keep those against misuse (uploads at once, invites, packs), and lift or raise the rest |
-| 8 | **Help for servers from before 0.25,** and for ones from before they could be run from the app | Such a server might still be out there, though none is known | leave until Eris is public, then remove |
-| 9 | **Small leftovers:** a switch between two kinds of call where there's one; four server options that do nothing; 24 test settings nothing uses, and the tests' code inside the app; LiveKit's name in comments | Left behind by replacements | remove, with the call tests run after |
+| What | Decided | Mind |
+|---|---|---|
+| **The old game window,** what's left of the stream tests, and the helper's way of streaming without Eris | out: nobody can open it since 12-01, and it's 13 MB in every install | measure a player's delay before and after |
+| **"Go Live" as something of its own** | out: people share in a call and offer a controller | first the relay test does what people do; the manual still names it |
+| **The server password** | out: from before private servers, and only set by editing a file. Everybody is to have a password of their own (above) | the field when joining goes too |
+| **The reminder to confirm a No-IP name** | out altogether: it was for the owner's own server while Eris was being made. The daily check still says when a server's name leads nowhere | its setting and its button go too |
+| **Small leftovers:** a switch between two kinds of call where there's one; four server options that do nothing; 24 test settings nothing uses; the tests' code inside the app; LiveKit's name in comments | out | the call tests afterwards |
+| **Limits Claude chose** | raised or lifted: About me (400), a room's topic (300), a poll's question (300) and answers (100), 10 files in a message, 20 different reactions, 10 seats, a server's icon (1 MB), your own emoji (10 MB). Kept: SRV-18 | what each becomes is worked out when it's done; the layout has to take it |
 
-Details of 1, 2, 5, 7, 8 and 9: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The streaming helper, tools and tests haven't been gone through for more.
+Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The streaming helper, tools and tests haven't been gone through for more.
+
+## Being talked through
+
+- **How servers keep up to date, and how old one may be** (the owner, 2026-12-28; 16.71). Wanted: everybody on the newest version, no servers left far behind, no constant asking of GitHub, and no server that waits for everybody to leave and then updates by itself.
+  With it go two finds: the option for a server to update itself (`-auto-update`), and the help for old servers, which needs a clear limit in place of "very old".
 
 ## Upkeep
 
@@ -122,6 +124,7 @@ Details of 1, 2, 5, 7, 8 and 9: `audits/2026-12-25-orphans-app.md` and `-orphans
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | about 44 of 60 at 100% load; to look into |
 | Short freezes in a share with almost nothing lost | found 12-27 | 16.27 | cause unknown |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players, without adding delay |
+| The introducer finds a server again when its address has changed; whether every host still sees that they need no dynamic DNS name | the owner, 12-28 | 16.23, 16.71 | to check in practice |
 | A temporary invite without a right-click (phones): a button in Joining and invites | found 12-25 | the Runway | small |
 | The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |

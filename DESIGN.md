@@ -2356,6 +2356,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: 16.70 decided: a password for everyone, one for each server or a saved default; limits for waiting messages; administrators may let someone back in; old installers come down with each new set (the first two pairs that day).
 - 2026-12-28: past, present and future in three documents, of which only the last two decide anything; the open requests moved out of 16.64; two check-ups in place of three (16.69).
 - 2026-12-28: what Eris does written down in DECISIONS.md, a line for each feature, counted as asked for (the owner); nine things that may not belong listed in PLANNED.md.
+- 2026-12-28: what goes and what stays of the doubtful things decided (PLANNED.md); how servers keep up to date being talked through (16.71).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -4346,7 +4347,7 @@ behaviour belongs to which decision, so that later runs only look at what change
 ground already there for what comes next is the *architectural runway* (SAFe).
 
 **Where it stands (2026-12-28):**
-- DECISIONS.md was filled on 2026-12-28 with what Eris does, from the manual, the server's rules and messages, the settings and menus, and what each file says it does. The owner: the features Eris has count as asked for, to be changed whenever one turns out not to be; what clearly doesn't belong is listed in PLANNED.md, "Does this belong in Eris?". **The code itself wasn't gone through line by line:** that's the Matrix, which so far went one way only, from the decisions (67 rows, last on 2026-12-25), and hasn't been run both ways on any part.
+- DECISIONS.md was filled on 2026-12-28 with what Eris does, from the manual, the server's rules and messages, the settings and menus, and what each file says it does. The owner: the features Eris has count as asked for, to be changed whenever one turns out not to be; what clearly doesn't belong is listed in PLANNED.md, to be taken out. **The code itself wasn't gone through line by line:** that's the Matrix, which so far went one way only, from the decisions (67 rows, last on 2026-12-25), and hasn't been run both ways on any part.
 - The two *Orphans* runs of 2026-12-25 looked only for unused code. The server's (`audits/2026-12-25-orphans-server.md`): 13 finds, nine put right the same evening (some 380 lines; not released), LiveKit's two old files deleted from the live server. *Left:* flags that do nothing (an older set-up may still
   start a server with them, and it wouldn't start; Eris itself still passes `-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. The app's (`audits/2026-12-25-orphans-app.md`): 14 finds, nothing removed: the old game window
   (`ptrecv`, 13 MB in every install) can't be opened by anyone, Go Live as a mode of its own is only used by the relay test, half of App.svelte is test code. Helper, tools and tests: not looked at.
@@ -4426,6 +4427,26 @@ Joining anew under their name was refused, as it should be (16.36), but with a w
 **Still to work out before building:** whether the sender's Eris leaves a message at the other's home server itself (fewest parts; that server then sees the sender's address) or through its own home server (a browser can only reach servers with `-web`); friend requests and unwanted ones; moving to another home server; what 16.66's two kinds mean for private conversations.
 
 *Sources:* [WhatsApp's privacy policy](https://www.whatsapp.com/legal/privacy-policy?lang=en) and [several devices](https://engineering.fb.com/2021/07/14/security/whatsapp-multi-device/); [Signal](https://signal.org/blog/a-synchronized-start-for-linked-devices/); [chatmail's settings](https://raw.githubusercontent.com/chatmail/relay/main/chatmaild/src/chatmaild/ini/chatmail.ini.f); [SimpleX's files](https://simplex.chat/docs/xftp-server.html) (its 21 days: from copies of its privacy policy); [Bitwarden](https://bitwarden.com/help/bitwarden-security-white-paper/); [OPAQUE](https://www.rfc-editor.org/rfc/rfc9807.html).
+
+### 16.71 Servers that keep up: news of a new version, and how old a server may be (being talked through, 2026-12-28; nothing decided or built)
+
+**What the owner wants:** everybody on the newest version; no servers left far behind because nobody came by; no server asking GitHub all the time; and none that waits until everybody has gone and then updates by force. A clear limit in place of "very old".
+
+**Today:** every server asks GitHub each hour whether there's a newer version (24 times a day, through GitHub's API, which allows 60 an hour for each address), and only says so to its owner. Apps don't ask on a timer: only when a server is newer, when
+they're on no server, or when somebody presses the button. A server turns older apps away; a newer app joins an older server however old it is. So somebody on two servers is moved to the newest version by one, and meets the other as it is.
+
+**Proposed by Claude:**
+1. *Servers stop asking.* The hourly check goes, and `-auto-update` with it.
+2. *Each Eris looks once a day,* when it's opened, at one small file on the website: the newest version, and the oldest a server may be. It says nothing about who asks. Files like that are free on Cloudflare Pages, however many read them. GitHub is asked only when there's something to download.
+3. *A server may be 30 days behind,* counted from the day a newer version came out. From day 1 its administrators are told, with a button that updates it. In the last week everybody there sees until when. After 30 days Eris doesn't open it any more, except for an administrator to press *Update*. A release that mends something dangerous can set fewer days.
+4. *Any administrator may press Update,* not only the owner; the machine's own window can too.
+5. *So "old" always means the same:* whatever was replaced more than 30 days ago. Each release drops the help for older ones by itself, and a new Eris is tried against a server from 30 days back. Today that means everything from before 0.25 can go: no such server is known.
+
+*What it costs:* a server whose administrators have all gone closes for its members until somebody at the machine updates it. And a new Eris has to work with servers up to 30 days old, where new things simply don't show.
+
+**On addresses that change:** what does away with dynamic DNS names is mostly the introducer (16.23), where a server is known by its certificate, whatever its address. The public list holds only servers that choose to be in it.
+
+*Sources:* [GitHub's limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [Cloudflare Pages: static files free and unlimited](https://developers.cloudflare.com/pages/functions/pricing/).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

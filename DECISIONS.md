@@ -159,7 +159,7 @@ Keep replies short.
 ## What Eris does
 
 *The features Eris has, counted as asked for because it has them (the owner, 2026-12-28), until the owner says otherwise. In brackets, where one is known: when the owner decided it, the Dev Notes post it came
-from (#), or the section of DESIGN.md with the how; nothing in brackets means it was never written down who asked. What clearly doesn't belong, or is out of date, isn't here but in PLANNED.md, "Does this belong in Eris?".
+from (#), or the section of DESIGN.md with the how; nothing in brackets means it was never written down who asked. What clearly doesn't belong, or is out of date, isn't here but in PLANNED.md, to be taken out.
 A line keeps its number for good. ★: everything new has to respect it; the hook loads those, and the rest is read when an area is touched.*
 
 ### Updates
@@ -322,7 +322,8 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
   your own (11-30). Ten minutes away from everything shows as Away.
 - PEOPLE-3 **The members list** shows who's there; a click gives someone's card, a right-click the same as a menu.
 - PEOPLE-4 **Roles, as on Discord** (#81, #82): a name, colour, icon (11-30) and permissions; everyone has the *everyone* role. Nobody gives what they
-  don't have; only the owner makes administrators.
+  don't have; only the owner makes administrators:
+  by a role with *Administrator*, or at once with *Make admin*, a shortcut kept on purpose (12-28).
 - PEOPLE-5 **Removing** someone lets them come back with the link; **banning** shuts out their internet address, and can be lifted (#127). Only the
   owner removes administrators.
 - PEOPLE-6 **One owner,** who can make another member the owner and becomes an administrator (12-25).
@@ -387,6 +388,8 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - SRV-15 **A server can answer browsers** under its own name, with a certificate it gets by itself (12-14; 16.35).
 - SRV-16 **Too many tries from one address are turned away** (12-01; 16.11).
 - SRV-17 **Logs are kept 3 days.**
+- SRV-18 **Limits only against misuse, or because the layout needs one** (12-28): 20 uploads at once, 10 open invites for a member, a game pack's
+  size, a moving picture's length; 32 letters for a name, 48 for a server's.
 
 ### Accounts, security, privacy
 
