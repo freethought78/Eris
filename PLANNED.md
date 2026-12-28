@@ -119,7 +119,7 @@ Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The stream
 
 | What | By, when | Where | State |
 |---|---|---|---|
-| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69 | DECISIONS.md filled from the manual and the code on 12-28; the code itself: Files done 12-28, everything else to come. An area at a time, when the owner says |
+| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69, `audits/pairings.md` | Files done and put right 12-28. **Next: roles and permissions,** when the owner says. The Runway and new features wait until it's done |
 | Texts on screen that are wrong: Settings, Appearance says the server reads linked pages (each app does); a stopped server's page says the server program is only in the Linux app; the daily check says it looks at voice; an old server's page says it updates itself within the hour | found 12-28 | here | small; with the next round |
 | Three members' accounts are from before keys: they can't get back in by themselves | found 12-28 | 16.70 | solved by letting someone back in |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | to be measured |

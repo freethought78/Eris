@@ -2,7 +2,21 @@
 
 Kept by the Matrix (DESIGN.md 16.69), an area at a time, so that later runs only go through what changed since. Numbers are lines of DECISIONS.md.
 
-**Done:** Files that stay (2026-12-28, with the fixes of that day). **Not yet:** everything else.
+**Done:** Files that stay (2026-12-28; report: `2026-12-28-matrix-files.md`; its places are those after the fixes of that day).
+
+**Still to do, in the order Claude suggests** (one at a time, each when the owner says; the owner may pick another):
+
+| | Area | Lines | Why there |
+|---|---|---|---|
+| 1 | Rooms, roles and people | ROOM, PEOPLE | two finds in Files came from here: roles that were deleted, and changing one's own room. Too big for one go: roles and permissions first, then rooms, then members |
+| 2 | Chat | CHAT | what everybody uses most |
+| 3 | Accounts, security, privacy | SAFE | before passwords and home servers are built on it |
+| 4 | Servers and hosting; updates | SRV, UPD | before servers update themselves (16.71) |
+| 5 | The app itself | APP | |
+| 6 | Calls | CALL | |
+| 7 | Sharing a screen; playing together | SHARE, PLAY | with the streaming helper; the old game window and Go Live go here (PLANNED.md, *To be taken out*) |
+| 8 | The table | TABLE | last, as it may be replaced |
+| 9 | Tools, tests and the website | the rules and operations | |
 
 ## Files that stay
 
@@ -37,7 +51,7 @@ Kept by the Matrix (DESIGN.md 16.69), an area at a time, so that later runs only
 | The file itself is locked before it leaves, and goes straight to outside storage if there is one | app/src/lib/conn.svelte.js:1475 | SRV-14 |
 | Largest file: as the owner set it | app/src/lib/FilesTab.svelte:79 | SRV-7 |
 | Everyone who has the folder open sees a change at once | server/shelf.go:698 | FILE-1 (follows from) |
-| An upload not finished after an hour is thrown away | server/chat.go | SRV-7 (follows from) |
+| An upload never finished is thrown away after an hour and the time it may take | server/chat.go:549 | SRV-7 (follows from) |
 | What someone added stays when they leave, are removed or are cleared out | server/leave.go:89 | FILE-7 |
 | Files is locked for a private room to those in it, the owner too | server/shelf.go:169 | ROOM-4 |
 | A way for servers whose names are not locked | server/shelf.go:329 | PLANNED |

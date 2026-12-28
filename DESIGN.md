@@ -1531,11 +1531,14 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 
 **Order (the owner, 2026-12-07):** infrastructure first: the owner's domain (done 2026-12-07: erischat.net at Cloudflare; the owner's server is ft.erischat.net, DNS only, and Eris's own introducer default moved there on next; ft.zapto.org kept pointing at it until apps and links have moved), files in external storage behind signed links (with backups off the machine), cross-server DMs (16.26), call hubs (16.27). Werewolf/Mafia (12.9) later. Phone apps (17) and the phone camera much later, once big new features stop arriving: each platform adds upkeep.
 
-| 16.26 | Friends, and messages across servers through home servers | the working plan, 2026-12-20; waiting for Chunkatuff's thoughts; not built |
+| 16.71 | Servers keep themselves up to date, without asking GitHub all the time | the owner's plan, 2026-12-28; not built |
+| 16.70 | Home servers in detail; several devices in step; passwords; letting someone back in | decided 2026-12-28; a few technical details left; not built |
+| 16.69 | The check-ups: the Matrix both ways, then the Runway | in use; the Matrix done on one area, Files (2026-12-28) |
+| 16.26 | Friends, and messages across servers through home servers | goes ahead (2026-12-28), as 16.70 says; not built |
 | 16.25 | Voice only straight between PCs (Option C) | released in 0.16.0; the switch back to LiveKit removed in 0.18.0 (16.34) |
 | 16.28 | Files in external storage behind signed links, encrypted by the apps | released in 0.17.0; in use on the owner's server, with nightly backups |
 | 16.29, 16.30 | Shares: lost packets sent again, frames paced | released in 0.17.2 and 0.17.3 |
-| 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up not built |
+| 16.31 | Accounts: linking devices, merging, leaving, clean-up | linking released in 0.19.0 another way (16.36); merging done by hand; leaving and the inactive clean-up released in 0.26.0 (16.65); letting someone back in decided (16.70) |
 | 16.32 | Licence and free code signing | licence done; Windows builds run on GitHub since 0.23.0; meeting SignPath's conditions first, then the application: the list is there |
 | 16.33 | Smaller releases, shorter tests | done, and kept to |
 | 16.34 | Servers never carry calls | released in 0.18.0 |
@@ -1552,7 +1555,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.65 | Two settings windows: yours, and a server's; invites by right-click | released in 0.26.0 (2026-12-25) |
 | 16.64 | Everything asked for and not built yet | PLANNED.md, since 2026-12-28 |
 | 16.63 | Only members can read a community, not whoever has the machine | messages, files, private rooms, public/private and invites released in 0.25.0; names, pictures and room names next |
-| 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
+| 16.62 | Keeping history, or keeping people safe | talked through 2026-12-24; settled for servers in 16.66, for private conversations in 16.70 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
 | 16.60 | Modules put no load on servers; messages under the owner's one storage | the owner's rule, 2026-12-24; the table doesn't follow it yet; messages: proposed |
 | 16.59 | Left in full screen when a stream is left (danny, #333) | released in 0.25.0 |
@@ -2356,8 +2359,9 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: 16.70 decided: a password for everyone, one for each server or a saved default; limits for waiting messages; administrators may let someone back in; old installers come down with each new set (the first two pairs that day).
 - 2026-12-28: past, present and future in three documents, of which only the last two decide anything; the open requests moved out of 16.64; two check-ups in place of three (16.69).
 - 2026-12-28: what Eris does written down in DECISIONS.md, a line for each feature, counted as asked for (the owner); nine things that may not belong listed in PLANNED.md.
-- 2026-12-28: what goes and what stays of the doubtful things decided (PLANNED.md); how servers keep up to date being talked through (16.71).
+- 2026-12-28: what goes and what stays of the doubtful things decided (PLANNED.md); how servers keep up to date: the owner's plan (16.71).
 - 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, all put right the same day (`audits/2026-12-28-matrix-files.md`).
+- 2026-12-28: the test copies' crashes ("GPU process isn't usable") explained: tests stopped the drawing process before the app; they stop the app first now (app/test-lib.sh). No real Eris had it.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -4093,7 +4097,7 @@ but stored readable in the server's database: whoever runs the server, or breaks
 server has their keys. End-to-end encryption is planned only for messages between servers (16.26). Doing it for private messages
 within a server is far simpler than for rooms, where search, new members and new devices all need the older messages. For the owner to weigh.
 
-### 16.63 Only members can read a community, not whoever has the machine (the owner's goal, 2026-12-24; being talked through, nothing built)
+### 16.63 Only members can read a community, not whoever has the machine (the owner's goal, 2026-12-24; messages, files and private rooms released in 0.25.0)
 
 **The goal, in the owner's terms:** for a community that's by invite only, nobody outside it can read anything of it: messages in any room,
 open ones too, files, streams, or who its members are. Not whoever runs the machine, the hosting company, the outside storage, or someone who gets hold of the
@@ -4348,7 +4352,7 @@ behaviour belongs to which decision, so that later runs only look at what change
 ground already there for what comes next is the *architectural runway* (SAFe).
 
 **Where it stands (2026-12-28):**
-- DECISIONS.md was filled on 2026-12-28 with what Eris does, from the manual, the server's rules and messages, the settings and menus, and what each file says it does. The owner: the features Eris has count as asked for, to be changed whenever one turns out not to be; what clearly doesn't belong is listed in PLANNED.md, to be taken out. **The code itself wasn't gone through line by line:** that's the Matrix, which so far went one way only, from the decisions (67 rows, last on 2026-12-25), and has been run both ways on one area: Files that stay (2026-12-28).
+- DECISIONS.md was filled on 2026-12-28 with what Eris does, from the manual, the server's rules and messages, the settings and menus, and what each file says it does. The owner: the features Eris has count as asked for, to be changed whenever one turns out not to be; what clearly doesn't belong is listed in PLANNED.md, to be taken out. **The code itself wasn't gone through line by line:** that's the Matrix, which so far went one way only, from the decisions (67 rows, last on 2026-12-25), and has been run both ways on one area: Files that stay (2026-12-28: 34 things it does, none unrequested, 8 finds, all put right the same day on `next`). The areas still to do, and their order, are in `audits/pairings.md`.
 - The two *Orphans* runs of 2026-12-25 looked only for unused code. The server's (`audits/2026-12-25-orphans-server.md`): 13 finds, nine put right the same evening (some 380 lines; not released), LiveKit's two old files deleted from the live server. *Left:* flags that do nothing (an older set-up may still
   start a server with them, and it wouldn't start; Eris itself still passes `-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. The app's (`audits/2026-12-25-orphans-app.md`): 14 finds, nothing removed: the old game window
   (`ptrecv`, 13 MB in every install) can't be opened by anyone, Go Live as a mode of its own is only used by the relay test, half of App.svelte is test code. Helper, tools and tests: not looked at.
