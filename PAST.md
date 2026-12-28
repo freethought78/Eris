@@ -79,6 +79,8 @@ What holds today is in [DECISIONS.md](DECISIONS.md); what's to come in [PLANNED.
 
 - **A relay on any server** (12-06): no server ever carries calls, not even as a fallback.
 - **Importing Discord history** (12-24): the names belong to no Eris account, and it makes one more hoard worth stealing (16.62).
+- **Help with dynamic DNS** (12-28): people who host manage their own address. There are join links, and the public server list is to come.
+- **Every Eris asking once a day whether there's a new version** (Claude's suggestion, 12-28): members' apps update well as they do, through the servers they join.
 - **Fixes for one VPN only** (11-28): general solutions, for every VPN.
 - **Accounts held by Apple, Google or 1Password (passkeys)** (12-14): they don't work well in the desktop app or on Linux, and are bound to website addresses (16.36).
 - **MLS for locking messages** (12-24): it hides old messages from newcomers and new devices by design, so it would have to be worked around (16.63).

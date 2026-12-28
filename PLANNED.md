@@ -51,7 +51,7 @@ to choose from: locking names and pictures, the public server list, the whiteboa
 - The 2D table is older than this, and still runs on the server and can be read by it (16.60).
 
 ### Public server list, the "meta server" (Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20; 16.26)
-- Opt in, name and description, browse in Eris and on the website, one click to join. Shows each server's kind (16.66) and which take new people as a home server.
+- Opt in, name and description, browse in Eris and on the website, one click to join. With join links passed around, in Eris too, it's how people find a server; an address that changes is each host's own affair (12-28). Shows each server's kind (16.66) and which take new people as a home server.
 - Once it's there, new installs are pointed at it, not at the owner's server (12-01).
 - *State:* never started; the website says "coming soon".
 
@@ -109,8 +109,8 @@ Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The stream
 
 ## Being talked through
 
-- **How servers keep up to date, and how old one may be** (the owner, 2026-12-28; 16.71). Wanted: everybody on the newest version, no servers left far behind, no constant asking of GitHub, and no server that waits for everybody to leave and then updates by itself.
-  With it go two finds: the option for a server to update itself (`-auto-update`), and the help for old servers, which needs a clear limit in place of "very old".
+- **How servers keep up to date, and how old one may be** (the owner, 2026-12-28; 16.71). *Decided:* a server looks for a newer version whenever it's opened, not every hour; members' apps go on updating exactly as they do now.
+  *Open:* how old a server may be before Eris doesn't join it any more, and how one that's never closed gets to know. With it go the option for a server to update itself on a timer (`-auto-update`), and the help for old servers.
 
 ## Upkeep
 
@@ -124,7 +124,6 @@ Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The stream
 | A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | about 44 of 60 at 100% load; to look into |
 | Short freezes in a share with almost nothing lost | found 12-27 | 16.27 | cause unknown |
 | Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players, without adding delay |
-| The introducer finds a server again when its address has changed; whether every host still sees that they need no dynamic DNS name | the owner, 12-28 | 16.23, 16.71 | to check in practice |
 | A temporary invite without a right-click (phones): a button in Joining and invites | found 12-25 | the Runway | small |
 | The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | found 12-25 | 12.5, the Runway | once the table's future is settled |
 | Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |

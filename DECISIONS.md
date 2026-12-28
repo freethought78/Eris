@@ -177,7 +177,7 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
   word); the hourly check only reports. Never automatic server updates.
 - UPD-4 **Updates are small and safe:** only Eris's own code comes down, and a version that won't start gives way to the last one that did (12-09;
   16.38).
-- UPD-5 **Eris updates when a server it joins is newer,** or when someone presses *Check for updates*.
+- UPD-5 ★ **Eris updates when a server it joins is newer,** or when someone presses *Check for updates*. That works, and isn't to be changed (12-28).
 
 ### Chat
 
