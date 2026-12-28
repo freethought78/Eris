@@ -146,10 +146,10 @@ Keep replies short.
   client (app.erischat.net, test-app.erischat.net for candidates), the link mailbox (16.35,
   16.36).
 - **Messages between people on different servers go through home servers, like email**
-  (16.26, 2026-12-20): servers whose owners choose to offer it. Nothing of the owner's
+  (16.26, 2026-12-20; to go ahead, 2026-12-28): servers whose owners choose to offer it. What waits
+  there goes to the person as soon as they're there, and leaves the server. Nothing of the owner's
   (machines, introducer, storage, Cloudflare) carries or keeps them for people who aren't
-  members of the owner's own server. The working plan; not to be built until a tester's
-  feedback is in and the owner says so.
+  members of the owner's own server. Not built until the details (16.70) are settled and the owner says so.
 - **Link previews are fetched by each app, never by a server** (15.3).
 - **Shares and controller input are peer to peer only, NVENC wherever it works** (15.6);
   stream settings are worked out up front and held, never changed mid-stream (15.7). The
@@ -242,5 +242,5 @@ Keep replies short.
 Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; call hubs 16.27: shares
 done, voices not). 0.26.0 is out (live server too): settings windows, invites, leaving, Make owner (16.65). **Ready for the next round; the owner picks:** locking names,
 pictures and room names (16.63); the public
-server list (16.64); the whiteboard (16.60, 16.58). 16.26 waits for a tester's answers.
+server list (16.64); the whiteboard (16.60, 16.58). Home servers, devices in step and passwords: being settled (16.70).
 All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.

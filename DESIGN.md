@@ -2349,6 +2349,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-25: shares of a Linux screen no longer tear: the graphics card takes a snapshot first (16.67).
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
+- 2026-12-28: home servers go ahead (the owner, with Chunkatuff); waiting messages, several devices, passwords and old builds being settled (16.70).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2600,6 +2601,8 @@ restart, shared LiveKit, voice from outside) switch it back on for their servers
 
 ### 16.26 Friends, and messages between people on different servers (the working plan, 2026-12-20; not built)
 
+**2026-12-28: this approach goes ahead** (the owner, after talking it through with Chunkatuff). The details are being settled in 16.70 before anything is built.
+
 Members keep asking for a buddy list, and to message people they don't share a server with.
 
 **Settled (the owner's words, 2026-12-20, building on 2026-12-06):**
@@ -2832,6 +2835,10 @@ owner's server and is told at the start of each session.
 
 **Not tested yet:** real Windows (a firewall question the first time, perhaps); home routers between a relay and those it feeds
 (addresses were all reachable); real homes; a remembered line on the second day.
+
+**First real groups (2026-12-27, three people each):** danny shared for 171 min to the owner, who passed it on to Chunkatuff: 60 fps, nothing lost, no trouble in the half hour or so measured, first picture after 4.9 s (1.2 s for the owner).
+The owner's own share, 217 min: Chunkatuff got it straight from the owner, and at some point through danny; 21 s of trouble in the 16 min measured. Two bursts of loss that evening came as Steam downloaded updates on the owner's PC (up to 16:51 EST, with only Chunkatuff watching).
+danny's share ended with "open capture: Generic error in an external library", most likely the shared window being closed; not looked into.
 
 **Later:** layers for weak lines (measured, below), once real groups show people waiting. Voices after that.
 
@@ -4175,7 +4182,11 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Shared data nobody can look into unseen | committed | the owner, 12-24 | 16.61 | designed in outline |
 | Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | planned | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
 | Whiteboard | planned | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
-| Friends list; messages between servers; later, calls between friends | committed | testers, the owner 12-07, 12-20 | 16.26 | keeping history to be settled with Chunkatuff |
+| Friends list; messages between servers; later, calls between friends | committed | testers, the owner 12-07, 12-20, 12-28 | 16.26, 16.70 | home servers go ahead (12-28); details being settled |
+| Several devices on one account in step: messages, friends, settings | level to be set | the owner, 12-28 | 16.70 B | proposed |
+| Getting back in with a name and password | level to be set | the owner, 12-28 | 16.70 C | proposed |
+| No old builds to be had, and no ugly road between versions | level to be set | the owner, 12-28 | 16.70 D | proposed |
+| Hiding someone's profile picture for yourself, for good, one person at a time (not loaded at all) | level to be set | Chunkatuff #339, 12-27 | here | a tester's suggestion; the owner to say |
 | Voices passed on in big calls | committed | the owner, 12-07 | 16.27 | shares are done; voices not |
 | A lighter picture for weak lines from the same stream | exploring | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
 | 3D table with physics | planned | the owner, 11-28, 12-23 | 12.7, 16.58 | software to be chosen |
@@ -4188,7 +4199,7 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Folders in Files that clear themselves by age or size | exploring | the owner, 12-23 | 16.53 | not settled |
 | Files sent straight to who's online, kept nowhere | exploring | the owner, 12-01 | 16.5 | not built |
 | Limits for messages by size as well as by age; one limit with files | planned | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
-| Merging two accounts | planned | the owner, 12-08 | 16.31 | not built; done by hand |
+| Merging two accounts; an administrator letting someone back in | planned | the owner, 12-08 | 16.31, 16.70 C | not built; done by hand |
 | Android and iPhone apps | planned | the owner, 12-05 | 17 | much later |
 | The phone as camera and microphone | planned | the owner, 11-27 | 17 | with the phone apps |
 | Private servers are slow to be found when they come online | upkeep | the owner, 12-07 | here | no record that it was looked into; to be measured |
@@ -4402,6 +4413,61 @@ characters, so it should load the rules only.
 **In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
 
 **First Runway (2026-12-25):** 3 clear, 8 need something first, 3 clash. One missing piece, a data link straight between members' PCs, holds up five features.
+
+### 16.70 Home servers in detail: waiting messages, several devices, and getting back in (talked through from 2026-12-28; nothing built)
+
+**Decided (the owner with Chunkatuff, 2026-12-27; told to Claude 2026-12-28):** the home-server approach (16.26) goes ahead. The details below are settled first, then the owner says when to build.
+- As soon as the person is there, everything waiting goes to their Eris and leaves the home server.
+- The load stays small for whoever runs a server, and for the owner.
+
+**The owner's requirements (2026-12-28), to be solved together:**
+1. Rules for how long a home server holds what waits, and how much.
+2. Several devices on one account stay in step, without much traffic or storage on servers. An existing system rather than one of our own, if there is a decent one.
+3. Someone who has lost their key can get back in, perhaps with a password typed beside their name. Nobody ends up with a taken name and no way in.
+4. No access to old builds, and no ugly road from one version to the next.
+
+**What happened to Caitlin (looked up 2026-12-28).** She was last on the server on 2026-12-09, before accounts had keys (0.19.0, 12-14), so her account has none.
+Her Eris still had the old address: ft.zapto.org no longer leads anywhere (a free No-IP name goes unless it's confirmed by hand every 30 days). Why it hadn't changed over by itself when she connected on 12-09 (16.13) isn't known: the logs are gone.
+Joining anew under her name was refused, as it should be (16.36), but with a way out that only works for someone who still has a signed-in device. **jarro and Skipzzz have no key either** (last there 12-10 and 12-09): the same may happen to them.
+
+**Proposed by Claude, none of it decided yet:**
+
+*A. What waits on a home server.*
+- One locked copy of each message, for the person, not one for each device: all of a person's devices hold the same key.
+- It goes when every device they use has it, and after 30 days at the latest. With one device, that's the moment they connect. A device not seen for 30 days no longer counts.
+- At most 20 MB waits for each person. The server's owner sets both limits, and how many people it takes (16.26).
+- **Nothing is lost when time or room runs out:** the sender's own Eris keeps the message, shows it as not delivered, and sends it again when there's room or the person is back. A full mailbox takes nothing new; it doesn't throw out what's there.
+- **Files never wait there.** The message says what the file is, with a small preview; the file goes straight between the two PCs when both are on. Pictures wait as a smaller version (about 300 KB), the full one goes straight.
+- *Sums (estimates):* a message is about 1 KB locked. 100 a day for someone away a whole month: 3 MB. 100 such people: 300 MB. Someone there daily: about 0.1 MB, and some 0.3 MB of traffic a day with two devices.
+- *Others:* WhatsApp holds undelivered messages 30 days; SimpleX's servers 21 days, and files 48 hours; Delta Chat's relays 20 days, 7 for anything over 200 KB, 500 MB each.
+
+*B. Several devices in step.*
+1. *Day to day:* the mailbox does it, as each device picks up the same copy. What you send leaves a copy there for your other devices.
+2. *A new device,* linked as today (16.36), gets the history straight from the one that's linking it. WhatsApp and Signal hand it over from the old device too.
+3. *A device away for longer than 30 days* catches up straight from another of yours, next time both are on. They compare what each has and send only what's missing.
+4. *Friends, servers with their addresses now, settings, what's been read:* one small locked file (some KB) on the home server.
+- So history lives on your own devices, and costs no server anything. *The limit, to be said plainly in Eris:* if two of your devices are never on together, one that was away over 30 days keeps a gap.
+- *Existing systems:* none can be taken whole. Matrix keeps everything on servers; Delta Chat and SimpleX would each bring a second kind of server and account. Taken from others: WhatsApp's and Signal's way of doing it, and [negentropy](https://github.com/hoytech/negentropy) (MIT, JavaScript and Go) for comparing what two devices have. The straight link is the one five other features wait for (the Runway, 12-25).
+
+*C. Getting back in: a password as a second way to the same key.*
+- The key stays what the account is. The password only unlocks a locked copy of it, kept on the home server. On any device: name, home server, password, like an email address (caitlin at ft.erischat.net). It brings back the servers with their addresses now, friends and settings too, which would have solved all of Caitlin's trouble at once.
+- As Bitwarden does it: the password never leaves the PC and is made slow to guess (Argon2id); changing it locks the copy anew and nothing else. Few wrong tries are allowed, and every other device is told of a new sign-in.
+- *What it costs:* whoever gets hold of the home server's disk can try passwords against the locked copy, and with a weak one gets the account on every server. So only the one home server keeps it, never every server; Eris offers a password of several words, and refuses weak ones. OPAQUE (RFC 9807) was looked at: it doesn't stop that either, by its own account.
+- *It changes a decision of 12-24* (16.63: nobody can bring messages back for someone who loses every device). Still nobody else can; the person can, with their password.
+- *Forgotten and no device left:* the account's key is gone. No reset by email: whoever could reset it could read everything.
+- **Let someone back in** (part of merging, 16.31): an administrator gives a member's account on that server to a new key by a one-time link: name, roles and place are back; private conversations from before aren't. Everybody sees it was done, so it can't be used quietly to take someone's account.
+- *"That name is taken"* gets three ways on: sign in with your password; link from another device; ask an administrator to let you back in.
+
+*D. Old builds.*
+- What GitHub still offers: installers of 0.25.0 (where the website's download leads), 0.23.0, 0.20.0, and an old Eris Test. Every older app is already sent to 0.25.0's by the update files.
+- Take the older installers down, after checking with app/test-oldupdate.mjs that no app out there needs them. That changes 16.47's "releases that hold installers are never deleted".
+- A server's name changes only once everyone has come over, or been told in person: 16.13 says so already, and it wasn't kept to here.
+
+**For the owner to decide:** the limits in A; a password asked of everyone, or offered; the change to 12-24's decision; letting someone back in; whether both people choose how long a private conversation stays on their devices (open since 16.62); taking the old installers down.
+
+**Still to work out before building:** whether the sender's Eris leaves a message at the other's home server itself (fewest parts; that server then sees the sender's address) or through its own home server (a browser can only reach servers with `-web`); friend requests and unwanted ones; moving to another home server; what 16.66's two kinds mean for private conversations.
+
+*Sources:* [WhatsApp's privacy policy](https://www.whatsapp.com/legal/privacy-policy?lang=en) and [several devices](https://engineering.fb.com/2021/07/14/security/whatsapp-multi-device/); [Signal](https://signal.org/blog/a-synchronized-start-for-linked-devices/); [chatmail's settings](https://raw.githubusercontent.com/chatmail/relay/main/chatmaild/src/chatmaild/ini/chatmail.ini.f); [SimpleX's files](https://simplex.chat/docs/xftp-server.html) (its 21 days: from copies of its privacy policy); [Bitwarden](https://bitwarden.com/help/bitwarden-security-white-paper/); [OPAQUE](https://www.rfc-editor.org/rfc/rfc9807.html).
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 
