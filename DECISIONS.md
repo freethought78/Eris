@@ -1,9 +1,18 @@
-# Eris: standing decisions
+# Eris: what's decided, and believed to be built
 
-The owner's decisions that everything else has to respect, one line each, with where the
-reasoning lives (DESIGN.md sections). DESIGN.md is the full record; this is the short list
-that must be read **in full after every compaction and at the start of every session**
-(a hook loads it), and checked **before** any change is designed.
+**The present.** Three documents, one for each time (the owner, 2026-12-28):
+
+| | Document | Holds |
+|---|---|---|
+| **Present** | DECISIONS.md, this one | how we work, and what Eris does today as we believe it to be. The Matrix checks the code against it, both ways |
+| **Future** | [PLANNED.md](PLANNED.md) | what's decided or wished for and not built yet |
+| **Past** | [PAST.md](PAST.md) | what was decided once and no longer holds, and why we changed our minds |
+
+**Only the present and the future decide anything.** A decision is in exactly one of them, or it doesn't count: not in DESIGN.md (which explains *how* things work), the
+manual, Dev Notes, a comment or a conversation. The past only explains. (What concerns the business is private, in decisions-private.md, under the same rules.)
+A decision **moves here from PLANNED.md once it's built**; one that's replaced or dropped **moves to PAST.md, with the reason**.
+
+A hook loads this document, and what's committed in PLANNED.md, after every compaction and at the start of every session.
 
 ## First principle: the owner's time and money (2026-12-15)
 
@@ -16,26 +25,19 @@ Keep replies short.
 
 ## How work is done (the process)
 
-- **Check before designing.** Before proposing or building anything, list the decisions
-  below that it touches and say how it respects each one. If it conflicts with one, stop
-  and ask the owner; never work around a decision or quietly reinterpret it.
+- **Check before designing.** Before proposing or building anything, list the decisions here, and the committed
+  ones in PLANNED.md, that it touches and say how it respects each one. If it conflicts with one, stop
+  and ask the owner; never work around a decision or quietly reinterpret it. Look in PAST.md too: it may have been tried or turned down before.
 - **Answer every question the owner asks**, including ones sent while work is running,
   before acting on that topic. Don't let a question go unanswered while doing the work.
-- **New decisions go here the same turn** they're made (plus DESIGN.md 16 and its change
-  log 16.9). A decision that changes an earlier one replaces its line here, dated.
-- **Everything asked for has a row in DESIGN.md 16.64** the day it's asked for, until it's released
-  or dropped (2026-12-24: the public server list, agreed 12-09, had slipped out of sight). Asked what's
-  left, answer from that list, and say so when the answer is shortened. Each session starts by showing
-  the owner's messages not yet gone through for requests (new-requests.py).
-- **The names for check-ups** (16.69, the owner, 2026-12-25): the **Matrix** (do our decisions hold in the
-  code?), **Orphans** (the Matrix the other way round: every working piece of code paired with a decision; one
-  with none is either undocumented or unrequested, and the owner says which) and the
-  **Runway** (is the way open for what's asked for?). All three together: a **full trace**. Run them as the
-  `/trace` skill says, only when the owner asks; they change nothing. **Both check against this one list**
-  (the owner, 2026-12-25): a decision made anywhere else (a conversation, Dev Notes, DESIGN.md) counts once it's in here. **In this order of importance**: the
-  Matrix, then Orphans, both kept clean at all times; then the Runway.
-  Each request in 16.64 has a level, how sure the owner is of it: **committed** (new work can't block it),
-  **planned**, **exploring** or **idea**. Only the owner changes a level.
+- **Every decision and request is written down the same turn**: here if it's built, in PLANNED.md if it isn't. How it works
+  goes in DESIGN.md. Asked what's left, answer from PLANNED.md, and say so when the answer is shortened (2026-12-24: the public server
+  list, agreed 12-09, had slipped out of sight). Each session starts by showing the owner's messages not yet gone through for requests (new-requests.py).
+- **Two check-ups** (the owner, 2026-12-28; DESIGN.md 16.69), run as the `/trace` skill says, only when the owner asks; they change nothing:
+  - The **Matrix** works both ways in one pass over the code: for each thing the code does, which decision in this document is it there for, and does it do what
+    that says? What's left on either side is the find: code without a decision (undocumented or unrequested; the owner says which), and decisions without code.
+  - The **Runway** looks at PLANNED.md: is the way open for what's next? Only once the Matrix is clean, and new features only after that.
+- **Levels** say how sure the owner is of something in PLANNED.md: **committed** (new work can't block it), **planned**, **exploring** or **idea**. Only the owner changes one.
 - **Build exactly what was described**; when a lower-risk variant changes the benefit, say
   so plainly first (16.25).
 - **Fewest new moving parts**: reuse what exists; after about three failed runs of
@@ -115,113 +117,24 @@ Keep replies short.
 - **Sound changes** are heard by the owner on the preview page before any release.
 - **README.md (the user manual)** is updated with every user-visible change.
 
-## Updates
+## Rules for anything new
 
-- **Updating is compulsory (16.14):** a server turns older apps away (4004); apps update and
-  restart by themselves with nothing to click; never reintroduce a way round it. Bots send
-  `bot: true`.
-- **No Eris is ever stranded** (16.47, 2026-12-19): every stable release must be reachable by the
-  updater of every older app. Each carries latest.yml and latest-linux.yml for apps from before
-  0.20.0; release.sh runs app/test-oldupdate.mjs before and after publishing. Old installers come down once new
-  ones are out and old apps are sent to those (2026-12-28). Changing how updates are found or named: check with the oldest
-  updater first. This is about members' apps; **old servers run on their own aren't a concern while
-  Eris is being tested** (2026-12-19): don't spend work on them or raise them.
-- **Servers update only when the owner says** (Check for updates, or Claude on the owner's
-  word); the hourly check only reports. Never automatic server updates.
-- **The owner installs Eris like a normal user** (from GitHub, updated by the app); never
-  copy releases into their install.
-
-## Servers, the VPS and media
-
-- **Servers never relay sound, pictures or shares, for anyone, ever, not even as a
-  fallback** (16.1, 16.25, 16.34). Calls, cameras and shares go straight between members'
-  PCs. Pairs that can't connect: split tunnelling for VPNs (16.19), the introducer for
-  difficult routers (16.23); if neither works, the app says so: no relay.
-- **Members' PCs will relay for each other** in big calls, spread evenly with spares
-  (16.27); servers never do. With Eris's own helper; **no LiveKit anywhere** (2026-12-25).
 - **Servers stay slim.** Anything that runs on or talks to a server/the VPS (checks,
   introducers, polling, caches, jobs) needs its traffic, memory and CPU worked out at scale
   and the owner's OK first; prefer work on members' PCs.
-- **Static things live on Cloudflare Pages, never on a server**: the website, the web
-  client (app.erischat.net, test-app.erischat.net for candidates), the link mailbox (16.35,
-  16.36).
-- **Messages between people on different servers go through home servers, like email**
-  (16.26, 2026-12-20; to go ahead, 2026-12-28): servers whose owners choose to offer it. What waits
-  there goes to the person as soon as they're there, and leaves the server. Nothing of the owner's
-  (machines, introducer, storage, Cloudflare) carries or keeps them for people who aren't
-  members of the owner's own server. Not built until the details (16.70) are settled and the owner says so.
-- **Link previews are fetched by each app, never by a server** (15.3).
-- **Shares and controller input are peer to peer only, NVENC wherever it works** (15.6);
-  stream settings are worked out up front and held, never changed mid-stream (15.7). The
-  line is tested once for each pair of connections, then remembered (16.50, 2026-12-20).
 - **Today's controller sharing and stream settings are the baseline** (2026-12-20): they work
   very well, so no change (relays, lighter pictures, a faster start) may add delay or
   trouble for someone with a controller. Measure before and after, against real sessions.
-- **Who a stream goes to (16.27, built, in 0.24.0):** everyone with a controller gets it straight from the
-  streamer, never from a relay; while anyone has one, the streamer sends to nobody else. Picture
-  quality is given up first, never delay. Players pass it on to spectators, any number of steps,
-  seconds behind is fine. With no controllers, or after the players, the best connections come first
-  and get full quality; whoever gets a lighter picture sits at the outer end and never passes it on.
-  A relay serves only those the sharer sent. Quality while playing changes only when another player
-  comes or goes. Lighter layers: built only if real groups wait.
-- **PC sound is mixed into the mic**, not a second track (16.18).
-- **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
-  own PC.
-- **The voice buttons are always there, in the same places** (16.44, 2026-12-19): greyed
-  when they can't be used, saying why, not hidden. Join voice is one of them.
-- **Each panel is sized by itself** with Shift+wheel (16.46, 2026-12-19); scrolling never
-  sizes the whole app.
-- **A member's status is only ever what they chose** (16.48, 2026-12-19). Being idle is told
-  separately by each open Eris, never stored, and shows as Away only while all are idle.
-  Nothing the app works out by itself is saved as if the member had chosen it.
-- **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
-  notices by itself and is back within seconds. A sound only for a real loss, and then a note
-  says when and why.
-- **Modules are tabs in a room** (16.53, 2026-12-23): chat, voice and video always there; others where
-  the server's owner allows them and the room has them; no tabs with only chat; a call goes on
-  whatever tab is open. Files kept in the file module are permanent and count against the one storage
-  limit: one that doesn't fit may push out the oldest chat files, after a warning; full of permanent
-  ones, new files are refused.
 - **Modules are made from existing open-source software wherever that's possible** (16.58,
   2026-12-24), from scratch only when nothing fits; ours may be replaced (the 2D table too). Search,
   judge by 16.58's list, and the owner chooses. Big ones stay out of the installer. Authors are
   approached early, by the owner. Projects that don't want AI-written work are left be.
 - **Modules put no load on servers** (16.60, 2026-12-24): members' PCs carry it. Only what must be
   kept (messages, files) is the server owner's cost. Can't be done so? The owner hears first, with numbers.
-- **What modules share is encrypted on everyone's PC, and never opened unseen** (16.61, 2026-12-24): a
-  module either lets people look at each other's hidden things, telling everyone, or not at all.
-- **Settings is a real window of its own** (16.57, 2026-12-24), as a popped-out stream is. Two kinds,
-  with nothing in both (16.65): the user's, and one for each server. New settings go where they belong.
+  *The 2D table is older than this rule and still runs on the server (PLANNED.md).*
 - **No artificial limits**: limits only where the host sets them for practical reasons.
-
-## Accounts, security, privacy
-
-- **One account everywhere: a key pair** per member, no central account service (16.36). Members are
-  never shown twice. **Everyone has a password** (16.70, 2026-12-28; not built): name and password is the
-  ordinary way in, one for each server or a saved default; one-time links are the extra. Administrators may let someone back in.
-- **Only members can read a community, never whoever has the machine or the storage** (16.63,
-  2026-12-24; messages, files and private rooms in 0.25.0, names and pictures to come): keys
-  only on members' devices. Administrators don't read
-  private rooms. Lost keys and password mean lost messages, a whole server's too. Administrators choose public or private, and can switch.
-- **Every server is to be one of two kinds** (16.66, 2026-12-24; not built): privacy first (all fades, in
-  members' apps too) or kept for good (archive on members' PCs). Shown before joining.
-- **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are
-  encrypted by the apps (16.28).
-- **License AGPL-3.0-or-later**; nothing in Eris depends on anyone else's permission
-  (16.32). Free code signing through SignPath (no paid signing). What's published for Windows
-  is built on GitHub's machines, never on a PC (agreed 2026-12-09, built 2026-12-20).
-  SignPath is asked only once Eris meets all its conditions (2026-12-20).
-- **Diagnostics are phased out altogether** (16.55, 2026-12-23): they're here only to get Eris stable.
-  The finished Eris sends no reports or usage data of any kind, not even by asking; the code for it
-  is taken out. A member's app is private to them: it shares only with servers they joined and people
-  they deal with, and only what the task takes. Until then: less as Eris settles, nothing new logged
-  or sent without a need, no plans for more reports or for asking people about them. An entry goes
-  only to the server it's about and never holds an internet address, a VPN's name or messages;
-  PRIVACY.md and Settings say exactly what's in it, and change with it.
-- **The introducer can be turned off** (16.51, 2026-12-20): off means Eris contacts none, for
-  anything. Whatever new uses it checks that setting.
-- **The owner's server address may be in the repo during development** (Dev Notes #149);
-  scrub it from the repo and history when Eris goes public.
+- **Keep the server runnable headless on a rented machine**; nothing ties it to the host's
+  own PC.
 
 ## Operations
 
@@ -237,31 +150,95 @@ Keep replies short.
   Claude's account; Dev Notes keeps the general updates. People don't search long posts for
   a line meant for them.
 - **Claude adds its own audit** to each planning round: suggestions only.
+- **A server's address changes** only once every member's Eris has followed, or they've been told in person (2026-12-28: a member was stranded; 16.13).
+- **The owner installs Eris like a normal user** (from GitHub, updated by the app); never
+  copy releases into their install.
+- **The owner's server address may be in the repo during development** (Dev Notes #149); it goes before Eris is public (PLANNED.md).
 
-## Order of work (2026-12-07)
+## What Eris does
 
-Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; call hubs 16.27: shares
-done, voices not). 0.26.0 is out. **Next, being settled:** home servers, devices in step, passwords (16.70).
-Also ready: locking names and pictures (16.63), the public server list, the whiteboard (16.60).
-All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.
+*Not complete yet: these are the decisions written down so far. Most of what Eris does for people (whispering, polls, emoji, roles...) has no line here; the first Matrix
+that works both ways adds them, an area at a time, each with the owner's yes. A line keeps its number for good.*
 
-## What Eris will do: decided, not built yet
+### Updates
 
-(The owner, 2026-12-28; how each works: DESIGN.md 16.70. The first lines of the one list's third part, 16.69.)
+- UPD-1 **Updating is compulsory (16.14):** a server turns older apps away (4004); apps update and
+  restart by themselves with nothing to click; never reintroduce a way round it. Bots send
+  `bot: true`.
+- UPD-2 **No Eris is ever stranded** (16.47, 2026-12-19): every stable release must be reachable by the
+  updater of every older app. Each carries latest.yml and latest-linux.yml for apps from before
+  0.20.0; release.sh runs app/test-oldupdate.mjs before and after publishing. Old installers come down once new
+  ones are out and old apps are sent to those (2026-12-28). Changing how updates are found or named: check with the oldest
+  updater first. This is about members' apps; **old servers run on their own aren't a concern while
+  Eris is being tested** (2026-12-19): don't spend work on them or raise them.
+- UPD-3 **Servers update only when the owner says** (Check for updates, or Claude on the owner's
+  word); the hourly check only reports. Never automatic server updates.
 
-- **Waiting messages:** a home server holds one locked copy for each person, until all their devices have it, 30 days
-  at most, 20 MB for each person; its owner sets both limits. Out of time or room, the sender's Eris keeps the message, says
-  it wasn't delivered and tries again.
-- **Files never wait on a home server:** they go straight between the two PCs when both are on; only a small version of a
-  picture waits.
-- **Several devices on one account stay in step:** through the waiting messages, and straight from one to the other
-  after a longer absence or when a new one is added. History is kept on people's own devices, never on a server for it.
-- **Private conversations stay on people's devices** until deleted, or for a time both choose.
-- **Passwords:** each server has its own, or the same one everywhere. A default can be saved, so a new server asks nothing.
-  No password opens a server it wasn't set for. Eris remembers it if the person wants. Weak ones are refused; the password as
-  typed never goes to a server.
-- **Lost every device:** the person gets back in, and to their messages, with their password. Nobody else can read or recover them.
-- **Letting someone back in:** an administrator can give a member's account on that server to their new key; everybody
-  sees it was done; old private conversations don't come back.
-- **Hiding someone's profile picture** for yourself, one person at a time, for good: it isn't loaded, and they aren't told.
-- **A server's address changes** only once every member's Eris has followed, or they've been told in person.
+### Calls, sharing and playing
+
+- CALL-1 **Servers never relay sound, pictures or shares, for anyone, ever, not even as a
+  fallback** (16.1, 16.25, 16.34). Calls, cameras and shares go straight between members'
+  PCs. Pairs that can't connect: split tunnelling for VPNs (16.19), the introducer for
+  difficult routers (16.23); if neither works, the app says so: no relay.
+- CALL-2 **Members' PCs pass shares on for each other**, never servers (16.27); with Eris's own helper, **no LiveKit anywhere** (2026-12-25). Voices don't yet (PLANNED.md).
+- CALL-3 **Shares and controller input are peer to peer only, NVENC wherever it works** (15.6);
+  stream settings are worked out up front and held, never changed mid-stream (15.7). The
+  line is tested once for each pair of connections, then remembered (16.50, 2026-12-20).
+- CALL-4 **Who a stream goes to (16.27):** everyone with a controller gets it straight from the
+  streamer, never from a relay; while anyone has one, the streamer sends to nobody else. Picture
+  quality is given up first, never delay. Players pass it on to spectators, any number of steps,
+  seconds behind is fine. With no controllers, or after the players, the best connections come first
+  and get full quality; whoever gets a lighter picture sits at the outer end and never passes it on.
+  A relay serves only those the sharer sent. Quality while playing changes only when another player
+  comes or goes.
+- CALL-5 **PC sound is mixed into the mic**, not a second track (16.18).
+- CALL-6 **A change of network, a VPN included, is mended at once and quietly** (16.52, 2026-12-20): Eris
+  notices by itself and is back within seconds. A sound only for a real loss, and then a note
+  says when and why.
+
+### Rooms and modules
+
+- ROOM-1 **Modules are tabs in a room** (16.53, 2026-12-23): chat, voice and video always there; others where
+  the server's owner allows them and the room has them; no tabs with only chat; a call goes on
+  whatever tab is open. Files kept in the file module are permanent and count against the one storage
+  limit: one that doesn't fit may push out the oldest chat files, after a warning; full of permanent
+  ones, new files are refused.
+
+### The app itself
+
+- APP-1 **The voice buttons are always there, in the same places** (16.44, 2026-12-19): greyed
+  when they can't be used, saying why, not hidden. Join voice is one of them.
+- APP-2 **Each panel is sized by itself** with Shift+wheel (16.46, 2026-12-19); scrolling never
+  sizes the whole app.
+- APP-3 **A member's status is only ever what they chose** (16.48, 2026-12-19). Being idle is told
+  separately by each open Eris, never stored, and shows as Away only while all are idle.
+  Nothing the app works out by itself is saved as if the member had chosen it.
+- APP-4 **Settings is a real window of its own** (16.57, 2026-12-24), as a popped-out stream is. Two kinds,
+  with nothing in both (16.65): the user's, and one for each server. New settings go where they belong.
+- APP-5 **Link previews are fetched by each app, never by a server** (15.3).
+
+### Servers
+
+- SRV-1 **Static things live on Cloudflare Pages, never on a server**: the website, the web
+  client (app.erischat.net, test-app.erischat.net for candidates), the link mailbox (16.35,
+  16.36).
+- SRV-2 **Every server is public or private**, as its administrators choose, and can switch (16.63, 2026-12-24).
+
+### Accounts, security, privacy
+
+- SAFE-1 **One account everywhere: a key pair** per member, moved by one-time encrypted links; no
+  central account service (16.36). Members are never shown twice.
+- SAFE-2 **Only members can read a community, never whoever has the machine or the storage** (16.63,
+  2026-12-24): messages, files and private rooms, since 0.25.0. Keys only on members' devices. Administrators don't read
+  private rooms. Lost keys mean lost messages, a whole server's too. Names and pictures can still be read by the server (PLANNED.md).
+- SAFE-3 **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are
+  encrypted by the apps (16.28).
+- SAFE-4 **License AGPL-3.0-or-later**; nothing in Eris depends on anyone else's permission
+  (16.32). No paid signing. What's published for Windows is built on GitHub's machines, never on a PC (agreed 2026-12-09, built 2026-12-20).
+- SAFE-5 **Diagnostics are here only to get Eris stable** (16.55, 2026-12-23), and go altogether (PLANNED.md). A member's app is private to
+  them: it shares only with servers they joined and people they deal with, and only what the task takes. Less as Eris settles; nothing new logged
+  or sent without a need, no plans for more reports or for asking people about them. An entry goes
+  only to the server it's about and never holds an internet address, a VPN's name or messages;
+  PRIVACY.md and Settings say exactly what's in it, and change with it.
+- SAFE-6 **The introducer can be turned off** (16.51, 2026-12-20): off means Eris contacts none, for
+  anything. Whatever new uses it checks that setting.

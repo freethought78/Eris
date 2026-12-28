@@ -1,5 +1,8 @@
 # Eris — Design
 
+**How things work, and how they came about. No decision counts for being in here** (the owner, 2026-12-28): what Eris does today is in [DECISIONS.md](DECISIONS.md), what's to come in
+[PLANNED.md](PLANNED.md), and what no longer holds, with why, in [PAST.md](PAST.md). Where this document says something else, those are right.
+
 Eris is a self-hosted chat app that feels like Discord: servers, text channels, voice
 channels, going live, and playing games together with friends' controllers. There is no
 cloud. Anyone can run an Eris server on their own machine, and the Eris app keeps a list of
@@ -1494,8 +1497,8 @@ never connected still had a tile, marked muted.
 
 ## 16. After 0.10.1: the plan (decided with the owner, 2026-12-01)
 
-This section is the running record of what's decided, what's built and what's left. When a
-plan changes, change it here, and add a dated line to 16.9 saying what changed and why.
+This section is how each part was planned and built. What's decided is in DECISIONS.md and PLANNED.md; when a
+plan changes, change those first, then this, with a dated line in 16.9 (and the old way in PAST.md, with why).
 Nothing in this section is built until its status says so.
 
 **Status:** *planned* (decided, not started) · *in progress* (on `next`, uncommitted or
@@ -1547,7 +1550,7 @@ unreleased) · *built* (on `next`, tested) · *released* (with the version).
 | 16.44 | Voice buttons always there; panels resizable | released in 0.21.0 |
 | 16.45 | The push-to-talk key comes back; old introducer name | released in 0.21.0 |
 | 16.65 | Two settings windows: yours, and a server's; invites by right-click | released in 0.26.0 (2026-12-25) |
-| 16.64 | Everything asked for and not built yet: the complete list | kept up from 2026-12-24 |
+| 16.64 | Everything asked for and not built yet | PLANNED.md, since 2026-12-28 |
 | 16.63 | Only members can read a community, not whoever has the machine | messages, files, private rooms, public/private and invites released in 0.25.0; names, pictures and room names next |
 | 16.62 | Keeping history, or keeping people safe | being talked through, 2026-12-24 |
 | 16.61 | Shared data nobody can look into unseen | the owner's design, 2026-12-24; for the 3D table and later modules |
@@ -2351,6 +2354,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 - 2026-12-28: home servers go ahead (the owner, with Chunkatuff); waiting messages, several devices, passwords and old builds being settled (16.70).
 - 2026-12-28: 16.70 decided: a password for everyone, one for each server or a saved default; limits for waiting messages; administrators may let someone back in; old installers come down with each new set (the first two pairs that day).
+- 2026-12-28: past, present and future in three documents, of which only the last two decide anything; the open requests moved out of 16.64; two check-ups in place of three (16.69).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -4169,54 +4173,10 @@ creating a server, a permission for making invites, one clear public/private set
 
 **Open:** a check by someone outside before Eris calls itself secure.
 
-### 16.64 Everything asked for and not built yet: the one complete list (made 2026-12-24)
+### 16.64 Everything asked for and not built yet: now PLANNED.md
 
-Made because the public server list was left out when the owner asked what's left: it had no row in this section, only a mention in 16.26 and on the
-website. Gone through for it: every message of the owner's since 2026-11-25, all of Dev Notes, and these notes. **Whoever asks what's left gets it from here, and is told if anything
-is left out of the answer.** Anything newly asked for goes here the same day; it leaves when it's released or dropped.
-
-**Levels** (16.69): how sure the owner is of something, not how soon it comes. Graded by Claude from the owner's words and confirmed by the owner, 2026-12-25; only the owner changes one. *Upkeep*: repairs and chores, which need no level.
-
-| Asked for | Level | By, when | Where | State |
-|---|---|---|---|---|
-| Public server list ("meta server"): opt in, name and description, browse in Eris and on the website, one click to join; each server's kind (16.66); which servers take new people as a home server | committed | Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20 | 16.26; the website says "coming soon" | planned, never started; fits with public and private (16.63) |
-| Only members can read a community: what's left is names, pictures, profiles, room names, icon and emoji; rooms hidden by roles; the table | committed | the owner, 12-24 | 16.63 | messages, files and the rest released in 0.25.0 |
-| Shared data nobody can look into unseen | committed | the owner, 12-24 | 16.61 | designed in outline |
-| Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | planned | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
-| Whiteboard | planned | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
-| Friends list; messages between servers; later, calls between friends | committed | testers, the owner 12-07, 12-20, 12-28 | 16.26, 16.70 | home servers go ahead (12-28); details being settled |
-| Several devices on one account in step: messages, friends, settings | committed | the owner, 12-28 | 16.70 B | decided 12-28; not built |
-| Signing in with a name and password, for everyone; one for each server or the same, and saved if wanted | committed | the owner, 12-28 | 16.70 C | decided 12-28; not built |
-| No old builds to be had, and no ugly road between versions | committed | the owner, 12-28 | 16.70 D | old installers taken down 12-28; the rest is kept to at each move |
-| Hiding someone's profile picture for yourself, one person at a time, for good (not loaded at all) | committed | Chunkatuff #339 12-27; the owner 12-28 | here | agreed; not built. Outline: right-click someone, *Hide their picture*; their initials show instead; kept by their account's key, so it holds on every server, and on all your devices (16.70 B4); they aren't told |
-| Voices passed on in big calls | committed | the owner, 12-07 | 16.27 | shares are done; voices not |
-| A lighter picture for weak lines from the same stream | exploring | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
-| 3D table with physics | planned | the owner, 11-28, 12-23 | 12.7, 16.58 | software to be chosen |
-| Tabletop Simulator mods in the 3D table | exploring | the owner, 12-23 | 12.11 | legal and technical questions listed, nothing checked |
-| Rules modules for games | planned | the owner, 11-28 | 12.5 | optional, later |
-| Werewolf and Mafia, and other free party games | planned | the owner, 12-05 | 12.9 | after the table's future is settled |
-| OBS, and Eris as a streamer's one place | exploring | the owner, 12-01, 12-23; Chunkatuff #209 | 16.7, 16.58 | a longer talk first; OBS as people have it could come before |
-| Bots, and plugins, which a server can run itself | exploring | the owner, 12-01 | 16.6 | not started |
-| Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour) | idea | the owner, 12-23 | here | ideas, not requirements (the owner's words) |
-| Folders in Files that clear themselves by age or size | exploring | the owner, 12-23 | 16.53 | not settled |
-| Files sent straight to who's online, kept nowhere | exploring | the owner, 12-01 | 16.5 | not built |
-| Limits for messages by size as well as by age; one limit with files | planned | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
-| Merging two accounts; an administrator letting someone back in | planned | the owner, 12-08 | 16.31, 16.70 C | not built; done by hand |
-| Android and iPhone apps | planned | the owner, 12-05 | 17 | much later |
-| The phone as camera and microphone | planned | the owner, 11-27 | 17 | with the phone apps |
-| Private servers are slow to be found when they come online | upkeep | the owner, 12-07 | here | no record that it was looked into; to be measured |
-| The table's own window without a second connection | upkeep | the owner, 12-23 | 16.57 | waits for the table's future |
-| A share keeps its frame rate while a game keeps the graphics card fully busy | upkeep | found 12-25 | 16.67 | measured: about 44 of 60 at 100% load; to look into |
-| Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | upkeep | found 12-25 | 16.68 | watching only is fixed; for players to look into, without adding delay |
-| A check-up in three parts: decisions against the code (the matrix), the code against decisions, and what's planned against the code | upkeep | the owner, 12-25 | 16.69 | set up 12-25 as `/trace`; the first Runway run 12-25; for Orphans, only unused code has been looked for (server and app). Next, when the owner starts it: the one list laid out and filled, by pairing working code with its decisions, an area at a time |
-| A temporary invite without a right-click (phones): a button in Joining and invites | upkeep | found 12-25 | the Runway | small |
-| The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | upkeep | found 12-25 | 12.5, the Runway | once the table's future is settled |
-| Errors in the Files tab reach the server's log | upkeep | agreed 12-23 | 16.53 | small |
-| Free code signing | upkeep | the owner, 12-09 | 16.32 | waits for SignPath's conditions |
-| The old server address out of the repo and its history | upkeep | the owner, 11-30 | DECISIONS.md | when Eris goes public |
-
-**Dropped, so nobody proposes them again unasked:** the Arcade and game emulators (11-30; "might revisit"), importing Discord history (12-24), a relay on any server
-(12-06), fixes for one VPN only (11-28).
+The one complete list, made 2026-12-24 because the public server list had been left out when the owner asked what's left, is a document of its own since 2026-12-28: [PLANNED.md](PLANNED.md).
+What was dropped is in [PAST.md](PAST.md).
 
 ### 16.65 Two settings windows: yours, and a server's (the owner, 2026-12-24; released in 0.26.0 the same day)
 
@@ -4281,7 +4241,7 @@ there on a phone.
 ### 16.66 Two kinds of server: what's said fades, or what's said stays (the owner, 2026-12-24; for the future, not built)
 
 Settles for servers what 16.62 left open. Every server is set clearly towards one or the other by its administrators. It's a core decision about the server, and **people see
-it before they join**: its entry in the public server list (16.64) shows it by itself, as fair warning.
+it before they join**: its entry in the public server list (PLANNED.md) shows it by itself, as fair warning.
 
 **Decided:**
 
@@ -4368,56 +4328,28 @@ the same size, for low delay, so it came out coarse and sharpened over the next 
 - *A player's delay:* 97 and 98 ms, as before. The lossy and the paced share: no freezes, 60 fps.
 - **Not tried:** AMD and Intel cards, anywhere; on Windows it's only known to build. Hence the check in 4.
 
-### 16.69 The full trace: Orphans, Matrix, Runway (the owner's idea, decided 2026-12-25; the first Runway, and Orphans tried on the server, are in `audits/`)
+### 16.69 The check-ups: the Matrix, both ways, then the Runway (the owner; three from 2026-12-25, two since 2026-12-28)
 
-**The owner's idea:** the traceability matrix works, and could be one of three reports, run as one pass with a short name:
-- *Past:* code that maps to no decision. For each find: bloat to remove, or a decision that was made and never written down?
-- *Present:* the matrix as it is: do the decisions hold in the code? It also brings Claude up to date with them before work.
-- *Future:* what's asked for, by how sure the owner is of it, laid onto the code: does today's code leave the way open, what clashes, and what makes a clean next batch?
+**Past, present, future (the owner, 2026-12-28).** Three documents: PAST.md, DECISIONS.md, PLANNED.md. DECISIONS.md is the present as we *believe* it to be, the code the present as it *really* is. Only the present and the future hold
+decisions, each in exactly one of them; the past keeps what we changed our minds about, and why.
 
-**What the matrix really does** (for the talk): it starts from the decisions, so it can't see code that no decision names; and rows marked "same" were often carried over, not looked at again.
-Earlier, by hand: the stripping pass (16.41) was a first *past* report, and part 1 and 2 of the matrix of 2026-12-25 a small *future* one (seven clashes in the plan).
+**The Matrix works both ways, in one pass over the code:** for each thing the code does, which decision in DECISIONS.md is it there for, and does it do what that says? What's left on either side is the find: code without a decision
+is *undocumented* (it was wanted: the line goes in) or *unrequested* (it goes, if the owner doesn't want it); a decision without code isn't built after all. Kept clean at all times.
 
-**Usual names:** forward and backward traceability, together *bidirectional traceability* (NASA's software handbook, ISO/IEC 24765); code with no reason is *orphan* or *extraneous* code, and what nobody asked for *gold plating*;
-code and technical ground already there for what comes next is the *architectural runway* (SAFe).
+**The Runway,** only once the Matrix is clean, lays PLANNED.md onto the code: what's clear, what needs something first, what clashes, and a suggestion for the next batch. New features only after it. It goes by the levels: committed, planned, exploring, idea.
 
-**Decided (the owner, 2026-12-25), the names:** past: **Orphans**. Present: the **Matrix**. Future: the **Runway**. All three: a **full trace**.
+**How they run:** typed as `/trace matrix` or `/trace runway`, only when the owner says. The instructions are in `.claude/skills/trace/SKILL.md`, on the owner's PC (not in the repository). Reports change nothing and go in `audits/`; `audits/pairings.md` is to keep which
+behaviour belongs to which decision, so that later runs only look at what changed.
 
-**Decided too, the levels** of how sure the owner is of a request, which the Runway goes by: **committed** (the way must stay open, and new work can't block it), **planned** (agreed in outline; clashes are reported),
-**exploring** (noted), **idea** (listed). Each open request has one in 16.64.
+**Usual names:** forward and backward traceability, together *bidirectional traceability* (NASA's software handbook, ISO/IEC 24765); code with no reason is *orphan* or *extraneous* code, what nobody asked for *gold plating*;
+ground already there for what comes next is the *architectural runway* (SAFe).
 
-**Decided (the owner, 2026-12-25: "Set it up"), how they run:** typed as `/trace matrix`, `/trace orphans`, `/trace runway`, or `/trace` for all three. The instructions are in `.claude/skills/trace/SKILL.md`, on the owner's PC (not in the repository).
-- *Orphans* is the Matrix the other way round (the owner, put right 2026-12-25): it starts from what the code does, in use or not, and pairs each behaviour with a decision **in the one central list, DECISIONS.md, the same the Matrix checks against** (the owner, 2026-12-25). Dev Notes, conversations and these notes show where a missing decision can be found; it justifies nothing until it's in the list. Getting every decision into one place, in plain words, is as much the point as removing code. With none, the error goes one of two ways: **undocumented** (it was wanted: write the decision down, so later runs don't stop at it) or **unrequested** (Eris does something nobody asked for: it goes, if the owner doesn't want it). Unused code is a smaller part of it. In parts, the first time; then only what changed.
-- *Runway* says for each request whether it's clear, needs something first or clashes, and suggests the next batch. It maps the road and builds nothing ahead.
-- *When:* the Matrix before each round, the Runway when choosing one, Orphans after big ones, a full trace at milestones.
-- Every row says whether it was looked at this time or carried over; one carried twice in a row is looked at.
-- Reports change nothing and go in `audits/`.
-
-**Orphans, first trial (2026-12-25), the server only:** 13 finds: `audits/2026-12-25-orphans-server.md`. **Nine put right the same evening** at the owner's word (some 380 lines gone; server and release tests pass; not released, they go
-with the next real update), and LiveKit's two old files deleted from the live server. *Left:* the flags that do nothing (an older set-up may still start a server with them, and it wouldn't start; Eris itself still passes
-`-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. *For Orphans on the app, first:* the rest of the stream tests, which share code with playing on a
-stream, and the comments that still name LiveKit. The helper, tools and tests are to do too.
-
-**Orphans, the app (2026-12-25):** 14 finds, `audits/2026-12-25-orphans-app.md`; nothing removed. The old game window (`ptrecv`, 13 MB in every install) can't be opened by anyone, nor by a test; Go Live as a mode of its own is only used by the relay
-test; half of App.svelte is test code. The helper, tools and tests are still to do.
-
-**Both runs were only the smaller half:** they looked for unused code, not for the decision behind working code. **The real Orphans trace hasn't been run on any part yet.**
-
-**What the list lacks today:** DECISIONS.md holds rules and principles (the Matrix has 67 rows from it), hardly any of what Eris is to do for people. That's spread over this document, the open requests (16.64), Dev Notes and conversations. 
-
-**How the one list is laid out (the owner, 2026-12-25: an improvement for now, to be judged in practice; not started):** all in DECISIONS.md. (1) *How we work:* the rules, as now. (2) *What Eris does,* by area (chat, rooms, voice, sharing and playing,
-servers, privacy...): one plain line for each decision, with a number (CHAT-7), its date and who asked. (3) *What Eris will do:* the open requests with their levels, moved in from 16.64, so that there's no second list. This document then explains
-*how*, and points to the number. It's filled by the first real Orphans run, an area at a time; nothing goes in as the owner's decision without their yes. *To see to then:* the session hook loads DECISIONS.md in two parts of at most about 10,000
-characters, so it should load the rules only.
-
-**The name may change** (the owner): "Orphans" led to a search for unused code, which isn't what it's for. Kept until the owner picks another; *reverse Matrix* says it better.
-
-**In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
-
-**Proposed by the owner, 2026-12-28: two traces, not three.** The Matrix and Orphans read the same code, so they become **one Matrix that works both ways, in one pass**: for each thing the code does, first which decision in the central list it's there for, then whether it does what that decision says.
-What's left over on either side is the find: code without a decision, and decisions without code. Only when that's clean is it time for the **Runway** and for new features. (Claude's explanation of it back to the owner is to be confirmed; then the skill is rewritten.)
-
-**First Runway (2026-12-25):** 3 clear, 8 need something first, 3 clash. One missing piece, a data link straight between members' PCs, holds up five features.
+**Where it stands (2026-12-28):**
+- The Matrix so far went one way only, from the decisions (67 rows, last on 2026-12-25). Both ways: not run on any part yet. DECISIONS.md has hardly any of what Eris does for people; the first run fills it, an area at a time, each line with the owner's yes.
+- The two *Orphans* runs of 2026-12-25 looked only for unused code. The server's (`audits/2026-12-25-orphans-server.md`): 13 finds, nine put right the same evening (some 380 lines; not released), LiveKit's two old files deleted from the live server. *Left:* flags that do nothing (an older set-up may still
+  start a server with them, and it wouldn't start; Eris itself still passes `-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. The app's (`audits/2026-12-25-orphans-app.md`): 14 finds, nothing removed: the old game window
+  (`ptrecv`, 13 MB in every install) can't be opened by anyone, Go Live as a mode of its own is only used by the relay test, half of App.svelte is test code. Helper, tools and tests: not looked at.
+- The first Runway (2026-12-25): 3 clear, 8 need something first, 3 clash. One missing piece, a data link straight between members' PCs, holds up five features.
 
 ### 16.70 Home servers in detail: waiting messages, several devices, and getting back in (talked through from 2026-12-28; nothing built)
 
@@ -4431,9 +4363,9 @@ What's left over on either side is the find: code without a decision, and decisi
 3. Someone who has lost their key can get back in, perhaps with a password typed beside their name. Nobody ends up with a taken name and no way in.
 4. No access to old builds, and no ugly road from one version to the next.
 
-**What happened to Caitlin (looked up 2026-12-28).** She was last on the server on 2026-12-09, before accounts had keys (0.19.0, 12-14), so her account has none.
-Her Eris still had the old address: ft.zapto.org no longer leads anywhere (a free No-IP name goes unless it's confirmed by hand every 30 days). Why it hadn't changed over by itself when she connected on 12-09 (16.13) isn't known: the logs are gone.
-Joining anew under her name was refused, as it should be (16.36), but with a way out that only works for someone who still has a signed-in device. **jarro and Skipzzz have no key either** (last there 12-10 and 12-09): the same may happen to them.
+**What happened to one member (looked up 2026-12-28).** They were last on the server on 2026-12-09, before accounts had keys (0.19.0, 12-14), so their account has none.
+Their Eris still had the old address: ft.zapto.org no longer leads anywhere (a free No-IP name goes unless it's confirmed by hand every 30 days). Why it hadn't changed over by itself when they connected on 12-09 (16.13) isn't known: the logs are gone.
+Joining anew under their name was refused, as it should be (16.36), but with a way out that only works for someone who still has a signed-in device. **Two more members have no key either** (last there 12-10 and 12-09): the same may happen to them.
 
 **Decided (the owner, 2026-12-28, later the same day): A, B, C and D below as proposed,** with these answers:
 - *The limits in A:* yes: 30 days, 20 MB for each person, no files waiting.
@@ -4451,7 +4383,7 @@ Joining anew under her name was refused, as it should be (16.36), but with a way
 - For the person it's one form everywhere: server, name, password. With the same password everywhere, they never notice the difference.
 - The password as typed never goes to a server. A dishonest one can still try guesses, so weak ones are refused, and a separate salt is used for each server.
 - *Saved on the PC:* in the system's own protected storage, where there is one. A signed-in device needs no password at all (it holds the key), so saving matters for joining further servers. Setting a new password from a signed-in device doesn't ask for the old one; every other device is told.
-- *Those there now* are asked to choose one the first time Eris opens after the update. Accounts without a key (Caitlin, jarro, Skipzzz) need an administrator to let them back in.
+- *Those there now* are asked to choose one the first time Eris opens after the update. Accounts without a key need an administrator to let them back in.
 - *Clash with what's committed (16.63):* names are to be hidden from the server, but signing in by name means it has to find the account. It can keep a scrambled form of the name: enough to find it, though whoever has the disk can check whether a certain name is there. For an unknown name it answers as for a known one.
 - *Cost to a server:* about 1 KB for each person, and one more sealed key (0.15 KB) for each key change.
 - **On a new device (the owner's words of 12-28 settle it):** signing in at the home server brings back the friends, settings and list of servers. Each server then opens by itself where the password is the same (or saved); one with a password of its own asks for that. No password opens a server it wasn't set for.
@@ -4477,7 +4409,7 @@ Joining anew under her name was refused, as it should be (16.36), but with a way
 - *Existing systems:* none can be taken whole. Matrix keeps everything on servers; Delta Chat and SimpleX would each bring a second kind of server and account. Taken from others: WhatsApp's and Signal's way of doing it, and [negentropy](https://github.com/hoytech/negentropy) (MIT, JavaScript and Go) for comparing what two devices have. The straight link is the one five other features wait for (the Runway, 12-25).
 
 *C. Getting back in: a password as a second way to the same key.*
-- The key stays what the account is. The password only unlocks a locked copy of it, kept on the home server. On any device: name, home server, password, like an email address (caitlin at ft.erischat.net). It brings back the servers with their addresses now, friends and settings too, which would have solved all of Caitlin's trouble at once.
+- The key stays what the account is. The password only unlocks a locked copy of it, kept on the home server. On any device: name, home server, password, like an email address (name at ft.erischat.net). It brings back the servers with their addresses now, friends and settings too, which would have solved all of that member's trouble at once.
 - As Bitwarden does it: the password never leaves the PC and is made slow to guess (Argon2id); changing it locks the copy anew and nothing else. Few wrong tries are allowed, and every other device is told of a new sign-in.
 - *What it costs:* whoever gets hold of the home server's disk can try passwords against the locked copy, and with a weak one gets the account on every server. So only the one home server keeps it, never every server; Eris offers a password of several words, and refuses weak ones. OPAQUE (RFC 9807) was looked at: it doesn't stop that either, by its own account.
 - *It changes a decision of 12-24* (16.63: nobody can bring messages back for someone who loses every device). Still nobody else can; the person can, with their password.

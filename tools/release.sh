@@ -58,7 +58,7 @@ curl -fsSIL -o /dev/null "$FFURL" || { echo "the FFmpeg build app/main/ffmpeg.js
 
 # Promotion: exactly the newest candidate's code (only the version differs).
 # (Notes about the work, and this script, are in nothing anyone installs.)
-NOTES=(':!DECISIONS.md' ':!DESIGN.md' ':!AGENTS.md' ':!audits' ':!tools/release.sh')
+NOTES=(':!DECISIONS.md' ':!PLANNED.md' ':!PAST.md' ':!DESIGN.md' ':!AGENTS.md' ':!audits' ':!tools/release.sh')
 START=$(git -C "$R" branch --show-current)
 CAND=""
 if [ "$PUBLISH" = "--publish" ] && [ -z "$RC" ] && [ -z "${NO_CANDIDATE:-}" ]; then

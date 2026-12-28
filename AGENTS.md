@@ -2,18 +2,24 @@
 
 ## First: the standing decisions (the owner's rule, 2026-12-15)
 
-`DECISIONS.md` is the short list of the owner's decisions that every change must respect.
-A SessionStart hook (.claude/settings.local.json) loads it after every compaction and at
-every session start; if it isn't in context, read it before doing anything else.
+Three documents, one for each time (2026-12-28):
+- `DECISIONS.md`, the present: how we work, and what Eris does today as we believe it to be. Every change must respect it.
+- `PLANNED.md`, the future: everything decided or wished for and not built yet. What's *committed* there binds too.
+- `PAST.md`, the past: what no longer holds, and why. Look there before proposing something.
+
+Only the first two hold decisions, each in exactly one of them. `DESIGN.md` explains how things work; nothing counts as decided for being in it.
+A SessionStart hook (.claude/settings.local.json) loads the first, and what's committed in the second, after every compaction and at
+every session start; if they aren't in context, read them before doing anything else.
 - **Before proposing or building anything**, name the decisions it touches and say how it
   respects each. A conflict means stop and ask the owner, never work around it.
 - **Answer every question the owner asks** before acting on that topic, including ones
   sent while work is running.
-- **Record new decisions in DECISIONS.md the same turn** (and in DESIGN.md 16 and 16.9).
+- **Write down new decisions and requests the same turn**: in PLANNED.md until they're built, then they move to DECISIONS.md. What
+  they replace goes to PAST.md, with the reason.
 
 ## State of the repo
 
-Eris is being redesigned. `DESIGN.md` is the source of truth: an Electron app, a Go helper
+Eris is being redesigned. `DESIGN.md` has the how: an Electron app, a Go helper
 for streaming and controllers, and a Go dedicated server. Calls go straight between
 members' PCs; servers never carry them. LiveKit is gone (2026-12-25): members' PCs pass shares on with
 Eris's own helper.
@@ -37,8 +43,8 @@ Eris's own helper.
   `app/test-scrub.mjs` checks what diagnostics may hold and who gets them (before every release);
   `app/test-feeds.mjs` checks who feeds whom against the rules (a second, before every release);
   `app/test-relays.sh` tries relays among simulated members in a sealed-off network (DESIGN.md 16.27).
-- `audits/`: the check-ups, one file each time (DESIGN.md 16.69): the Matrix (decisions against the
-  code), Orphans (code no decision explains), the Runway (requests against the code). Read the newest.
+- `audits/`: the check-ups, one file each time (DESIGN.md 16.69): the Matrix (the code against DECISIONS.md, both ways), then
+  the Runway (PLANNED.md against the code). Read the newest.
 
 The old browser prototype (Node `server/`, `client/`, `build.js`) has been removed; it's in
 git history. Its UI palette lives on in `app/src/app.css`.

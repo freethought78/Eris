@@ -1,0 +1,109 @@
+# Eris: what's decided or wished for, and not built yet
+
+**The future.** Everything asked for that isn't in Eris yet, complete, in one place. With [DECISIONS.md](DECISIONS.md) (the present) it's the only place a decision counts;
+[PAST.md](PAST.md) has what no longer holds.
+
+- **Whoever asks what's left gets it from here,** and is told if anything is left out of the answer.
+- **Anything newly asked for goes in the day it's asked for.** Once it's built it moves to DECISIONS.md; dropped or changed, the old one goes to PAST.md with the reason.
+  Anything here that turns out to be built already belongs in DECISIONS.md.
+- **Levels** say how sure the owner is, not how soon it comes; only the owner changes one. *Committed*: new work can't block it. *Planned*: agreed in outline, clashes are
+  reported. *Exploring*: noted. *Idea*: listed. *Upkeep*: repairs and chores, no level. (Graded and confirmed by the owner on 2026-12-25; what came on 12-28 was marked committed by Claude, from how clearly the owner said it.)
+- Numbers like 16.70 are sections of DESIGN.md, which has the how.
+
+## What comes first
+
+The Matrix, working both ways, until it's clean; then the Runway; then new features (the owner, 2026-12-28). After that, home servers, devices in step and passwords (16.70). Also ready
+to choose from: locking names and pictures, the public server list, the whiteboard. Infrastructure goes before the rest (2026-12-07). Games like Werewolf later, phone apps much later.
+
+## Committed
+
+### Home servers: friends, and messages between servers (testers; the owner 12-07, 12-20, 12-28; 16.26, 16.70)
+- **Messages between people on different servers go through home servers, like email.** Each person picks their own; servers' owners choose whether theirs can be one.
+- **What waits there goes to the person as soon as they're there, and leaves the server.** Nothing of the owner's (machines, introducer, storage, Cloudflare) carries or keeps
+  messages for people who aren't members of the owner's own server.
+- **One locked copy of each message for each person,** until all their devices have it, 30 days at most, 20 MB for each person; the server's owner sets both limits. Out of time or room, the
+  sender's Eris keeps the message, says it wasn't delivered and tries again.
+- **Files never wait there:** they go straight between the two PCs when both are on; only a small version of a picture waits.
+- **Private conversations stay on people's own devices** until deleted, or for a time both choose.
+- **A friends list,** designed together with it. Later, calls between friends.
+- *State:* agreed; a few technical details left (end of 16.70). Not built until the owner says so.
+
+### Several devices on one account, in step (the owner, 12-28; 16.70 B)
+- Through the waiting messages, and straight from one device to the other after a longer absence or when a new one is added: messages, friends, settings, what's been read.
+- History is kept on people's own devices, never on a server for it.
+
+### Signing in with a name and password (the owner, 12-28; 16.70 C)
+- **Everyone has a password.** Name and password is the ordinary way in; the one-time links stay as an extra.
+- **Each server has its own, or the same one everywhere.** A default can be saved, so a new server asks nothing. No password opens a server it wasn't set for. Eris remembers it if the person wants.
+- **Weak ones are refused;** the password as typed never goes to a server.
+- **Someone who lost every device gets back in, and to their messages, with their password.** Nobody else can read or recover them.
+- **An administrator can let someone back in:** gives a member's account on that server to their new key. Everybody sees it was done; old private conversations don't come back.
+
+### Hiding someone's profile picture for yourself (Chunkatuff #339, 12-27; the owner, 12-28)
+- One person at a time, for good, for anyone who wants it. It isn't loaded at all, their initials show instead, and they aren't told.
+- Outline: right-click someone, *Hide their picture*; kept by their account's key, so that it holds on every server and on all your devices.
+
+### Only members can read a community: the rest of it (the owner, 12-24; 16.63)
+- Names, profiles, pictures, room names, the server's icon and emoji; rooms hidden by roles; the table. (Messages, files and private rooms are done.)
+
+### What modules share is locked, and never opened unseen (the owner, 12-24; 16.61)
+- Encrypted on everyone's PC. A module either lets people look at each other's hidden things, telling everyone, or not at all.
+- The 2D table is older than this, and still runs on the server and can be read by it (16.60).
+
+### Public server list, the "meta server" (Chunkatuff 11-28; the owner 12-02, 12-07, 12-09, 12-20; 16.26)
+- Opt in, name and description, browse in Eris and on the website, one click to join. Shows each server's kind (16.66) and which take new people as a home server.
+- Once it's there, new installs are pointed at it, not at the owner's server (12-01).
+- *State:* never started; the website says "coming soon".
+
+### Voices passed on by members' PCs in big calls (the owner, 12-07; 16.27)
+- Spread evenly, with spares; never by a server. Shares are done, voices not.
+
+### Diagnostics taken out altogether (the owner, 12-23; 16.55)
+- The finished Eris sends no reports or usage data of any kind, not even by asking; the code for it goes, on both sides.
+
+## Planned
+
+| What | By, when | Where | State |
+|---|---|---|---|
+| **Every server is one of two kinds,** chosen by its administrators and shown before anyone joins: *privacy first* (everything fades, in members' apps too) or *kept for good* (an archive on members' PCs, with copies that check each other) | the owner, 12-24 | 16.66 | decided in outline; questions open |
+| Whiteboard | Skipzzz #267 | 16.53, 16.58, 16.60 | with existing software, straight between PCs |
+| 3D table with physics | the owner, 11-28, 12-23 | 12.7, 16.58 | software to be chosen |
+| Rules modules for games | the owner, 11-28 | 12.5 | optional, later |
+| Werewolf and Mafia, and other free party games | the owner, 12-05 | 12.9 | after the table's future is settled |
+| Limits for messages by size as well as by age; one limit with files | the owner, 12-01, 12-24 | 16.5, 16.60 | age only today |
+| Merging two accounts | the owner, 12-08 | 16.31 | done by hand so far |
+| Android and iPhone apps | the owner, 12-05 | 17 | much later |
+| The phone as camera and microphone | the owner, 11-27 | 17 | with the phone apps |
+
+## Exploring
+
+| What | By, when | Where | State |
+|---|---|---|---|
+| A lighter picture for weak lines from the same stream | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
+| Tabletop Simulator mods in the 3D table | the owner, 12-23 | 12.11 | legal and technical questions listed, nothing checked |
+| OBS, and Eris as a streamer's one place | the owner, 12-01, 12-23; Chunkatuff #209 | 16.7, 16.58 | a longer talk first; OBS as people have it could come before |
+| Bots, and plugins, which a server can run itself | the owner, 12-01 | 16.6 | not started |
+| Folders in Files that clear themselves by age or size | the owner, 12-23 | 16.53 | not settled |
+| Files sent straight to who's online, kept nowhere | the owner, 12-01 | 16.5 | not built; part of it comes with home servers |
+
+## Ideas
+
+- Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour). (The owner, 12-23: ideas, not requirements.)
+
+## Upkeep
+
+| What | By, when | Where | State |
+|---|---|---|---|
+| **The first Matrix that works both ways:** the code gone through an area at a time, DECISIONS.md filled with what Eris does | the owner, 12-25, 12-28 | 16.69 | instructions ready; starts when the owner says |
+| Unused code found in the app, for the owner to say | found 12-25 | `audits/2026-12-25-orphans-app.md` | 14 finds, nothing removed; the helper, tools and tests not looked at. From the server's: `-auto-update`, and the limits Claude chose |
+| Three members' accounts are from before keys: they can't get back in by themselves | found 12-28 | 16.70 | solved by letting someone back in |
+| Private servers are slow to be found when they come online | the owner, 12-07 | here | to be measured |
+| The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |
+| A share keeps its frame rate while a game keeps the graphics card fully busy | found 12-25 | 16.67 | about 44 of 60 at 100% load; to look into |
+| Short freezes in a share with almost nothing lost | found 12-27 | 16.27 | cause unknown |
+| Encoding on the processor uses about a quarter of its bitrate while someone plays with a controller, so the picture is poor | found 12-25 | 16.68 | watching only is fixed; for players, without adding delay |
+| A temporary invite without a right-click (phones): a button in Joining and invites | found 12-25 | the Runway | small |
+| The plan for rules modules rewritten: the server can't run them (16.60, 16.61) | found 12-25 | 12.5, the Runway | once the table's future is settled |
+| Errors in the Files tab reach the server's log | agreed 12-23 | 16.53 | small |
+| Free code signing through SignPath | the owner, 12-09 | 16.32 | asked only once Eris meets all its conditions (12-20) |
+| The old server address out of the repo and its history | the owner, 11-30 | Dev Notes #149 | before Eris is public |
