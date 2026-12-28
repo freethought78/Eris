@@ -224,13 +224,20 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
   and moves the line along. Kept by the apps.
 - ROOM-7 **A room can let members play their PC's sound into its call** (#220); off unless its owner allows it.
 - ROOM-8 **A server keeps at least one room.**
+- ROOM-9 **Administrators see that a private room exists and can delete it,** not read it (12-24; 16.63).
 
 ### Files that stay
 
 - FILE-1 **A room can keep files in folders,** in a tab of its own (12-23; 16.53): add, open, rename, move, delete. You change what you added; those
   who manage files, everything.
-- FILE-2 **A folder can be for some roles only,** to see or to add to; folders in it follow it.
+- FILE-2 **A folder can be for some roles only,** to see or to add to; folders in it follow it. Kept by the server, not by a key.
 - FILE-3 **A room that keeps files can't be deleted,** nor one that disappears by itself have files.
+- FILE-4 **Who may:** *Add to Files* and *Manage Files* are permissions, for the server and for each room. Everyone may add when the module is first
+  put on, until the owner says otherwise.
+- FILE-5 **The list shows** how big each file is, who added it and when, by name, newest or biggest, and how much of the server's storage is kept.
+  Pictures, sound and video open there; anything else is saved.
+- FILE-6 **Two of the same name** in a folder: the second gets a number.
+- FILE-7 **What someone added stays** when they leave the server or are removed.
 
 ### Calls: voice and cameras
 
@@ -390,6 +397,7 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - SRV-17 **Logs are kept 3 days.**
 - SRV-18 **Limits only against misuse, or because the layout needs one** (12-28): 20 uploads at once, 10 open invites for a member, a game pack's
   size, a moving picture's length; 32 letters for a name, 48 for a server's.
+- SRV-19 **A module that's off isn't seen anywhere,** and what rooms had in it is kept for when it's on again (12-23; 16.53).
 
 ### Accounts, security, privacy
 

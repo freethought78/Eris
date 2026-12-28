@@ -2357,6 +2357,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: past, present and future in three documents, of which only the last two decide anything; the open requests moved out of 16.64; two check-ups in place of three (16.69).
 - 2026-12-28: what Eris does written down in DECISIONS.md, a line for each feature, counted as asked for (the owner); nine things that may not belong listed in PLANNED.md.
 - 2026-12-28: what goes and what stays of the doubtful things decided (PLANNED.md); how servers keep up to date being talked through (16.71).
+- 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, none mended yet (`audits/2026-12-28-matrix-files.md`).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -4347,7 +4348,7 @@ behaviour belongs to which decision, so that later runs only look at what change
 ground already there for what comes next is the *architectural runway* (SAFe).
 
 **Where it stands (2026-12-28):**
-- DECISIONS.md was filled on 2026-12-28 with what Eris does, from the manual, the server's rules and messages, the settings and menus, and what each file says it does. The owner: the features Eris has count as asked for, to be changed whenever one turns out not to be; what clearly doesn't belong is listed in PLANNED.md, to be taken out. **The code itself wasn't gone through line by line:** that's the Matrix, which so far went one way only, from the decisions (67 rows, last on 2026-12-25), and hasn't been run both ways on any part.
+- DECISIONS.md was filled on 2026-12-28 with what Eris does, from the manual, the server's rules and messages, the settings and menus, and what each file says it does. The owner: the features Eris has count as asked for, to be changed whenever one turns out not to be; what clearly doesn't belong is listed in PLANNED.md, to be taken out. **The code itself wasn't gone through line by line:** that's the Matrix, which so far went one way only, from the decisions (67 rows, last on 2026-12-25), and has been run both ways on one area: Files that stay (2026-12-28).
 - The two *Orphans* runs of 2026-12-25 looked only for unused code. The server's (`audits/2026-12-25-orphans-server.md`): 13 finds, nine put right the same evening (some 380 lines; not released), LiveKit's two old files deleted from the live server. *Left:* flags that do nothing (an older set-up may still
   start a server with them, and it wouldn't start; Eris itself still passes `-media-port`); searching and room passwords for servers from before 0.25; `-auto-update` and the limits Claude chose, for the owner to decide. The app's (`audits/2026-12-25-orphans-app.md`): 14 finds, nothing removed: the old game window
   (`ptrecv`, 13 MB in every install) can't be opened by anyone, Go Live as a mode of its own is only used by the relay test, half of App.svelte is test code. Helper, tools and tests: not looked at.
