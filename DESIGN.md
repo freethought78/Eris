@@ -2350,6 +2350,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-24: 0.25.0: messages and files only members can read, public and private servers, invites (16.63).
 - 2026-12-24: 0.25.0: publishing changes (16.56), Settings' window (16.57), out of full screen with the stream (16.59).
 - 2026-12-28: home servers go ahead (the owner, with Chunkatuff); waiting messages, several devices, passwords and old builds being settled (16.70).
+- 2026-12-28: 16.70 decided: a password for everyone, one for each server or a saved default; limits for waiting messages; administrators may let someone back in; old installers come down with each new set (the first two pairs that day). One question open in it.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2838,6 +2839,7 @@ owner's server and is told at the start of each session.
 
 **First real groups (2026-12-27, three people each):** danny shared for 171 min to the owner, who passed it on to Chunkatuff: 60 fps, nothing lost, no trouble in the half hour or so measured, first picture after 4.9 s (1.2 s for the owner).
 The owner's own share, 217 min: Chunkatuff got it straight from the owner, and at some point through danny; 21 s of trouble in the 16 min measured. Two bursts of loss that evening came as Steam downloaded updates on the owner's PC (up to 16:51 EST, with only Chunkatuff watching).
+The owner found danny's share acceptable: a few drops and skips, nothing major (12-28).
 danny's share ended with "open capture: Generic error in an external library", most likely the shared window being closed; not looked into.
 
 **Later:** layers for weak lines (measured, below), once real groups show people waiting. Voices after that.
@@ -3625,7 +3627,7 @@ themselves.
 - **Checked by the old updater's own code** (app/test-oldupdate.mjs): what 0.19.1 would
   download on Windows and Linux, there, at its stated size. release.sh refuses to publish
   when it fails, and checks the live release again afterwards.
-- **v0.20.0 must stay** (the installers' release), until new installers replace it.
+- **v0.20.0 must stay** (the installers' release), until new installers replace it. *(They have: its installers were taken down 2026-12-28, 16.70 D.)*
 - **Servers:** one hosted through the app is refreshed from the app's own, so it follows the
   app. One run on its own from before 0.20.0 can't update itself since 0.20.2: it looks for
   the uncompressed program, dropped at the owner's word after 0.20.1 on the wrong
@@ -4145,7 +4147,7 @@ nobody can look into a server from outside, also not to help or check a complain
 **Decided (the owner, 2026-12-24):**
 - New members see what's still kept from before they joined.
 - Administrators see that a private room exists and can delete it, not read it.
-- Nobody can bring messages back for someone who loses every device. The same goes for a whole server: when everybody has lost access, nothing in it can be
+- *(Changed 2026-12-28, 16.70: they can themselves, with their password.)* Nobody can bring messages back for someone who loses every device. The same goes for a whole server: when everybody has lost access, nothing in it can be
   recovered by anyone; it can only stay dead or be deleted and replaced.
 - **Public or private is each community's choice,** made when the server is created and changed later by its administrators, either way:
   - *Public:* anyone with the link joins, and the open rooms are open to them.
@@ -4183,10 +4185,10 @@ is left out of the answer.** Anything newly asked for goes here the same day; it
 | Two kinds of server, chosen by its administrators and shown in the public list before anyone joins: privacy first (everything fades, for members too), or kept for good (an archive on members' PCs, with copies that check each other) | planned | the owner, 12-24 | 16.66 | decided in outline; for the future; questions open |
 | Whiteboard | planned | Skipzzz #267 | 16.53, 16.58, 16.60 | to do with existing software, straight between PCs |
 | Friends list; messages between servers; later, calls between friends | committed | testers, the owner 12-07, 12-20, 12-28 | 16.26, 16.70 | home servers go ahead (12-28); details being settled |
-| Several devices on one account in step: messages, friends, settings | level to be set | the owner, 12-28 | 16.70 B | proposed |
-| Getting back in with a name and password | level to be set | the owner, 12-28 | 16.70 C | proposed |
-| No old builds to be had, and no ugly road between versions | level to be set | the owner, 12-28 | 16.70 D | proposed |
-| Hiding someone's profile picture for yourself, for good, one person at a time (not loaded at all) | level to be set | Chunkatuff #339, 12-27 | here | a tester's suggestion; the owner to say |
+| Several devices on one account in step: messages, friends, settings | committed | the owner, 12-28 | 16.70 B | decided 12-28; not built |
+| Signing in with a name and password, for everyone; one for each server or the same, and saved if wanted | committed | the owner, 12-28 | 16.70 C | decided 12-28; not built |
+| No old builds to be had, and no ugly road between versions | committed | the owner, 12-28 | 16.70 D | old installers taken down 12-28; the rest is kept to at each move |
+| Hiding someone's profile picture for yourself, one person at a time, for good (not loaded at all) | committed | Chunkatuff #339 12-27; the owner 12-28 | here | agreed; not built. Outline: right-click someone, *Hide their picture*; their initials show instead; kept by their account's key, so it holds on every server, and on all your devices (16.70 B4); they aren't told |
 | Voices passed on in big calls | committed | the owner, 12-07 | 16.27 | shares are done; voices not |
 | A lighter picture for weak lines from the same stream | exploring | the owner, 12-20, 12-23 | 16.27 | measured; only if real groups end up waiting |
 | 3D table with physics | planned | the owner, 11-28, 12-23 | 12.7, 16.58 | software to be chosen |
@@ -4430,7 +4432,28 @@ characters, so it should load the rules only.
 Her Eris still had the old address: ft.zapto.org no longer leads anywhere (a free No-IP name goes unless it's confirmed by hand every 30 days). Why it hadn't changed over by itself when she connected on 12-09 (16.13) isn't known: the logs are gone.
 Joining anew under her name was refused, as it should be (16.36), but with a way out that only works for someone who still has a signed-in device. **jarro and Skipzzz have no key either** (last there 12-10 and 12-09): the same may happen to them.
 
-**Proposed by Claude, none of it decided yet:**
+**Decided (the owner, 2026-12-28, later the same day): A, B, C and D below as proposed,** with these answers:
+- *The limits in A:* yes: 30 days, 20 MB for each person, no files waiting.
+- *Everyone has a password.* Name and password is the ordinary way in, the one everybody knows; the one-time link (16.36) stays as an extra and a fallback. Eris can remember it, if the person wants, so they never type it again; forgetting it is then their own affair, and getting in without it takes help.
+- *Each server may have its own password.* A default one can be saved, so that joining another server asks nothing; whoever wants neither to save it nor to use the same one everywhere can do that.
+- *12-24's decision changes (16.63):* nobody else can bring messages back for someone who loses every device, but they can themselves, with their password.
+- *Administrators may let someone back in,* seen by everybody.
+- *Private conversations* stay on people's own devices until deleted, or for a time both choose. (Claude's reading of the owner's yes to "until deleted, or a time both people choose".)
+- *Old installers come down whenever there are new ones,* from now on.
+
+**A password for each server, and still one account (Claude's design, 2026-12-28; the last question in it is the owner's):**
+- If every server kept a locked copy of the account's key, whoever runs any one of them could try passwords against it, and the weakest password would open the account everywhere. So each server keeps only what opens *that* server:
+  - *An ordinary server:* a second key, made for this person on this server, locked with the password they use there. The account's key signs it into the server's record ("this one acts for me here"), next to today's entry for a changed key (`rekey`, record.mjs). It can sign in, read and write there, and nothing elsewhere.
+  - *The home server:* the locked copy of the account itself, with the friends, servers and settings of B4. Its password brings everything back.
+- For the person it's one form everywhere: server, name, password. With the same password everywhere, they never notice the difference.
+- The password as typed never goes to a server. A dishonest one can still try guesses, so weak ones are refused, and a separate salt is used for each server.
+- *Saved on the PC:* in the system's own protected storage, where there is one. A signed-in device needs no password at all (it holds the key), so saving matters for joining further servers. Setting a new password from a signed-in device doesn't ask for the old one; every other device is told.
+- *Those there now* are asked to choose one the first time Eris opens after the update. Accounts without a key (Caitlin, jarro, Skipzzz) need an administrator to let them back in.
+- *Clash with what's committed (16.63):* names are to be hidden from the server, but signing in by name means it has to find the account. It can keep a scrambled form of the name: enough to find it, though whoever has the disk can check whether a certain name is there. For an unknown name it answers as for a known one.
+- *Cost to a server:* about 1 KB for each person, and one more sealed key (0.15 KB) for each key change.
+- **Open, for the owner:** does the home server's password open the servers with a password of their own too, or do those ask for theirs? Claude: it opens them all; that's what makes one password enough on a new PC, and who wants a server kept apart can tick that for it.
+
+**What was proposed and is now decided:**
 
 *A. What waits on a home server.*
 - One locked copy of each message, for the person, not one for each device: all of a person's devices hold the same key.
@@ -4459,11 +4482,9 @@ Joining anew under her name was refused, as it should be (16.36), but with a way
 - *"That name is taken"* gets three ways on: sign in with your password; link from another device; ask an administrator to let you back in.
 
 *D. Old builds.*
-- What GitHub still offers: installers of 0.25.0 (where the website's download leads), 0.23.0, 0.20.0, and an old Eris Test. Every older app is already sent to 0.25.0's by the update files.
-- Take the older installers down, after checking with app/test-oldupdate.mjs that no app out there needs them. That changes 16.47's "releases that hold installers are never deleted".
+- **Done 2026-12-28:** the installers of 0.20.0 and 0.23.0 are off GitHub (the releases, notes and code stay). app/test-oldupdate.mjs before and after: Eris from before 0.20.0 is sent to 0.25.0's installers, as is the website's download. Eris Test's own (0.20.0-rc.2) stays: there's no newer one.
+- **From now on tools/release.sh does it** when a release brings new installers, once old apps are seen to be sent to those (not run for real yet). This replaces 16.47's "releases that hold installers are never deleted".
 - A server's name changes only once everyone has come over, or been told in person: 16.13 says so already, and it wasn't kept to here.
-
-**For the owner to decide:** the limits in A; a password asked of everyone, or offered; the change to 12-24's decision; letting someone back in; whether both people choose how long a private conversation stays on their devices (open since 16.62); taking the old installers down.
 
 **Still to work out before building:** whether the sender's Eris leaves a message at the other's home server itself (fewest parts; that server then sees the sender's address) or through its own home server (a browser can only reach servers with `-web`); friend requests and unwanted ones; moving to another home server; what 16.66's two kinds mean for private conversations.
 

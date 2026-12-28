@@ -122,8 +122,8 @@ Keep replies short.
   `bot: true`.
 - **No Eris is ever stranded** (16.47, 2026-12-19): every stable release must be reachable by the
   updater of every older app. Each carries latest.yml and latest-linux.yml for apps from before
-  0.20.0; release.sh runs app/test-oldupdate.mjs before and after publishing. Releases that hold
-  installers are never deleted. Changing how updates are found or named: check with the oldest
+  0.20.0; release.sh runs app/test-oldupdate.mjs before and after publishing. Old installers come down once new
+  ones are out and old apps are sent to those (2026-12-28). Changing how updates are found or named: check with the oldest
   updater first. This is about members' apps; **old servers run on their own aren't a concern while
   Eris is being tested** (2026-12-19): don't spend work on them or raise them.
 - **Servers update only when the owner says** (Check for updates, or Claude on the owner's
@@ -196,12 +196,13 @@ Keep replies short.
 
 ## Accounts, security, privacy
 
-- **One account everywhere: a key pair** per member, moved by one-time encrypted links; no
-  central account service (16.36). Members are never shown twice.
+- **One account everywhere: a key pair** per member, no central account service (16.36). Members are
+  never shown twice. **Everyone has a password** (16.70, 2026-12-28; not built): name and password is the
+  ordinary way in, one for each server or a saved default; one-time links are the extra. Administrators may let someone back in.
 - **Only members can read a community, never whoever has the machine or the storage** (16.63,
   2026-12-24; messages, files and private rooms in 0.25.0, names and pictures to come): keys
   only on members' devices. Administrators don't read
-  private rooms. Lost keys mean lost messages, a whole server's too. Administrators choose public or private, and can switch.
+  private rooms. Lost keys and password mean lost messages, a whole server's too. Administrators choose public or private, and can switch.
 - **Every server is to be one of two kinds** (16.66, 2026-12-24; not built): privacy first (all fades, in
   members' apps too) or kept for good (archive on members' PCs). Shown before joining.
 - **Reasonable, standard security at no extra cost** (16.11). Files in outside storage are
@@ -240,7 +241,6 @@ Keep replies short.
 ## Order of work (2026-12-07)
 
 Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; call hubs 16.27: shares
-done, voices not). 0.26.0 is out (live server too): settings windows, invites, leaving, Make owner (16.65). **Ready for the next round; the owner picks:** locking names,
-pictures and room names (16.63); the public
-server list (16.64); the whiteboard (16.60, 16.58). Home servers, devices in step and passwords: being settled (16.70).
+done, voices not). 0.26.0 is out. **Next, being settled:** home servers, devices in step, passwords (16.70).
+Also ready: locking names and pictures (16.63), the public server list, the whiteboard (16.60).
 All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.

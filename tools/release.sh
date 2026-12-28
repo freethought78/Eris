@@ -294,6 +294,16 @@ up() {
   done
   return 1
 }
+# old_installers TAG: Eris's installers in every other release, as "tag file".
+old_installers() {
+  gh api "repos/$REPO/releases" --paginate -q '.[] | .tag_name as $t | .assets[] | select(.name | test("^Eris-(Setup-)?[0-9.]+\\.(exe|AppImage)$")) | $t + " " + .name' | awk -v keep="$1" '$1 != keep'
+}
+# drop_installers: takes down the ones listed on its input (one that stays is only said).
+drop_installers() {
+  while read -r t f; do
+    if gh release delete-asset "$t" "$f" --repo $REPO -y </dev/null; then echo "old installer taken down: $f"; else echo "still up: $f (take it down by hand)" >&2; fi
+  done
+}
 # ensure NAME TITLE NOTES: a release that's never "latest" (file stores, feeds).
 ensure() {
   gh release view "$1" --repo $REPO >/dev/null 2>&1 ||
@@ -324,6 +334,7 @@ if [ -n "$RC" ]; then
   if [ -n "$INSTALLERS" ]; then
     ensure eris-installers "Eris installers" "Eris and Eris Test installers. After installing, Eris updates itself."
     up eris-installers "$OUT"/installers/*
+    gh release view eris-installers --repo $REPO --json assets -q '.assets[].name' | awk -v v="$V" '/^Eris-Test-.*[.](exe|AppImage)$/ && !index($0, v) { print "eris-installers", $0 }' | drop_installers
   fi
   echo "== published candidate $V ($((SECONDS - U0)) s uploading)"
   took "uploading"
@@ -378,7 +389,13 @@ fi
 "$R/tools/test-server.sh" down || echo "the test server is still up (tools/test-server.sh down)" >&2
 took "web client, branches and test server"
 echo "== waiting for GitHub to show $V as the newest release"
-wait "$OLDCHECK" || echo "!! APPS FROM BEFORE 0.20.0 CAN'T UPDATE: put this right now (DESIGN.md 16.47)" >&2
+if wait "$OLDCHECK"; then
+  # The installers these replace are taken down (the owner, 2026-12-28; DESIGN.md 16.70):
+  # only now that old apps are seen to be sent to the new ones.
+  if [ -n "$INSTALLERS" ]; then old_installers "v$V" | drop_installers; fi
+else
+  echo "!! APPS FROM BEFORE 0.20.0 CAN'T UPDATE: put this right now (DESIGN.md 16.47)" >&2
+fi
 cat "$OUT/oldupdate.log"
 took "until GitHub shows it"
 tidy
