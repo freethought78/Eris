@@ -244,3 +244,24 @@ Infrastructure first (domain, outside storage: done; cross-server DMs 16.26; cal
 done, voices not). 0.26.0 is out. **Next, being settled:** home servers, devices in step, passwords (16.70).
 Also ready: locking names and pictures (16.63), the public server list, the whiteboard (16.60).
 All: 16.64. Werewolf/Mafia (12.9) later, phone apps (17) much later.
+
+## What Eris will do: decided, not built yet
+
+(The owner, 2026-12-28; how each works: DESIGN.md 16.70. The first lines of the one list's third part, 16.69.)
+
+- **Waiting messages:** a home server holds one locked copy for each person, until all their devices have it, 30 days
+  at most, 20 MB for each person; its owner sets both limits. Out of time or room, the sender's Eris keeps the message, says
+  it wasn't delivered and tries again.
+- **Files never wait on a home server:** they go straight between the two PCs when both are on; only a small version of a
+  picture waits.
+- **Several devices on one account stay in step:** through the waiting messages, and straight from one to the other
+  after a longer absence or when a new one is added. History is kept on people's own devices, never on a server for it.
+- **Private conversations stay on people's devices** until deleted, or for a time both choose.
+- **Passwords:** each server has its own, or the same one everywhere. A default can be saved, so a new server asks nothing.
+  No password opens a server it wasn't set for. Eris remembers it if the person wants. Weak ones are refused; the password as
+  typed never goes to a server.
+- **Lost every device:** the person gets back in, and to their messages, with their password. Nobody else can read or recover them.
+- **Letting someone back in:** an administrator can give a member's account on that server to their new key; everybody
+  sees it was done; old private conversations don't come back.
+- **Hiding someone's profile picture** for yourself, one person at a time, for good: it isn't loaded, and they aren't told.
+- **A server's address changes** only once every member's Eris has followed, or they've been told in person.

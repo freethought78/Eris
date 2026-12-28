@@ -4312,7 +4312,7 @@ to save it: what a PC has shown, it can keep. So the wording is that Eris forget
 - Which kind today's servers become. They keep messages for 30 days unless set otherwise, which is nearer to privacy first.
 - Kept for good: may people delete or change what they wrote themselves? Must every member hold a part, or only those who offer?
 - Privacy first: is there a longest time the margins may be set to, so that the name keeps its meaning?
-- Private messages between two people: do they follow the server's kind, or do the two choose (16.62)?
+- Private messages between two people: do they follow the server's kind, or do the two choose (16.62)? *(Settled 2026-12-28 for private conversations through home servers: on people's own devices until deleted, or for a time both choose, 16.70.)*
 
 ### 16.67 Shares without tearing on Linux (danny through the owner, 2026-12-25; released in 0.25.1, to be confirmed in a real share)
 
@@ -4413,6 +4413,9 @@ characters, so it should load the rules only.
 **The name may change** (the owner): "Orphans" led to a search for unused code, which isn't what it's for. Kept until the owner picks another; *reverse Matrix* says it better.
 
 **In order of importance (the owner, 2026-12-25):** the Matrix, then Orphans, both to be kept clean at all times. Then the Runway.
+
+**Proposed by the owner, 2026-12-28: two traces, not three.** The Matrix and Orphans read the same code, so they become **one Matrix that works both ways, in one pass**: for each thing the code does, first which decision in the central list it's there for, then whether it does what that decision says.
+What's left over on either side is the find: code without a decision, and decisions without code. Only when that's clean is it time for the **Runway** and for new features. (Claude's explanation of it back to the owner is to be confirmed; then the skill is rewritten.)
 
 **First Runway (2026-12-25):** 3 clear, 8 need something first, 3 clash. One missing piece, a data link straight between members' PCs, holds up five features.
 
