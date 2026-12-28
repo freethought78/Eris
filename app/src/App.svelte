@@ -1170,7 +1170,8 @@
         await new Promise((res) => setTimeout(res, 300))
         await bridge.testShot('files')
         console.info(`auto test: files: moved into a folder, its picture opened; now: ${rows().join(', ')}`)
-        // A folder for a role only.
+        // A folder for a role only, once the other has seen it.
+        await until(() => row('from Player.txt'))
         c.saveRole({ id: 0, name: 'Crew', color: '#e0a030', perms: 0 })
         await until(() => c.roles.length > 1)
         row('Maps').querySelector('.more').click()
@@ -1182,16 +1183,15 @@
         await bridge.testShot('files-who')
         button('.who', 'Save').click()
         await until(() => !document.querySelector('.who'))
-        await until(() => row('from Player.txt'))
         console.info(`auto test: files: the other's came by itself: ${rows().join(', ')}; may I change it: ${!!c.can('managefiles')}`)
       } else {
         await until(() => document.querySelector('.filestab'))
         document.querySelector('.filestab').click()
         await until(() => rows().length === 3 && row('Maps') && !row('island.png'))
         const saw = rows().join(', ')
-        await until(() => !row('Maps')) // (for a role we haven't got, now)
         give([new File(['mine'], 'from Player.txt', { type: 'text/plain' })])
         await until(() => row('from Player.txt'))
+        await until(() => !row('Maps')) // (for a role we haven't got, now)
         const may = async (name) => { row(name).querySelector('.more').click(); await until(() => document.querySelector('.menu')); const l = [...document.querySelectorAll('.menu button')].map((b) => b.textContent.trim()); document.querySelector('.shade')?.click(); await until(() => !document.querySelector('.menu')); return l.join('/') }
         const theirs = await may('notes.txt')
         const mine = await may('from Player.txt')

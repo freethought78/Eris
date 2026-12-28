@@ -61,10 +61,15 @@ tree() { for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
 # alive: any of them still running (one that has ended but isn't collected yet doesn't count).
 alive() { for p in "$@"; do ps -o stat= -p $p 2>/dev/null | grep -qv '^Z' && return 0; done; return 1; }
 # stopall PID...: asks them (and theirs) to stop, waits until they have,
-# and ends any still there when they stop making progress.
+# and ends any still there when they stop making progress. The programs first,
+# and only then their helpers and the displays: an app whose drawing process is
+# stopped before it is dies with a crash of its own ("GPU process isn't usable").
 stopall() {
-  local all WATCH=() # (nothing to watch: stopping is quiet)
+  local all first="" WATCH=() # (nothing to watch: stopping is quiet)
   all=$(tree "$@" | tr "\n" " ")
+  for p in "$@"; do [ "$(ps -o comm= -p $p 2>/dev/null)" = Xvfb ] || first="$first $p"; done
+  for p in $first; do kill $p 2>/dev/null; done
+  for _ in $(seq 50); do alive $first || break; sleep 0.1; done
   for p in $all; do kill $p 2>/dev/null; done
   if ! waitfor "the test's programs to stop" 10 -- eval '! alive '"$all"; then
     echo "   still running: $(for p in $all; do ps -o comm= -p $p 2>/dev/null | grep -v defunct; done | sort | uniq -c | tr -s ' \n' ' ')"

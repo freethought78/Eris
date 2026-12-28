@@ -14,7 +14,10 @@ export const cdp = (port, out) => {
     const event = (method) => until(async () => { const i = events.findIndex((e) => e.method === method); return i >= 0 && events.splice(i, 1)[0].params }) // (each once)
     const send = (method, params = {}) => Promise.race([wait(10000).then(() => ({ late: method })), new Promise((r) => (asked.set(++id, r), ws.send(JSON.stringify({ id, method, params }))))])
     const run = async (js) => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${js}})()`, awaitPromise: true, userGesture: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(js + ': ' + r.exceptionDetails.exception?.description); return r.result?.value }
-    const at = async (sel) => run(`const e=${sel}; e.scrollIntoView({block:'center'}); const b=e.getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2]`)
+    // Where to click: once it's there to be clicked, standing still and with
+    // nothing over it (a menu that's still appearing moves), or after 2 s as it is.
+    const at = async (sel) => run(`const e=${sel}; e.scrollIntoView({block:'center'}); const spot=()=>{const b=e.getBoundingClientRect(); return [b.x+b.width/2,b.y+b.height/2]}; const pause=()=>new Promise(r=>setTimeout(r,40));
+      for (let i=0,was=''; i<50; i++) { const p=spot(), t=document.elementFromPoint(...p); if (String(p)===was && t && (t===e || e.contains(t) || t.contains(e))) return p; was=String(p); await pause() } return spot()`)
     const mouse = async (sel, button = 'left', clickCount = 1) => { const [x, y] = await at(sel); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button, clickCount }) }
     const key = async (k, code = k) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code }) }
     const shot = async (name) => fs.writeFileSync(`${out}/${name}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64'))
