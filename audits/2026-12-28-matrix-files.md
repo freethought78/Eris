@@ -3,8 +3,8 @@
 The first run of the Matrix as the owner means it (DESIGN.md 16.69): each thing the code does, which decision it's there for, and whether it does what that says; then the decisions no code was found for.
 **One small area only:** a room's Files tab. Run at 9eef58a; every row was *looked* at. Nothing was changed in the code.
 
-**Read:** `server/shelf.go` (650 lines) and `app/src/lib/FilesTab.svelte` whole; what belongs to it in `conn.svelte.js`, `chat.go`, `modules.go`, `perms.go`, `leave.go`, `hub.go`, `rooms.go`, `ServerPanel.svelte`, `RoomDialog.svelte`, `Rooms.svelte`.
-**Run:** the server's own tests for it, the real app with two members (`app/test-shelf.sh`: PASS), and 17 trials of my own on throwaway databases, not kept.
+**Read:** `server/shelf.go` (604 lines) and `app/src/lib/FilesTab.svelte` whole; what belongs to it in `conn.svelte.js`, `chat.go`, `modules.go`, `perms.go`, `leave.go`, `hub.go`, `rooms.go`, `ServerPanel.svelte`, `RoomDialog.svelte`, `Rooms.svelte`.
+**Run:** the server's own tests for it, the real app with two members (`app/test-shelf.sh`: PASS), and 19 trials of my own on throwaway databases, not kept.
 
 **Result: 34 things it does.** 20 paired with a decision, 4 follow from one, 8 were undocumented (their lines are in now, counted as asked for by the owner's word of 2026-12-28), 1 from the past, 1 on its way out. **None unrequested.**
 Do they hold? 25 comply, 6 partly, 3 conflict. The other side: FILE-1 to 3, ROOM-1 and SRV-10 all have their code; no decision about Files is without.
@@ -16,7 +16,7 @@ Do they hold? 25 comply, 6 partly, 3 conflict. The other side: FILE-1 to 3, ROOM
 | 1 | **A new role can inherit a deleted role's access.** Deleting a role leaves its number in the folders made for it, and in rooms' own permissions. The next role made can get that number. Someone given only the new role then opened the closed folder, and could manage the room's messages. And while a folder is for a role that's gone, the window for it can't take that role off | tried | FILE-2, ROOM-5 | never use a number twice; clear a deleted role out of rooms and folders; a folder left with none stays closed until someone who manages files says whom it's for |
 | 2 | **A file sent in the chat vanishes when Files fill the storage.** It's taken as usual, and deleted at the next hourly clean-up. Nobody is told | tried | ROOM-1: "new files are refused" | check the limit when it's sent, and refuse with the reason |
 | 3 | **Lowering the storage limit below what Files keep deletes every chat file** within the hour, without a question | tried | ROOM-1 has a warning for adding, none here | say how many go, and ask; don't go below what stays |
-| 4 | **Some rooms with files can't be deleted at all:** when the module is off (there's no tab to empty them in), and a private room, by an administrator who isn't in it, though they may delete it (12-24) | tried | ROOM-9 | let the question say how many files go with it, and delete |
+| 4 | **Some rooms with files can't be deleted at all:** when the module is off (there's no tab to empty them in), and a private room, by an administrator who isn't in it, though they may delete it (12-24) | tried | ROOM-9, which FILE-3 contradicts: the owner to say which wins | let the question say how many files go with it, and delete |
 | 5 | **Someone who runs a room, but not rooms in general, can't change it once it keeps files,** not even its name: any change of theirs counts as making it a room that disappears. Without files the same change quietly makes a lasting room one that disappears | tried, and read (hub.go) | ROOM-3 | leave that setting as it is unless someone who manages rooms changes it |
 | 6 | **An upload that takes more than an hour is thrown away** just before it's done; chat files too. At 250 MB that needs a very slow line | tried | | count from the last sign of life, or allow longer for bigger files |
 | 7 | "Take out" is still said in three texts and the manual; it became *Delete* on 12-25 | read | PAST.md | reword |
@@ -58,7 +58,7 @@ Do they hold? 25 comply, 6 partly, 3 conflict. The other side: FILE-1 to 3, ROOM
 | 28 | Largest file: as the owner set it | app/src/lib/FilesTab.svelte:79 | SRV-7 | paired | complies | read |
 | 29 | Everyone who has the folder open sees a change at once | server/shelf.go:600 | FILE-1 | follows from | complies | test-shelf.sh; two people in one folder would act on an old list |
 | 30 | An upload not finished after an hour is thrown away | server/chat.go:540 | SRV-7 | follows from | partly | find 6 |
-| 31 | What someone added stays when they leave, are removed or are cleared out | server/leave.go:89 | FILE-7 | undocumented | complies | tried; the line is new |
+| 31 | What someone added stays when they leave, are removed or are cleared out | server/leave.go:89 | FILE-7 | undocumented | complies | tried for a removed member, read for the others; the line is new |
 | 32 | Files is locked for a private room to those in it, the owner too | server/shelf.go:143 | ROOM-4 | paired | complies | tried |
 | 33 | Texts: "take them out", "until someone takes them out" | server/shelf.go:92 | PAST | from the past | conflicts | find 7 |
 | 34 | A way for servers whose names are not locked | server/shelf.go:289 | PLANNED | ahead | complies | goes with the help for old servers (16.71) |
