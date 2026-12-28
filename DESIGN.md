@@ -4428,30 +4428,25 @@ Joining anew under their name was refused, as it should be (16.36), but with a w
 
 *Sources:* [WhatsApp's privacy policy](https://www.whatsapp.com/legal/privacy-policy?lang=en) and [several devices](https://engineering.fb.com/2021/07/14/security/whatsapp-multi-device/); [Signal](https://signal.org/blog/a-synchronized-start-for-linked-devices/); [chatmail's settings](https://raw.githubusercontent.com/chatmail/relay/main/chatmaild/src/chatmaild/ini/chatmail.ini.f); [SimpleX's files](https://simplex.chat/docs/xftp-server.html) (its 21 days: from copies of its privacy policy); [Bitwarden](https://bitwarden.com/help/bitwarden-security-white-paper/); [OPAQUE](https://www.rfc-editor.org/rfc/rfc9807.html).
 
-### 16.71 Servers that keep up: news of a new version, and how old a server may be (being talked through, 2026-12-28; nothing decided or built)
+### 16.71 Servers that keep up to date by themselves, without asking all the time (the owner, 2026-12-28; not built)
 
-**What the owner wants:** everybody on the newest version; no servers left far behind because nobody came by; no server asking GitHub all the time; and none that waits until everybody has gone and then updates by force. A clear limit in place of "very old".
+**What the owner wants:** no strain on GitHub from servers asking all the time; no servers left far behind; nobody cut off by an update, and nobody kept out of a server because it's old. What works stays as it is: members' apps update when a server they join is newer.
 
-**Today:** every server asks GitHub each hour whether there's a newer version (24 times a day, through GitHub's API, which allows 60 an hour for each address), and only says so to its owner. Apps don't ask on a timer: only when a server is newer, when
-they're on no server, or when somebody presses the button. A server turns older apps away; a newer app joins an older server however old it is. So somebody on two servers is moved to the newest version by one, and meets the other as it is.
+**Today:** every server asks GitHub each hour (GitHub's API allows 60 an hour for each address) and only says so to its owner. It also looks when it's opened. A newer app joins an older server without a word.
 
-**Decided (the owner, 2026-12-28):**
-- *Members' apps update exactly as they do now,* when a server they join is newer. Nothing about that changes. (Claude had proposed that every Eris look once a day at a file on the website; turned down.)
-- *A server looks for a newer version whenever it's opened.* The hourly check goes.
-- *An address that changes is the host's own affair.*
+**Decided:**
+1. *A newer app joining is the sign.* The server then knows a newer version is out. It doesn't update there and then, and cuts nobody off: it tells its administrators that it has to be updated within 30 days, or will be by force.
+2. *The administrators choose:* now, or by itself when there's no activity on the server, so that conversations end by themselves and nobody is using it for anything.
+3. *After 30 days it's updated anyway,* and people are told beforehand.
+4. *A date, not a running clock.* The server keeps when it was last updated, or last looked. Once a day it compares that date, on its own and without the network. After 30 days without a look it asks GitHub once; nothing new, and it's another 30 days. It also looks whenever it's opened.
 
-**What's there already:** a server does look as soon as it's opened, but only says so. One opened from the app takes the app's own version when that's newer.
+**What follows from it:**
+- About 12 questions a year for each server in place of some 8,760.
+- *How old a server can get:* at worst about 60 days behind (30 until it looks, 30 to update), unless it was switched off, and then it looks when it's opened. So help for anything older can come out of the app. That's the limit "very old" lacked.
+- It replaces 12-06's "only when the owner says" (UPD-3) once it's built, and the option `-auto-update`.
 
-**Claude's reading, to be confirmed:** if there is one when it's opened, it's installed there and then, before anybody is let in: nobody is cut off, and opening it is the owner's own act (UPD-3).
-
-**Proposed by Claude, open:**
-1. *A server that's never closed* (on a rented machine, say) learns of a newer version from its members: when an app newer than the server joins, the server knows there is one, and tells its administrators, with a button. No asking anywhere.
-2. *How old a server may be:* each new Eris knows by itself the oldest server it still joins: whatever was replaced no more than 30 days before. An older one isn't opened any more, except for an administrator to press *Update*; everybody there is told in the week before. The number moves along with each release, and the help for older ones is taken out with it.
-3. *Any administrator may press Update,* not only the owner.
-
-*What it costs:* a server whose administrators have all gone closes for its members, once their apps are newer, until somebody at the machine updates it. A new Eris has to work with servers up to 30 days old, where new things simply don't show.
-
-*Source:* [GitHub's limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+**To work out when building (Claude's starting points):** *no activity:* nobody in a call, nothing being sent or uploaded, nothing written for 15 minutes. *The forced one:* waits for such a moment on its last day too, and otherwise says so to everybody 10 minutes before. *Found when opening:* installed before anybody is let in.
+A newer app only gives the sign; what's installed is always fetched and checked by the server itself, so nobody can talk a server into a false version.
 
 ## 17. Later: a web app, an Android app and an iPhone app (owner's request, 2026-12-05)
 

@@ -55,6 +55,14 @@ to choose from: locking names and pictures, the public server list, the whiteboa
 - Once it's there, new installs are pointed at it, not at the owner's server (12-01).
 - *State:* never started; the website says "coming soon".
 
+### Servers keep themselves up to date, without asking GitHub all the time (the owner, 12-28; 16.71)
+- **No server is ever closed to people for being out of date,** and members' apps update exactly as they do now.
+- **A newer app joining is the sign** that there's a newer version. It never makes the server update there and then, or cuts anybody off: the server tells its administrators, who have 30 days.
+- **They update when they like, or let it happen by itself** once nobody is using the server. After 30 days it's done anyway, and people are told beforehand.
+- **A server looks for itself** when it's opened, and once 30 days have gone by without a look. It keeps only a date, and compares it once a day on its own. Nothing new? Another 30 days.
+- The hourly check goes, and so does `-auto-update`, which this replaces. When it's built, UPD-3 (only when the owner says) changes to this.
+- Help for servers older than such a server can get, about 60 days behind, comes out.
+
 ### Voices passed on by members' PCs in big calls (the owner, 12-07; 16.27)
 - Spread evenly, with spares; never by a server. Shares are done, voices not.
 
@@ -106,11 +114,6 @@ Found while writing down what Eris does, talked through and decided the same day
 | **Limits Claude chose** | raised or lifted: About me (400), a room's topic (300), a poll's question (300) and answers (100), 10 files in a message, 20 different reactions, 10 seats, a server's icon (1 MB), your own emoji (10 MB). Kept: SRV-18 | what each becomes is worked out when it's done; the layout has to take it |
 
 Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The streaming helper, tools and tests haven't been gone through for more.
-
-## Being talked through
-
-- **How servers keep up to date, and how old one may be** (the owner, 2026-12-28; 16.71). *Decided:* a server looks for a newer version whenever it's opened, not every hour; members' apps go on updating exactly as they do now.
-  *Open:* how old a server may be before Eris doesn't join it any more, and how one that's never closed gets to know. With it go the option for a server to update itself on a timer (`-auto-update`), and the help for old servers.
 
 ## Upkeep
 
