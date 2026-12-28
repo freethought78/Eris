@@ -90,12 +90,32 @@ to choose from: locking names and pictures, the public server list, the whiteboa
 
 - Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour). (The owner, 12-23: ideas, not requirements.)
 
+- Set aside on 11-30 ("not now"), when the owner picked from what Discord sells as Nitro: stickers, super reactions, a soundboard and entrance sounds, camera backgrounds, a sharper screen share in calls.
+
+## Does this belong in Eris?
+
+Found while writing down what Eris does (2026-12-28): what's out of date, or was never asked for as far as the notes show. **Nothing is removed until the owner says.** A yes to keeping one gives it a line in DECISIONS.md; one that goes is noted in PAST.md.
+
+| | What | Why it's here | Claude would |
+|---|---|---|---|
+| 1 | **The old game window,** and what's left of the stream tests; the helper's way of streaming without Eris, with its own quality control | Playing happens inside Eris since 12-01. Nobody can open it any more, yet it's 13 MB in every install | remove, measuring a player's delay before and after |
+| 2 | **"Go Live" as something of its own** | Replaced by sharing in a call and offering a controller. Only a test still starts it; the manual still names it | have the test do what people do, then remove |
+| 3 | **A server password** | From before private servers and invites. It can only be set by editing a file, but everyone joining is asked for one "if it has one" | remove |
+| 4 | **Administrators made in two ways:** *Make admin*, and a role with *Administrator* | The first is from before roles; both do the same | keep the role, and let *Make admin* go |
+| 5 | **A server that updates itself** (`-auto-update`, off unless asked for) | Against UPD-3: never automatic server updates | remove |
+| 6 | **Reminders to confirm a No-IP name every 30 days** | Made for the owner's own server, which has a name of its own now | keep only the warning that a name leads nowhere |
+| 7 | **Limits Claude chose:** names 32 letters, a server's name 48, About me 400, a room's topic 300, a poll's question 300 and answer 100, 20 different reactions, 10 files in a message, 20 uploads at once, 10 seats, a server's icon 1 MB, your own emoji 10 MB, moving pictures 400 frames, game packs 200 pictures or 16 MB, 10 open invites | "No artificial limits" is a rule, and the owner never saw these | keep those against misuse (uploads at once, invites, packs), and lift or raise the rest |
+| 8 | **Help for servers from before 0.25,** and for ones from before they could be run from the app | Such a server might still be out there, though none is known | leave until Eris is public, then remove |
+| 9 | **Small leftovers:** a switch between two kinds of call where there's one; four server options that do nothing; 24 test settings nothing uses, and the tests' code inside the app; LiveKit's name in comments | Left behind by replacements | remove, with the call tests run after |
+
+Details of 1, 2, 5, 7, 8 and 9: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The streaming helper, tools and tests haven't been gone through for more.
+
 ## Upkeep
 
 | What | By, when | Where | State |
 |---|---|---|---|
-| **The first Matrix that works both ways:** the code gone through an area at a time, DECISIONS.md filled with what Eris does | the owner, 12-25, 12-28 | 16.69 | instructions ready; starts when the owner says |
-| Unused code found in the app, for the owner to say | found 12-25 | `audits/2026-12-25-orphans-app.md` | 14 finds, nothing removed; the helper, tools and tests not looked at. From the server's: `-auto-update`, and the limits Claude chose |
+| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69 | DECISIONS.md filled from the manual and the code on 12-28; the code itself not yet checked against it. Starts when the owner says |
+| Texts on screen that are wrong: Settings, Appearance says the server reads linked pages (each app does); a stopped server's page says the server program is only in the Linux app; the daily check says it looks at voice; an old server's page says it updates itself within the hour | found 12-28 | here | small; with the next round |
 | Three members' accounts are from before keys: they can't get back in by themselves | found 12-28 | 16.70 | solved by letting someone back in |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | to be measured |
 | The table's own window without a second connection | the owner, 12-23 | 16.57 | waits for the table's future |

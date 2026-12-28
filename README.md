@@ -341,8 +341,8 @@ invite. An owner first makes someone else the owner (below).
   moves administrators, and nobody is moved into a room they couldn't join themselves.
 - **Taking turns** (✋ next to a room's name): a room's owner can make its call take turns
   (its ⚙, *Its call takes turns*). Press **✋ Raise** above the voice buttons to get in
-  line; only the first in line can speak (everyone else's microphone stays closed, by the
-  server as well as the app), and
+  line; only the first in line can speak (everyone else's Eris keeps
+  their microphone closed), and
   **Done** passes the turn on. Those who run the room can always speak, press **Next** to
   pass the turn on, and click someone's ✋ under the room to take them out of the line.
   Leaving the call takes you out of the line.
@@ -601,7 +601,7 @@ nothing to press) and reconnect. After an update, and when you press *Restart*,
 the server really starts again, fresh, in the same window.
 
 **The daily check:** once a day the server checks that its name (in the join link) still
-leads to it, its disk space, voice, updates and backups. Pick a room for its reports in
+leads to it, its disk space, updates and backups. Pick a room for its reports in
 the server's settings, Daily check: it posts there, as "Eris server", when something
 goes wrong and again when it's fixed, and nothing while all is well. *Check now* runs it
 straight away. If the name is a free No-IP one, No-IP deletes it unless you confirm it

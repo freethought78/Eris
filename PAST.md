@@ -18,6 +18,7 @@ What holds today is in [DECISIONS.md](DECISIONS.md); what's to come in [PLANNED.
 | The line tested for each first watcher | 12-20 | Once for each pair, then remembered (16.50) | Shares are to start at once. |
 | PC sound as a track of its own | never built | Mixed into the microphone (16.18) | Fewer parts, nothing new for the server. |
 | Chromium's automatic gain | 12-01 | Our own voice leveller (16.17) | It kept adjusting in the pauses. |
+| Taking turns in a call held by the server as well as the apps (11-29) | 12-09 | By the apps alone (ROOM-6) | Voices no longer go through the server, so it can't stop one. |
 | Go Live outside a call; the controller button always there | 11-30 | Only in a call, while sharing the whole screen | Not written down. |
 | A keyframe every second or two on AMD and Intel cards | 12-25 | Only when asked for (16.68) | The picture pulsed. |
 | *Tried for relays:* taking frames out of the app (Chromium's encoded transform); a second, smaller version made by a relay | 12-23 | The helper passes it on as it is (16.27) | The first cost a player 2.5 ms a frame; the second would mean encoding on the processor. |
