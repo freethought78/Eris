@@ -119,7 +119,6 @@ Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The stream
 
 | What | By, when | Where | State |
 |---|---|---|---|
-| **From the Matrix on Files (12-28):** a new role can inherit a deleted role's access to folders and rooms (the first to mend); chat files that vanish when Files fill the storage; lowering the limit deletes chat files without asking; rooms with files that nobody can delete, or whose own owner can't change; uploads over an hour; three texts and doubled names | found 12-28 | `audits/2026-12-28-matrix-files.md` | the owner to say; nothing mended yet |
 | **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69 | DECISIONS.md filled from the manual and the code on 12-28; the code itself: Files done 12-28, everything else to come. An area at a time, when the owner says |
 | Texts on screen that are wrong: Settings, Appearance says the server reads linked pages (each app does); a stopped server's page says the server program is only in the Linux app; the daily check says it looks at voice; an old server's page says it updates itself within the hour | found 12-28 | here | small; with the next round |
 | Three members' accounts are from before keys: they can't get back in by themselves | found 12-28 | 16.70 | solved by letting someone back in |

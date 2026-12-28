@@ -95,3 +95,49 @@ func TestHiddenPoll(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Someone who runs a room, but not rooms in general, changes theirs: a room
+// that was made to last stays so, also with files in it, and a new one of
+// theirs still vanishes (audits/2026-12-28-matrix-files.md, find 5). And a
+// room that keeps files goes only with the number of them that was shown.
+func TestOwnRoomOverTheHub(t *testing.T) {
+	store, _, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	srv := httptest.NewServer(routes(store, newHub(store)))
+	defer srv.Close()
+	_, host := post(t, srv.URL+"/api/join", "", map[string]any{"name": "Host", "owner_code": store.Settings().OwnerCode})
+	_, pl := post(t, srv.URL+"/api/join", "", map[string]any{"name": "Player"})
+	owner, _ := store.ByToken(host["token"].(string))
+	b := dial(t, srv, pl["token"].(string))
+	b.next("hello")
+	b.send(map[string]any{"type": "room-create", "room": map[string]any{"name": "den"}})
+	id := int64(b.next("room-created")["id"].(float64))
+	b.next("rooms")
+	look := func() (name string, temporary bool) {
+		store.db.QueryRow(`SELECT name, temporary FROM rooms WHERE id = ?`, id).Scan(&name, &temporary)
+		return
+	}
+	if _, temp := look(); !temp {
+		t.Fatal("a member's new room lasts")
+	}
+	store.db.Exec(`UPDATE rooms SET temporary = 0 WHERE id = ?`, id) // (as whoever manages rooms may choose)
+	withFiles(t, store, owner, id)
+	if err := store.shelfAdd(owner, id, 0, []string{upFile(t, store, owner, "map", 5)}, false); err != nil {
+		t.Fatal(err)
+	}
+	b.send(map[string]any{"type": "room-update", "id": id, "room": map[string]any{"name": "lair", "temporary": true}})
+	b.next("rooms")
+	if name, temp := look(); name != "lair" || temp {
+		t.Fatalf("after its owner renamed it: %q, vanishes: %v", name, temp)
+	}
+	b.send(map[string]any{"type": "room-delete", "id": id}) // (an older app: it doesn't know what goes)
+	b.next("error")
+	b.send(map[string]any{"type": "room-delete", "id": id, "kept": 1})
+	b.next("rooms")
+	if name, _ := look(); name != "" {
+		t.Fatal("still there")
+	}
+}

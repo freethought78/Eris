@@ -3,6 +3,7 @@
   // its name, whether it's open, private with a password, or private for
   // picked members, and whether it disappears when everyone has left
   // (always, for rooms members make).
+  import { removeRoom } from './removeroom.svelte.js'
   let { conn, room = null, onclose } = $props()
 
   let name = $state(room?.name || '')
@@ -55,7 +56,7 @@
     error = ''
     if (!name.trim()) return (error = 'Give the room a name.')
     if (privacy === 'password' && !password && room?.private !== 'password') return (error = 'Set a password for the room.')
-    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : true, mic_queue: micQueue, pc_sound: pcSound, topic: topic.trim() }
+    const settings = { name: name.trim(), private: privacy, password: privacy === 'password' ? password : '', allowed: [...allowed], temporary: staff ? temporary : room ? !!room.temporary : true, mic_queue: micQueue, pc_sound: pcSound, topic: topic.trim() }
     if (conn.roomPermList.length) settings.perms = Object.entries(perms).map(([role, p]) => ({ role: Number(role), allow: p.allow, deny: p.deny })).filter((p) => p.allow || p.deny)
     if (room && room.table && !table && !confirm(`Take the table out of #${room.name}? Everything on it goes too.`)) return
     if (room) {
@@ -66,12 +67,7 @@
     onclose()
   }
 
-  function remove() {
-    if (confirm(`Delete #${room.name} with all its messages and files? This can't be undone.`)) {
-      conn.deleteRoom(room.id)
-      onclose()
-    }
-  }
+  const remove = async () => (await removeRoom(conn, room)) && onclose()
 
   function toggle(id) {
     const s = new Set(allowed)
@@ -108,7 +104,7 @@
     {#if privacy}<p class="muted small">Only the people in it can read a private room: not the server's administrators, nor whoever runs the machine it's on.</p>{/if}
     {#if staff}
       <label class="opt"><input type="checkbox" bind:checked={temporary} /> It disappears when everyone has left (for a game night or a call)</label>
-    {:else}
+    {:else if !room || room.temporary}
       <p class="muted small">Rooms you make disappear when everyone has left. You can change who's allowed in, from its ⚙.</p>
     {/if}
     {#if room?.private !== 'dm'}
@@ -119,7 +115,7 @@
       <label class="opt" title="Cards, dice, tokens and board games to play with together, in a tab of its own"><input type="checkbox" bind:checked={table} /> It has a table (cards, dice, board games), in a tab beside Chat</label>
     {/if}
     {#if room?.private !== 'dm' && filesRights && staff}
-      <label class="opt" title={temporary ? 'Files stay for good, so not in a room that disappears' : 'Folders of files that stay until someone takes them out'}><input type="checkbox" bind:checked={files} disabled={temporary} /> It keeps files in folders, in a tab beside Chat{temporary ? ' (not in a room that disappears)' : ''}</label>
+      <label class="opt" title={temporary ? 'Files stay for good, so not in a room that disappears' : 'Folders of files that stay until someone deletes them'}><input type="checkbox" bind:checked={files} disabled={temporary} /> It keeps files in folders, in a tab beside Chat{temporary ? ' (not in a room that disappears)' : ''}</label>
     {/if}
     {#if conn.roomPermList.length && conn.roles.length}
       <button type="button" class="link" onclick={() => (showPerms = !showPerms)}>{showPerms ? '▾' : '▸'} Permissions in this room{Object.keys(perms).some(changed) ? ' (changed)' : ''}</button>

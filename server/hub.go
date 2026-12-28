@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -386,6 +387,7 @@ type inMsg struct {
 	Text     string       `json:"text"`
 	Name     string       `json:"name"`
 	Files    []string     `json:"files"`
+	Kept     int          `json:"kept"` // room-delete: how many files kept in it go too, as whoever deletes it was shown
 	Password string       `json:"password"`
 	Room     RoomSettings `json:"room"`
 	ReplyTo  int64        `json:"reply_to"`
@@ -694,7 +696,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		if !h.store.can(c.who(), PermManageRooms) {
-			in.Room.Temporary = true // others' rooms vanish when empty
+			// Others' rooms vanish when empty; one that somebody who manages
+			// rooms has made last stays as it is, whatever else is changed.
+			in.Room.Temporary = in.Type == "room-create" || slices.Contains(h.store.temporaryRooms(), in.ID)
 		}
 		var err error
 		id := in.ID
@@ -710,7 +714,7 @@ func (h *Hub) chat(c *client, in inMsg) {
 				h.queueClear(in.ID)
 			}
 		default:
-			err = h.store.DeleteRoom(in.ID)
+			err = h.store.DeleteRoom(in.ID, in.Kept)
 			if err == nil {
 				h.dropTable(in.ID)
 				h.queueClear(in.ID)

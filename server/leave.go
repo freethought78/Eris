@@ -101,7 +101,7 @@ func (s *Store) depart(id int64, files bool) error {
 		AND NOT EXISTS (SELECT 1 FROM room_access a JOIN members m ON m.id = a.member_id WHERE a.room_id = r.id AND m.removed = 0)`, id)
 	for _, d := range dms {
 		room, _ := strconv.ParseInt(d, 10, 64)
-		if err := s.DeleteRoom(room); err != nil {
+		if err := s.DeleteRoom(room, 0); err != nil {
 			log.Printf("leaving: a private conversation stays: %v", err)
 		}
 	}

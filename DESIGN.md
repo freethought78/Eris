@@ -2357,7 +2357,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: past, present and future in three documents, of which only the last two decide anything; the open requests moved out of 16.64; two check-ups in place of three (16.69).
 - 2026-12-28: what Eris does written down in DECISIONS.md, a line for each feature, counted as asked for (the owner); nine things that may not belong listed in PLANNED.md.
 - 2026-12-28: what goes and what stays of the doubtful things decided (PLANNED.md); how servers keep up to date being talked through (16.71).
-- 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, none mended yet (`audits/2026-12-28-matrix-files.md`).
+- 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, all put right the same day (`audits/2026-12-28-matrix-files.md`).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -3806,7 +3806,7 @@ How modules (16.6) are met.
 - **One limit.** `fit` is asked before anything is sent: it fits; or the oldest chat files (how many, how much) have to
   go, and whoever adds it is asked; or not even then, and it's refused. *When permanent files fill the limit,
   new ones are refused and nothing permanent goes by itself* (Claude's proposal; the owner said to start on it).
-- A room with files in it can't be deleted, made one that disappears, or lose its tab. With the module off they're hidden and kept.
+- A room with files in it can't be made one that disappears, or lose its tab. Deleting it deletes them, after showing which (2026-12-28; until then it couldn't be deleted). With the module off they're hidden and kept.
 - `addfiles` (everyone's, given the first time the module is on) and `managefiles`, also per room. A folder can be for some roles, to see or to add;
   what's in it follows. A file's link is refused to those its folder isn't for; on a server that keeps files itself, someone who saw a
   file's address before could still use it, as with chat files.

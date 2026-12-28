@@ -669,8 +669,11 @@ have one.
 - **They stay** until someone deletes them, whatever the server's settings say about how
   long chat files are kept. They count against the same storage as chat files. If a new file
   only fits when the oldest chat files go, Eris asks first; if it doesn't fit beside the files
-  that stay, it says so before sending anything.
-- A room that still keeps files can't be deleted, nor lose its Files tab: take them out first.
+  that stay, it says so before sending anything. A file sent in a chat is refused in the same
+  way when the files that stay leave no room for it.
+- **Deleting a room deletes the files it keeps too:** Eris first shows you all of them, and only goes on when you say
+  so. (For a private room you aren't in, it says how many there are and how big, not which.) The Files tab itself can
+  only be taken away once it's empty.
 - Two permissions (the server's settings, Roles, and each room's own): *Add to Files* (everyone has it when
   the module is first put on) and *Manage Files*.
 

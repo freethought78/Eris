@@ -152,7 +152,9 @@ func roomName(name string) (string, error) {
 
 // DeleteRoom removes a room with its messages and files; the last
 // room can't go.
-func (s *Store) DeleteRoom(id int64) error {
+// kept: how many files kept in it whoever deletes it was shown and said yes
+// to: they go too. Another number than there are: nothing is deleted.
+func (s *Store) DeleteRoom(id int64, kept int) error {
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM rooms WHERE private != 'dm'`).Scan(&n); err != nil {
 		return err
@@ -162,14 +164,14 @@ func (s *Store) DeleteRoom(id int64) error {
 	if n <= 1 && private != "dm" {
 		return errors.New("a server keeps at least one room")
 	}
-	if n := s.shelfCount(id); n > 0 {
-		return fmt.Errorf("this room keeps files (%d) that are meant to stay: delete them in its Files tab first", n)
+	if n := s.shelfCount(id); n != kept {
+		return fmt.Errorf("this room keeps files (%d), which go with it: delete it again to see which", n)
 	}
 	files, err := s.fileIDs(`SELECT f.id FROM files f JOIN messages m ON m.id = f.message_id WHERE m.room_id = ?`, id)
 	if err != nil {
 		return err
 	}
-	if err := s.shelfDrop(`SELECT id FROM shelf WHERE room_id = ?`, id); err != nil { // (empty folders)
+	if err := s.shelfDrop(`SELECT id FROM shelf WHERE room_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(`DELETE FROM files WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
@@ -373,6 +375,10 @@ func (s *Store) AddFile(m Member, name, typ string, body io.Reader, max int64) (
 		return FileInfo{}, err
 	}
 	f.Size = n
+	if err := s.roomFor(n); err != nil {
+		os.Remove(path)
+		return FileInfo{}, err
+	}
 	if _, err := s.db.Exec(`INSERT INTO files (id, member_id, name, type, size, at) VALUES (?, ?, ?, ?, ?, ?)`,
 		f.ID, m.ID, f.Name, f.Type, f.Size, time.Now().Unix()); err != nil {
 		os.Remove(path)
@@ -450,6 +456,9 @@ func (s *Store) NewOutsideFile(m Member, name, typ string, size, max int64) (Fil
 	}
 	if size < 0 || size > max {
 		return FileInfo{}, fmt.Errorf("files are up to %d MB on this server", max>>20)
+	}
+	if err := s.roomFor(size); err != nil {
+		return FileInfo{}, err
 	}
 	var waiting int
 	s.db.QueryRow(`SELECT COUNT(*) FROM files WHERE member_id = ? AND stored = 'wait'`, m.ID).Scan(&waiting)
@@ -537,8 +546,9 @@ func (s *Store) Cleanup(now time.Time) ([]Message, error) {
 			s.removeOutside(o)
 		}
 	}
-	// Uploads never sent, after an hour.
-	if err := drop(`SELECT id FROM files WHERE message_id IS NULL AND shelf = 0 AND at < ?`, now.Add(-time.Hour).Unix()); err != nil {
+	// Uploads never sent, after an hour and the time they may take on a slow
+	// line (25 KB a second): a big one may still be on its way.
+	if err := drop(`SELECT id FROM files WHERE message_id IS NULL AND shelf = 0 AND at + size / 25000 < ?`, now.Add(-time.Hour).Unix()); err != nil {
 		return gone, err
 	}
 	if days := st.fileRetention(); days > 0 {

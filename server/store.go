@@ -56,6 +56,9 @@ type Settings struct {
 	InactiveDays  int   `json:"inactive_days,omitempty"`
 	InactiveSince int64 `json:"inactive_since,omitempty"`
 
+	// The highest number a role ever had: none is given twice (perms.go).
+	LastRole int64 `json:"last_role,omitempty"`
+
 	// Which modules it has (modules.go).
 	Modules *[]string `json:"modules,omitempty"`
 	// The files module has been on: everyone was given "Add to Files" then.

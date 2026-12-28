@@ -38,6 +38,7 @@
   import { menu } from './lib/menu.svelte.js'
   import ContextMenu from './lib/ContextMenu.svelte'
   import AskBox from './lib/AskBox.svelte'
+  import RoomRemove from './lib/RoomRemove.svelte'
   import PictureCrop from './lib/PictureCrop.svelte'
   import { ring, play, setQuiet, setDnd } from './lib/sounds.js'
   import { watchCallSounds } from './lib/callsounds.svelte.js'
@@ -1647,7 +1648,7 @@
       rooms: () => c.roomList,
       saveSettings: async (body) => {
         const r = await bridge.api({ method: 'POST', url: httpBase(c.entry) + '/api/admin/settings', token: c.entry.token, body })
-        return r.status === 200 ? { ok: true, ...r.json } : { ok: false, error: r.json?.error || `the server answered ${r.status}` }
+        return r.status === 200 ? { ok: true, ...r.json } : { ok: false, push: r.json?.push, error: r.json?.error || `the server answered ${r.status}` }
       },
       usage: async () => {
         const r = await bridge.api({ method: 'GET', url: httpBase(c.entry) + '/api/admin/usage', token: c.entry.token })
@@ -1731,6 +1732,7 @@
 
 <ContextMenu />
 <AskBox />
+<RoomRemove />
 <PictureCrop />
 
 <div class="layout" class:narrow class:drawer={narrow && phonePanel === 'rooms'}>

@@ -1,6 +1,6 @@
 <script>
   // A room's files (server/shelf.go, DESIGN.md 16.53): folders and files that
-  // stay until someone takes them out. Add with the button or by dropping
+  // stay until someone deletes them. Add with the button or by dropping
   // files here; right-click (or ⋯) for everything else.
   import { untrack } from 'svelte'
   import Folder from '@lucide/svelte/icons/folder'
@@ -172,7 +172,7 @@
     menu.open(e, [
       it.folder ? { label: 'Open', onclick: () => load(it.id) } : { label: 'Save to this PC', onclick: () => save(it) },
       ...(it.mine ? ['sep', { label: 'Rename...', onclick: () => rename(it) }, { label: 'Move', onclick: () => (cut = it) }] : []),
-      it.folder && view.manage ? { label: 'Who it is for...', onclick: () => (who = { it, see: [...it.see], put: [...it.put] }) } : null,
+      it.folder && view.manage ? { label: 'Who it is for...', onclick: () => (who = { it, see: still(it.see), put: still(it.put), goneSee: it.see.length > 0 && !still(it.see).length, gonePut: it.put.length > 0 && !still(it.put).length }) } : null,
       ...(it.mine ? ['sep', { label: 'Delete', onclick: () => remove(it) }] : []),
     ])
   }
@@ -196,6 +196,7 @@
   }
 
   let roles = $derived(conn.roles.filter((r) => !r.everyone))
+  const still = (list) => list.filter((id) => roles.some((r) => r.id === id)) // (a role that's been deleted: server/shelf.go)
   const flip = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   async function saveWho() {
     const r = await act({ op: 'perms', id: who.it.id, see: [...who.see], put: [...who.put] })
@@ -245,7 +246,7 @@
         <button class="more" title="More" aria-label={`More for ${it.name}`} onclick={(e) => rowMenu(e, it)}>⋯</button>
       </div>
     {:else}
-      {#if view}<p class="empty muted">{folder ? 'This folder is empty.' : 'Nothing here yet.'}{view.put ? ' Drop files here, or press Add files. They stay until someone takes them out.' : ''}</p>
+      {#if view}<p class="empty muted">{folder ? 'This folder is empty.' : 'Nothing here yet.'}{view.put ? ' Drop files here, or press Add files. They stay until someone deletes them.' : ''}</p>
       {:else if loading}<p class="empty muted">Looking...</p>{/if}
     {/each}
   </div>
@@ -267,6 +268,7 @@
   <div class="shade" role="presentation" onclick={(e) => e.target === e.currentTarget && (who = null)}>
     <div class="who" role="dialog" aria-label="Who the folder is for">
       <h3>Who {who.it.name} is for</h3>
+      {#if who.goneSee || who.gonePut}<p class="small">The role that could {who.goneSee ? 'see it' : 'add to it'} has been deleted, so now only those who manage files can. Tick whom it's for: with none ticked, Save opens it to everyone who has the folder above.</p>{/if}
       {#if roles.length}
         <p class="muted small">With no role ticked it's as the folder it's in. Those who manage files always see and add to all of them.</p>
         <div class="grid">
@@ -280,7 +282,7 @@
         <p class="muted small">{who.see.length ? `Only ${roles.filter((r) => who.see.includes(r.id)).map((r) => r.name).join(', ')} see it.` : 'Everyone who sees the folder above sees it.'} {who.put.length ? `Only ${roles.filter((r) => who.put.includes(r.id)).map((r) => r.name).join(', ')} add to it.` : ''}</p>
       {:else}<p class="muted">This server has no roles yet: make some in the server's settings, Roles, then choose here which ones a folder is for.</p>{/if}
       {#if error}<p class="bad small">{error}</p>{/if}
-      <div class="acts"><button onclick={() => (who = null)}>Cancel</button>{#if roles.length}<button class="primary" onclick={saveWho}>Save</button>{/if}</div>
+      <div class="acts"><button onclick={() => (who = null)}>Cancel</button>{#if roles.length || who.goneSee || who.gonePut}<button class="primary" onclick={saveWho}>Save</button>{/if}</div>
     </div>
   </div>
 {/if}

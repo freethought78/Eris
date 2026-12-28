@@ -1115,8 +1115,10 @@ export class Conn {
     })
   }
 
-  deleteRoom(id) {
-    this.send({ type: 'room-delete', id })
+  // kept: how many files kept in it go too, as whoever deletes it was shown
+  // (removeroom.svelte.js).
+  deleteRoom(id, kept = 0) {
+    this.send({ type: 'room-delete', id, kept })
   }
 
   diagUrl() {
@@ -1245,6 +1247,24 @@ export class Conn {
     return r.status === 200 ? r.json : { error: r.json?.error || `The server couldn't be asked (${r.status}).` }
   }
 
+  // keptIn: what a room keeps, with the folders' names before each file's:
+  // {count, bytes, files: [{path, size}], or null when it isn't ours to see}.
+  async keptIn(roomId) {
+    const r = await bridge.api({ method: 'GET', url: this.#at(`/api/shelf/${roomId}/kept`), token: this.entry.token })
+    if (r.status === 404) return { count: 0 } // (a server from before: it refuses by itself)
+    if (r.status !== 200) return { error: r.json?.error || `The server couldn't be asked (${r.status}).` }
+    if (!r.json.entries) return { ...r.json, files: null }
+    const room = this.room(roomId)
+    const by = new Map()
+    for (const e of r.json.entries) {
+      const what = isLocked(e.name) ? await this.vault.openName(room, e.name).catch(() => null) : { n: e.name }
+      by.set(e.id, { ...e, name: what?.n || "🔒 can't be opened here", size: what?.s ?? e.size })
+    }
+    const path = (e) => (by.has(e.parent) ? path(by.get(e.parent)) + ' / ' : '') + e.name
+    const files = [...by.values()].filter((e) => !e.folder).map((e) => ({ path: path(e), size: e.size }))
+    return { ...r.json, files: files.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' })) }
+  }
+
   // freeName: name, or "name (2)" when the folder has one already.
   #freeName(roomId, folder, name, but = 0) {
     const names = this.#names.get(roomId + '/' + folder) || new Map()
@@ -1257,6 +1277,13 @@ export class Conn {
   }
 
   async shelfDo(roomId, body) {
+    if (this.locked && body.op === 'move' && this.#shelved.has(body.id)) {
+      // Two of the same name: only we can read them, so we number this one.
+      const was = this.#shelved.get(body.id)
+      await this.shelf(roomId, body.folder)
+      const n = this.#freeName(roomId, body.folder, was.n, body.id)
+      if (n !== was.n) body = { ...body, name: await this.vault.lockName(this.room(roomId), { ...was, n }) }
+    }
     if (this.locked && (body.op === 'folder' || body.op === 'rename')) {
       const name = body.name.replace(/[\p{Cc}/\\]/gu, '').trim().slice(0, 200)
       if (!name) return { error: 'a name is 1 to 200 characters' }

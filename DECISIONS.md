@@ -216,7 +216,8 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
   ones, new files are refused.
 - ROOM-2 **Everything happens in rooms,** as in TeamSpeak: each has its own chat, voice and cameras (4.3).
 - ROOM-3 **Anyone may add a room,** unless a role says otherwise; it's theirs to change. Rooms made by members disappear a minute after everybody has
-  left; those who manage rooms choose that for each.
+  left; those who manage rooms choose that for each. Whoever runs a
+  room can change it without that changing.
 - ROOM-4 **Private rooms** open with a password, given once, or to people picked from a list, who alone see that it's there. A new password locks
   everybody out until they give it.
 - ROOM-5 **Each room can have permissions of its own,** for everyone or a role: allow, deny, or as the server has it; hiding the room too.
@@ -230,8 +231,10 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 
 - FILE-1 **A room can keep files in folders,** in a tab of its own (12-23; 16.53): add, open, rename, move, delete. You change what you added; those
   who manage files, everything.
-- FILE-2 **A folder can be for some roles only,** to see or to add to; folders in it follow it. Kept by the server, not by a key.
-- FILE-3 **A room that keeps files can't be deleted,** nor one that disappears by itself have files.
+- FILE-2 **A folder can be for some roles only,** to see or to add to; folders in it follow it. Kept by the server, not by a key. When its role is
+  deleted, only those who manage files see it, until one of them says whom it's for (12-28).
+- FILE-3 **Deleting a room deletes the files it keeps too,** and whoever deletes it is shown every one of them first and has to agree (12-28). For a
+  private room they aren't in: how many and how big. A room that disappears by itself can't keep files.
 - FILE-4 **Who may:** *Add to Files* and *Manage Files* are permissions, for the server and for each room. Everyone may add when the module is first
   put on, until the owner says otherwise.
 - FILE-5 **The list shows** how big each file is, who added it and when, by name, newest or biggest, and how much of the server's storage is kept.
@@ -331,6 +334,7 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - PEOPLE-4 **Roles, as on Discord** (#81, #82): a name, colour, icon (11-30) and permissions; everyone has the *everyone* role. Nobody gives what they
   don't have; only the owner makes administrators:
   by a role with *Administrator*, or at once with *Make admin*, a shortcut kept on purpose (12-28).
+  A deleted role is gone everywhere, and no new one ever stands in for it (12-28).
 - PEOPLE-5 **Removing** someone lets them come back with the link; **banning** shuts out their internet address, and can be lifted (#127). Only the
   owner removes administrators.
 - PEOPLE-6 **One owner,** who can make another member the owner and becomes an administrator (12-25).
@@ -382,7 +386,7 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - SRV-6 **Invites** (12-24; 16.65): temporary ones by right-click, within what your role allows; permanent ones in the server's settings; each can be
   taken back. They end when whoever made them leaves. On a new public server everyone may invite one person for a day.
 - SRV-7 **What's kept, and how long, is the owner's choice:** messages and files 30 days, files up to 100 MB each and 10 GB in all, unless changed;
-  messages needn't be stored at all.
+  messages needn't be stored at all. Lowering the total never goes below what stays in Files, and says first which chat files would go (12-28).
 - SRV-8 **Whoever runs the machine can set limits** the app can't go above (12-01).
 - SRV-9 **The owner runs it from any PC:** name, icon, modules, log, storage, updates. A restart is a real one, in the same window.
 - SRV-10 **Modules:** the owner chooses which a server has; a new one has none (12-23).

@@ -91,11 +91,11 @@ func TestRoomsAndMessages(t *testing.T) {
 		t.Fatalf("%d messages left, want 4", len(all))
 	}
 
-	if err := s.DeleteRoom(gen); err != nil {
+	if err := s.DeleteRoom(gen, 0); err != nil {
 		t.Fatal(err)
 	}
 	rooms, _ = s.Rooms(owner)
-	if err := s.DeleteRoom(rooms[0].ID); err == nil {
+	if err := s.DeleteRoom(rooms[0].ID, 0); err == nil {
 		t.Fatal("the last room was deleted")
 	}
 }

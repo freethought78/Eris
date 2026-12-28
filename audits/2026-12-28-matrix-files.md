@@ -9,6 +9,9 @@ The first run of the Matrix as the owner means it (DESIGN.md 16.69): each thing 
 **Result: 34 things it does.** 20 paired with a decision, 4 follow from one, 8 were undocumented (their lines are in now, counted as asked for by the owner's word of 2026-12-28), 1 from the past, 1 on its way out. **None unrequested.**
 Do they hold? 25 comply, 6 partly, 3 conflict. The other side: FILE-1 to 3, ROOM-1 and SRV-10 all have their code; no decision about Files is without.
 
+**Afterwards, the same day, at the owner's word: all eight put right** (on `next`, not released). For 4 the owner decided: the room can be deleted, its files go with it, and whoever deletes it sees which ones before agreeing. Lasting tests: `TestShelfRoleGone`, `TestShelfFull`,
+`TestRoomWithFilesDeleted`, `TestOwnRoomOverTheHub`, and 13 clicks in the real app (`app/test-shelf.mjs`). The clicking found one more: with the server's only role deleted, the window for its folder had no *Save*. The table below is as it was found.
+
 ## What's wrong: eight finds
 
 | | What happens | How it was seen | Goes against | I'd |

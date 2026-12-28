@@ -1,7 +1,7 @@
 package main
 
 // A room's files (DESIGN.md 16.53, the "files" module): folders and files
-// that stay until someone takes them out. The files themselves are kept as
+// that stay until someone deletes them. The files themselves are kept as
 // the chat's are (chat.go: on this disk, or encrypted in outside storage,
 // straight from and to the apps); here is only what's where.
 //
@@ -10,6 +10,7 @@ package main
 // never make room for anything: what doesn't fit beside them is refused.
 //
 //	GET  /api/shelf/ROOM?folder=ID   what's in a folder (0: the top)
+//	GET  /api/shelf/ROOM/kept        all that goes when the room is deleted
 //	POST /api/shelf/ROOM             {"op": "fit", "folder", "sizes"}       would these fit?
 //	                                 {"op": "add", "folder", "files", "push"}  uploaded files go in
 //	                                 {"op": "folder", "folder", "name"}     a new folder in it
@@ -89,7 +90,7 @@ func (s *Store) setRoomFiles(by Member, room int64, on bool) error {
 	}
 	if !on {
 		if n := s.shelfCount(room); n > 0 {
-			return fmt.Errorf("there are files in it (%d): take them out first", n)
+			return fmt.Errorf("there are files in it (%d): delete them first", n)
 		}
 		if _, err := s.db.Exec(`DELETE FROM shelf WHERE room_id = ?`, room); err != nil {
 			return err
@@ -112,6 +113,31 @@ func (s *Store) managesShelf(m Member, room int64) bool {
 func roleList(s string) []int64 {
 	out := []int64{}
 	_ = json.Unmarshal([]byte(s), &out)
+	return out
+}
+
+func roleText(l []int64) string {
+	if len(l) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(l)
+	return string(b)
+}
+
+// knownRoles: those of l there still are. When none is, the folder isn't
+// open to everyone all of a sudden: it's for nobody ([0]) but those who
+// manage files, until one of them says whom it's for.
+func (s *Store) knownRoles(l []int64) []int64 {
+	out := []int64{}
+	for _, id := range l {
+		var n int
+		if _ = s.db.QueryRow(`SELECT COUNT(*) FROM roles WHERE id = ?`, id).Scan(&n); n > 0 {
+			out = append(out, id)
+		}
+	}
+	if len(l) > 0 && len(out) == 0 {
+		return []int64{0}
+	}
 	return out
 }
 
@@ -267,7 +293,21 @@ func (s *Store) fits(need, have int64) (files int, bytes int64, err error) {
 	if kept+need > limit {
 		return 0, 0, noRoom{need, limit - kept}
 	}
-	over := kept + chat - have + need - limit
+	return s.oldest(kept + chat - have + need - limit)
+}
+
+// roomFor: an error when need more bytes don't fit even without any chat
+// file: a file sent in the chat would be gone again at the next clean-up.
+func (s *Store) roomFor(need int64) error {
+	limit := s.Settings().maxStorage()
+	if kept, _ := s.kept(); kept+need > limit {
+		return noRoom{need, limit - kept}
+	}
+	return nil
+}
+
+// oldest: how many of the oldest chat files make up over bytes, and theirs.
+func (s *Store) oldest(over int64) (files int, bytes int64, err error) {
 	if over <= 0 {
 		return 0, 0, nil
 	}
@@ -438,7 +478,9 @@ func (s *Store) shelfRename(m Member, room, id int64, name string) (int64, error
 	return it.parent, err
 }
 
-func (s *Store) shelfMove(m Member, room, id, folder int64) (int64, error) {
+// name: what it's called there ("": as it is), for names only the apps can
+// read: they see to it that no two are the same.
+func (s *Store) shelfMove(m Member, room, id, folder int64, name string) (int64, error) {
 	it, _, err := s.shelfOwn(m, room, id)
 	if err != nil {
 		return 0, err
@@ -453,7 +495,14 @@ func (s *Store) shelfMove(m Member, room, id, folder int64) (int64, error) {
 	if slices.ContainsFunc(to.path, func(f shelfItem) bool { return f.ID == id }) {
 		return 0, errors.New("a folder can't go into itself")
 	}
-	_, err = s.db.Exec(`UPDATE shelf SET parent = ?, name = ? WHERE id = ?`, folder, s.freeName(room, folder, it.Name, id), id)
+	if name == "" {
+		name = it.Name
+	} else if name, err = shelfName(name); err != nil {
+		return 0, err
+	}
+	name = s.freeName(room, folder, name, id)
+	_, err = s.db.Exec(`UPDATE shelf SET parent = ?, name = ? WHERE id = ?`, folder, name, id)
+	s.db.Exec(`UPDATE files SET name = ? WHERE shelf = ?`, name, id)
 	return it.parent, err
 }
 
@@ -492,15 +541,50 @@ func (s *Store) shelfPerms(m Member, room, id int64, see, put []int64) (int64, e
 	if !p.manage || !it.Folder {
 		return 0, errors.New("those who manage files choose who a folder is for")
 	}
-	text := func(l []int64) string {
-		if len(l) == 0 {
-			return ""
-		}
-		b, _ := json.Marshal(l)
-		return string(b)
-	}
-	_, err = s.db.Exec(`UPDATE shelf SET see = ?, put = ? WHERE id = ?`, text(see), text(put), id)
+	_, err = s.db.Exec(`UPDATE shelf SET see = ?, put = ? WHERE id = ?`, roleText(s.knownRoles(see)), roleText(s.knownRoles(put)), id)
 	return it.parent, err
+}
+
+// keptEntry is one of the files a room keeps, or a folder on the way to one.
+type keptEntry struct {
+	ID     int64  `json:"id"`
+	Parent int64  `json:"parent"`
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Folder bool   `json:"folder,omitempty"`
+}
+
+// keptIn: what goes with a room when it's deleted, for whoever may delete it,
+// also with the module off. Someone who may delete a private room but isn't
+// in it is told how much there is, not what.
+func (s *Store) keptIn(m Member, room int64) (map[string]any, error) {
+	if !s.roomExists(room) || !s.canChangeRoom(m, room) {
+		return nil, errors.New("only the room's owner, the server's owner and admins delete a room")
+	}
+	rows, err := s.db.Query(`SELECT x.id, x.parent, x.name, x.file_id = '', COALESCE(f.size, 0) FROM shelf x LEFT JOIN files f ON f.id = x.file_id
+		WHERE x.room_id = ? ORDER BY x.name COLLATE NOCASE`, room)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list, count, bytes := []keptEntry{}, 0, int64(0)
+	for rows.Next() {
+		var e keptEntry
+		if err := rows.Scan(&e.ID, &e.Parent, &e.Name, &e.Folder, &e.Size); err != nil {
+			return nil, err
+		}
+		if !e.Folder {
+			count++
+			bytes += e.Size
+		}
+		list = append(list, e)
+	}
+	rows.Close()
+	out := map[string]any{"count": count, "bytes": bytes}
+	if s.CanAccess(m, room) {
+		out["entries"] = list
+	}
+	return out, nil
 }
 
 func shelfRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
@@ -521,6 +605,20 @@ func shelfRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		room, _ := strconv.ParseInt(r.PathValue("room"), 10, 64)
 		folder, _ := strconv.ParseInt(r.URL.Query().Get("folder"), 10, 64)
 		out, err := store.shelfList(m, room, folder)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("GET /api/shelf/{room}/kept", func(w http.ResponseWriter, r *http.Request) {
+		m, ok := authed(store, r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
+			return
+		}
+		room, _ := strconv.ParseInt(r.PathValue("room"), 10, 64)
+		out, err := store.keptIn(m, room)
 		if err != nil {
 			fail(w, err)
 			return
@@ -551,7 +649,7 @@ func shelfRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 		}
 		out, changed := map[string]any{}, []int64{in.Folder}
 		var err error
-		if (in.Op == "folder" || in.Op == "rename") && store.locked() && !isLocked(in.Name) {
+		if (in.Op == "folder" || in.Op == "rename" || in.Op == "move" && in.Name != "") && store.locked() && !isLocked(in.Name) {
 			fail(w, errNotLocked)
 			return
 		}
@@ -581,7 +679,7 @@ func shelfRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			changed = append(changed, in.ID)
 		case "move":
 			var from int64
-			from, err = store.shelfMove(m, room, in.ID, in.Folder)
+			from, err = store.shelfMove(m, room, in.ID, in.Folder, in.Name)
 			changed = append(changed, from)
 		case "remove":
 			changed[0], err = store.shelfRemove(m, room, in.ID)

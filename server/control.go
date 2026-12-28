@@ -181,10 +181,28 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 			InviteOnly    *bool     `json:"invite_only"`
 			Modules       *[]string `json:"modules"`
 			InactiveDays  *int      `json:"inactive_days"`
+			Push          bool      `json:"push"` // lowering the total: the oldest chat files may go for it
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "send the settings as JSON"})
 			return
+		}
+		// Lowering the total: never below what stays, and chat files go only
+		// once whoever does it has seen how many.
+		lowered := false
+		if in.MaxStorageGB != nil {
+			to := int64(*in.MaxStorageGB) << 30
+			if lowered = to > 0 && to < store.Settings().maxStorage(); lowered {
+				kept, chat := store.kept()
+				if kept > to {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("the rooms' Files keep %s, and stay: the total can't be less than that", human(kept))})
+					return
+				}
+				if n, bytes, err := store.oldest(kept + chat - to); err == nil && n > 0 && !in.Push {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the oldest chat files have to go for it", "push": map[string]any{"files": n, "bytes": bytes}})
+					return
+				}
+			}
 		}
 		err := store.UpdateSettings(func(s *Settings) error {
 			in2 := func(p *int, lo, hi int, what string, set func(int)) error {
@@ -243,6 +261,9 @@ func adminRoutes(mux *http.ServeMux, store *Store, hub *Hub, c *control) {
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
+		}
+		if lowered {
+			_ = store.trimStorage()
 		}
 		st := store.Settings()
 		hub.broadcast(encode(map[string]any{"type": "server", "server": map[string]any{"name": st.Name, "icon": st.IconHash, "max_file_mb": st.maxFile() >> 20, "modules": store.modules()}}))

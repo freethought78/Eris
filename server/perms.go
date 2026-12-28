@@ -245,11 +245,16 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if r.ID == 0 {
 		var pos int
 		_ = s.db.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1 FROM roles`).Scan(&pos)
-		res, err := s.db.Exec(`INSERT INTO roles (name, color, position, perms, icon, invite_hours, invite_uses) VALUES (?, ?, ?, ?, ?, ?, ?)`, r.Name, r.Color, pos, int64(r.Perms), r.Icon, r.InviteHours, r.InviteUses)
-		if err != nil {
+		// A number of its own, never one a deleted role had: whatever still
+		// named that one would be this one's.
+		_ = s.db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM roles`).Scan(&r.ID)
+		r.ID = max(r.ID, s.Settings().LastRole) + 1
+		if err := s.UpdateSettings(func(st *Settings) error { st.LastRole = r.ID; return nil }); err != nil {
 			return Role{}, err
 		}
-		r.ID, _ = res.LastInsertId()
+		if _, err := s.db.Exec(`INSERT INTO roles (id, name, color, position, perms, icon, invite_hours, invite_uses) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, r.ID, r.Name, r.Color, pos, int64(r.Perms), r.Icon, r.InviteHours, r.InviteUses); err != nil {
+			return Role{}, err
+		}
 		r.Position = pos
 		return r, nil
 	}
@@ -277,9 +282,45 @@ func (s *Store) DeleteRole(by Member, id int64) error {
 	if Perm(p)&PermAdmin != 0 && by.Role != "owner" {
 		return errors.New("only the owner removes an Administrator role")
 	}
-	s.db.Exec(`DELETE FROM member_roles WHERE role_id = ?`, id)
-	_, err := s.db.Exec(`DELETE FROM roles WHERE id = ?`, id)
-	return err
+	if _, err := s.db.Exec(`DELETE FROM roles WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return s.tidyRoles()
+}
+
+// tidyRoles takes roles that are gone out of whatever still names them:
+// members, rooms' own permissions, and folders (shelf.go). Also at the start,
+// for those deleted before this did it.
+func (s *Store) tidyRoles() error {
+	if _, err := s.db.Exec(`DELETE FROM member_roles WHERE role_id NOT IN (SELECT id FROM roles);
+		DELETE FROM room_perms WHERE role_id NOT IN (SELECT id FROM roles)`); err != nil {
+		return err
+	}
+	type folder struct {
+		id       int64
+		see, put string
+	}
+	var all []folder
+	rows, err := s.db.Query(`SELECT id, see, put FROM shelf WHERE see != '' OR put != ''`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var f folder
+		if err := rows.Scan(&f.id, &f.see, &f.put); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, f)
+	}
+	rows.Close()
+	for _, f := range all {
+		see, put := s.knownRoles(roleList(f.see)), s.knownRoles(roleList(f.put))
+		if _, err := s.db.Exec(`UPDATE shelf SET see = ?, put = ? WHERE id = ?`, roleText(see), roleText(put), f.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetMemberRoles gives a member exactly these roles. Roles with

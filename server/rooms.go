@@ -353,7 +353,7 @@ func (h *Hub) sweepRooms(grace time.Duration) {
 			}
 			if now.Sub(since) >= grace {
 				delete(empty, id)
-				if err := h.store.DeleteRoom(id); err == nil {
+				if err := h.store.DeleteRoom(id, 0); err == nil {
 					h.dropTable(id)
 					log.Printf("room %d: everyone had left, so it went (it vanishes when empty)", id)
 					gone = true

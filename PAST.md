@@ -55,6 +55,7 @@ What holds today is in [DECISIONS.md](DECISIONS.md); what's to come in [PLANNED.
 |---|---|---|---|
 | Servers update by themselves every hour | 12-06 | Only when the owner says | A restart could cut people off in the middle of talking. |
 | Older apps may still connect | 12-01 | Updating is compulsory (16.14) | The owner: everyone always on the newest. |
+| A room that keeps files can't be deleted until they're gone (12-23) | 12-28 | It can, with them, once whoever deletes it has seen which they are and agreed (FILE-3) | Some rooms couldn't be deleted by anybody, and administrators are to be able to delete private rooms. |
 | ft.zapto.org as the server's name | 12-07 | ft.erischat.net | A free name goes unless it's confirmed by hand every 30 days. **Lesson:** it went before everybody's Eris had followed, and a member was stranded (16.70). |
 | The web client served by the Eris server | 12-14, the same day | On Cloudflare Pages (16.35) | It put load on the server, against what was already decided. |
 | The browser client that ran on the member's own PC | 12-09 | The web client, built anew (16.35) | Nothing in Eris may depend on someone else's permission; certificates of its own made the gateway needless (16.32). |

@@ -181,10 +181,17 @@
     st.inactive = r.inactive
   }
   const gb = (b) => (b / 2 ** 30).toFixed(b < 2 ** 30 ? 2 : 1)
-  async function saveStorage() {
+  // push: chat files may go for a lower total (asked once we know how many).
+  async function saveStorage(push = false) {
     stoError = ''
     const n = (v) => Number(v)
-    const r = await api.saveSettings({ message_retention_days: n(sto.message_retention_days), file_retention_days: n(sto.file_retention_days), max_file_mb: n(sto.max_file_mb), max_storage_gb: n(sto.max_storage_gb) })
+    const r = await api.saveSettings({ message_retention_days: n(sto.message_retention_days), file_retention_days: n(sto.file_retention_days), max_file_mb: n(sto.max_file_mb), max_storage_gb: n(sto.max_storage_gb), push })
+    if (r.push) {
+      const g = r.push.bytes / 2 ** 30
+      const many = r.push.files === 1 ? 'the oldest file' : `the ${r.push.files} oldest files`
+      if (confirm(`To get below ${sto.max_storage_gb} GB, ${many} in the chats would be deleted now (${g >= 0.1 ? g.toFixed(1) + ' GB' : Math.max(1, Math.round(r.push.bytes / 2 ** 20)) + ' MB'}). They can't be brought back. Go on?`)) return saveStorage(true)
+      return (stoError = 'Not changed.')
+    }
     if (!r.ok) return (stoError = r.error)
     st.storage = r.storage
     sto = { ...r.storage }
@@ -375,7 +382,7 @@
         <b class="numrow"><input type="number" min="1" max={st.storage.limits?.max_storage_gb || undefined} bind:value={sto.max_storage_gb} /> GB{#if st.storage.limits?.max_storage_gb}<span class="muted small">&nbsp;(this server's limit: {st.storage.limits.max_storage_gb} GB)</span>{/if}
           <span class="muted small">&nbsp;· {gb(st.storage.used_bytes)} GB used{st.storage.kept_bytes ? `, ${gb(st.storage.kept_bytes)} GB of it in rooms' Files, which stay` : ''}; past the total, the oldest chat files go first</span></b>
         <span></span>
-        <b><button class="mini primary" onclick={saveStorage}>{stoSaved ? 'Saved' : 'Save'}</button>{#if stoError}<span class="bad small"> {stoError}</span>{/if}</b>
+        <b><button class="mini primary" onclick={() => saveStorage()}>{stoSaved ? 'Saved' : 'Save'}</button>{#if stoError}<span class="bad small"> {stoError}</span>{/if}</b>
       </div>
     {/if}
     {#if api.saveSettings && st.inactive}
