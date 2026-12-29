@@ -135,6 +135,7 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 		return did, errors.New("too much at once")
 	}
 	admin := s.isAdmin(m) // (asked now: the one connection to the database is taken once we've begun)
+	removes := s.can(m, PermRemove) || s.can(m, PermBan)
 	seq, head := s.vaultTop(space)
 	if seq == 0 && space == "c" && m.Role != "owner" {
 		return did, errors.New("only the server's owner starts its record")
@@ -189,6 +190,10 @@ func (s *Store) vaultPut(m Member, space string, entries []vaultEntry, boxes []v
 			return t // (Joined: here, the day they leave)
 		}
 		switch h.Type {
+		case "remove": // (the apps go by the record; a role taken away may still be in it)
+			if k, _ := h.Who.(string); k != mine && !removes {
+				return did, errors.New("you can't remove members here")
+			}
 		case "leaving":
 			if owner {
 				return did, errors.New("the owner hands the server over first")

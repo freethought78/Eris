@@ -51,12 +51,6 @@ func (r inviteRule) allows(hours, uses int) bool {
 	return r.any && hours > 0 && (r.hours == 0 || hours <= r.hours) && (r.uses == 0 || (uses > 0 && uses <= r.uses))
 }
 
-// within: a role with these limits gives nothing the rule doesn't have.
-func (r inviteRule) within(hours, uses int) bool {
-	wide := func(have, want int) bool { return have == 0 || (want > 0 && want <= have) }
-	return r.forever || (r.any && wide(r.hours, hours) && wide(r.uses, uses))
-}
-
 func (s *Store) inviteRule(m Member) inviteRule {
 	if s.isAdmin(m) {
 		return inviteRule{any: true, forever: true}

@@ -85,6 +85,7 @@ type Message struct {
 	Reactions []Reaction `json:"reactions"`
 	Pinned    int64      `json:"pinned,omitempty"` // unix ms when pinned (find.go)
 	Poll      *Poll      `json:"poll,omitempty"`   // polls.go
+	Everyone  bool       `json:"everyone"`         // an @everyone in it counts: they may, in this room
 }
 
 var (
@@ -211,7 +212,7 @@ func (s *Store) AddMessage(m Member, roomID int64, text string, fileIDs []string
 	if err != nil {
 		return Message{}, err
 	}
-	msg := Message{RoomID: roomID, MemberID: m.ID, Member: m.Name, Text: text, At: time.Now().UnixMilli(), Files: []FileInfo{}, ReplyTo: reply, Reactions: []Reaction{}}
+	msg := Message{RoomID: roomID, MemberID: m.ID, Member: m.Name, Text: text, At: time.Now().UnixMilli(), Files: []FileInfo{}, ReplyTo: reply, Reactions: []Reaction{}, Everyone: s.canIn(m, roomID, PermMentionEveryone)}
 	for _, id := range fileIDs {
 		var f FileInfo
 		if err := s.db.QueryRow(`SELECT id, name, type, size, fkey FROM files WHERE id = ? AND member_id = ? AND message_id IS NULL AND stored != 'wait'`,
@@ -267,6 +268,12 @@ func (s *Store) EditMessage(m Member, id int64, text string) (Message, error) {
 	return msg, err
 }
 
+// managesMessages: whether m deletes others' messages in a room: only where
+// they can go in themselves.
+func (s *Store) managesMessages(m Member, room int64) bool {
+	return s.CanAccess(m, room) && s.canIn(m, room, PermManageMessages)
+}
+
 // DeleteMessage removes a message (the member's own, or anyone's for the
 // owner and admins) with its files.
 func (s *Store) DeleteMessage(m Member, id int64) (Message, error) {
@@ -274,7 +281,7 @@ func (s *Store) DeleteMessage(m Member, id int64) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	if msg.MemberID != m.ID && !s.canIn(m, msg.RoomID, PermManageMessages) {
+	if msg.MemberID != m.ID && !s.managesMessages(m, msg.RoomID) {
 		return Message{}, errNotYours
 	}
 	files, err := s.fileIDs(`SELECT id FROM files WHERE message_id = ?`, id)
@@ -332,7 +339,14 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	may := map[[2]int64]bool{} // who may mention @everyone, in which room
 	for i := range out {
+		who := [2]int64{out[i].MemberID, out[i].RoomID}
+		if _, known := may[who]; !known {
+			m, ok := s.ByID(who[0])
+			may[who] = ok && s.canIn(m, who[1], PermMentionEveryone)
+		}
+		out[i].Everyone = may[who]
 		fr, err := s.db.Query(`SELECT id, name, type, size, fkey FROM files WHERE message_id = ? ORDER BY at`, out[i].ID)
 		if err != nil {
 			return nil, err
@@ -346,6 +360,15 @@ func (s *Store) messages(where string, args ...any) ([]Message, error) {
 		fr.Close()
 	}
 	return out, s.fill(out)
+}
+
+var errNoAttach = errors.New("you can't attach files here")
+
+// mayUpload: whether m may send a file for a room (its chat, or its Files),
+// asked before anything is sent. room 0: not said.
+func (s *Store) mayUpload(m Member, room int64) bool {
+	const any = PermAttach | PermAddShelf | PermManageShelf
+	return (room == 0 || s.CanAccess(m, room)) && s.roomPerms(m, room)&any != 0
 }
 
 // AddFile stores an upload (not yet sent with a message).
@@ -609,6 +632,11 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown member token"})
 			return
 		}
+		room, _ := strconv.ParseInt(r.URL.Query().Get("room"), 10, 64)
+		if !store.mayUpload(m, room) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": errNoAttach.Error()})
+			return
+		}
 		max := store.Settings().maxFile()
 		f, err := store.AddFile(m, r.URL.Query().Get("name"), r.Header.Get("Content-Type"), http.MaxBytesReader(w, r.Body, max+1), max)
 		if err != nil {
@@ -635,9 +663,14 @@ func chatRoutes(mux *http.ServeMux, store *Store, hub *Hub) {
 			Name string `json:"name"`
 			Type string `json:"type"`
 			Size int64  `json:"size"`
+			Room int64  `json:"room"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
+			return
+		}
+		if !store.mayUpload(m, req.Room) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": errNoAttach.Error()})
 			return
 		}
 		f, err := store.NewOutsideFile(m, req.Name, req.Type, req.Size, store.Settings().maxFile())

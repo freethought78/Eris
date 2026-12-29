@@ -44,19 +44,24 @@
       : !room ? 'Open a room to join its voice.'
       : !conn.voiceOn ? 'Voice is off on this server.'
       : !room.access ? "This room is private: you can't join its voice until you're let in."
+      : !conn.canIn('connect', room) ? "You can't join calls in this room: your roles here don't allow it."
       : voice.privateMode ? 'Private mode is on, and calls go straight between PCs. Turn it off in Settings, Voice & video.'
       : '')
 
   // What's said above the buttons.
   let here = $derived(called(voice.conn, voice.conn?.room(voice.roomId)) + (voice.conn && voice.conn !== conn ? ` · ${voice.conn.serverName}` : ''))
   let where = $derived(
-    voice.state ? `${voice.state === 'connected' ? 'In voice' : voice.state === 'connecting' ? 'Connecting' : 'Reconnecting'}: ${here}`
+    voice.state ? `${voice.state === 'connected' ? 'In voice' : voice.state === 'connecting' ? 'Connecting' : 'Reconnecting'}: ${here}${noSpeak ? ' · listening only' : ''}`
       : cannot ? (room && !room.access ? `No voice for you in ${called(conn, room)}` : 'Voice not available now')
       : dm ? `Call ${called(conn, room)}${there ? ' · in the call now' : ''}`
       : `Voice in ${called(conn, room)} · ${there ? `${there} there` : 'empty'}`)
 
   // A button that can't be used now still answers: why, in the corner.
   const first = (what) => `Join voice first ${what}.`
+  const why = (key, what) => (!voice.state ? first(what) : voice.mayNot(key).replace(/^./, (c) => c.toUpperCase()))
+  let noSpeak = $derived(voice.state ? why('speak', '') : '')
+  let noCam = $derived(why('video', 'to use your camera'))
+  let noShare = $derived(why('share', 'to share your screen'))
   const orSay = (why, act) => (why ? () => notes.say(why) : act)
 
   // A call that takes turns (Dev Notes #60): your place in the line, your
@@ -110,18 +115,18 @@
       </div>
     {/if}
     <div class="buttons">
-      <button class:on={voice.muted} class:talk={voice.sending && !voice.muted} title={voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={() => voice.toggleMute()}>
-        {#if voice.muted}<MicOff size={I} />{:else}<Mic size={I} />{/if}
-        {#if voice.inputMode === 'ptt' && !voice.muted}<span class="ptt" class:down={voice.pttDown}>PTT</span>{/if}
-        {#if voice.inputMode === 'ptm' && !voice.muted}<span class="ptt" class:muting={voice.pttDown}>PTM</span>{/if}
+      <button class:on={voice.muted && !noSpeak} class:off={!!noSpeak} aria-disabled={!!noSpeak} class:talk={voice.sending && !voice.muted} title={noSpeak ? noSpeak : voice.muted ? 'Unmute' : voice.inputMode === 'ptt' ? 'Mute (push to talk: your key talks)' : voice.inputMode === 'ptm' ? 'Mute (push to mute: your key mutes)' : 'Mute'} onclick={orSay(noSpeak, () => voice.toggleMute())}>
+        {#if voice.muted || noSpeak}<MicOff size={I} />{:else}<Mic size={I} />{/if}
+        {#if voice.inputMode === 'ptt' && !voice.muted && !noSpeak}<span class="ptt" class:down={voice.pttDown}>PTT</span>{/if}
+        {#if voice.inputMode === 'ptm' && !voice.muted && !noSpeak}<span class="ptt" class:muting={voice.pttDown}>PTM</span>{/if}
       </button>
       <button class:on={voice.deafened} title={voice.deafened ? 'Undeafen' : 'Deafen (hear nobody, and mute)'} onclick={() => voice.toggleDeafen()}>
         {#if voice.deafened}<HeadphoneOff size={I} />{:else}<Headphones size={I} />{/if}
       </button>
-      <button class:lit={voice.camera} class:off={!voice.state} aria-disabled={!voice.state} title={!voice.state ? first('to use your camera') : voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={orSay(!voice.state && first('to use your camera'), () => voice.toggleCamera())}>
+      <button class:lit={voice.camera} class:off={!!noCam} aria-disabled={!!noCam} title={noCam ? noCam : voice.camera ? 'Turn your camera off' : 'Turn your camera on'} onclick={orSay(noCam, () => voice.toggleCamera())}>
         <Video size={I} /><!-- no slash when off: the button's colour says it (Dev Notes #169) -->
       </button>
-      <button class:lit={voice.sharing} class:off={!voice.state} aria-disabled={!voice.state} title={!voice.state ? first('to share your screen') : voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={orSay(!voice.state && first('to share your screen'), () => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare()))}>
+      <button class:lit={voice.sharing} class:off={!!noShare} aria-disabled={!!noShare} title={noShare ? noShare : voice.sharing ? 'Stop sharing (controllers too)' : 'Share your screen or a window (people in the room choose to watch it)'} onclick={orSay(noShare, () => (voice.sharing && stream.hosting ? (stream.stopLive(), voice.stopGame()) : voice.toggleShare()))}>
         <MonitorUp size={I} />
       </button>
       {#if pcSoundHere || voice.pcSound}

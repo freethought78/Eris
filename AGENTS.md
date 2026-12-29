@@ -34,6 +34,7 @@ Eris's own helper.
   The release tests (tools/release.sh) run them together on one PC.
   `app/test-keys.sh` checks the push-to-talk/mute key works outside the window.
   `app/test-shelf.sh` keeps files in a room with two in the real app, and clicks through deleted roles, a lower storage limit and deleting a room (DESIGN.md 16.53);
+  `app/test-roles.sh` clicks through roles and permissions with two, in a call too (DESIGN.md 3.2);
   `app/test-vault.mjs` tries the locks, and attacks on them, with the real server (before every
   release; DESIGN.md 16.63); `app/test-locks.sh` clicks through them in the real app;
   `app/test-web.sh` joins by a browser link in a real Chrome;

@@ -23,6 +23,7 @@
   import ModuleView from './ModuleView.svelte'
   import FilesTab from './FilesTab.svelte'
   import { voice, attach } from './voice.svelte.js'
+  import { notes } from './notes.svelte.js'
   import { stream } from './stream.svelte.js'
   import { menu, QUICK_EMOJI } from './menu.svelte.js'
   import { mediaInfo } from './mediainfo.js'
@@ -575,7 +576,10 @@
   // #66: a pasted picture used to go at once). Enter or Send sends them
   // with whatever is typed; × takes one off. A file that fails stays shown
   // with its error.
+  const NO_FILES = "You can't attach files in this room: your roles here don't allow it."
+  let mayAttach = $derived(conn.canIn('attach', room))
   async function addFiles(files) {
+    if (!mayAttach) return notes.say(NO_FILES)
     const batch = files.map((f) => ({ key: Math.random(), name: f.name, info: null, error: '', thumb: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' }))
     pending = [...pending, ...batch]
     input?.focus()
@@ -590,7 +594,7 @@
             if (now - last < 250 && done < total) return // (a few updates a second)
             last = now
             pending = pending.map((x) => (x.key === batch[i].key ? { ...x, step, done, total, speed: rate.speed } : x))
-          })
+          }, null, room.id)
           pending = pending.map((x) => (x.key === batch[i].key ? { ...x, info } : x))
         } catch (err) {
           console.error(`upload failed: ${f.name} (${f.size} bytes): ${err.message}`)
@@ -1360,7 +1364,7 @@
         </div>
       {/if}
       <div class="row">
-        <button class="attach" title={`Attach files (up to ${conn.maxFileMB} MB each)`} onclick={() => picker.click()}>+</button>
+        <button class="attach" class:off={!mayAttach} aria-disabled={!mayAttach} title={mayAttach ? `Attach files (up to ${conn.maxFileMB} MB each)` : NO_FILES} onclick={() => (mayAttach ? picker.click() : notes.say(NO_FILES))}>+</button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => (addFiles([...e.target.files]), (e.target.value = ''))} />
         <textarea bind:this={input} bind:value={text} onkeydown={keydown} onpaste={paste} rows="1" oninput={typed} onclick={typed} disabled={!conn.canIn('send', room)} placeholder={conn.canIn('send', room) ? `Message ${title}` : "You can't send messages in this room"}></textarea>
         <button class="emojibtn" title="Emoji (this server's own too)" onclick={emojiButton}>😀</button>
@@ -1565,6 +1569,7 @@
   .row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row textarea { flex: 1 1 90px; min-width: 0; resize: none; max-height: min(200px, calc(30vh / var(--z, 1))); min-height: 22px; font: inherit; color: var(--text); background: none; border: none; outline: none; padding: 6px 4px; field-sizing: content; }
   .attach { font-size: 18px; line-height: 1; padding: 4px 10px; }
+  .attach.off { opacity: 0.45; cursor: default; }
   .locked { margin: 40px auto; max-width: 380px; text-align: center; display: grid; gap: 10px; }
   .locked form { display: flex; gap: 8px; }
   .locked button { white-space: nowrap; }

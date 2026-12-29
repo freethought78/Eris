@@ -71,8 +71,8 @@
   let ordered = $derived([...conn.roomList.filter((r) => !r.private), ...conn.roomList.filter((r) => r.private), ...conn.dms])
 
   // Dragging someone in a call onto another room moves them to its call
-  // (with Move members: Dev Notes #102).
-  let canMove = $derived(conn.can('move'))
+  // (with Move members in both rooms: Dev Notes #102).
+  const canMove = (roomId) => conn.canIn('move', conn.room(roomId))
   let dragging = $state(null) // member id being dragged
   let dropOn = $state(null) // room id under it
   const DRAG = 'application/x-eris-member'
@@ -82,7 +82,7 @@
     e.dataTransfer.effectAllowed = 'move'
   }
   function dragOver(e, r) {
-    if (dragging === null || r.private === 'dm' || !r.access || conn.voice[dragging] === r.id) return
+    if (dragging === null || r.private === 'dm' || !r.access || conn.voice[dragging] === r.id || !canMove(r.id)) return
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
     dropOn = r.id
@@ -175,7 +175,7 @@
     </div>
     {#each inVoice(r.id) as m (m.id)}
       {@const l = live(r.id, m.id)}
-      <div class="talker" class:speaking={l?.speaking} role="listitem" draggable={canMove} title={canMove ? 'Drag onto another room to move them to its call' : undefined}
+      <div class="talker" class:speaking={l?.speaking} role="listitem" draggable={canMove(r.id)} title={canMove(r.id) ? 'Drag onto another room to move them to its call' : undefined}
         ondragstart={(e) => dragStart(e, m)} ondragend={() => (dragging = dropOn = null)} oncontextmenu={(e) => conn.member(m.id) && menu.open(e, memberActions(conn, conn.member(m.id)))}>
         <span class="ring"><Avatar {conn} member={conn.member(m.id) || m} size={20} dot={false} /></span>
         {#if l && !l.local}
@@ -188,7 +188,7 @@
           {#if conn.runsRoom(r)}<button class="icon hand" title={n === 0 ? 'Speaking now: click to pass the turn on' : `${n + 1} in line: click to take them out of the line`} onclick={() => (n === 0 ? conn.queueNext(r.id) : conn.queueRemove(r.id, m.id))}>✋{n === 0 ? '' : n + 1}</button>
           {:else}<span class="icon hand" title={n === 0 ? 'Speaking now' : `${n + 1} in line`}>✋{n === 0 ? '' : n + 1}</span>{/if}
         {/if}
-        {#if l?.muted}<span class="icon" title="Muted"><MicOff size={13} /></span>{/if}
+        {#if l?.muted}<span class="icon" title={l.quiet ? "Can't speak in this room, only listen" : 'Muted'}><MicOff size={13} /></span>{/if}
         {#if l?.voiceNote}<span class="icon warn" title={l.voiceNote}>⚠</span>{/if}
         {#if conn.cameras[m.id] === r.id}<span class="icon" title="Camera on"><Video size={13} /></span>{/if}
         {#if l && voice.shares.some((s) => s.id === String(m.id))}

@@ -211,10 +211,27 @@ class Voice {
         const ids = this.#directWanted()
         const me = this.conn?.you?.id
         for (const id in this.conn?.voiceMuted || {}) this.conn.voiceMuted[id] // (shown in direct calls)
+        for (const id in this.conn?.voiceQuiet || {}) this.conn.voiceQuiet[id]
         untrack(() => {
+          for (const [id, play] of this.#direct) play.setVolume(this.#loud(id))
           if (me) this.#dv.want(me, ids, this.conn ? stunFor(this.conn) : '')
           this.#directOut()
           if (this.#directMode) this.#refresh()
+        })
+      })
+      // A permission taken away during the call ends what it was for.
+      $effect(() => {
+        const cam = this.mayNot('video')
+        const share = this.mayNot('share')
+        untrack(() => {
+          const over = []
+          if (cam && this.camera) (this.#camOff(), over.push('your camera is off'))
+          if (share && this.sharing) {
+            if (stream.hosting) stream.stopLive()
+            this.stopGame()
+            over.push('your share has ended')
+          }
+          if (over.length) this.error = `${this.#cap(over.join(' and '))}: your roles here don't allow it any more.`
         })
       })
     })
@@ -262,6 +279,14 @@ class Voice {
     if (this.#keyed()) bridge.pushToTalk?.(this.pttKey)
   }
 
+  // mayNot: why we can't do something in the call we're in: 'speak', 'video'
+  // or 'share' ('' when we can, or are in none).
+  mayNot(key) {
+    const c = this.conn
+    if (!c || !this.roomId || !this.state || c.canIn(key, c.room(this.roomId))) return ''
+    return { speak: "you can't speak in this room, only listen", video: "you can't use your camera in this room", share: "you can't share your screen in this room" }[key] + ": your roles here don't allow it."
+  }
+
   // micOpen: whether our microphone goes into the call now (tests).
   micOpen() {
     return !!this.#mic && !this.#mic.isMuted
@@ -280,6 +305,7 @@ class Voice {
     if (this.#lost?.conn !== conn || this.#lost?.roomId !== roomId) this.#lost = null
     await this.stopMicTest() // the call has the microphone now
     if (this.isIn(conn, roomId)) return
+    if (!conn.canIn('connect', conn.room(roomId))) return void (this.error = "You can't join calls in this room: your roles here don't allow it.")
     if (this.state) await this.leave()
     this.error = ''
     this.conn = conn
@@ -296,6 +322,7 @@ class Voice {
     return this.#joinDirect(conn, roomId)
   }
 
+  #cap = (s) => s[0].toUpperCase() + s.slice(1)
   #lost = null // a call that dropped by itself: {conn, roomId, at}
 
   // #joinDirect: a call whose voices go only straight between the PCs in it
@@ -396,6 +423,7 @@ class Voice {
     if (!this.#inCall()) return
     if (this.camera) return this.#camOff()
     if (this.privateMode) return this.#privateNote('camera')
+    if (this.mayNot('video')) return void (this.error = this.#cap(this.mayNot('video')))
     try {
       const media = await this.#openCamera()
       if (!this.#inCall()) return media.getTracks().forEach((t) => t.stop())
@@ -528,6 +556,7 @@ class Voice {
     if (!this.#inCall()) return
     if (this.#kind && this.#kind !== 'game') return this.#stopGame()
     if (this.privateMode) return this.#privateNote('sharing')
+    if (this.mayNot('share')) return void (this.error = this.#cap(this.mayNot('share')))
     if (this.game) {
       await this.#stopGame()
       this.#gameDeclined = true
@@ -1046,7 +1075,7 @@ class Voice {
     this.#direct.delete(id)
     this.#unmeter('dv:' + id)
     if (track && this.#ctx) {
-      const play = this.#playSound(track, this.volume(id), this.#levelVoice(id))
+      const play = this.#playSound(track, this.#loud(id), this.#levelVoice(id))
       this.#direct.set(id, play)
       this.#meter('dv:' + id, id, track)
     }
@@ -1076,7 +1105,8 @@ class Voice {
         id,
         name: conn.member(Number(id))?.name || id,
         speaking: this.#talking.has(id),
-        muted: local ? this.muted || this.deafened : !!conn.voiceMuted[id],
+        muted: !!conn.voiceQuiet[id] || (local ? this.muted || this.deafened : !!conn.voiceMuted[id]),
+        quiet: !!conn.voiceQuiet[id], // may not speak here
         camera: conn.cameras[id] === this.roomId,
         sharing: !!conn.shares?.[id],
         local,
@@ -1125,7 +1155,13 @@ class Voice {
   setVolume(id, v) {
     this.volumes[id] = v
     store.set('volumes', $state.snapshot(this.volumes))
-    this.#direct.get(String(id))?.setVolume(v)
+    this.#direct.get(String(id))?.setVolume(this.#loud(id))
+  }
+
+  // #loud: how loud someone's voice is played: not at all when they may not
+  // speak here, whatever their own Eris does.
+  #loud(id) {
+    return this.conn?.voiceQuiet[id] ? 0 : this.volume(id)
   }
 
   volume(id) {
@@ -1639,7 +1675,7 @@ class Voice {
       for (const v of m.buf) sum += v * v
       m.rms = Math.sqrt(sum / m.buf.length)
       if (m.rms > 0.00316) m.last = now // -50 dBFS
-      if (now - m.last < 300) lit.add(m.id)
+      if (now - m.last < 300 && !this.conn?.voiceQuiet[m.id]) lit.add(m.id)
     }
     if (lit.size === this.#talking.size && [...lit].every((id) => this.#talking.has(id))) return
     this.#talking = lit

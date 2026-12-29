@@ -16,25 +16,34 @@
     if (sel && (!draft || draft.id !== sel.id)) draft = { ...sel }
   })
   let owner = $derived(conn.you?.role === 'owner')
+  let adminBit = $derived(conn.permList.find((p) => p.key === 'admin')?.bit || 0)
   let groups = $derived([...new Set(conn.shownPerms(conn.permList).map((p) => p.group))])
   let dirty = $derived(!!draft && !!sel && (draft.name !== sel.name || draft.color !== sel.color || (draft.icon || '') !== (sel.icon || '') || draft.perms !== sel.perms || (invites && (draft.invite_hours !== sel.invite_hours || draft.invite_uses !== sel.invite_uses))))
-  // How far its temporary invites go (DESIGN.md 16.65): nobody gives more than they have.
+  // How far its temporary invites go (DESIGN.md 16.65), as administrators say.
   let invites = $derived(!!draft && !!(draft.perms & (conn.permList.find((p) => p.key === 'invite')?.bit || 0)))
   const HOURS = [1, 24, 72, 168, 720, 8760]
   const USES = [1, 5, 10, 25, 100, 1000]
-  const within = (list, most, now) => [...new Set([...list, now])].filter((v) => v && (!most || v <= most || v === now)).sort((a, b) => a - b)
+  const choices = (list, now) => [...new Set([...list, now])].filter(Boolean).sort((a, b) => a - b)
 
   function mayChange(p) {
     if (p.key === 'admin') return owner && !draft?.everyone
-    return owner || (conn.myPerms & p.bit) === p.bit || conn.can('admin')
+    return conn.can('admin') || (!p.signed && (conn.myPerms & p.bit) === p.bit)
   }
+  let notMine = $derived(sel ? (!owner && sel.perms & adminBit ? 'Only the owner deletes an Administrator role' : conn.notMine(sel.perms)) : '')
   function toggle(p, on) {
     draft = { ...draft, perms: on ? draft.perms | p.bit : draft.perms & ~p.bit }
   }
   function save() {
     conn.saveRole({ id: draft.id, name: draft.name, color: draft.color || '', icon: draft.icon || '', perms: draft.perms, invite_hours: Number(draft.invite_hours), invite_uses: Number(draft.invite_uses) })
   }
+  // A new one is shown as soon as it's made.
+  let making = $state(null) // the roles there were
+  $effect(() => {
+    const made = making && conn.roles.find((r) => !making.includes(r.id))
+    if (made) (selId = made.id), (making = null)
+  })
   function add() {
+    making = conn.roles.map((r) => r.id)
     conn.saveRole({ id: 0, name: 'New role', color: '', perms: 0, invite_hours: 24, invite_uses: 1 })
   }
   function del() {
@@ -72,21 +81,20 @@
         {#each groups as g}
           <h4>{g}</h4>
           {#each conn.shownPerms(conn.permList).filter((p) => p.group === g) as p (p.key)}
-            <label class="perm" class:off={!mayChange(p)}>
+            <label class="perm" class:off={!mayChange(p)} title={mayChange(p) ? undefined : p.key === 'admin' ? (draft.everyone ? "Everyone can't be Administrator" : 'Only the owner gives it') : p.signed ? 'Only administrators decide who may remove, ban or invite people' : "You can't give what you may not do yourself"}>
               <input type="checkbox" checked={(draft.perms & p.bit) === p.bit} disabled={!mayChange(p)} onchange={(e) => toggle(p, e.target.checked)} />
               <span><b>{p.name}</b>{#if p.help}<span class="muted small help">{p.help}</span>{/if}</span>
             </label>
             {#if p.key === 'invite' && invites}
-              {@const mine = conn.inviteRule}
               <div class="limits">
-                <label>Lasting up to <select bind:value={draft.invite_hours} disabled={!mayChange(p)}>{#each within(HOURS, mine.hours, draft.invite_hours) as h (h)}<option value={h}>{spanOf(h)}</option>{/each}{#if !mine.hours || !draft.invite_hours}<option value={0}>any time</option>{/if}</select></label>
-                <label>for up to <select bind:value={draft.invite_uses} disabled={!mayChange(p)}>{#each within(USES, mine.uses, draft.invite_uses) as u (u)}<option value={u}>{peopleOf(u)}</option>{/each}{#if !mine.uses || !draft.invite_uses}<option value={0}>any number of people</option>{/if}</select></label>
+                <label>Lasting up to <select bind:value={draft.invite_hours} disabled={!mayChange(p)}>{#each choices(HOURS, draft.invite_hours) as h (h)}<option value={h}>{spanOf(h)}</option>{/each}<option value={0}>any time</option></select></label>
+                <label>for up to <select bind:value={draft.invite_uses} disabled={!mayChange(p)}>{#each choices(USES, draft.invite_uses) as u (u)}<option value={u}>{peopleOf(u)}</option>{/each}<option value={0}>any number of people</option></select></label>
               </div>
             {/if}
           {/each}
         {/each}
         <div class="row">
-          {#if !draft.everyone}<button class="danger" onclick={del}>Delete role</button>{/if}
+          {#if !draft.everyone}<button class="danger" disabled={!!notMine} title={notMine || undefined} onclick={del}>Delete role</button>{/if}
           <span class="grow"></span>
           {#if dirty}<button onclick={() => (draft = { ...sel })}>Undo</button>{/if}
           <button class="primary" disabled={!dirty} onclick={save}>Save</button>

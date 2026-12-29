@@ -4,8 +4,8 @@ package main
 // coloured roles, each a set of permissions. Everyone has the "everyone"
 // role; members get more. What a member may do is everything their roles
 // allow together. The owner may do everything, and so may admins (the
-// older role, kept: an admin is a member with Administrator). Per-room
-// overrides (Discord's channel permissions) are for later.
+// older role, kept: an admin is a member with Administrator). A room can have
+// permissions of its own on top (below).
 
 import (
 	"errors"
@@ -79,6 +79,13 @@ var permList = []struct {
 	{PermManageRoles, "roles", "Members", "Manage roles", "Make, change and give roles below Administrator."},
 	{PermAdmin, "admin", "Members", "Administrator", "Everything but reading private rooms they aren't in. Only the owner gives it."},
 }
+
+// permsSigned count only once an administrator has signed them into the
+// community's record, which every app goes by (DESIGN.md 16.63): so only
+// administrators give, take or change them (the owner, 2026-12-29).
+const permsSigned = PermRemove | PermBan | PermInvite | PermInviteForever
+
+var errSigned = errors.New("only administrators decide who may remove, ban or invite people")
 
 // What everyone may do on a new server.
 const defaultEveryone = PermSend | PermAttach | PermReact | PermCreateRooms | PermConnect | PermSpeak | PermVideo | PermShare | PermAddPacks | PermInvite // (one person for a day; not on a private server: noFreeInvites)
@@ -234,12 +241,15 @@ func (s *Store) SaveRole(by Member, r Role) (Role, error) {
 	if r.InviteHours < 0 || r.InviteHours > maxInviteHours || r.InviteUses < 0 || r.InviteUses > maxInviteUses {
 		return Role{}, errors.New("an invite lasts up to a year and up to 1,000 uses")
 	}
+	if changed&permsSigned != 0 && mine&PermAdmin == 0 {
+		return Role{}, errSigned
+	}
 	if r.Perms&PermInvite == 0 { // (as it begins, for when it's given)
 		r.InviteHours, r.InviteUses = 24, 1
-	} else if was := (Role{}); !s.inviteRule(by).within(r.InviteHours, r.InviteUses) {
-		if s.db.QueryRow(`SELECT invite_hours, invite_uses FROM roles WHERE id = ?`, r.ID).Scan(&was.InviteHours, &was.InviteUses) != nil ||
-			old&PermInvite == 0 || was.InviteHours != r.InviteHours || was.InviteUses != r.InviteUses {
-			return Role{}, errors.New("you can't give wider limits for invites than your own")
+	} else if mine&PermAdmin == 0 { // (how far they go is part of it)
+		var hours, uses int
+		if s.db.QueryRow(`SELECT invite_hours, invite_uses FROM roles WHERE id = ?`, r.ID).Scan(&hours, &uses) != nil || hours != r.InviteHours || uses != r.InviteUses {
+			return Role{}, errSigned
 		}
 	}
 	if r.ID == 0 {
@@ -282,6 +292,9 @@ func (s *Store) DeleteRole(by Member, id int64) error {
 	if Perm(p)&PermAdmin != 0 && by.Role != "owner" {
 		return errors.New("only the owner removes an Administrator role")
 	}
+	if err := s.mayHandle(by, Perm(p)); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`DELETE FROM roles WHERE id = ?`, id); err != nil {
 		return err
 	}
@@ -323,8 +336,24 @@ func (s *Store) tidyRoles() error {
 	return nil
 }
 
+// mayHandle: whether by may give, take or delete a role with these
+// permissions: nobody gives or takes what they don't have.
+func (s *Store) mayHandle(by Member, p Perm) error {
+	mine := s.perms(by)
+	switch {
+	case mine&PermAdmin != 0:
+		return nil
+	case p&permsSigned != 0:
+		return errSigned
+	case p&^mine != 0:
+		return errors.New("that role allows more than you may do yourself")
+	}
+	return nil
+}
+
 // SetMemberRoles gives a member exactly these roles. Roles with
-// Administrator are the owner's to give or take.
+// Administrator are the owner's to give or take, and nobody gives or takes
+// one that allows more than they may do (mayHandle).
 func (s *Store) SetMemberRoles(by Member, id int64, roles []int64) (Member, error) {
 	if !s.can(by, PermManageRoles) {
 		return Member{}, errors.New("you can't give roles here")
@@ -336,11 +365,12 @@ func (s *Store) SetMemberRoles(by Member, id int64, roles []int64) (Member, erro
 	if m.Role == "owner" {
 		return Member{}, errors.New("the owner has every permission already")
 	}
-	admin := func(rid int64) bool {
+	permsOf := func(rid int64) Perm {
 		var p int64
 		_ = s.db.QueryRow(`SELECT perms FROM roles WHERE id = ? AND everyone = 0`, rid).Scan(&p)
-		return Perm(p)&PermAdmin != 0
+		return Perm(p)
 	}
+	admin := func(rid int64) bool { return permsOf(rid)&PermAdmin != 0 }
 	want := map[int64]bool{}
 	for _, r := range roles {
 		var n int
@@ -365,22 +395,22 @@ func (s *Store) SetMemberRoles(by Member, id int64, roles []int64) (Member, erro
 	if s.isAdmin(m) && by.Role != "owner" && m.ID != by.ID {
 		return Member{}, errors.New("only the owner changes an administrator's roles")
 	}
+	for _, x := range []struct{ now, then map[int64]bool }{{want, have}, {have, want}} { // given, and taken
+		for r := range x.now {
+			if x.then[r] {
+				continue
+			}
+			if err := s.mayHandle(by, permsOf(r)); err != nil {
+				return Member{}, err
+			}
+		}
+	}
 	s.db.Exec(`DELETE FROM member_roles WHERE member_id = ?`, id)
 	for r := range want {
 		s.db.Exec(`INSERT INTO member_roles (member_id, role_id) VALUES (?, ?)`, id, r)
 	}
 	m.Roles = s.rolesOf(id)
 	return m, nil
-}
-
-// callPerms is what m may do in a room's call: as on the whole server
-// (exactly as before rooms had their own permissions), unless the room has
-// permissions of its own (Settings of the room).
-func (s *Store) callPerms(m Member, roomID int64) Perm {
-	if len(s.RoomPerms(roomID)) == 0 {
-		return s.perms(m)
-	}
-	return s.roomPerms(m, roomID)
 }
 
 // --- Per-room permissions (Discord's channel overrides) ---
@@ -408,9 +438,10 @@ func roomPermList() []any {
 }
 
 // permView: a permission as apps list it, with the module it's about, if any
-// (modules.go), so that one whose module is off isn't shown.
+// (modules.go), so that one whose module is off isn't shown; signed: only
+// administrators give it (permsSigned).
 func permView(bit Perm, key, group, name, help string) map[string]any {
-	return map[string]any{"bit": bit, "key": key, "group": group, "name": name, "help": help, "module": moduleOf(key)}
+	return map[string]any{"bit": bit, "key": key, "group": group, "name": name, "help": help, "module": moduleOf(key), "signed": bit&permsSigned != 0}
 }
 
 func permViews() []any {
@@ -478,20 +509,45 @@ func (s *Store) roomPerms(m Member, roomID int64) Perm {
 			deny |= o.Deny
 		}
 	}
-	return (p &^ deny) | allow
+	p = (p &^ deny) | allow
+	if p&PermView == 0 && s.RoomOwner(roomID) == m.ID {
+		p |= PermView // never hidden from who made it, or they couldn't undo it
+	}
+	return p
 }
 
 // canIn says whether m may do something in a room.
 func (s *Store) canIn(m Member, roomID int64, p Perm) bool { return s.roomPerms(m, roomID)&p == p }
 
-// SetRoomPerms replaces a room's settings. Those who can change the room may
-// set them, but not allow what they can't do themselves (administrators
-// excepted).
+// checkRoomPerms: whether by may give a room these settings (roomID 0: one
+// being made). Nobody allows what they can't do themselves (administrators
+// can do everything); what somebody who could has allowed there may stay.
+func (s *Store) checkRoomPerms(by Member, roomID int64, list []RoomPerm) error {
+	mine := s.perms(by)
+	if mine&PermAdmin != 0 {
+		return nil
+	}
+	was := map[int64]Perm{}
+	for _, r := range s.RoomPerms(roomID) {
+		was[r.Role] = r.Allow
+	}
+	for _, r := range list {
+		if r.Allow&roomPermsMask&^mine&^was[r.Role] != 0 {
+			return errors.New("you can't allow what you can't do yourself")
+		}
+	}
+	return nil
+}
+
+// SetRoomPerms replaces a room's settings, for those who can change the room
+// (checkRoomPerms).
 func (s *Store) SetRoomPerms(by Member, roomID int64, list []RoomPerm) error {
 	if !s.roomExists(roomID) || !s.canChangeRoom(by, roomID) {
 		return errors.New("only those who can change this room set its permissions")
 	}
-	mine := s.perms(by)
+	if err := s.checkRoomPerms(by, roomID, list); err != nil {
+		return err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -503,9 +559,6 @@ func (s *Store) SetRoomPerms(by Member, roomID int64, list []RoomPerm) error {
 	for _, r := range list {
 		r.Allow &= roomPermsMask
 		r.Deny &= roomPermsMask &^ r.Allow
-		if r.Allow&^mine != 0 && mine&PermAdmin == 0 {
-			return errors.New("you can't allow what you can't do yourself")
-		}
 		var n int
 		if tx.QueryRow(`SELECT COUNT(*) FROM roles WHERE id = ?`, r.Role).Scan(&n) != nil || n == 0 {
 			continue

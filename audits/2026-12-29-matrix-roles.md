@@ -11,6 +11,9 @@ Do they hold? 22 comply, 12 partly, 5 conflict. The other side: PEOPLE-4, ROOM-5
 
 **On the owner's server now:** no roles but *everyone*, as it began, and no room with permissions of its own. So nobody has been affected by any of this.
 
+**Afterwards, the same day, at the owner's word: all twelve put right** (on `next`, not released). Lasting tests: `server/roles_test.go`, one more in `app/test-vault.mjs`, and 28 checks in the real app (`app/test-roles.sh`), one of them with
+an Eris changed so that it speaks without the permission: nobody hears it. Not tried: a share that goes through the streaming helper ending because the permission went (one from the app itself was), Windows, the browser. The table below is as it was found.
+
 ## What's wrong: twelve finds
 
 | | What happens | How it was seen | Goes against | I'd |
@@ -28,10 +31,10 @@ Do they hold? 22 comply, 12 partly, 5 conflict. The other side: PEOPLE-4, ROOM-5
 | 11 | **Without *Attach files* a file is sent all the way and only then refused.** The + is there as if it worked | tried, and read | PEOPLE-4; no waste | grey the +, and refuse before the upload |
 | 12 | Small: a new role isn't opened when it's made; `perms.go` says rooms' own permissions are for later, and has two functions for one thing (`callPerms`, `roomPerms`) | clicked, and read | | put right |
 
-## For the owner to say
+## What the owner said (12-29)
 
-- **Find 4:** may only administrators give roles that let people remove, ban or invite? (Letting others do it would mean everybody's Eris trusting them with who gets in. The administrators' Eris can't sign it by itself afterwards either: then whoever has the machine could make it so.)
-- **Which role is the highest?** It decides the colour and the icon of a name, and is simply the one made last; the order can't be changed. On Discord it can. As it is, or roles that can be put in order?
+- **Find 4:** only administrators give, take or change roles that let people remove, ban or invite. (Letting others do it would mean everybody's Eris trusting them with who gets in.)
+- **Which role is the highest** decides the colour and icon of a name, and is the one made last. It stays so; putting roles in order is among the ideas in PLANNED.md.
 
 ## Every row
 

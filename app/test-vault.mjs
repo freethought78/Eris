@@ -307,6 +307,9 @@ try {
   check("private: ordinary members' invites end, an administrator's go on", !oli.vault.community.invites[ofVic.code] && !!oli.vault.community.invites[boss.code] && w.db((db) => db.prepare('SELECT COUNT(*) n FROM invites WHERE by <> 1').get().n) === 0, Object.keys(oli.vault.community.invites).length)
   i = await invite(vic, 24, 1); check('and not everyone invites any more', i.srv !== 200 && !i.rec, i)
   i = await invite(una, 24, 1); check('who has a role for it still does', i.srv === 200 && i.rec, i)
+  // A power still in the record after its role is gone here: the server refuses it.
+  await oli.vault.grant(una.me.pub, ['invite', 'remove'], { hours: 168, uses: 5 }); await una.vault.sync()
+  check("whose role lets them remove nobody can't, whatever the record still says", (await una.vault.may('remove')) && await una.vault.remove(vic.me.pub).then(() => false, () => true) && (await oli.vault.sync(), !!oli.vault.community.people[vic.me.pub]))
   await oli.vault.remove(una.me.pub); oli.send({ type: 'member-remove', id: una.you.id, on: false })
   await until(() => w.db((db) => db.prepare('SELECT removed FROM members WHERE id = ?').get(una.you.id).removed))
   check("someone removed doesn't come back by an invite of their own", !oli.vault.community.invites[i.code] && await w.member('Una again', { secret: i.secret }).then(() => false, () => true))

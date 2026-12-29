@@ -47,8 +47,10 @@
     if (to === 'deny') p.deny |= bit
     perms = { ...perms, [roleSel]: p }
   }
-  // You can't allow what you can't do yourself (the server checks too).
-  const mayAllow = (bit) => admin() || bit === conn.roomPermList[0]?.bit || (conn.myPerms & bit) === bit
+  // You can't allow what you can't do yourself; what's allowed there already
+  // may stay (the server checks too).
+  const allowed0 = (role, bit) => (room?.perms || []).some((p) => p.role === role && p.allow & bit)
+  const mayAllow = (bit) => admin() || bit === conn.roomPermList[0]?.bit || (conn.myPerms & bit) === bit || allowed0(roleSel, bit)
   const changed = (id) => perms[id] && (perms[id].allow || perms[id].deny)
 
   function save(e) {

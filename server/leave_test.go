@@ -147,31 +147,3 @@ func TestInviteLimitsMigrate(t *testing.T) {
 		t.Fatal("an older server's everyone may suddenly invite")
 	}
 }
-
-// Nobody gives wider limits than their own.
-func TestInviteLimitsGiven(t *testing.T) {
-	s, err := openStore(t, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, _, _ := s.Join("Owner", "", s.Settings().OwnerCode)
-	m, _, _ := s.Join("M", "", "")
-	r, err := s.SaveRole(owner, Role{Name: "Keepers", Perms: PermInvite | PermManageRoles, InviteHours: 48, InviteUses: 5})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SetMemberRoles(owner, m.ID, []int64{r.ID}); err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range []struct {
-		h, u int
-		ok   bool
-	}{{48, 5, true}, {24, 1, true}, {49, 5, false}, {48, 6, false}, {0, 1, false}, {24, 0, false}} {
-		if _, err := s.SaveRole(m, Role{Name: "x", Perms: PermInvite, InviteHours: x.h, InviteUses: x.u}); (err == nil) != x.ok {
-			t.Fatalf("%d hours, %d people: %v", x.h, x.u, err)
-		}
-	}
-	if _, err := s.SaveRole(m, Role{Name: "x", Perms: PermInviteForever}); err == nil {
-		t.Fatal("gave permanent invites without having them")
-	}
-}

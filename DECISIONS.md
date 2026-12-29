@@ -227,7 +227,7 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - ROOM-8 **A server keeps at least one room.**
 - ROOM-9 **Administrators see that a private room exists and can delete it,** not read it (12-24; 16.63).
 - ROOM-10 **In a room's own permissions** a role's ✓ wins over another role's ✕, and both over everyone's; administrators aren't touched by them. The room's
-  owner and those who manage rooms set them, and can't allow what they can't do themselves (11-29).
+  owner and those who manage rooms set them, and can't allow what they can't do themselves (11-29). A room is never hidden from who made it (12-29).
 
 ### Files that stay
 
@@ -336,6 +336,8 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - PEOPLE-4 **Roles, as on Discord** (#81, #82): a name, colour, icon (11-30) and permissions; everyone has the *everyone* role. Nobody gives what they
   don't have; only the owner makes administrators:
   by a role with *Administrator*, or at once with *Make admin*, a shortcut kept on purpose (12-28).
+  Nor does anybody give, take or delete a role that allows more than they may do. **Who may remove, ban or invite people is for administrators only** to
+  decide, as everybody's Eris trusts them with who gets in (12-29).
   A deleted role is gone everywhere, and no new one ever stands in for it (12-28).
 - PEOPLE-5 **Removing** someone lets them come back with the link; **banning** shuts out their internet address, and can be lifted (#127). Only the
   owner removes administrators.
@@ -348,7 +350,8 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - PEOPLE-10 **A name takes the colour of the person's highest role,** with that role's icon beside it (11-30), unless they chose colours of their own.
 - PEOPLE-11 **On a new server everyone may** write, attach files, react, make rooms, join calls, speak, use the camera, share, and add game packs; on a public
   one also invite. Everything else comes with a role.
-- PEOPLE-12 **A change of permissions reaches everybody at once,** people in a call too. (Not yet in calls: the Matrix of 12-29.)
+- PEOPLE-12 **A change of permissions reaches everybody at once,** people in a call too: a voice that may not speak isn't sent, and
+  isn't played by the others either (12-29).
 
 ### The app itself
 

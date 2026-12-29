@@ -11,6 +11,9 @@
   })
   let adminBit = $derived(conn?.permList.find((p) => p.key === 'admin')?.bit || 0)
 
+  // Why a role isn't yours to give or take ('' when it is).
+  const not = (r) => (r.perms & adminBit && conn.you?.role !== 'owner' ? 'Only the owner gives and takes Administrator' : conn.notMine(r.perms))
+
   function save() {
     conn.setMemberRoles(m.id, [...picked])
     close()
@@ -27,8 +30,8 @@
     <div class="dialog">
       <h3>{m.name}'s roles</h3>
       {#each conn.roles.filter((r) => !r.everyone) as r (r.id)}
-        <label class="opt">
-          <input type="checkbox" checked={picked.has(r.id)} disabled={r.perms & adminBit && conn.you?.role !== 'owner'}
+        <label class="opt" class:off={!!not(r)} title={not(r) || undefined}>
+          <input type="checkbox" checked={picked.has(r.id)} disabled={!!not(r)}
             onchange={(e) => { const s = new Set(picked); e.target.checked ? s.add(r.id) : s.delete(r.id); picked = s }} />
           <span class="dot" style="background: {r.color || 'var(--muted)'}"></span>{r.name}
           {#if r.perms & adminBit}<span class="muted small">(Administrator)</span>{/if}
@@ -52,6 +55,7 @@
   h3 { margin: 0 0 6px; }
   .opt { display: flex; gap: 8px; align-items: center; }
   .opt input { width: auto; }
+  .opt.off { opacity: 0.55; }
   .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .row { display: flex; gap: 8px; margin-top: 8px; }
   .grow { flex: 1; }

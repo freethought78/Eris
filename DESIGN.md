@@ -127,8 +127,13 @@ an "everyone" role every member has, plus named, coloured roles with permission 
 (messages, files, reactions, @everyone, rooms, tables, emoji, calls: join, speak, camera,
 share; remove, ban, roles; Administrator). The owner and the older "admin" role count as
 Administrator. Permissions are checked on the server (messages, rooms, tables, emoji,
-moderation); in a call the apps hold to them. Nobody grants what they lack;
-Administrator is the owner's.
+moderation, joining calls, shares and cameras); what's taken away during a call ends at once
+(`Hub.refreshCalls`; "voice-out" says why). A server has no voice to hold back, so it says who may
+not speak ("quiet"), their app keeps the microphone closed (`voice.setHeld`) and everybody else's
+doesn't play them (`voice.#loud`). Nobody grants what they lack, nor gives, takes or deletes a role
+that allows it (`mayHandle`); Administrator is the owner's. Removing, banning and inviting count by
+the community's signed record, which only administrators write: so only they give them
+(`permsSigned`, 2026-12-29), and the server takes no removal from someone it wouldn't let.
 
 *Per-room permissions (2026-11-29):* a room can allow or deny permissions for everyone and
 for each role (table `room_perms`, server/perms.go `roomPerms`): first everyone's settings,
@@ -137,9 +142,11 @@ Discord); Administrators aren't affected. The room-level permissions are View (a
 everyone has unless a room takes it away; it hides the room), messages, files,
 reactions, @everyone, managing messages and the table, and the call (join, speak, camera,
 share, Move members). Checked on the server for messages, reactions, deleting and
-tables; in a call the apps hold to them. The room's owner and those who manage rooms set them, never
-allowing what they lack. *Move members* (Dev Notes #102): the server asks the member's app
-to join the other room's call ("voice-moved"); only the owner moves administrators.
+tables, and calls as above. The room's owner and those who manage rooms set them, never
+allowing what they lack (`checkRoomPerms`, before anything is changed; what's allowed there already may
+stay); a room is never hidden from who made it. Whether an @everyone counts comes with each message
+(`everyone`), as the apps don't know others' permissions in a room. *Move members* (Dev Notes #102): the server asks the member's app
+to join the other room's call ("voice-moved"); only the owner moves administrators; it takes the permission in both rooms.
 
 *The mic queue (Dev Notes #60, 2026-11-29):* a room's owner can make its call take turns
 (rooms.mic_queue, server/queue.go): a line per room, kept in memory; raise and lower your
@@ -2362,7 +2369,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: what goes and what stays of the doubtful things decided (PLANNED.md); how servers keep up to date: the owner's plan (16.71).
 - 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, all put right the same day (`audits/2026-12-28-matrix-files.md`).
 - 2026-12-28: the test copies' crashes ("GPU process isn't usable") explained: tests stopped the drawing process before the app; they stop the app first now (app/test-lib.sh). No real Eris had it.
-- 2026-12-29: the Matrix on roles and permissions: 39 things, twelve finds. In calls nobody holds people to *Speak* and *Share* since LiveKit went (16.34), whatever 3.2 and 16.25 say (`audits/2026-12-29-matrix-roles.md`).
+- 2026-12-29: the Matrix on roles and permissions: 39 things, twelve finds. In calls nobody holds people to *Speak* and *Share* since LiveKit went (16.34), whatever 3.2 and 16.25 said (`audits/2026-12-29-matrix-roles.md`). All twelve put right the same day; the owner: only administrators give roles that remove, ban or invite, and the order of roles stays as it is.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -2598,7 +2605,8 @@ the link is tried again every 30 seconds. No relay, ever.
   someone's voice carries PC sound is told to each person (dv-pcsound), so their
   leveller leaves it alone.
 - Joining needs the room's Connect permission (the server checks it on "voice");
-  Speak and the mic queue are kept by the apps (the server has no voice to hold back).
+  Speak and the mic queue are kept by the apps (the server has no voice to hold back). *Speak and Share were
+  written down here and forgotten in the code until 2026-12-29 (3.2).*
 - A network change (ours or theirs: a VPN switched, Wi-Fi to cable) makes new links at
   once, as for cameras (16.3 B), instead of waiting for the old ones to fail.
 - Private mode makes no direct connections, so it means no voice on such a server: the

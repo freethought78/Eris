@@ -100,10 +100,10 @@ func TestRoomPermissions(t *testing.T) {
 	if !s.canIn(other, 1, PermSpeak) {
 		t.Fatal("another room lost Speak")
 	}
-	if s.callPerms(other, room)&PermSpeak != 0 {
+	if s.canIn(other, room, PermSpeak) {
 		t.Fatal("Speak in the room without it")
 	}
-	if s.callPerms(third, room)&PermSpeak == 0 {
+	if !s.canIn(third, room, PermSpeak) {
 		t.Fatal("the VIP can't speak in the room")
 	}
 	if _, err := s.AddMessage(other, room, "hi", nil, 0); err != nil {

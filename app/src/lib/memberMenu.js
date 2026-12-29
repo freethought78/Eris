@@ -45,8 +45,8 @@ export function memberActions(conn, m, { onclose = () => {} } = {}) {
     ...controllerItems(conn, m, me),
     canRole || canRemove || canBan || canRoles || canPicture ? 'sep' : null,
     // Move members (Dev Notes #102): to another room's call, as dragging does.
-    ...(conn.voice[m.id] && conn.can('move')
-      ? conn.roomList.filter((r) => r.access && r.id !== conn.voice[m.id]).slice(0, 10)
+    ...(conn.voice[m.id] && outranks && conn.canIn('move', conn.room(conn.voice[m.id]))
+      ? conn.roomList.filter((r) => r.access && r.id !== conn.voice[m.id] && conn.canIn('move', r)).slice(0, 10)
           .map((r) => ({ label: `Move to #${r.name}'s call`, onclick: () => conn.moveMember(m.id, r.id) }))
       : []),
     canRoles ? { label: 'Roles...', onclick: () => rolesFor(conn, m) } : null,

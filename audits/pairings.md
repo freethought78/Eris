@@ -3,7 +3,7 @@
 Kept by the Matrix (DESIGN.md 16.69), an area at a time, so that later runs only go through what changed since. Numbers are lines of DECISIONS.md.
 
 **Done:** Files that stay (2026-12-28; report: `2026-12-28-matrix-files.md`; its places are those after the fixes of that day). Roles and permissions
-(2026-12-29; `2026-12-29-matrix-roles.md`; places as found, nothing fixed yet).
+(2026-12-29; `2026-12-29-matrix-roles.md`; places after the fixes of that day).
 
 **Still to do, in the order Claude suggests** (one at a time, each when the owner says; the owner may pick another):
 
@@ -64,42 +64,43 @@ Kept by the Matrix (DESIGN.md 16.69), an area at a time, so that later runs only
 
 | What it does | Where | Decision |
 |---|---|---|
-| Everyone has the *everyone* role; it can't be deleted, renamed or made Administrator | server/perms.go:270 | PEOPLE-4 |
-| Making and changing a role: name, colour, icon, permissions | app/src/lib/RolesPanel.svelte:35 | PEOPLE-4 |
+| Everyone has the *everyone* role; it can't be deleted, renamed or made Administrator | server/perms.go:280 | PEOPLE-4 |
+| Making and changing a role: name, colour, icon, permissions | app/src/lib/RolesPanel.svelte:36 | PEOPLE-4 |
 | 23 permissions, in four groups, each with a line of explanation | server/perms.go:51 | PEOPLE-4 |
-| What everyone may do on a new server | server/perms.go:84 | PEOPLE-11 |
-| In a role, nobody gives or takes a permission they don't have | server/perms.go:198 | PEOPLE-4 |
-| Giving a member roles, from their menu or card | server/perms.go:328 | PEOPLE-4 |
-| Deleting a role | server/perms.go:270 | PEOPLE-4 |
-| A deleted role is gone everywhere, its number never used again | server/perms.go:294 | PEOPLE-4 |
-| Only the owner gives or takes Administrator | server/perms.go:198 | PEOPLE-4 |
+| What everyone may do on a new server | server/perms.go:91 | PEOPLE-11 |
+| In a role, nobody gives or takes a permission they don't have | server/perms.go:205 | PEOPLE-4 |
+| Giving a member roles, from their menu or card | server/perms.go:357 | PEOPLE-4 |
+| Deleting a role | server/perms.go:341 | PEOPLE-4 |
+| A deleted role is gone everywhere, its number never used again | server/perms.go:307 | PEOPLE-4 |
+| Only the owner gives or takes Administrator | server/perms.go:205 | PEOPLE-4 |
 | *Make admin*, the shortcut | server/members.go:138 | PEOPLE-4 |
-| Administrators may do everything, but don't read private rooms they aren't in | server/perms.go:148 | ROOM-9 |
-| A name takes the colour of the highest role, with its icon beside it, unless its owner chose colours | app/src/lib/conn.svelte.js:833 | PEOPLE-10 |
-| How far a role's temporary invites go; nobody gives more than they have | server/invites.go:55 | SRV-6 |
-| Powers over who is in (Administrator, removing, inviting) are signed into the community's record as they're given | app/src/lib/conn.svelte.js:1054 | SAFE-2 (follows from) |
-| A change to a role is signed for each member who has it | app/src/lib/conn.svelte.js:857 | SAFE-2 (follows from) |
-| Going private takes inviting away from everyone's role | server/invites.go:93 | SAFE-10 |
+| Administrators may do everything, but don't read private rooms they aren't in | server/perms.go:155 | ROOM-9 |
+| A name takes the colour of the highest role, with its icon beside it, unless its owner chose colours | app/src/lib/conn.svelte.js:847 | PEOPLE-10 |
+| How far a role's temporary invites go; nobody gives more than they have | server/perms.go:205 | SRV-6 |
+| Powers over who is in (Administrator, removing, inviting) are signed into the community's record as they're given | app/src/lib/conn.svelte.js:1068 | SAFE-2 (follows from) |
+| A change to a role is signed for each member who has it | app/src/lib/conn.svelte.js:873 | SAFE-2 (follows from) |
+| Going private takes inviting away from everyone's role | server/invites.go:87 | SAFE-10 |
 | Permissions of a module that's off aren't shown | app/src/lib/conn.svelte.js:206 | SRV-19 |
 | Files put on for the first time: everyone may add | server/modules.go:82 | FILE-4 |
-| What roles from older servers lacked is added once (game packs, limits for invites) | server/perms.go:108 | PLANNED |
-| A change of permissions reaches everybody at once | server/hub.go:964 | PEOPLE-12 |
-| Send messages | server/hub.go:553 | PEOPLE-4 |
-| Attach files | server/hub.go:556 | PEOPLE-4 |
+| What roles from older servers lacked is added once (game packs, limits for invites) | server/perms.go:107 | PLANNED |
+| A change of permissions reaches everybody at once | server/hub.go:1046 | PEOPLE-12 |
+| Send messages | server/hub.go:580 | PEOPLE-4 |
+| Attach files | server/chat.go:369 | PEOPLE-4 |
 | Add reactions | server/social.go:144 | PEOPLE-4 |
-| Mention @everyone | app/src/lib/conn.svelte.js:906 | CHAT-6 |
-| Manage messages: delete anyone's, pin, end polls | server/chat.go:272 | CHAT-4 |
-| Create rooms | server/hub.go:694 | ROOM-3 |
+| Mention @everyone | server/chat.go:342 | CHAT-6 |
+| Manage messages: delete anyone's, pin, end polls | server/chat.go:273 | CHAT-4 |
+| Create rooms | server/hub.go:721 | ROOM-3 |
 | Manage rooms | server/rooms.go:308 | ROOM-3 |
-| Join calls | server/hub.go:405 | PEOPLE-4 |
-| Speak | server/perms.go:68 | PEOPLE-4 |
-| Camera | server/hub.go:853 | PEOPLE-4 |
-| Share screens and go live | server/hub.go:829 | PEOPLE-4 |
-| Move members | server/hub.go:446 | CALL-16 |
+| Join calls | server/hub.go:409 | PEOPLE-4 |
+| Speak | app/src/lib/voice.svelte.js:1161 | PEOPLE-4 |
+| Camera | server/hub.go:908 | PEOPLE-4 |
+| Share screens and go live | server/hub.go:870 | PEOPLE-4 |
+| Move members | server/hub.go:473 | CALL-16 |
 | Manage tables; Manage emoji; Add game packs | server/table.go:757 | PEOPLE-4 |
 | Remove and Ban members, administrators only by the owner | server/members.go:167 | PEOPLE-5 |
-| A room's own permissions, for everyone and for each role: ✓, ✕ or as the server has it | server/perms.go:457 | ROOM-5 |
-| How they add up: a role's ✓ over another's ✕, both over everyone's; administrators untouched | server/perms.go:457 | ROOM-10 |
-| Set by the room's owner and those who manage rooms, who can't allow what they can't do | server/perms.go:490 | ROOM-10 |
+| A room's own permissions, for everyone and for each role: ✓, ✕ or as the server has it | server/perms.go:488 | ROOM-5 |
+| How they add up: a role's ✓ over another's ✕, both over everyone's; administrators untouched | server/perms.go:488 | ROOM-10 |
+| Set by the room's owner and those who manage rooms, who can't allow what they can't do | server/perms.go:525 | ROOM-10 |
 | Hiding a room from some | server/rooms.go:63 | ROOM-5 |
-| Menus, buttons and settings show only what you may do | app/src/lib/conn.svelte.js:813 | PEOPLE-4 (follows from) |
+| Menus, buttons and settings show only what you may do | app/src/lib/conn.svelte.js:814 | PEOPLE-4 (follows from) |
+| A role that allows more than you may do isn't yours to give, take or delete; removing, banning, inviting only by administrators | server/perms.go:341 | PEOPLE-4 |

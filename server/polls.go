@@ -190,7 +190,7 @@ func (s *Store) EndPoll(m Member, messageID int64) (int64, *Poll, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if msg.MemberID != m.ID && !s.canIn(m, msg.RoomID, PermManageMessages) {
+	if msg.MemberID != m.ID && !s.managesMessages(m, msg.RoomID) {
 		return 0, nil, errNotYours
 	}
 	if _, err := s.db.Exec(`UPDATE polls SET closed = 1 WHERE message_id = ?`, messageID); err != nil {

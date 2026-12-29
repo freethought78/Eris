@@ -414,12 +414,13 @@
   })
   // A call that takes turns: your microphone stays closed until you're
   // first in line, unless you run the room (Dev Notes #60). Only switched on
-  // once the call is connected (voice.setHeld), never while it connects.
+  // once the call is connected (voice.setHeld), never while it connects. Nor
+  // is it open in a room where you may not speak.
   $effect(() => {
     const c = voice.conn
     const r = c?.room(voice.roomId)
     const line = c?.queues?.[voice.roomId] || []
-    voice.setHeld(!!(voice.state === 'connected' && r?.mic_queue && !c.runsRoom(r) && line[0] !== c.you?.id))
+    voice.setHeld(!!(voice.state === 'connected' && (voice.mayNot('speak') || (r?.mic_queue && !c.runsRoom(r) && line[0] !== c.you?.id))))
   })
   const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w)
   let room = $derived(conn ? conn.rooms.find((r) => r.id === roomSel[conn.entry.address]) || conn.rooms[0] : null)
@@ -490,6 +491,12 @@
         const shared = voice.sharing
         voice.join(c, m.room_id)
         notes.say(`${m.by} moved you to #${c.room(m.room_id)?.name || '?'}.` + (shared ? ' Your share ended with the move: start it again here.' : ''))
+      } else if (m.type === 'voice-out') {
+        // We may not be in that call (any more): out of it, and told why.
+        if (voice.conn !== c || !voice.state || voice.roomId !== m.room_id) return
+        if (stream.hosting) stream.stopLive()
+        voice.leave()
+        notes.say(m.why)
       } else if (m.type === 'call-declined') notes.say(`${c.member(m.from)?.name || 'They'} declined the call.`)
     })
     // A direct message opened (from a member's menu): show it.

@@ -476,6 +476,7 @@ export class Conn {
   #viaWhy = '' // why the introducer's road didn't work either, when it's worth saying
   via = $state(false) // connected through an introducer
   voiceMuted = $state({}) // member id -> true: muted in their call (as their app says)
+  voiceQuiet = $state({}) // member id -> true: may not speak in the call they're in (the server says)
   async #viaIntroducer(now = false) {
     const address = this.entry.address
     if (routes.has(address)) {
@@ -818,6 +819,19 @@ export class Conn {
     return (admin && this.myPerms & admin.bit) || (this.myPerms & p.bit) === p.bit ? true : false
   }
 
+  #quiet(m) {
+    if (m.quiet) this.voiceQuiet[m.member_id] = true
+    else delete this.voiceQuiet[m.member_id]
+  }
+
+  // notMine: why a role with these permissions isn't yours to give, take or
+  // delete ('' when it is), as the server's mayHandle (perms.go).
+  notMine(perms) {
+    if (this.can('admin')) return ''
+    if (this.permList.some((p) => p.signed && perms & p.bit)) return 'Only administrators decide who may remove, ban or invite people'
+    return perms & ~this.myPerms ? 'It allows more than you may do yourself' : ''
+  }
+
   // canIn: the same in one room, after its own permissions (a room from a
   // server before those: as can).
   canIn(key, r) {
@@ -911,7 +925,7 @@ export class Conn {
       const i = t.indexOf('@' + name.toLowerCase())
       return i >= 0 && !/[\p{L}\p{N}_]/u.test(t[i + 1 + name.length] || '')
     }
-    return at(this.you.name) || (at('everyone') && this.memberMay(msg.member_id, 'everyone'))
+    return at(this.you.name) || (at('everyone') && (msg.everyone ?? this.memberMay(msg.member_id, 'everyone')))
   }
 
   // nameOf: who wrote a message, also when they aren't here any more.
@@ -1052,7 +1066,7 @@ export class Conn {
   // #grant: powers that count in the record too (vault.mjs): signed by us,
   // as we give them, once the server has them.
   #grant(ids, ready) {
-    if (!this.locked) return
+    if (!this.locked || !this.can('admin')) return // (the record takes them from administrators only; others' changes hold none of these)
     this.#say(async () => {
       for (const end = Date.now() + 5000; Date.now() < end && !ready(); ) await new Promise((r) => setTimeout(r, 100))
       if (!ready()) return
@@ -1066,6 +1080,8 @@ export class Conn {
         if (!pub || m.role === 'owner' || (this.you?.role !== 'owner' && m.role === 'admin')) continue
         const { can, inv } = this.#powers(this.roles.filter((r) => m.roles?.includes(r.id)))
         if (m.role === 'admin' && !can.includes('admin')) can.push('admin')
+        // (Another administrator may do it anyway, and only the owner signs for them.)
+        if (this.you?.role !== 'owner' && (can.includes('admin') || this.vault.community.people[pub]?.can.includes('admin'))) continue
         await this.vault.grant(pub, can, inv)
       }
     })
@@ -1434,11 +1450,12 @@ export class Conn {
   // message box can say how far along it is (never a silent wait: 16.40).
   // shelf: {room, folder}: for a room's files (its name goes locked with it).
   #sent = new Map() // file id -> {id, name, type, size, key}: what the message it goes with says of it
-  async upload(file, progress = () => {}, shelf = null) {
-    if (this.locked) return this.#uploadLocked(file, progress, shelf)
+  // upload: a file for a room's chat, or for its Files (shelf: {room, folder}).
+  async upload(file, progress = () => {}, shelf = null, room = shelf?.room || 0) {
+    if (this.locked) return this.#uploadLocked(file, progress, shelf, room)
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
     const base = httpBase(this.entry)
-    const slot = await bridge.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size } })
+    const slot = await bridge.api({ method: 'POST', url: `${base}/api/files/new`, token: this.entry.token, body: { name: file.name, type: file.type, size: file.size, room } })
     if (slot.status === 200) {
       const body = await sealFile(file, slot.json.file.key, (f) => progress('encrypting', f * file.size, file.size))
       // (XMLHttpRequest: fetch can't tell how much of an upload has gone)
@@ -1461,7 +1478,7 @@ export class Conn {
     const off = bridge.onUploadProgress?.((p) => p.id === id && progress('sending', p.done, p.total))
     const r = await bridge.upload({
       id,
-      url: this.#at(`/api/files?name=${encodeURIComponent(file.name)}`),
+      url: this.#at(`/api/files?name=${encodeURIComponent(file.name)}&room=${room}`),
       token: this.entry.token,
       type: file.type,
       data: await file.arrayBuffer(),
@@ -1472,12 +1489,12 @@ export class Conn {
 
   // #uploadLocked: the key is made here and stays with the members; the
   // server gets a locked file with no name, wherever it keeps it.
-  async #uploadLocked(file, progress, shelf) {
+  async #uploadLocked(file, progress, shelf, room) {
     if (file.size > this.maxFileMB * 1024 * 1024) throw new Error(`${file.name} is over this server's ${this.maxFileMB} MB limit.`)
     const key = b64(newKey())
     const what = { name: file.name, type: file.type || 'application/octet-stream', size: file.size, key }
     const name = shelf ? await this.vault.lockName(this.room(shelf.room), { n: this.#freeName(shelf.room, shelf.folder, file.name.slice(0, 200)), t: what.type, s: what.size, k: key }) : 'file'
-    const slot = await bridge.api({ method: 'POST', url: this.#at('/api/files/new'), token: this.entry.token, body: { name, type: '', size: file.size } })
+    const slot = await bridge.api({ method: 'POST', url: this.#at('/api/files/new'), token: this.entry.token, body: { name, type: '', size: file.size, room } })
     if (slot.status !== 200 && slot.status !== 404) throw new Error(slot.json?.error || `The upload failed (${slot.status}).`)
     const body = await sealFile(file, key, (f) => progress('encrypting', f * file.size, file.size))
     let id
@@ -1497,7 +1514,7 @@ export class Conn {
     } else {
       const upId = Math.random().toString(36).slice(2)
       const off = bridge.onUploadProgress?.((p) => p.id === upId && progress('sending', p.done, p.total))
-      const r = await bridge.upload({ id: upId, url: this.#at(`/api/files?name=${encodeURIComponent(name)}`), token: this.entry.token, type: 'application/octet-stream', data: await body.arrayBuffer() }).finally(() => off?.())
+      const r = await bridge.upload({ id: upId, url: this.#at(`/api/files?name=${encodeURIComponent(name)}&room=${room}`), token: this.entry.token, type: 'application/octet-stream', data: await body.arrayBuffer() }).finally(() => off?.())
       if (r.status !== 200) throw new Error(r.json?.error || `The upload failed (${r.status}).`)
       id = r.json.id
     }
@@ -1574,6 +1591,7 @@ export class Conn {
         this.chat = {} // reloaded when shown: messages may have come and gone while away
         this.voice = Object.fromEntries((m.voice || []).map((v) => [v.member_id, v.room_id]))
         this.voiceMuted = Object.fromEntries((m.voice || []).filter((v) => v.muted).map((v) => [v.member_id, true]))
+        this.voiceQuiet = Object.fromEntries((m.voice || []).filter((v) => v.quiet).map((v) => [v.member_id, true]))
         this.voiceOn = !!m.server?.voice
         this.queues = m.queues || {}
         this.icon = m.server?.icon || ''
@@ -1594,6 +1612,10 @@ export class Conn {
         if (m.room_id) this.voice[m.member_id] = m.room_id
         else delete this.voice[m.member_id]
         delete this.voiceMuted[m.member_id]
+        this.#quiet(m)
+        break
+      case 'voice-quiet': // whether they may speak changed during the call
+        this.#quiet(m)
         break
       case 'voice-mute': // someone's mute in a call (shown in direct-voice calls, which have no LiveKit)
         if (m.muted) this.voiceMuted[m.member_id] = true
@@ -1666,6 +1688,7 @@ export class Conn {
       case 'call-incoming':
       case 'call-declined':
       case 'voice-moved': // someone moved us to another room's call
+      case 'voice-out': // we can't be in that call (any more)
         for (const fn of this.#handlers.call) fn(m)
         break
       case 'room-created': // ours: show it

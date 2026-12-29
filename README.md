@@ -552,9 +552,12 @@ mentioning @everyone, making invites, and **Administrator**, which is everything
 private rooms they aren't in), and give them from
 someone's menu or card (**Roles...**). A member's name takes their highest role's colour
 (unless they chose their own), and a role can have an **icon** (an emoji shown beside its
-members' names). Changing permissions reaches people already in a call straight away.
-Nobody gives a permission they don't have themselves, and Administrator is the owner's to
-give. **Move members** lets someone drag people from one room's call to another's.
+members' names). Changing permissions reaches people already in a call straight away: without
+*Speak* they only listen, a camera or share they may not have ends, and without *Join calls*
+they're out of it; Eris says why, and greys the buttons.
+Nobody gives or takes a permission or a role that allows more than they may do themselves, and
+Administrator is the owner's to give. Who may remove, ban or invite people is decided by
+administrators only. **Move members** lets someone drag people from one room's call to another's.
 
 **Per-room permissions**, as Discord's channel permissions: a room's ⚙, *Permissions in
 this room*, changes what everyone, or a role, may do in that room only: ✓ allows, ✕
@@ -562,10 +565,10 @@ denies, / leaves it as the server has it. A role's ✓ wins over another role's 
 both over everyone's. Take away *See the room* to hide it (from everyone but a role, say);
 others are seeing, messages, files, reactions, @everyone, managing messages and the table,
 and the call (joining, speaking, camera, sharing, moving people). The room's owner and
-those who manage rooms set them, and can't allow what they can't do themselves;
+those who manage rooms set them, and can't allow what they can't do themselves (what somebody else allowed there may stay);
 Administrators can do everything in it, but don't get into a private room by that. Hiding a room
-is done by the server; for one nobody else can read at all, make it private. Someone already in the room's call gets the
-changes to the call when they join it again.
+is done by the server, never from whoever made it; for one nobody else can read at all, make it private. Changes reach
+people in the room's call at once. Moving someone needs *Move members* in both rooms.
 
 **Members:** as owner, click someone in the members list to **Make admin** (or back to
 member; an admin is the same as an Administrator role). Those allowed can **Remove** someone

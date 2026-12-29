@@ -34,6 +34,7 @@ What holds today is in [DECISIONS.md](DECISIONS.md); what's to come in [PLANNED.
 | The one-time link as *the* way to another device | 12-28 | An extra, beside name and password (PLANNED.md; still the only way today) | "Weird link sharing" isn't what people expect (the owner). |
 | Diagnostics tapered off to nearly nothing | 12-23, the same day | Taken out altogether in the end (PLANNED.md) | The finished Eris is private to its user: the principle, not the size. |
 | Being idle saved as the member's status | 12-19 | Told by each open Eris, never stored (16.48) | The owner stayed on Away for good. |
+| Whoever manages roles may give any role but Administrator, and let people remove, ban or invite | 12-29 | Only a role within what they may do; removing, banning and inviting are administrators' to give | The first broke "nobody gives what they don't have"; the second never worked on locked servers, where only an administrator's signature counts. |
 
 ## The app and its modules
 

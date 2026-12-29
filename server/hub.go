@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -42,7 +43,9 @@ import (
 //	{"type":"signal","from":ID,"data":...}
 //	{"type":"message","message":{...}}  {"type":"message-edit","message":{...}}
 //	{"type":"message-delete","id":ID,"room_id":ID}
-//	{"type":"voice","member_id":ID,"room_id":ID}  (0: left), to those who can see the room
+//	{"type":"voice","member_id":ID,"room_id":ID,"quiet":false}  (0: left), to those who can see the room; quiet: they may not speak there
+//	{"type":"voice-quiet","member_id":ID,"quiet":true}  that changed during the call
+//	{"type":"voice-out","room_id":ID,"why":"..."}  you can't be in that call (any more)
 //	{"type":"server","server":{"name":"...","icon":"hash"}}  (the icon changed)
 //	{"type":"rooms","rooms":[...]}  (each member's own view: which they can go in)
 //	{"type":"error","error":"..."}
@@ -110,13 +113,14 @@ type Hub struct {
 
 	voice map[int64]int64 // member id -> the room whose voice they're in
 	muted map[int64]bool  // members muted in their call (said by their app)
+	quiet map[int64]bool  // members in a call who may not speak there
 	tb    tables          // the rooms' tables (table.go)
 	mq    micQueues       // the rooms' mic queues (queue.go)
 }
 
 func newHub(s *Store) *Hub {
 	return &Hub{store: s, clients: map[int64]map[*client]bool{}, live: map[int64]liveInfo{}, shares: map[int64]shareInfo{}, cameras: map[int64]int64{}, done: make(chan struct{}),
-		voice: map[int64]int64{}, muted: map[int64]bool{}}
+		voice: map[int64]int64{}, muted: map[int64]bool{}, quiet: map[int64]bool{}}
 }
 
 // liveCount is how many members are streaming.
@@ -237,7 +241,7 @@ func (h *Hub) hello(you Member) ([]byte, error) {
 	voice := []map[string]any{}
 	for mid, rid := range h.voice {
 		if h.store.CanAccess(you, rid) {
-			voice = append(voice, map[string]any{"member_id": mid, "room_id": rid, "muted": h.muted[mid]})
+			voice = append(voice, map[string]any{"member_id": mid, "room_id": rid, "muted": h.muted[mid], "quiet": h.quiet[mid]})
 		}
 	}
 	// Voice: always straight between the members' PCs (DESIGN.md 16.25, 16.34).
@@ -347,6 +351,7 @@ func (h *Hub) remove(c *client) {
 		voiceRoom = h.voice[c.who().ID]
 		delete(h.voice, c.who().ID)
 		delete(h.muted, c.who().ID)
+		delete(h.quiet, c.who().ID)
 	}
 	h.mu.Unlock()
 	if voiceRoom != 0 {
@@ -400,21 +405,42 @@ type inMsg struct {
 	Profile  *Profile     `json:"profile"`   // profile
 }
 
+// noCall is why m can't be in a room's call ("" when they can).
+func (h *Hub) noCall(m Member, roomID int64) string {
+	switch {
+	case !h.store.roomExists(roomID):
+		return "That room is gone."
+	case !h.store.CanAccess(m, roomID):
+		return "You can't go in that room."
+	case !h.store.canIn(m, roomID, PermConnect):
+		return "You can't join calls in that room: your roles here don't allow it."
+	}
+	return ""
+}
+
 // setVoice notes that m is in a room's voice (roomID 0: in none), and tells
-// those who can see that room.
-func (h *Hub) setVoice(m Member, roomID int64) {
-	if roomID != 0 && (!h.store.roomExists(roomID) || !h.store.CanAccess(m, roomID) || h.store.callPerms(m, roomID)&PermConnect == 0) {
-		return
+// those who can see that room; or gives why they can't be.
+func (h *Hub) setVoice(m Member, roomID int64) (why string) {
+	quiet := false
+	if roomID != 0 {
+		if why := h.noCall(m, roomID); why != "" {
+			return why
+		}
+		quiet = !h.store.canIn(m, roomID, PermSpeak)
 	}
 	h.mu.Lock()
 	old := h.voice[m.ID]
 	if roomID != old {
 		delete(h.muted, m.ID)
 	}
+	delete(h.quiet, m.ID)
 	if roomID == 0 {
 		delete(h.voice, m.ID)
 	} else {
 		h.voice[m.ID] = roomID
+		if quiet {
+			h.quiet[m.ID] = true
+		}
 	}
 	sh, sharing := h.shares[m.ID]
 	if sharing && sh.RoomID != roomID {
@@ -436,17 +462,15 @@ func (h *Hub) setVoice(m Member, roomID int64) {
 		h.toRoom(old, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": 0}))
 	}
 	if roomID != 0 && old != roomID {
-		h.toRoom(roomID, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": roomID}))
+		h.toRoom(roomID, encode(map[string]any{"type": "voice", "member_id": m.ID, "room_id": roomID, "quiet": quiet}))
 	}
+	return ""
 }
 
 // moveVoice asks a member's app to move to another room's call: for those
-// with Move members, never someone who outranks them, and only into a room
+// with Move members in both rooms, never someone who outranks them, and only into a room
 // the member may go in.
 func (h *Hub) moveVoice(by Member, id, roomID int64) error {
-	if !h.store.can(by, PermMove) {
-		return errors.New("you can't move people between calls here")
-	}
 	m, ok := h.store.ByID(id)
 	if !ok {
 		return errNotFound
@@ -463,6 +487,9 @@ func (h *Hub) moveVoice(by Member, id, roomID int64) error {
 	h.mu.Unlock()
 	if from == 0 {
 		return errors.New(m.Name + " isn't in a call")
+	}
+	if !h.store.canIn(by, from, PermMove) || !h.store.canIn(by, roomID, PermMove) {
+		return errors.New("you can't move people between those calls")
 	}
 	if from == roomID {
 		return nil
@@ -700,6 +727,12 @@ func (h *Hub) chat(c *client, in inMsg) {
 			// rooms has made last stays as it is, whatever else is changed.
 			in.Room.Temporary = in.Type == "room-create" || slices.Contains(h.store.temporaryRooms(), in.ID)
 		}
+		if in.Room.Perms != nil && in.Type != "room-delete" { // (before anything is changed)
+			if err := h.store.checkRoomPerms(c.who(), in.ID, *in.Room.Perms); err != nil {
+				fail(err)
+				return
+			}
+		}
 		var err error
 		id := in.ID
 		switch in.Type {
@@ -728,12 +761,17 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		h.sendRooms()
+		h.refreshCalls()
 	}
 }
 
 func (h *Hub) handle(c *client, in inMsg) {
 	switch in.Type {
 	case "live":
+		if in.On && !h.mayShare(c.who()) {
+			c.send <- encode(map[string]any{"type": "error", "error": errNoShare.Error()})
+			return
+		}
 		h.mu.Lock()
 		if in.On {
 			h.live[c.who().ID] = liveInfo{MemberID: c.who().ID, Title: in.Title, Since: time.Now().Unix()}
@@ -753,7 +791,9 @@ func (h *Hub) handle(c *client, in inMsg) {
 	case "ping":
 		c.send <- encode(map[string]any{"type": "pong"})
 	case "voice":
-		h.setVoice(c.who(), in.RoomID)
+		if why := h.setVoice(c.who(), in.RoomID); why != "" {
+			c.send <- encode(map[string]any{"type": "voice-out", "room_id": in.RoomID, "why": why})
+		}
 	case "voice-mute": // muted or not in our call: shown to the others in it (direct voice)
 		h.mu.Lock()
 		room := h.voice[c.who().ID]
@@ -825,9 +865,14 @@ func (h *Hub) handle(c *client, in inMsg) {
 }
 
 // share notes what a member shares in their call's room, and tells those
-// who can see that room. Only in the room whose voice they're in.
+// who can see that room. Only in the room whose voice they're in, and only
+// with the Share permission there.
 func (h *Hub) share(c *client, in inMsg) {
 	id := c.who().ID
+	if in.On && !h.store.canIn(c.who(), in.RoomID, PermShare) {
+		c.send <- encode(map[string]any{"type": "error", "error": errNoShare.Error()})
+		in.On = false
+	}
 	h.mu.Lock()
 	old, had := h.shares[id]
 	on := in.On && (in.Kind == "screen" || in.Kind == "window" || in.Kind == "game" || in.Kind == "app") && in.RoomID != 0 && h.voice[id] == in.RoomID
@@ -846,12 +891,22 @@ func (h *Hub) share(c *client, in inMsg) {
 	}
 }
 
+var errNoShare = errors.New("you can't share your screen here: your roles don't allow it")
+
+// mayShare: whether a member may share: anywhere here, or in the call they're in.
+func (h *Hub) mayShare(m Member) bool {
+	h.mu.Lock()
+	room := h.voice[m.ID]
+	h.mu.Unlock()
+	return h.store.can(m, PermShare) || (room != 0 && h.store.canIn(m, room, PermShare))
+}
+
 // camera notes that a member's camera is on in their call's room, or off,
 // and tells those who can see that room (DESIGN.md 16.1). Only in the room
 // whose voice they're in, and only with the Camera permission there. The
 // picture goes straight from their PC to each person in the call.
 func (h *Hub) camera(m Member, on bool, roomID int64) {
-	on = on && roomID != 0 && h.store.callPerms(m, roomID)&PermVideo != 0
+	on = on && roomID != 0 && h.store.canIn(m, roomID, PermVideo)
 	h.mu.Lock()
 	old, had := h.cameras[m.ID]
 	if on && h.voice[m.ID] != roomID {
@@ -881,7 +936,7 @@ func (h *Hub) checkCameras() {
 	}
 	h.mu.Unlock()
 	for id, r := range cams {
-		if m, ok := h.store.ByID(id); !ok || h.store.callPerms(m, r)&PermVideo == 0 {
+		if m, ok := h.store.ByID(id); !ok || !h.store.canIn(m, r, PermVideo) {
 			h.camera(Member{ID: id}, false, r)
 		}
 	}
@@ -984,9 +1039,46 @@ func (h *Hub) rolesChanged(members []int64) {
 	h.refreshCalls()
 }
 
-// refreshCalls: after permissions change, cameras that may no longer be on
-// are turned off (the apps hold what each member may send in a call).
+// refreshCalls: after permissions change, of roles or of a room, those in a
+// call are held to them at once: out of it, no voice, no share, no camera.
+// (The server has no voice to hold back: it says who may not speak, and every
+// app in the call goes by it.)
 func (h *Hub) refreshCalls() {
+	h.mu.Lock()
+	in := maps.Clone(h.voice)
+	h.mu.Unlock()
+	for id, r := range in {
+		m, ok := h.store.ByID(id)
+		if !ok {
+			continue // (being removed: their connections end)
+		}
+		if !h.store.canIn(m, r, PermView|PermConnect) {
+			h.setVoice(m, 0)
+			h.toMember(id, encode(map[string]any{"type": "voice-out", "room_id": r, "why": "You're out of the call: your roles here don't let you be in it any more."}))
+			continue
+		}
+		quiet, share := !h.store.canIn(m, r, PermSpeak), h.store.canIn(m, r, PermShare)
+		h.mu.Lock()
+		was := h.quiet[id]
+		if h.voice[id] != r { // (left meanwhile)
+			was = quiet
+		} else if quiet {
+			h.quiet[id] = true
+		} else {
+			delete(h.quiet, id)
+		}
+		_, sharing := h.shares[id]
+		if sharing && !share {
+			delete(h.shares, id)
+		}
+		h.mu.Unlock()
+		if was != quiet {
+			h.toRoom(r, encode(map[string]any{"type": "voice-quiet", "member_id": id, "quiet": quiet}))
+		}
+		if sharing && !share {
+			h.toRoom(r, encode(map[string]any{"type": "share", "member_id": id, "on": false, "room_id": r}))
+		}
+	}
 	h.checkCameras()
 }
 

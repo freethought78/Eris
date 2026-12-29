@@ -244,6 +244,10 @@ func (h *Hub) calls(c *client, in inMsg) {
 	}
 	switch in.Type {
 	case "call":
+		if !h.store.can(me, PermConnect) || !h.store.can(other, PermConnect) {
+			fail(errors.New("a call needs both of you to be allowed to join calls here"))
+			return
+		}
 		h.mu.Lock()
 		online := len(h.clients[other.ID]) > 0
 		h.mu.Unlock()
