@@ -9,7 +9,7 @@
 | **Past** | [PAST.md](PAST.md) | what was decided once and no longer holds, and why we changed our minds |
 
 **Only the present and the future decide anything.** A decision is in exactly one of them, or it doesn't count: not in DESIGN.md (which explains *how* things work), the
-manual, Dev Notes, a comment or a conversation. The past only explains. (What concerns the business is private, in decisions-private.md, under the same rules.)
+manual, Dev Notes, a comment or a conversation. The past only explains. (A few private ones are kept outside this repository, under the same rules.)
 A decision **moves here from PLANNED.md once it's built**; one that's replaced or dropped **moves to PAST.md, with the reason**.
 
 A hook loads the first part (how we work), the ★ lines of the second (what Eris does), and what's committed in PLANNED.md, after every compaction and at the start of every session.
