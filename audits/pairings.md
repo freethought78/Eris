@@ -3,13 +3,13 @@
 Kept by the Matrix (DESIGN.md 16.69), an area at a time, so that later runs only go through what changed since. Numbers are lines of DECISIONS.md.
 
 **Done:** Files that stay (2026-12-28; report: `2026-12-28-matrix-files.md`; its places are those after the fixes of that day). Roles and permissions
-(2026-12-29; `2026-12-29-matrix-roles.md`; places after the fixes of that day).
+(2026-12-29; `2026-12-29-matrix-roles.md`; places after the fixes of that day). Rooms (2026-12-29; `2026-12-29-matrix-rooms.md`; places as found, nothing fixed yet).
 
 **Still to do, in the order Claude suggests** (one at a time, each when the owner says; the owner may pick another):
 
 | | Area | Lines | Why there |
 |---|---|---|---|
-| 1 | Rooms, roles and people | ROOM, PEOPLE | two finds in Files came from here: roles that were deleted, and changing one's own room. Too big for one go: roles and permissions done 12-29; **next rooms**, then members |
+| 1 | Rooms, roles and people | ROOM, PEOPLE | two finds in Files came from here: roles that were deleted, and changing one's own room. Too big for one go: roles and permissions, then rooms, done 12-29; **next members** |
 | 2 | Chat | CHAT | what everybody uses most |
 | 3 | Accounts, security, privacy | SAFE | before passwords and home servers are built on it |
 | 4 | Servers and hosting; updates | SRV, UPD | before servers update themselves (16.71) |
@@ -104,3 +104,33 @@ Kept by the Matrix (DESIGN.md 16.69), an area at a time, so that later runs only
 | Hiding a room from some | server/rooms.go:63 | ROOM-5 |
 | Menus, buttons and settings show only what you may do | app/src/lib/conn.svelte.js:814 | PEOPLE-4 (follows from) |
 | A role that allows more than you may do isn't yours to give, take or delete; removing, banning, inviting only by administrators | server/perms.go:341 | PEOPLE-4 |
+
+## Rooms
+
+| What it does | Where | Decision |
+|---|---|---|
+| Every room has a chat, a voice call and cameras; a new server starts with a Lobby | server/chat.go:134 | ROOM-2 |
+| Tabs for the modules a room has; none when there's only chat | app/src/lib/Chat.svelte:50 | ROOM-1 |
+| Making a room, by anyone whose role lets them | server/rooms.go:188 | ROOM-3 |
+| It's theirs to change and delete, and those who manage rooms change any | server/rooms.go:308 | ROOM-3 |
+| A member's room disappears a minute after the last one left its call; a new one gets the same minute | server/rooms.go:332 | ROOM-3 |
+| Those who manage rooms choose whether it disappears | app/src/lib/RoomDialog.svelte:108 | ROOM-3 |
+| Several settings changed at once | server/rooms.go:216 | ROOM-3 (follows from) |
+| A name of 1 to 32 letters | server/chat.go:146 | SRV-18 |
+| Private with a password: asked once; the password stays in the app | server/vault.go:338 | ROOM-4 |
+| Private for picked people, who alone see it | server/rooms.go:87 | ROOM-4 |
+| A new password locks everybody out until they give it; somebody taken off the list is out | server/rooms.go:216 | ROOM-4 |
+| Who's in a private room is kept in a signed record of its own, with its own key | app/src/lib/vault.mjs:335 | SAFE-2 (follows from) |
+| When its maker goes, whoever has been in it longest runs a private room | app/src/lib/record.mjs:100 | ROOM-13 |
+| Making a private room open, or private again; what was said in private stays closed to the others | app/src/lib/vault.mjs:601 | ROOM-12 |
+| A private room the server calls open by itself gets nothing | app/src/lib/vault.mjs:596 | SAFE-9 |
+| Administrators see a private room, without its topic, and can delete it | server/rooms.go:113 | ROOM-9 |
+| Deleting a room, with all in it, after a question | server/chat.go:158 | FILE-3 |
+| The last room can't be deleted | server/chat.go:158 | ROOM-8 |
+| A call that takes turns: raise, lower, done, next; leaving takes you out of the line | server/queue.go:108 | ROOM-6 |
+| Whoever runs the room, or moves people there, speaks when they like | app/src/lib/conn.svelte.js:1362 | ROOM-6 |
+| Members' PC sound in a room's call; the server's owner always may | app/src/lib/VoiceBar.svelte:76 | ROOM-7 |
+| The list: rooms in the order they were made, private ones under their own heading, then direct messages | app/src/lib/Rooms.svelte:71 | ROOM-11 |
+| Under a private room for picked people: who's allowed in, grey while not in its call | app/src/lib/Rooms.svelte:206 | ROOM-11 |
+| Calling someone makes a private room for the two, which goes when the call is over | server/social.go:237 | CALL-9 |
+| Passwords and rooms as they were before messages were locked | server/rooms.go:285 | PLANNED |

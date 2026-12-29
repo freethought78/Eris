@@ -2370,6 +2370,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, all put right the same day (`audits/2026-12-28-matrix-files.md`).
 - 2026-12-28: the test copies' crashes ("GPU process isn't usable") explained: tests stopped the drawing process before the app; they stop the app first now (app/test-lib.sh). No real Eris had it.
 - 2026-12-29: the Matrix on roles and permissions: 39 things, twelve finds. In calls nobody holds people to *Speak* and *Share* since LiveKit went (16.34), whatever 3.2 and 16.25 said (`audits/2026-12-29-matrix-roles.md`). All twelve put right the same day; the owner: only administrators give roles that remove, ban or invite, and the order of roles stays as it is.
+- 2026-12-29: the Matrix on rooms: 25 things, eight finds; the worst: a deleted room's number is used again, and the apps take the new room's record for a forged one (`audits/2026-12-29-matrix-rooms.md`).
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
