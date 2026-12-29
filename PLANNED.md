@@ -119,7 +119,8 @@ Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The stream
 
 | What | By, when | Where | State |
 |---|---|---|---|
-| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69, `audits/pairings.md` | Files done and put right 12-28. **Next: roles and permissions,** when the owner says. The Runway and new features wait until it's done |
+| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69, `audits/pairings.md` | Files done and put right 12-28; roles and permissions gone through 12-29. **Next: rooms,** when the owner says. The Runway and new features wait until it's done |
+| **What the Matrix found in roles and permissions,** twelve things: above all, taking away *Speak* or *Share screens* does nothing, and whoever manages roles can give themselves nearly everything | found 12-29 | `audits/2026-12-29-matrix-roles.md` | nothing put right yet: waits for the owner's word, and two answers (who may give roles that remove or invite people; whether roles can be put in order) |
 | Texts on screen that are wrong: Settings, Appearance says the server reads linked pages (each app does); a stopped server's page says the server program is only in the Linux app; the daily check says it looks at voice; an old server's page says it updates itself within the hour | found 12-28 | here | small; with the next round |
 | Three members' accounts are from before keys: they can't get back in by themselves | found 12-28 | 16.70 | solved by letting someone back in |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | to be measured |

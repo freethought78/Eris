@@ -226,6 +226,8 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - ROOM-7 **A room can let members play their PC's sound into its call** (#220); off unless its owner allows it.
 - ROOM-8 **A server keeps at least one room.**
 - ROOM-9 **Administrators see that a private room exists and can delete it,** not read it (12-24; 16.63).
+- ROOM-10 **In a room's own permissions** a role's ✓ wins over another role's ✕, and both over everyone's; administrators aren't touched by them. The room's
+  owner and those who manage rooms set them, and can't allow what they can't do themselves (11-29).
 
 ### Files that stay
 
@@ -343,6 +345,10 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
 - PEOPLE-8 **Members long gone** can be cleared out after 90 days to 2 years: off until the owner turns it on, named a week before, never the owner or
   administrators (12-08, 12-25).
 - PEOPLE-9 **Administrators can change someone's picture.**
+- PEOPLE-10 **A name takes the colour of the person's highest role,** with that role's icon beside it (11-30), unless they chose colours of their own.
+- PEOPLE-11 **On a new server everyone may** write, attach files, react, make rooms, join calls, speak, use the camera, share, and add game packs; on a public
+  one also invite. Everything else comes with a role.
+- PEOPLE-12 **A change of permissions reaches everybody at once,** people in a call too. (Not yet in calls: the Matrix of 12-29.)
 
 ### The app itself
 
