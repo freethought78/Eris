@@ -219,20 +219,22 @@ A line keeps its number for good. ★: everything new has to respect it; the hoo
   left; those who manage rooms choose that for each. Whoever runs a
   room can change it without that changing.
 - ROOM-4 **Private rooms** open with a password, given once, or to people picked from a list, who alone see that it's there. A new password locks
-  everybody out until they give it.
+  everybody out until they give it. **Only whoever made a private room says who's in it,** and its password; others who may change rooms can change the rest (12-29).
+  Out of the room is out of its call.
 - ROOM-5 **Each room can have permissions of its own,** for everyone or a role: allow, deny, or as the server has it; hiding the room too.
 - ROOM-6 **A call can take turns** (#60): people raise their hand, only the first in line speaks and passes on; whoever runs the room can always speak
   and moves the line along. Kept by the apps.
 - ROOM-7 **A room can let members play their PC's sound into its call** (#220); off unless its owner allows it. The server's owner
   always may (12-05).
-- ROOM-8 **A server keeps at least one room.**
-- ROOM-9 **Administrators see that a private room exists and can delete it,** not read it (12-24; 16.63).
+- ROOM-8 **A server keeps at least one room that's open to everybody** (12-29).
+- ROOM-9 **Administrators see that a private room exists and can delete it,** not read it (12-24; 16.63). Only they, not everybody who manages rooms (12-29).
 - ROOM-10 **In a room's own permissions** a role's ✓ wins over another role's ✕, and both over everyone's; administrators aren't touched by them. The room's
   owner and those who manage rooms set them, and can't allow what they can't do themselves (11-29). A room is never hidden from who made it (12-29).
 - ROOM-11 **The list** shows the rooms, private ones under a heading of their own, then direct messages; under a room for picked people, who's allowed in, grey while
   they aren't in its call.
 - ROOM-12 **A private room can be opened to everyone, and made private again.** What was said in private stays closed to those who weren't in it.
-- ROOM-13 **When a private room's maker goes,** whoever has been in it longest runs it. (Not yet on the server: the Matrix of 12-29.)
+- ROOM-13 **When a private room's maker goes,** whoever has been in it longest runs it. An open room's goes to those who manage rooms.
+- ROOM-14 **A room's number is never used again** (12-29), nor is anything that hung on it.
 
 ### Files that stay
 

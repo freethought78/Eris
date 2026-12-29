@@ -9,6 +9,12 @@ What the code does about rooms, each with the decision it's there for, and wheth
 **Result: 25 things it does.** 18 paired with a decision, 2 follow from one, 4 were undocumented (their lines are in now, counted as asked for by the owner's word of 2026-12-28), 1 on its way out. **None unrequested.**
 Do they hold? 14 comply, 8 partly, 3 conflict. The other side: ROOM-1 to 9 all have their code (ROOM-5 and 10 were gone through with the roles, earlier today).
 
+**Afterwards, the same day, at the owner's word: all eight put right** (on `next`, not released), and two more that came up on the way:
+- **Whoever came into a private room while its call was going on neither saw nor heard those in it.** Eris asks now. (Shown by leaving the asking out: it fails.)
+- **Files opened before one's Eris had the key stayed closed,** also once the key had come. A test that failed now and then under load showed it; since the fix, 35 runs under the same load without one failing.
+
+Lasting tests: `server/rooms_test.go`, three more in `app/test-vault.mjs`, and 15 in the real app (`app/test-rooms.sh`). Left as it is: what the apps remember of a deleted room's record; clearing it because a server says the room is gone would let a server make them forget. Not tried: Windows, the browser. The table below is as it was found.
+
 ## What's wrong: eight finds
 
 | | What happens | How it was seen | Goes against | I'd |
@@ -25,11 +31,11 @@ Do they hold? 14 comply, 8 partly, 3 conflict. The other side: ROOM-1 to 9 all h
 **On the owner's server now:** nothing is left over from deleted rooms, and there's one private room, from the beginning. Its newest room has number 10, so every call and every new room there gets 11: find 1 is waiting for whoever calls twice. Whether it has happened since 0.25.0 (12-24) can't be seen from the server. It clears when the
 call's room has gone, a minute after the last one leaves.
 
-## For the owner to say
+## What the owner said (12-29)
 
-- **Find 3:** only whoever made a private room (or, once they've gone, whoever has been in it longest) says who's in it and what its password is. I'd do it so.
-- **Find 5:** should people who may *Manage rooms*, without being administrators, see that private rooms exist and be able to delete them? The decision says administrators, and I'd keep to it.
-- **The order of the rooms** is the order they were made in, and can't be changed. As with the roles this morning, I'd leave it and put it with the ideas.
+- **Find 3:** only whoever made a private room says who's in it and what its password is; once they've gone, whoever has been in it longest.
+- **Find 5:** only administrators see private rooms they aren't in, and delete them.
+- **The order of the rooms** stays the order they were made in; putting them in order is among the ideas in PLANNED.md.
 
 ## Every row
 

@@ -386,6 +386,8 @@ export class Vault {
       await this.setRoom(r.id, now.map((x) => x.p), [])
       this.#wait(r.id, later.filter((id) => !now.some((x) => x.id === id)))
     }
+    // Its maker is gone, and it's ours to run now (record.mjs keeper): the server hears it from us.
+    if (r.owner && !this.#h.members().some((m) => m.id === r.owner) && R.isAdmin(sp.st, me.pub)) this.#h.claim?.(r.id)
     await this.#duty(sp, me)
   }
   #wait(room, ids) {

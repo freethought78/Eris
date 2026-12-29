@@ -58,6 +58,8 @@ type Settings struct {
 
 	// The highest number a role ever had: none is given twice (perms.go).
 	LastRole int64 `json:"last_role,omitempty"`
+	// The highest number a room has had, for the same reason (rooms.go newRoomID).
+	LastRoom int64 `json:"last_room,omitempty"`
 
 	// Which modules it has (modules.go).
 	Modules *[]string `json:"modules,omitempty"`
@@ -215,6 +217,9 @@ func Open(dir string) (*Store, bool, error) {
 		return nil, false, err
 	}
 	if err := s.initVault(); err != nil {
+		return nil, false, err
+	}
+	if err := s.tidyRooms(); err != nil {
 		return nil, false, err
 	}
 	return s, first, nil

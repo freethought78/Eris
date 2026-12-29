@@ -1197,7 +1197,7 @@
           <button class="primary">Go in</button>
         </form>
       {:else}
-        <p>{conn.can('rooms') ? "This room is private: only those in it can read it. You can delete it (right-click it in the list), not go in." : 'This room is for the members its maker picked. Ask them to add you.'}</p>
+        <p>{conn.can('admin') ? "This room is private: only those in it can read it. You can delete it (right-click it in the list), not go in." : 'This room is for the members its maker picked. Ask them to add you.'}</p>
       {/if}
     </div>
   {:else}

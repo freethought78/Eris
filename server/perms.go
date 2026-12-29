@@ -61,7 +61,7 @@ var permList = []struct {
 	{PermMentionEveryone, "everyone", "Messages", "Mention @everyone", "A message to everyone, which they're told about."},
 	{PermManageMessages, "messages", "Messages", "Manage messages", "Delete anyone's messages."},
 	{PermCreateRooms, "createrooms", "Rooms", "Create rooms", "Their rooms vanish when everyone has left."},
-	{PermManageRooms, "rooms", "Rooms", "Manage rooms", "Add, change and delete any room; choose whether it vanishes."},
+	{PermManageRooms, "rooms", "Rooms", "Manage rooms", "Add rooms that stay; change and delete any they can go in. Who's in a private room is for its maker to say."},
 	{PermManageTables, "tables", "Rooms", "Manage tables", "Put a table in any room, reset it or take it away."},
 	{PermManageEmoji, "emoji", "Rooms", "Manage emoji", "Remove anyone's server emoji."},
 	{PermConnect, "connect", "Voice and video", "Join calls", ""},

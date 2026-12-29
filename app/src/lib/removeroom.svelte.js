@@ -10,6 +10,7 @@ export const removing = new Removing()
 
 // removeRoom: true once it's on its way out.
 export async function removeRoom(conn, room) {
+  if (!room.private && conn.roomList.filter((r) => !r.private).length < 2) return (alert("A server keeps at least one room that's open to everybody: add another first."), false)
   const kept = await conn.keptIn(room.id)
   if (kept.error) return (alert(kept.error), false)
   if (!kept.count) {

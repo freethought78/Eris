@@ -593,7 +593,9 @@ it or makes it private, makes its call take turns, or changes its permissions.
 
 **Rooms (everyone):** anyone can add a room with **+**; it's theirs (its ⚙ changes it and
 who's allowed in), and rooms members make disappear a minute after everyone has left its
-call (those who manage rooms choose that per room, for a game night or a call). Private rooms are listed under
+call (those who manage rooms choose that per room, for a game night or a call). Who's in a private room, and its password, is
+only for its maker to say; when they've left the server, for whoever has been in it longest. Taken out of one, you're out of
+its call too. At least one room stays open to everybody. Private rooms are listed under
 *Private*, and a members-list room is only shown to the people on its list, with who's
 allowed in listed under it (grey while they're not in the call).
 

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,6 +34,8 @@ type RoomSettings struct {
 	Door *json.RawMessage `json:"door"`
 	// Perms replaces its per-room permissions (perms.go); nil keeps them.
 	Perms *[]RoomPerm `json:"perms"`
+
+	made bool // being made: it was never open to everybody
 }
 
 var errPrivate = errors.New(`a room is open to everyone (""), by "password" or by "list"`)
@@ -110,10 +113,10 @@ func (s *Store) Rooms(m Member) ([]Room, error) {
 	for _, r := range all {
 		r.Table, r.Files = r.Table && table, r.Files && files
 		if r.Private == "list" && !s.CanAccess(m, r.ID) {
-			if !s.can(m, PermManageRooms) {
+			if !s.isAdmin(m) {
 				continue // a members-list room isn't shown to those not on it
 			}
-			r.Topic = "" // (those who manage rooms: only that it's there)
+			r.Topic = "" // (administrators: only that it's there)
 		}
 		if r.Private != "dm" && !s.canIn(m, r.ID, PermView) {
 			continue // nor one that hides itself from them
@@ -195,13 +198,16 @@ func (s *Store) CreateRoom(by Member, rs RoomSettings) (int64, error) {
 	if rs.Private == "list" && by.ID != 0 {
 		rs.Allowed = append(rs.Allowed, by.ID)
 	}
-	r, err := s.db.Exec(`INSERT INTO rooms (name, position, created, owner_id, temporary)
-		VALUES (?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rooms), ?, ?, ?)`, name, time.Now().Unix(), by.ID, temp)
+	id, err := s.newRoomID(false)
 	if err != nil {
 		return 0, err
 	}
-	id, _ := r.LastInsertId()
+	if _, err := s.db.Exec(`INSERT INTO rooms (id, name, position, created, owner_id, temporary)
+		VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rooms), ?, ?, ?)`, id, name, time.Now().Unix(), by.ID, temp); err != nil {
+		return 0, err
+	}
 	if rs.Private != "" || rs.MicQueue || rs.PcSound || (rs.Topic != nil && *rs.Topic != "") {
+		rs.made = true
 		if err := s.UpdateRoom(id, rs); err != nil {
 			s.db.Exec(`DELETE FROM rooms WHERE id = ?`, id)
 			return 0, err
@@ -210,7 +216,7 @@ func (s *Store) CreateRoom(by Member, rs RoomSettings) (int64, error) {
 	return id, nil
 }
 
-// UpdateRoom changes a room's name and privacy. Making it private, changing
+// UpdateRoom changes a room's name and privacy, all of it or nothing. Making it private, changing
 // its kind or giving a new password lets nobody in until they give the (new)
 // password or are on the list.
 func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
@@ -245,13 +251,14 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 	default:
 		return errPrivate
 	}
+	if oldPrivate == "" && rs.Private != "" && !rs.made && s.openRooms() <= 1 {
+		return errLastOpen
+	}
+	topic := ""
 	if rs.Topic != nil {
-		t := strings.TrimSpace(strings.ReplaceAll(*rs.Topic, "\n", " "))
-		if utf8.RuneCountInString(t) > 300 {
+		topic = strings.TrimSpace(strings.ReplaceAll(*rs.Topic, "\n", " "))
+		if utf8.RuneCountInString(topic) > 300 {
 			return errors.New("a room's topic is up to 300 characters")
-		}
-		if _, err := s.db.Exec(`UPDATE rooms SET topic = ? WHERE id = ?`, t, id); err != nil {
-			return err
 		}
 	}
 	if rs.Temporary {
@@ -262,23 +269,33 @@ func (s *Store) UpdateRoom(id int64, rs RoomSettings) error {
 		}
 	}
 	reset := rs.Private != oldPrivate || hash != oldHash || door != oldDoor && rs.Private == "password" || rs.Private == "list"
-	if _, err := s.db.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ?, mic_queue = ?, pc_sound = ?, door = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, rs.MicQueue, rs.PcSound, door, id); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return err
 	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE rooms SET name = ?, private = ?, pass_hash = ?, temporary = ?, mic_queue = ?, pc_sound = ?, door = ? WHERE id = ?`, name, rs.Private, hash, rs.Temporary, rs.MicQueue, rs.PcSound, door, id); err != nil {
+		return err
+	}
+	if rs.Topic != nil {
+		if _, err := tx.Exec(`UPDATE rooms SET topic = ? WHERE id = ?`, topic, id); err != nil {
+			return err
+		}
+	}
 	if reset {
-		if _, err := s.db.Exec(`DELETE FROM room_access WHERE room_id = ?`, id); err != nil {
+		if _, err := tx.Exec(`DELETE FROM room_access WHERE room_id = ?`, id); err != nil {
 			return err
 		}
 	}
 	if rs.Private == "list" {
 		for _, mid := range rs.Allowed {
-			if _, err := s.db.Exec(`INSERT OR IGNORE INTO room_access (room_id, member_id)
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO room_access (room_id, member_id)
 				SELECT ?, id FROM members WHERE id = ?`, id, mid); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 // Unlock lets m into a password room for good (until its password changes).
@@ -304,9 +321,39 @@ func (s *Store) RoomOwner(id int64) int64 {
 	return o
 }
 
-// canChangeRoom: the owner and admins change any room; members, their own.
+// canChangeRoom: those who manage rooms change any they can go in, and
+// administrators delete private ones too; members, their own.
 func (s *Store) canChangeRoom(m Member, id int64) bool {
-	return s.can(m, PermManageRooms) || (m.ID != 0 && s.RoomOwner(id) == m.ID)
+	return (m.ID != 0 && s.RoomOwner(id) == m.ID) || s.can(m, PermManageRooms) && (s.isAdmin(m) || s.CanAccess(m, id))
+}
+
+// keepsRoom: who says whether a room is private, for whom, and its password:
+// only whoever made it (the owner, 2026-12-29), as the room's own record takes
+// it from nobody else (vault.mjs). One nobody in particular made: the server's
+// owner.
+func (s *Store) keepsRoom(m Member, id int64) bool {
+	made := s.RoomOwner(id)
+	return made != 0 && made == m.ID || made == 0 && m.Role == "owner"
+}
+
+// asItIs: settings for a room with who may go in left as it is now.
+func (s *Store) asItIs(id int64, rs RoomSettings) RoomSettings {
+	rs.Password, rs.Door = "", nil
+	_ = s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, id).Scan(&rs.Private)
+	rs.Allowed, _ = s.allowed(id)
+	return rs
+}
+
+// ClaimRoom: a private room whose maker is gone is run by whoever has been in
+// it longest: its record says who, and their app tells the server.
+func (s *Store) ClaimRoom(m Member, id int64) error {
+	_, there := s.ByID(s.RoomOwner(id))
+	seq, _ := s.vaultTop("r" + strconv.FormatInt(id, 10))
+	if made := s.RoomOwner(id); made == 0 || there || seq == 0 || !s.CanAccess(m, id) {
+		return errors.New("that room isn't yours to run")
+	}
+	_, err := s.db.Exec(`UPDATE rooms SET owner_id = ? WHERE id = ?`, m.ID, id)
+	return err
 }
 
 // temporaryRooms lists the rooms that vanish when empty.

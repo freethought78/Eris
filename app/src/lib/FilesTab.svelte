@@ -32,8 +32,10 @@
   let dropping = $state(false)
 
   // Loaded when shown, and again when someone changes what's in it.
+  let keys = 0 // how often the keys we have were looked at
   async function load(id = folder) {
     loading = true
+    const k = keys
     const r = await conn.shelf(room.id, id)
     loading = false
     if (r.error) {
@@ -44,11 +46,13 @@
     if (id !== folder) error = ''
     folder = id
     view = r
+    if (r.shut && keys !== k) load()
   }
   $effect(() => {
     room.id
     untrack(() => load(0))
     return conn.on('shelf', (m) => {
+      if (m.keys) return keys++, void (view?.shut && load())
       if (m.hello || (m.room_id === room.id && (m.folders.includes(folder) || view?.path.some((p) => m.folders.includes(p.id))))) load()
     })
   })

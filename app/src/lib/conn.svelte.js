@@ -243,6 +243,7 @@ export class Conn {
     },
     inviteOnly: () => this.#inviteOnly || this.vault.kept('private-first') === true,
     changed: () => this.#vaultChanged(),
+    claim: (id) => this.send({ type: 'room-claim', id }),
   })
   #inviteOnly = false
   #settled = false // the vault has been brought up to date on this connection
@@ -262,6 +263,7 @@ export class Conn {
     account.person().then((me) => (this.leavingOn = v.community.people[me.pub]?.leaving || 0))
     if (v.state !== was) console.info(`vault: ${this.entry.address}: ${v.state}${v.problem ? ` (${v.problem})` : ''}`)
     this.#reopen()
+    for (const fn of this.#handlers.shelf) fn({ keys: true })
   }
   // #reopen: messages that couldn't be opened yet, now that a key came.
   #reopening = false
@@ -953,6 +955,24 @@ export class Conn {
     this.send({ type: 'delete', id })
   }
 
+  // #comeAndGone: rooms we may go in now and couldn't before: who is in their
+  // calls? (We weren't told.) And what we knew of those we can't any more goes.
+  #comeAndGone(rooms) {
+    const open = new Set(rooms.filter((r) => r.access).map((r) => r.id))
+    const had = new Set(this.rooms.filter((r) => r.access).map((r) => r.id))
+    for (const [id, room] of Object.entries(this.voice)) if (!open.has(room)) for (const x of [this.voice, this.voiceMuted, this.voiceQuiet]) delete x[id]
+    for (const [id, room] of Object.entries(this.cameras)) if (!open.has(room)) delete this.cameras[id]
+    for (const [id, s] of Object.entries(this.shares)) if (!open.has(s.room_id)) delete this.shares[id]
+    for (const id of Object.keys(this.queues)) if (!open.has(Number(id))) delete this.queues[id]
+    for (const id of open) if (!had.has(id)) this.send({ type: 'room-calls', id })
+  }
+
+  // keepsRoom: whether we say who's in a room, and its password: only whoever
+  // made it (nobody in particular: the server's owner), as on the server.
+  keepsRoom(r) {
+    return !r || (r.owner ? r.owner === this.you?.id : this.you?.role === 'owner')
+  }
+
   // unlock: a room's password is tried here, on what the room shows of it
   // (its door); the server only hears that we have it.
   async unlock(id, password) {
@@ -995,7 +1015,7 @@ export class Conn {
 
   updateRoom(id, room) {
     const was = this.room(id)
-    if (!this.locked || (!room.private && !was?.private)) return this.send({ type: 'room-update', id, room })
+    if (!this.locked || !this.keepsRoom(was) || (!room.private && !was?.private)) return this.send({ type: 'room-update', id, room })
     this.#say(async () => {
       const [sent, made] = await this.#roomLock(room)
       if (was?.private !== room.private && (!room.private || !was?.private)) await this.vault.opened(id, !room.private)
@@ -1255,6 +1275,7 @@ export class Conn {
         if (!isLocked(it.name)) continue
         const what = await this.vault.openName(room, it.name).catch(() => null)
         it.name = what?.n || "🔒 can't be opened here yet"
+        if (!what) r.json.shut = true // (read again once a key has come)
         if (what) this.#shelved.set(it.id, what)
         if (it.file) it.file = { ...it.file, name: it.name, type: what?.t || 'application/octet-stream', size: what?.s ?? it.file.size, key: what?.k || '' }
       }
@@ -1622,6 +1643,7 @@ export class Conn {
         else delete this.voiceMuted[m.member_id]
         break
       case 'rooms':
+        this.#comeAndGone(m.rooms)
         this.rooms = m.rooms
         if (this.locked) this.vault.sync()
         for (const r of m.rooms) if (!r.access) delete this.chat[r.id]

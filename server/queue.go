@@ -119,6 +119,9 @@ func (h *Hub) queueMsg(c *client, in inMsg) error {
 		if !inCall {
 			return errors.New("join the call to raise your hand")
 		}
+		if !h.store.canIn(me, room, PermSpeak) {
+			return errors.New("you can't speak in this room, so there's no turn to wait for")
+		}
 		h.queueEdit(room, func(q []int64) []int64 {
 			if !slices.Contains(q, me.ID) {
 				q = append(q, me.ID)

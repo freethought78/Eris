@@ -49,6 +49,7 @@ What holds today is in [DECISIONS.md](DECISIONS.md); what's to come in [PLANNED.
 | Modules written by us | 12-24 | Existing open-source software first (16.58) | Don't reinvent the wheel; what we made isn't sacred (the owner). |
 | "Take out" in Files | 12-25 | "Delete" (16.65) | The owner asked for it; the reason isn't written down. |
 | The host's PC fetches link previews | 12-01 | Each app fetches its own (15.3) | It isn't the host's job (the owner). |
+| Everybody who manages rooms sees private ones, deletes them, and says who's in those they're in | 12-29 | Administrators see and delete them; only a room's maker says who's in it (ROOM-4, ROOM-9) | The first went against what was decided on 12-24; the second only half worked, as a room's record takes it from nobody else. |
 
 ## Servers, updates and publishing
 

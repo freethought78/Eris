@@ -93,6 +93,7 @@ var (
 	errNotYours = errors.New("that isn't yours")
 	errBadName  = errors.New("a room name is 1 to 32 characters")
 	errLocked   = errors.New("that room is private")
+	errLastOpen = errors.New("a server keeps at least one room that's open to everybody")
 )
 
 func (s *Store) initChat() error {
@@ -137,7 +138,11 @@ func (s *Store) initChat() error {
 		return err
 	}
 	if n == 0 {
-		_, err := s.db.Exec(`INSERT INTO rooms (name, position, created) VALUES ('Lobby', 0, ?)`, time.Now().Unix())
+		id, err := s.newRoomID(true)
+		if err != nil {
+			return err
+		}
+		_, err = s.db.Exec(`INSERT INTO rooms (id, name, position, created) VALUES (?, 'Lobby', 0, ?)`, id, time.Now().Unix())
 		return err
 	}
 	return nil
@@ -151,8 +156,55 @@ func roomName(name string) (string, error) {
 	return name, nil
 }
 
+// newRoomID: a number no room ever had here. The apps keep a private room's
+// record by its number (vault.mjs), and permissions and more hang on it: used
+// again, the new room is taken for the old one, and its record for a forged
+// one (2026-12-29). A server from before this doesn't know which numbers it
+// has used, so it goes on well above them.
+func (s *Store) newRoomID(first bool) (int64, error) {
+	var top, id int64
+	if err := s.db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM rooms`).Scan(&top); err != nil {
+		return 0, err
+	}
+	err := s.UpdateSettings(func(st *Settings) error {
+		if st.LastRoom == 0 && !first {
+			top += 1000
+		}
+		st.LastRoom = max(st.LastRoom, top) + 1
+		id = st.LastRoom
+		return nil
+	})
+	return id, err
+}
+
+// tidyRooms, at the start: what still names rooms that are gone goes, and open
+// rooms whose maker is gone are nobody's in particular.
+func (s *Store) tidyRooms() error {
+	if _, err := s.db.Exec(`DELETE FROM room_perms WHERE room_id NOT IN (SELECT id FROM rooms);
+		DELETE FROM dm_closed WHERE room_id NOT IN (SELECT id FROM rooms);
+		DELETE FROM tables WHERE room_id NOT IN (SELECT id FROM rooms)`); err != nil {
+		return err
+	}
+	return s.roomsLeft()
+}
+
+// roomsLeft: makers who are gone leave their open rooms to those who manage
+// rooms. A private one (or one that was) goes to whoever runs it by its own
+// record, whose app says so (ClaimRoom).
+func (s *Store) roomsLeft() error {
+	_, err := s.db.Exec(`UPDATE rooms SET owner_id = 0 WHERE owner_id != 0 AND private = ''
+		AND owner_id NOT IN (SELECT id FROM members WHERE removed = 0) AND 'r' || id NOT IN (SELECT space FROM vault_log)`)
+	return err
+}
+
+// openRooms: how many rooms everybody may go in.
+func (s *Store) openRooms() (n int) {
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM rooms WHERE private = ''`).Scan(&n)
+	return n
+}
+
 // DeleteRoom removes a room with its messages and files; the last
-// room can't go.
+// room can't go, nor the last one open to everybody.
 // kept: how many files kept in it whoever deletes it was shown and said yes
 // to: they go too. Another number than there are: nothing is deleted.
 func (s *Store) DeleteRoom(id int64, kept int) error {
@@ -164,6 +216,9 @@ func (s *Store) DeleteRoom(id int64, kept int) error {
 	_ = s.db.QueryRow(`SELECT private FROM rooms WHERE id = ?`, id).Scan(&private)
 	if n <= 1 && private != "dm" {
 		return errors.New("a server keeps at least one room")
+	}
+	if private == "" && s.openRooms() <= 1 {
+		return errLastOpen
 	}
 	if n := s.shelfCount(id); n != kept {
 		return fmt.Errorf("this room keeps files (%d), which go with it: delete it again to see which", n)
@@ -180,7 +235,8 @@ func (s *Store) DeleteRoom(id int64, kept int) error {
 		DELETE FROM polls WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
 		DELETE FROM poll_votes WHERE message_id IN (SELECT id FROM messages WHERE room_id = ?);
 		DELETE FROM messages WHERE room_id = ?; DELETE FROM room_access WHERE room_id = ?;
-		DELETE FROM rooms WHERE id = ?`, id, id, id, id, id, id, id); err != nil {
+		DELETE FROM room_perms WHERE room_id = ?; DELETE FROM dm_closed WHERE room_id = ?; DELETE FROM tables WHERE room_id = ?;
+		DELETE FROM rooms WHERE id = ?`, id, id, id, id, id, id, id, id, id, id); err != nil {
 		return err
 	}
 	s.removeFiles(files)

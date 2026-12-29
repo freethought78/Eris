@@ -98,6 +98,7 @@ to choose from: locking names and pictures, the public server list, the whiteboa
 
 - Pages and wikis served by a community's own server, linked between servers; games by daily turns shared between servers (the old internet's flavour). (The owner, 12-23: ideas, not requirements.)
 
+- Rooms that can be put in order; today they're in the order they were made in. (Set aside by the owner, 12-29.)
 - Roles that can be put in order, as on Discord. The highest gives a name its colour and icon; today that's the one made last. (Set aside by the owner, 12-29.)
 
 - Set aside on 11-30 ("not now"), when the owner picked from what Discord sells as Nitro: stickers, super reactions, a soundboard and entrance sounds, camera backgrounds, a sharper screen share in calls.
@@ -121,8 +122,7 @@ Details: `audits/2026-12-25-orphans-app.md` and `-orphans-server.md`. The stream
 
 | What | By, when | Where | State |
 |---|---|---|---|
-| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69, `audits/pairings.md` | Files done and put right 12-28; roles and permissions done and put right 12-29; rooms gone through 12-29. **Next: members,** when the owner says. The Runway and new features wait until it's done |
-| **What the Matrix found in rooms,** eight things: above all, the second of two calls in a row warns of tampering and stops all writing on that server, as a new room gets a deleted one's number; and people taken out of a private room stay in its call | found 12-29 | `audits/2026-12-29-matrix-rooms.md` | nothing put right yet: waits for the owner's word, and three answers |
+| **The first Matrix that works both ways:** the code gone through an area at a time, checked against DECISIONS.md | the owner, 12-25, 12-28 | 16.69, `audits/pairings.md` | Files done and put right 12-28; roles and permissions done and put right 12-29; rooms done and put right 12-29. **Next: members,** when the owner says. The Runway and new features wait until it's done |
 | Texts on screen that are wrong: Settings, Appearance says the server reads linked pages (each app does); a stopped server's page says the server program is only in the Linux app; the daily check says it looks at voice; an old server's page says it updates itself within the hour | found 12-28 | here | small; with the next round |
 | Three members' accounts are from before keys: they can't get back in by themselves | found 12-28 | 16.70 | solved by letting someone back in |
 | Private servers are slow to be found when they come online | the owner, 12-07 | here | to be measured |

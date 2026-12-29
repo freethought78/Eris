@@ -110,7 +110,7 @@
         </span>
         {#if place === 0}<button title="Done: the next in line speaks" onclick={() => voice.conn.queueNext(voice.roomId)}>Done</button>
         {:else if place > 0}<button title="Lower your hand" onclick={() => voice.conn.lowerHand(voice.roomId)}>Lower</button>
-        {:else}<button title="Raise your hand to speak" onclick={() => voice.conn.raiseHand(voice.roomId)}>✋ Raise</button>{/if}
+        {:else}<button class:off={!!noSpeak} aria-disabled={!!noSpeak} title={noSpeak || 'Raise your hand to speak'} onclick={orSay(noSpeak, () => voice.conn.raiseHand(voice.roomId))}>✋ Raise</button>{/if}
         {#if runs && line.length && place !== 0}<button title="Pass the turn on to the next in line" onclick={() => voice.conn.queueNext(voice.roomId)}>Next</button>{/if}
       </div>
     {/if}

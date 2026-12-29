@@ -79,6 +79,13 @@ try {
   ann.send({ type: 'signal', to: bob.you.id, data: await ann.vault.lockFor(bob.you.id, { sdp: 'fingerprint' }) })
   check('what two apps tell each other to connect is locked for them', (await until(() => bob.signals[0]))?.data?.sdp === 'fingerprint' && !JSON.stringify(bob.signals[0].raw).includes('fingerprint'))
 
+  // Private rooms one after the other: a number is never used again, or the
+  // second's record would be taken for a forged one of the first (2026-12-29).
+  const mk = async (c, room, made) => { const was = new Set(c.rooms.map((r) => r.id)); c.send({ type: 'room-create', room }); const id = (await until(() => c.rooms.find((r) => !was.has(r.id))))?.id; await c.vault.made(id, made); return id }
+  const ring = async () => { let id = 0; ann.on = (m) => m.type === 'call-started' && ((id = m.room_id), ann.vault.made(id, { allowed: [m.to] })); ann.send({ type: 'call', to: bob.you.id }); await until(() => id && ann.vault.room(id).seq && bob.vault.room(id).seq); ann.on = null; await ann.say(id, 'in call ' + id); const heard = await text(bob, 'in call ' + id); ann.send({ type: 'room-delete', id, kept: 0 }); await until(() => !ann.room(id) && !bob.room(id)); return heard && id }
+  const c1 = await ring(), c2 = await ring()
+  check('two calls in a row: each room has a number of its own, and both can write in it', c1 && c2 > c1 && ann.vault.state === 'open' && bob.vault.state === 'open', [c1, c2, ann.vault.problem, bob.vault.problem])
+
   // A private room, with who's in it.
   const before = new Set(owner.rooms.map((r) => r.id))
   owner.send({ type: 'room-create', room: { name: 'inner', private: 'list', allowed: [ann.you.id] } })
@@ -254,6 +261,19 @@ try {
   const zr = z?.raw || ''
   check('and whoever has her old one no longer does', z && !(await ann2.vault.open({ id: lobby, private: '' }, zr)).ok, [!!z])
   await ann3.say(lobby, 'me again: balalaika'); check('others still know her', await text(owner, 'me again: balalaika'), owner.got.at(-1))
+  // --- Private rooms whose maker goes ---
+  {
+    const s = await server('keepers', 7389), owner = await s.member('Owner', { owner_code: s.code }); await isOpen(owner)
+    const ann = await s.member('Ann'), bob = await s.member('Bob'); await isOpen(ann); await isOpen(bob)
+    // Its maker goes: whoever has been in it longest runs it, on the server too.
+    const zoe = await s.member('Zoe'); await isOpen(zoe)
+    const den = await mk(zoe, { name: 'den', private: 'list', allowed: [ann.you.id] }, { allowed: [ann.you.id] }); await until(() => ann.vault.room(den).seq)
+    await owner.vault.sync(); owner.send({ type: 'member-remove', id: zoe.you.id, on: false }); await owner.vault.remove(zoe.me.pub)
+    check("a private room whose maker is gone is run by who's been in it longest", await until(() => ann.room(den)?.owner === ann.you.id), [ann.room(den), ann.errors, ann.vault.room(den).people])
+    ann.send({ type: 'room-update', id: den, room: { name: 'den', private: 'list', allowed: [ann.you.id, bob.you.id] } }); await ann.vault.roomPeople(den, [ann.you.id, bob.you.id])
+    await until(() => bob.room(den) && !bob.vault.cantSay(bob.room(den))); await ann.say(den, 'new keeper: dobro'); check('and can let others in, who read it', await text(bob, 'new keeper: dobro'), [bob.errors, ann.errors])
+  }
+
 
   // --- A server from before ---
   const old = await server('two', 7382)

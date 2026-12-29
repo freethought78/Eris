@@ -16,6 +16,7 @@
   // Anyone besides yourself can be picked.
   let others = $derived(conn.members.filter((m) => m.id !== conn.you?.id))
   let staff = $derived(conn.can('rooms'))
+  let keeps = $derived(conn.keepsRoom(room)) // who's in it, and its password, are ours to say
   let temporary = $state(room ? !!room.temporary : false)
   let micQueue = $state(!!room?.mic_queue)
   let pcSound = $state(!!room?.pc_sound) // Dev Notes #220
@@ -83,12 +84,13 @@
     <h3>{room ? `Room settings: #${room.name}` : 'Add a room'}</h3>
     <label>Name <input bind:value={name} maxlength="32" autofocus /></label>
     <label>Topic <input bind:value={topic} maxlength="300" placeholder="What this room is for (shown under its name)" /></label>
-    <fieldset>
+    <fieldset disabled={!keeps}>
       <label class="opt"><input type="radio" bind:group={privacy} value="" /> Open to everyone on the server</label>
       <label class="opt"><input type="radio" bind:group={privacy} value="password" /> Private, with a password</label>
       <label class="opt"><input type="radio" bind:group={privacy} value="list" /> Private, for members I pick</label>
     </fieldset>
-    {#if privacy === 'password'}
+    {#if !keeps}<p class="muted small">Only {conn.member(room.owner)?.name || (room.owner ? 'whoever runs it' : "the server's owner")} says whether this room is private, and for whom.</p>
+    {:else if privacy === 'password'}
       <label>
         {room?.private === 'password' ? 'New password (empty keeps the current one)' : 'Password'}
         <input type="password" bind:value={password} />

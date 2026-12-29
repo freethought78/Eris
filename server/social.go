@@ -179,11 +179,12 @@ func (s *Store) OpenDM(m Member, otherID int64) (int64, error) {
 		s.db.Exec(`DELETE FROM dm_closed WHERE member_id = ? AND room_id = ?`, m.ID, id) // opened again
 		return id, nil
 	}
-	r, err := s.db.Exec(`INSERT INTO rooms (name, position, created, private) VALUES ('direct message', 1000000, ?, 'dm')`, time.Now().Unix())
-	if err != nil {
+	if id, err = s.newRoomID(false); err != nil {
 		return 0, err
 	}
-	id, _ = r.LastInsertId()
+	if _, err := s.db.Exec(`INSERT INTO rooms (id, name, position, created, private) VALUES (?, 'direct message', 1000000, ?, 'dm')`, id, time.Now().Unix()); err != nil {
+		return 0, err
+	}
 	if _, err := s.db.Exec(`INSERT INTO room_access (room_id, member_id) VALUES (?, ?), (?, ?)`, id, m.ID, id, otherID); err != nil {
 		return 0, err
 	}

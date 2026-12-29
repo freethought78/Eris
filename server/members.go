@@ -186,6 +186,7 @@ func (s *Store) Remove(by Member, id int64, ban bool) (Member, error) {
 	}
 	_, _ = s.db.Exec(`DELETE FROM sessions WHERE member_id = ?`, id) // every device signed out
 	_, _ = s.db.Exec(`DELETE FROM invites WHERE by = ?`, id)         // (or they'd come back in by one)
+	_ = s.roomsLeft()
 	if ban {
 		var ip string
 		_ = s.db.QueryRow(`SELECT last_ip FROM members WHERE id = ?`, id).Scan(&ip)

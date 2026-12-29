@@ -95,6 +95,9 @@ func (s *Store) depart(id int64, files bool) error {
 		}
 		s.removeFiles(ids)
 	}
+	if err := s.roomsLeft(); err != nil {
+		return err
+	}
 	// Private conversations nobody is left in.
 	dms, err := s.fileIDs(`SELECT r.id FROM rooms r WHERE r.private = 'dm'
 		AND EXISTS (SELECT 1 FROM room_access a WHERE a.room_id = r.id AND a.member_id = ?)
@@ -184,6 +187,10 @@ func (s *Store) handOver(from, to int64) error {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE members SET role = 'owner', leaving = 0 WHERE id = ?`, to); err != nil {
+		return err
+	}
+	// Private rooms from before rooms had makers were kept by who was the owner.
+	if _, err := tx.Exec(`UPDATE rooms SET owner_id = ? WHERE owner_id = 0 AND private IN ('list', 'password')`, from); err != nil {
 		return err
 	}
 	return tx.Commit()

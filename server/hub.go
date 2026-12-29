@@ -467,6 +467,39 @@ func (h *Hub) setVoice(m Member, roomID int64) (why string) {
 	return ""
 }
 
+// callIn tells an app who is in a room's call now, and what they share: asked
+// when its member may go in one they couldn't before. (All under the lock, so
+// that it can't come after newer news.)
+func (h *Hub) callIn(c *client, room int64) {
+	if !h.store.CanAccess(c.who(), room) {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	tell := func(m map[string]any) {
+		select {
+		case c.send <- encode(m):
+		default:
+		}
+	}
+	for id, r := range h.voice {
+		if r != room {
+			continue
+		}
+		tell(map[string]any{"type": "voice", "member_id": id, "room_id": r, "quiet": h.quiet[id]})
+		if h.muted[id] {
+			tell(map[string]any{"type": "voice-mute", "member_id": id, "muted": true})
+		}
+		if sh, ok := h.shares[id]; ok && sh.RoomID == r {
+			tell(map[string]any{"type": "share", "member_id": id, "on": true, "kind": sh.Kind, "room_id": r, "title": sh.Title})
+		}
+		if h.cameras[id] == r {
+			tell(map[string]any{"type": "camera", "member_id": id, "on": true, "room_id": r})
+		}
+	}
+	tell(map[string]any{"type": "queue", "room_id": room, "queue": h.queueOf(room)})
+}
+
 // moveVoice asks a member's app to move to another room's call: for those
 // with Move members in both rooms, never someone who outranks them, and only into a room
 // the member may go in.
@@ -702,6 +735,13 @@ func (h *Hub) chat(c *client, in inMsg) {
 			return
 		}
 		h.sendRoomsTo(c.who().ID)
+	case "room-claim":
+		if err := h.store.ClaimRoom(c.who(), in.ID); err != nil {
+			return // (somebody else was first, or its maker isn't gone)
+		}
+		h.sendRooms()
+	case "room-calls":
+		h.callIn(c, in.ID)
 	case "room-unlock":
 		if err := h.store.Unlock(c.who(), in.ID, in.Password); err != nil {
 			time.Sleep(time.Second) // slows down guessing
@@ -726,6 +766,9 @@ func (h *Hub) chat(c *client, in inMsg) {
 			// Others' rooms vanish when empty; one that somebody who manages
 			// rooms has made last stays as it is, whatever else is changed.
 			in.Room.Temporary = in.Type == "room-create" || slices.Contains(h.store.temporaryRooms(), in.ID)
+		}
+		if in.Type == "room-update" && !h.store.keepsRoom(c.who(), in.ID) {
+			in.Room = h.store.asItIs(in.ID, in.Room)
 		}
 		if in.Room.Perms != nil && in.Type != "room-delete" { // (before anything is changed)
 			if err := h.store.checkRoomPerms(c.who(), in.ID, *in.Room.Perms); err != nil {
@@ -859,7 +902,7 @@ func (h *Hub) handle(c *client, in inMsg) {
 		h.tableAddRemove(c, in)
 	case "table-open", "table-close", "table-op", "table-pointer":
 		h.tableMsg(c, in)
-	case "message", "edit", "delete", "react", "pin", "poll-vote", "poll-end", "dm-open", "dm-close", "typing", "room-unlock", "room-knock", "room-create", "room-update", "room-delete":
+	case "message", "edit", "delete", "react", "pin", "poll-vote", "poll-end", "dm-open", "dm-close", "typing", "room-unlock", "room-knock", "room-claim", "room-calls", "room-create", "room-update", "room-delete":
 		h.chat(c, in)
 	}
 }
@@ -1039,7 +1082,7 @@ func (h *Hub) rolesChanged(members []int64) {
 	h.refreshCalls()
 }
 
-// refreshCalls: after permissions change, of roles or of a room, those in a
+// refreshCalls: after permissions, a room or who may go in it change, those in a
 // call are held to them at once: out of it, no voice, no share, no camera.
 // (The server has no voice to hold back: it says who may not speak, and every
 // app in the call goes by it.)
@@ -1052,9 +1095,16 @@ func (h *Hub) refreshCalls() {
 		if !ok {
 			continue // (being removed: their connections end)
 		}
-		if !h.store.canIn(m, r, PermView|PermConnect) {
+		if h.noCall(m, r) != "" {
+			why := "You're out of the call: your roles here don't let you be in it any more."
+			switch {
+			case !h.store.roomExists(r):
+				why = "The call is over: its room was deleted."
+			case h.store.canIn(m, r, PermView|PermConnect):
+				why = "You're out of the call: you're not in that private room any more."
+			}
 			h.setVoice(m, 0)
-			h.toMember(id, encode(map[string]any{"type": "voice-out", "room_id": r, "why": "You're out of the call: your roles here don't let you be in it any more."}))
+			h.toMember(id, encode(map[string]any{"type": "voice-out", "room_id": r, "why": why}))
 			continue
 		}
 		quiet, share := !h.store.canIn(m, r, PermSpeak), h.store.canIn(m, r, PermShare)
@@ -1072,6 +1122,9 @@ func (h *Hub) refreshCalls() {
 			delete(h.shares, id)
 		}
 		h.mu.Unlock()
+		if quiet {
+			h.queueDrop(r, id) // (they'd hold up the line)
+		}
 		if was != quiet {
 			h.toRoom(r, encode(map[string]any{"type": "voice-quiet", "member_id": id, "quiet": quiet}))
 		}

@@ -2370,7 +2370,7 @@ tunnelling: Eris (all of it, and its helpers) outside the tunnel, everything els
 - 2026-12-28: the first Matrix both ways, on Files that stay: 8 finds, all put right the same day (`audits/2026-12-28-matrix-files.md`).
 - 2026-12-28: the test copies' crashes ("GPU process isn't usable") explained: tests stopped the drawing process before the app; they stop the app first now (app/test-lib.sh). No real Eris had it.
 - 2026-12-29: the Matrix on roles and permissions: 39 things, twelve finds. In calls nobody holds people to *Speak* and *Share* since LiveKit went (16.34), whatever 3.2 and 16.25 said (`audits/2026-12-29-matrix-roles.md`). All twelve put right the same day; the owner: only administrators give roles that remove, ban or invite, and the order of roles stays as it is.
-- 2026-12-29: the Matrix on rooms: 25 things, eight finds; the worst: a deleted room's number is used again, and the apps take the new room's record for a forged one (`audits/2026-12-29-matrix-rooms.md`).
+- 2026-12-29: the Matrix on rooms: 25 things, eight finds; the worst: a deleted room's number is used again, and the apps take the new room's record for a forged one (`audits/2026-12-29-matrix-rooms.md`). All put right the same day, with two found on the way: who came into a private room during its call didn't hear those in it, and Files opened before the key was there stayed closed. The owner: only a private room's maker says who's in it; only administrators see and delete private rooms; the order of rooms stays.
 
 ### 16.20 Who is in a call, checked by the server (Dev Notes #234, #235, 2026-12-06)
 
@@ -4190,6 +4190,11 @@ creating a server, a permission for making invites, one clear public/private set
 
 **Open:** a check by someone outside before Eris calls itself secure.
 
+
+*Rooms' records and numbers (2026-12-29):* the apps keep a private room's record by its number, so a number is never given twice (`newRoomID`, `Settings.LastRoom`; a server from before goes on 1,000 above its
+highest): used again, the new room's record looked like an older one of the old room, and Eris warned of tampering and wrote nothing. Who's in a room is whoever's its record lets say so: its maker, on the server too
+(`keepsRoom`; settings from anybody else leave that as it is, `asItIs`). When they're gone the record passes it to whoever has been in it longest, and that person's app tells the server (`room-claim`). Coming into a room, an
+app asks who's in its call (`room-calls`). A name in Files that couldn't be opened yet is read again when a key comes.
 ### 16.64 Everything asked for and not built yet: now PLANNED.md
 
 The one complete list, made 2026-12-24 because the public server list had been left out when the owner asked what's left, is a document of its own since 2026-12-28: [PLANNED.md](PLANNED.md).
